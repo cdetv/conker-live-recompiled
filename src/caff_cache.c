@@ -28,7 +28,8 @@
  *     recipes; outside aid\, so the game is never served it);
  *   "<feature> milk <package> <resource>": as "loose", then made a glass of
  *     milk (src/milk_glass.c) and written as MILK_GLASS_OUT (to-do 45).
- * Built in: the frying pan (feature "pan", to-do 44) and the lip timelines of
+ * Built in: the frying pan (feature "pan", to-do 44), the Pub Menu's peeing
+ * (feature "pee", to-do 296: seven RockSolid / Singleplayer files) and the lip timelines of
  * the 43 packages that hold them (feature "voice", to-do 216). Developer
  * switch RECOMP_CARVE_RECIPES=<file> adds
  * lines (feature "dev" there or not, they always count as wanted).
@@ -98,6 +99,17 @@ static const char s_builtin[] =
     /* Extras' Milk Fix (to-do 45, src/milk_glass.c): the front end's whiskey
      * glass made a glass of milk, at the goblet's changed name. */
     "milk milk Level\\Frontend aid\\bfdmodel\\attach\\effects_models_whiskey_glass_filled\\default.rbm\n"
+    /* The Pub Menu's peeing (to-do 296): what a pee asks for that the front end's
+     * package lacks (a missing control xml halts the game: probed 2026-11-29).
+     * RockSolid's, where drunk Conker pees in the story; the stream's particle
+     * from General\Singleplayer, which the menu's level doesn't load. */
+    "pee loose Level\\RockSolid aid\\xmldata\\mpControl\\singleplayer\\piss\\default.xmldata.bin\n"
+    "pee loose Level\\RockSolid aid\\xmldata\\mpCamera\\singleplayer\\piss\\default.xmldata.bin\n"
+    "pee loose Level\\RockSolid aid\\anim\\characters\\conker\\Single\\undoeszip\\default.rba\n"
+    "pee loose Level\\RockSolid aid\\anim\\characters\\conker\\Single\\whizz2\\default.rba\n"
+    "pee loose Level\\RockSolid aid\\anim\\characters\\conker\\Single\\whizzturn\\default.rba\n"
+    "pee loose Level\\RockSolid aid\\texture\\globaleffects\\we_stream\\default.rba\n"
+    "pee loose General\\Singleplayer aid\\particle\\character\\fluid\\piss\\default.bin\n"
     LIPS("General\\Singleplayer")
     LIPS("Level\\BankEnd") LIPS("Level\\BankEntranceAtNight") LIPS("Level\\BankEntrance")
     LIPS("Level\\BarnArena") LIPS("Level\\BarnInside") LIPS("Level\\BarnOutside")

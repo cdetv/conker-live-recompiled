@@ -58,8 +58,8 @@ static const char *skip_spaces(const char *s)
 }
 
 /* lang\<code>.txt next to the .exe: "en: <English>" then "<code>: <text>"
- * (scripts\check_lang.py writes and checks them). */
-static int load(const char *code)
+ * (scripts\check_lang.py writes and checks them), into table. */
+static int load_into(std::unordered_map<std::string, std::string> &table, const char *code)
 {
     wchar_t path[MAX_PATH + 32];
     DWORD n = GetModuleFileNameW(NULL, path, MAX_PATH);
@@ -69,7 +69,7 @@ static int load(const char *code)
     char *buf;
     int lines = 0;
 
-    s_table.clear();
+    table.clear();
     if (!*code)
         return 0;
     if (n == 0 || n >= MAX_PATH || !(slash = wcsrchr(path, L'\\')))
@@ -115,7 +115,7 @@ static int load(const char *code)
             if (*v == ' ')
                 v++;
             if ((size_t)(v - p) < len) {
-                s_table[key] = unescape(v, len - (size_t)(v - p));
+                table[key] = unescape(v, len - (size_t)(v - p));
                 lines++;
             }
             have_key = false;
@@ -124,6 +124,29 @@ static int load(const char *code)
     }
     free(buf);
     return lines;
+}
+
+static int load(const char *code)
+{
+    return load_into(s_table, code);
+}
+
+/* To-do 298: a text in a given language's file, not the menu's (the game's own pages in
+ * the game's language). Each file read once, kept to the end; the game thread only. */
+extern "C" const char *ui_text_in(const char *code, const char *en)
+{
+    static std::unordered_map<std::string, std::unordered_map<std::string, std::string>> files;
+
+    if (!code || !*code || !en || !*en)
+        return en;
+    auto f = files.find(code);
+    if (f == files.end()) {
+        f = files.emplace(code, std::unordered_map<std::string, std::string>()).first;
+        int lines = load_into(f->second, code);
+        fprintf(stderr, "[UITEXT] lang\\%s.txt for the game's own page: %d lines\n", code, lines);
+    }
+    auto t = f->second.find(en);
+    return t == f->second.end() || t->second.empty() ? en : t->second.c_str();
 }
 
 static const char *wanted_name(void)

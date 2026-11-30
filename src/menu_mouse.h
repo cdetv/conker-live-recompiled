@@ -26,6 +26,8 @@ int menu_mouse_on(void);
 void menu_mouse_draw(unsigned w, unsigned h);
 /* A controller button was pressed: the pointer hides until the mouse moves. */
 void menu_mouse_pad_used(void);
+/* The last press or move was a controller's (not a key, the mouse or a touch). */
+int menu_mouse_pad_last(void);
 /* Window thread, from the overlay's message hook while no menu of ours has
  * the keys: the profile name keyboard (step 5d) takes typing keys (letters
  * and every key that makes a character, Backspace, Enter, Esc, left / right)

@@ -1427,7 +1427,8 @@ static struct {
     int ours;                   /* 1 added by us, 2 let go, unload pending */
     uint32_t level;
     ULONGLONG primed_at;
-} s_sb[SOUND_BANK_N] = { { "sfx_X", -2 }, { "sfx_lv_itswar", -2 }, { "hd_sfx", -2 } };
+} s_sb[SOUND_BANK_N] = { { "sfx_X", -2 }, { "sfx_lv_itswar", -2 }, { "hd_sfx", -2 },
+                         { "hd_sfx_looped", -2 } };
 
 int conker_SoundBank(int which, int want)
 {
@@ -1444,6 +1445,13 @@ int conker_SoundBank(int which, int want)
         return 0;
     if (s_sb[which].ours && s_sb[which].level != level) {
         fprintf(stderr, "[CHEATSND] bank %s forgotten (level change)\n", s_sb[which].name);
+        s_sb[which].ours = 0;
+    }
+    /* A load of the same level took our count away too (Pub Crawl's walk loads
+     * level 0x1D again: a bank loaded at boot was gone in the walk, to-do 305):
+     * count 0 while we think it ours = forgotten, so it is loaded again. */
+    if (s_sb[which].ours == 1 && !MEM32(b + 0x18u)) {
+        fprintf(stderr, "[CHEATSND] bank %s forgotten (a load let it go)\n", s_sb[which].name);
         s_sb[which].ours = 0;
     }
     if (want) {

@@ -29,6 +29,12 @@
 .PARAMETER Process
     Process whose main window to use (default conker). xemu's
     OpenGL window screenshots black with PrintWindow.
+.PARAMETER Id
+    Process id of the game to use (the pid a start script prints). Without
+    it, several conker.exe can run at once (a side branch's worktree in
+    .claude\worktrees\ testing while main tests): the script takes a game
+    started from its own checkout (not a worktree inside it), else one from
+    outside this repo and its worktrees, never another checkout's game.
 #>
 param(
     [string]$Keys = "",
@@ -37,7 +43,8 @@ param(
     [string]$Shot = "",
     [int]$DelayMs = 150,
     [int]$HoldMs = 60,
-    [string]$Process = "conker"   # e.g. xemu for a screenshot of the emulator
+    [string]$Process = "conker",  # e.g. xemu for a screenshot of the emulator
+    [int]$Id = 0                  # this game's pid (side-branch worktrees: always pass it)
 )
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
 using System;
@@ -63,7 +70,19 @@ public static class GW {
 "@
 # The process's main window. FindWindow by class does not work from here:
 # PowerShell passes $null for a string as "", not NULL.
-$p = Get-Process $Process -ErrorAction SilentlyContinue | Select-Object -First 1
+$all = @(Get-Process $Process -ErrorAction SilentlyContinue)
+if ($Id) {
+    $p = $all | Where-Object { $_.Id -eq $Id } | Select-Object -First 1
+} else {
+    # Own checkout first (not a worktree inside it), else a game from outside this repo and its
+    # worktrees: never another checkout's test game (side branches test beside main, 2026-11-28).
+    $root = (Resolve-Path "$PSScriptRoot\..").Path.TrimEnd('\') + '\'
+    $fam = if ($root -match '^(.*\\)\.claude\\worktrees\\[^\\]+\\$') { $Matches[1] } else { $root }
+    $under = { param($q, $dir) $q.Path -and $q.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) }
+    $own = @($all | Where-Object { (& $under $_ $root) -and $_.Path.Substring($root.Length) -notlike '.claude\worktrees\*' })
+    $out = @($all | Where-Object { -not (& $under $_ $fam) })
+    $p = if ($own.Count) { $own[0] } elseif ($out.Count) { $out[0] } else { $null }
+}
 $h = if ($p) { $p.MainWindowHandle } else { [IntPtr]::Zero }
 if ($h -eq [IntPtr]::Zero) { Write-Output "no game window"; exit 1 }
 foreach ($k in ($Keys -split ',' | Where-Object { $_ })) {

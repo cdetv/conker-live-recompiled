@@ -44,6 +44,11 @@ void ui_text_english(int on);
 /* The language now shown: "" English, else "de", "fr", "es", "it", "ja". */
 const char *ui_text_code(void);
 
+/* en in the language code ("de", ...; "" or a missing line = en itself), whatever the
+ * menu language is: for the game's own pages, drawn in the game's language (to-do 298).
+ * The pointer lasts to the end. Not thread safe: the game thread only. */
+const char *ui_text_in(const char *code, const char *en);
+
 /* Whether a Japanese font was found (set by the overlay at start); without
  * one Japanese shows in English. */
 void ui_text_set_japanese_font(int found);

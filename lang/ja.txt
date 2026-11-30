@@ -176,6 +176,9 @@ ja: カメラ ズームアウト(アンロックカメラ)
 en: D-pad up + right stick down
 ja: 方向パッド上 + 右スティック下
 
+en: Interact (Pub Crawl)
+ja: 調べる(はしご酒)
+
 en: Pause
 ja: ポーズ
 
@@ -518,6 +521,9 @@ ja: 30 fps(オリジナル)
 en: Same as Text language
 ja: テキスト言語と同じ
 
+en: Screen
+ja: 画面
+
 en: Display mode
 ja: 表示モード
 
@@ -533,14 +539,14 @@ ja: 切 = オリジナル(フレームレートが落ちると速くなる)
 en: VSync
 ja: VSync
 
+en: HDR
+ja: HDR
+
 en: Off
 ja: 切
 
 en: On (HDR10)
 ja: 入(HDR10)
-
-en: HDR
-ja: HDR
 
 en: HDR10: the brightest parts of the 3D picture (sun, lamps, gunfire, glints) shine brighter than white, while the HUD, text and menus stay at the paper white. Needs Windows HDR on for the monitor
 ja: HDR10:3D画面のいちばん明るい部分(太陽・ランプ・銃火・きらめき)が白より明るく光り、HUD・文字・メニューはペーパーホワイトのまま。モニターでWindowsのHDRがオンになっている必要があります
@@ -572,50 +578,14 @@ ja: ハイライトの伸張
 en: Back to the default (50 %)
 ja: デフォルトに戻す(50 %)
 
-en: Text language
-ja: テキスト言語
-
-en: Voices are English in every language
-ja: ボイスはどの言語でも英語です
-
-en: Menu language
-ja: メニュー言語
-
-en: The language of this port's own menus: F2, F3, photo mode and the F1 line (the game's own menus follow Text language)
-ja: このポートの独自メニューの言語:F2、F3、フォトモード、F1の行(ゲーム本来のメニューはテキスト言語に従います)
-
-en: No Japanese font found in Windows: shown in English
-ja: Windowsに日本語フォントが見つかりません:英語で表示します
-
-en: On screen
-ja: 画面表示
+en: HUD
+ja: HUD
 
 en: Hide HUD
 ja: HUDを隠す
 
 en: Energy, lives, money, the counters and the weapon sight hidden while playing
 ja: プレイ中、エネルギー、ライフ、お金、カウンター、武器の照準を隠します
-
-en: Hide Speech Bubbles
-ja: 吹き出しを隠す
-
-en: Speech bubbles hidden, in cutscenes and in play (photo mode's HUD key hides them anyway)
-ja: カットシーンでもプレイ中でも吹き出しを隠します(フォトモードのHUDキーでも隠れます)
-
-en: Auto (wider than 4:3)
-ja: 自動(4:3より横長)
-
-en: On
-ja: 入
-
-en: Off (original)
-ja: 切(オリジナル)
-
-en: Wide Speech Bubbles
-ja: 横長の吹き出し
-
-en: Speech bubbles up to 27 letters wide and 6 lines tall, so a long line shows at once instead of scrolling (the original: 20 letters, 4 lines). Auto: while the picture is wider than 4:3. From the next bubble
-ja: 吹き出しを最大6行(日本語以外のテキストは1行27文字まで)にし、長いセリフをスクロールせずに一度に表示します(オリジナル:4行、20文字)。自動:画面が4:3より横長のとき。次の吹き出しから
 
 en: Correct
 ja: 正しい形
@@ -638,12 +608,6 @@ ja: HUDの配置
 en: Back to the default (100 %: the screen's edges; 0 %: the 4:3 area in the middle)
 ja: デフォルトに戻す(100 %:画面の端、0 %:中央の4:3の範囲)
 
-en: Bubble Shape
-ja: 吹き出しの形
-
-en: On a picture wider than 4:3: speech bubbles in their original shape instead of stretched to the picture's width
-ja: 4:3より横長の画面で、吹き出しを画面の幅に引き伸ばさず、元の形で表示します
-
 en: Pause Screen
 ja: ポーズ画面
 
@@ -655,6 +619,57 @@ ja: 文字とボタンをくっきり表示
 
 en: The game's letters and button pictures made sharper on this PC from your own game files. Texture packs you turn on still win
 ja: ゲームの文字とボタンの画像を、このPCでお手持ちのゲームファイルからくっきりと作り直します。有効にしたテクスチャパックが引き続き優先されます
+
+en: Speech bubbles
+ja: 吹き出し
+
+en: Hide Speech Bubbles
+ja: 吹き出しを隠す
+
+en: Speech bubbles hidden, in cutscenes and in play (photo mode's HUD key hides them anyway)
+ja: カットシーンでもプレイ中でも吹き出しを隠します(フォトモードのHUDキーでも隠れます)
+
+en: Auto (wider than 4:3)
+ja: 自動(4:3より横長)
+
+en: On
+ja: 入
+
+en: Off (original)
+ja: 切(オリジナル)
+
+en: Wide Speech Bubbles
+ja: 横長の吹き出し
+
+en: Speech bubbles up to 27 letters wide and 6 lines tall, so a long line shows at once instead of scrolling (the original: 20 letters, 4 lines). Auto: while the picture is wider than 4:3. From the next bubble
+ja: 吹き出しを最大6行(日本語以外のテキストは1行27文字まで)にし、長いセリフをスクロールせずに一度に表示します(オリジナル:4行、20文字)。自動:画面が4:3より横長のとき。次の吹き出しから
+
+en: Bubble Shape
+ja: 吹き出しの形
+
+en: On a picture wider than 4:3: speech bubbles in their original shape instead of stretched to the picture's width
+ja: 4:3より横長の画面で、吹き出しを画面の幅に引き伸ばさず、元の形で表示します
+
+en: Language
+ja: 言語
+
+en: Text language
+ja: テキスト言語
+
+en: Voices are English in every language
+ja: ボイスはどの言語でも英語です
+
+en: Menu language
+ja: メニュー言語
+
+en: The language of this port's own menus: F2, F3, photo mode and the F1 line (the game's own menus follow Text language)
+ja: このポートの独自メニューの言語:F2、F3、フォトモード、F1の行(ゲーム本来のメニューはテキスト言語に従います)
+
+en: No Japanese font found in Windows: shown in English
+ja: Windowsに日本語フォントが見つかりません:英語で表示します
+
+en: On screen
+ja: 画面表示
 
 en: Speedrun Timer
 ja: スピードランタイマー
@@ -793,6 +808,9 @@ ja: アップデート(オリジナルの見た目、滑らか)
 en: Cinematic (stronger, bokeh)
 ja: シネマティック(強め、ボケ)
 
+en: Quality
+ja: クオリティ
+
 en: Render scale
 ja: レンダースケール
 
@@ -814,20 +832,26 @@ ja: %ux%u で描画中
 en: Upscaler (render scale below 1x)
 ja: アップスケーラー(レンダースケール 1x 未満)
 
+en: Anti-aliasing
+ja: アンチエイリアス
+
+en: Sharpening
+ja: シャープネス
+
+en: Back to the default (100 %)
+ja: デフォルトに戻す(100 %)
+
 en: Texture filtering
 ja: テクスチャフィルタリング
 
-en: Anti-aliasing
-ja: アンチエイリアス
+en: Lighting & shadows
+ja: ライティングと影
 
 en: Shadows
 ja: 影
 
 en: Shadow softness
 ja: 影のやわらかさ
-
-en: Back to off (0 %: as sharp as Shadows draws them)
-ja: 切に戻す(0 %:影の設定どおりのシャープさ)
 
 en: Smooth world shadows
 ja: なめらかなワールドの影
@@ -856,6 +880,9 @@ ja: キャラクターのピクセル単位ライティング
 en: Light and shadow on characters worked out per pixel: no light edges crawling along tails and arms; soft edges on the shadows characters cast on each other. Off = as the original
 ja: キャラクターの光と影をピクセル単位で計算します。しっぽや腕を光の境目が這うように動くことがなくなり、キャラクター同士が落とす影の縁がやわらかくなります。切 = オリジナルのまま
 
+en: Brightness & colour
+ja: 明るさと色
+
 en: Back to the original (1.00)
 ja: オリジナルに戻す(1.00)
 
@@ -874,11 +901,8 @@ ja: 黒レベル
 en: Back to the original (0 %)
 ja: オリジナルに戻す(0 %)
 
-en: Sharpening
-ja: シャープネス
-
-en: Back to off (0 %)
-ja: 切に戻す(0 %)
+en: Screen effects
+ja: 画面効果
 
 en: Glow (the game's own)
 ja: グロー(ゲーム本来のもの)
@@ -892,12 +916,6 @@ ja: フォグ
 en: The distance fog that fades far scenery into the level's colour. Off = far scenery as clear as near (the level's far end may show). Under water, Underwater Fog decides
 ja: 遠くの景色をレベルの色に溶け込ませる距離フォグ。切 = 遠くも近くと同じくくっきり(レベルの端が見えることがあります)。水中は水中フォグで決まります
 
-en: Underwater Fog
-ja: 水中フォグ
-
-en: The murky water colour while the camera is under water. Off = clear water
-ja: カメラが水中にあるときの濁った水の色。切 = 澄んだ水
-
 en: Haze
 ja: もや
 
@@ -910,17 +928,80 @@ ja: ビネット
 en: The dark corners round the picture in some levels. Off = the picture as bright at the edges as in the middle
 ja: 一部のレベルで画面の周囲が暗くなる効果。切 = 端も中央と同じ明るさ
 
+en: Camera motion blur
+ja: カメラのモーションブラー
+
+en: Blurs the picture during quick camera turns, as a film camera would; slow turns and the middle of the screen stay sharp. Not in the main menu, photo mode or split screen. Costs some GPU time while turning. Off = as the original
+ja: カメラをすばやく回したときに、映画用カメラのように画面をぼかします。ゆっくりした回転と画面の中央はくっきりしたままです。メインメニュー、フォトモード、画面分割では使われません。回転中はGPU負荷が少し増えます。切 = オリジナルのまま
+
+en: Motion blur strength
+ja: モーションブラーの強さ
+
+en: Water
+ja: 水
+
+en: Clear (the bed shows where it is shallow)
+ja: クリア(浅い所は底が見える)
+
+en: Ultra Clear (you see deep into the water)
+ja: ウルトラクリア(水の奥まで見える)
+
+en: Half (softer, faster)
+ja: 半分(やわらかめ、高速)
+
+en: Full (sharpest)
+ja: フル(最も鮮明)
+
+en: How water looks. Clear: you see the bed sharply where the water is shallow; deep water keeps its colour. Sewage, slime and prune juice get clearer the same way. Ultra Clear: you see much deeper into the water. Rivers, lakes and the sea get fine ripples that drift with the current (stronger with Ultra Clear)
+ja: 水の見た目。クリア:浅い所では底がくっきり見え、深い所は元の色のまま。下水・スライム・プルーンジュースも同じように澄んで見える。ウルトラクリア:水のずっと奥まで見える。川・湖・海には流れに乗って動く細かなさざ波が立つ(ウルトラクリアではより強く)
+
+en: Water detail
+ja: 水の詳細度
+
+en: With Clear or Ultra Clear: the picture of the bed under the water and fluids at full size or half. Half is softer and faster on a weak graphics card
+ja: クリアまたはウルトラクリア時:水やほかの液体の下の底の画像をフルサイズか半分で描きます。半分はやわらかめで、性能の低いグラフィックスカードでも速くなります
+
+en: Ripples
+ja: 波紋
+
+en: With Clear or Ultra Clear: rings spread on the water round Conker and other characters as they swim, wade or jump in, and where drops land
+ja: クリアまたはウルトラクリア時:コンカーやほかのキャラクターが泳いだり、水の中を歩いたり、飛び込んだりした所と、しずくが落ちた所に水面の波紋が広がります
+
 en: Screen drops
 ja: 画面の水滴
 
 en: Water and blood drops on the screen and the streaks they leave. Off = a clean screen
 ja: 画面につく水や血のしずくと、その跡。切 = きれいな画面
 
-en: Stretch FMV
-ja: FMVを引き伸ばす
+en: Underwater Fog
+ja: 水中フォグ
 
-en: The movies (boot intro, idle demo, multiplayer briefings) stretched to the window. Off = their own 4:3 shape with black bars at the sides. Story cutscenes: Cutscenes in 4:3
-ja: ムービー(起動イントロ、アイドルデモ、マルチプレイヤーのブリーフィング)をウィンドウに合わせて引き伸ばします。切 = 本来の4:3で、左右に黒帯が入ります。ストーリーのカットシーン:4:3カットシーン
+en: The murky water colour while the camera is under water. Off = clear water
+ja: カメラが水中にあるときの濁った水の色。切 = 澄んだ水
+
+en: Underwater Shimmer
+ja: 水中のゆらぎ
+
+en: The shimmering haze round Conker under water, which shows as a band at eye level. Off = a clear view under water
+ja: 水中のConker周りのゆらめくもや。目の高さに帯として見えます。切 = 水中でクリアな視界
+
+en: Poo Tint
+ja: ウンチの色
+
+en: Under the poo after the Bull fight, the haze is brown to match instead of a blue band. Off = the original. Normal water is never changed. Needs Underwater Shimmer on
+ja: Bull戦のあと、ウンチの中では青い帯ではなく、茶色のもやになります。切 = オリジナル。通常の水は変わりません。水中のゆらぎが入であることが必要です
+
+en: Cutscenes & movies
+ja: カットシーンとムービー
+
+en: Cutscenes in 4:3
+ja: 4:3カットシーン
+
+en: Story cutscenes in the original 4:3 shape with black bars at the sides. Off = they fill the window as gameplay does
+ja: ストーリーのカットシーンを本来の4:3で表示し、左右に黒帯が入ります。切 = ゲームプレイと同じくウィンドウいっぱいに表示
+
+en: Cutscene blur
+ja: カットシーンのぼかし
 
 en: Original (plain stretch, soft)
 ja: オリジナル(シンプルな引き伸ばし、ソフト)
@@ -931,29 +1012,14 @@ ja: ムービーのアップスケール
 en: How the movies (boot intro, idle demo, multiplayer briefings) are enlarged to the window. AMD FSR 1: sharper edges and smooth colour edges. Original: the original's plain stretch, softer. Story cutscenes are drawn by the game and stay as they are
 ja: ムービー(起動イントロ、アイドルデモ、マルチプレイヤーのブリーフィング)をウィンドウに拡大する方法。AMD FSR 1:輪郭がよりシャープになり、色の境目もなめらかになります。オリジナル:本来のシンプルな引き伸ばしで、よりソフト。ストーリーのカットシーンはゲームが描画するため、そのままです
 
-en: Cutscenes in 4:3
-ja: 4:3カットシーン
+en: Stretch FMV
+ja: FMVを引き伸ばす
 
-en: Story cutscenes in the original 4:3 shape with black bars at the sides. Off = they fill the window as gameplay does
-ja: ストーリーのカットシーンを本来の4:3で表示し、左右に黒帯が入ります。切 = ゲームプレイと同じくウィンドウいっぱいに表示
+en: The movies (boot intro, idle demo, multiplayer briefings) stretched to the window. Off = their own 4:3 shape with black bars at the sides. Story cutscenes: Cutscenes in 4:3
+ja: ムービー(起動イントロ、アイドルデモ、マルチプレイヤーのブリーフィング)をウィンドウに合わせて引き伸ばします。切 = 本来の4:3で、左右に黒帯が入ります。ストーリーのカットシーン:4:3カットシーン
 
-en: Underwater Shimmer
-ja: 水中のゆらぎ
-
-en: The shimmering haze round Conker under water, which shows as a band at eye level. Off = a clear view under water
-ja: 水中のConker周りのゆらめくもや。目の高さに帯として見えます。切 = 水中でクリアな視界
-
-en: Cutscene blur
-ja: カットシーンのぼかし
-
-en: Camera motion blur
-ja: カメラのモーションブラー
-
-en: Blurs the picture during quick camera turns, as a film camera would; slow turns and the middle of the screen stay sharp. Not in the main menu, photo mode or split screen. Costs some GPU time while turning. Off = as the original
-ja: カメラをすばやく回したときに、映画用カメラのように画面をぼかします。ゆっくりした回転と画面の中央はくっきりしたままです。メインメニュー、フォトモード、画面分割では使われません。回転中はGPU負荷が少し増えます。切 = オリジナルのまま
-
-en: Motion blur strength
-ja: モーションブラーの強さ
+en: Retro
+ja: レトロ
 
 en: CRT / scanlines
 ja: CRT / スキャンライン
@@ -1089,23 +1155,29 @@ en: Silence sound while paused
 ja: ポーズ中は音を消す
 
 ## fixes_tab
-en: Uncensored
-ja: 無修正
+en: Camera
+ja: カメラ
 
-en: Uncensored audio
-ja: 無修正オーディオ
+en: Unlocked Camera
+ja: アンロックカメラ
 
-en: Cutscene voices and songs without the bleeps (decensor patch). Changes when the game is started again
-ja: カットシーンのボイスと歌のピー音をなくします(デセンサーパッチ)。ゲームの再起動後に反映されます
+en: Single player: tilt the camera from straight down on Conker to looking up, zoom smoothly with the mouse wheel or D-pad up + right stick, and reset it with the zoom button (right stick click / V). Off: the original camera, where the zoom button switches between near and far
+ja: シングルプレイヤー:カメラをConkerの真上から見上げる角度まで傾け、マウスホイールまたは方向パッド上 + 右スティックで滑らかにズームし、ズームボタン(右スティック押し込み / V)でリセットします。切:オリジナルのカメラで、ズームボタンが近景と遠景を切り替えます
 
-en: Uncensored text
-ja: 無修正テキスト
+en: %%.0f° (%.0f° across)
+ja: %%.0f° (横 %.0f°)
 
-en: Subtitles and other text without the censoring (decensor patch). Changes from the next level that loads
-ja: 字幕などのテキストの検閲をなくします(デセンサーパッチ)。次にロードされるレベルから反映されます
+en: Field of view
+ja: 視野角
 
-en: Needs the decensor patch in a "decensor" folder next to the game (or paths.decensor_dir in settings.ini)
-ja: ゲームの隣の「decensor」フォルダにデセンサーパッチが必要です(またはsettings.iniのpaths.decensor_dir)
+en: Back to the original (50°)
+ja: オリジナルに戻す(50°)
+
+en: Over-the-Shoulder Camera
+ja: 肩越しカメラ
+
+en: The camera zoom button (right stick click, V) switches between the normal camera and over the shoulder, with nothing out or the bat / frying pan out; drawing them never changes the view. Over the shoulder with nothing out the camera stays behind Conker and the right stick or mouse turn him. The Unlocked Camera's reset on that button is off
+ja: カメラのズームボタン(右スティック押し込み、V)で、通常のカメラと肩越し視点を切り替えます。何も持っていないときも、バット / フライパンを出しているときも使えます。武器を出しても視点は変わりません。何も持たずに肩越し視点のときは、カメラがConkerの後ろに留まり、右スティックかマウスでConkerの向きを変えます。このボタンでのアンロックカメラのリセットは切になります
 
 en: Cutscenes
 ja: カットシーン
@@ -1125,41 +1197,8 @@ ja: ゲームがスキップを許可しないシーンは、スキップボタ�
 en: The hold-to-skip ring drawn as Conker's curled-up tail
 ja: 長押しスキップのリングを、Conkerの丸まったしっぽで表示
 
-en: Camera
-ja: カメラ
-
-en: Unlocked Camera
-ja: アンロックカメラ
-
-en: Single player: tilt the camera from straight down on Conker to looking up, zoom smoothly with the mouse wheel or D-pad up + right stick, and reset it with the zoom button (right stick click / V). Off: the original camera, where the zoom button switches between near and far
-ja: シングルプレイヤー:カメラをConkerの真上から見上げる角度まで傾け、マウスホイールまたは方向パッド上 + 右スティックで滑らかにズームし、ズームボタン(右スティック押し込み / V)でリセットします。切:オリジナルのカメラで、ズームボタンが近景と遠景を切り替えます
-
-en: %%.0f° (%.0f° across)
-ja: %%.0f° (横 %.0f°)
-
-en: Field of view
-ja: 視野角
-
-en: Back to the original (50°)
-ja: オリジナルに戻す(50°)
-
-en: Main Menu Speed
-ja: メインメニューの速度
-
-en: Above 60 fps the main menu turns between its boards and zooms into them at the original speed (off: faster, twice as fast at 120)
-ja: 60 fps超でも、メインメニューのボード間の回転とズームがオリジナルの速度になります(切:速くなり、120では2倍)
-
-en: Sub-menu Speed
-ja: サブメニューの速度
-
-en: Above 60 fps game select and the chapter list fade at the original speed (off: faster, twice as fast at 120)
-ja: 60 fps超でも、ゲーム選択とチャプター一覧のフェードがオリジナルの速度になります(切:速くなり、120では2倍)
-
-en: Idle Demo
-ja: アイドルデモ
-
-en: The demo movie after about 2 minutes on the main menu without a press, as the original (off: it never starts)
-ja: メインメニューで約2分間何も押さないとデモムービーが流れます。オリジナルと同じ(切:流れません)
+en: Main menu
+ja: メインメニュー
 
 en: Skip Intro
 ja: イントロをスキップ
@@ -1173,11 +1212,26 @@ ja: ウォークインをスキップ
 en: With Skip Intro: no walk into the bar either, straight to the menu as when the movie is skipped (off: Conker walks in). From the next start
 ja: イントロをスキップと併用:バーへの入場もなく、ムービーをスキップしたときと同じようにすぐメニューへ(切:Conkerが歩いて入ります)。次回起動から
 
-en: Loading Screen
-ja: ロード画面
+en: Idle Demo
+ja: アイドルデモ
 
-en: The game's loading screen while a level loads (off: black, then the level fades in). From the next load
-ja: レベルのロード中にゲームのロード画面を表示します(切:黒画面のあと、レベルがフェードイン)。次のロードから
+en: The demo movie after about 2 minutes on the main menu without a press, as the original (off: it never starts)
+ja: メインメニューで約2分間何も押さないとデモムービーが流れます。オリジナルと同じ(切:流れません)
+
+en: Main Menu Speed
+ja: メインメニューの速度
+
+en: Above 60 fps the main menu turns between its boards and zooms into them at the original speed (off: faster, twice as fast at 120)
+ja: 60 fps超でも、メインメニューのボード間の回転とズームがオリジナルの速度になります(切:速くなり、120では2倍)
+
+en: Sub-menu Speed
+ja: サブメニューの速度
+
+en: Above 60 fps game select and the chapter list fade at the original speed (off: faster, twice as fast at 120)
+ja: 60 fps超でも、ゲーム選択とチャプター一覧のフェードがオリジナルの速度になります(切:速くなり、120では2倍)
+
+en: Loading
+ja: ロード
 
 en: Fast Load
 ja: 高速ロード
@@ -1185,11 +1239,29 @@ ja: 高速ロード
 en: Loads don't wait for the old music to fade out, so a load from the main menu takes about half a second instead of 3 or more; the music stops at once when a load starts (off: the original wait). From the next load
 ja: ロード時に古いBGMのフェードアウトを待たないため、メインメニューからのロードが3秒以上ではなく約0.5秒で済みます。ロード開始時にBGMはすぐ止まります(切:オリジナルの待ち時間)。次のロードから
 
-en: Poo Fix
-ja: ウンチ修正
+en: Loading Screen
+ja: ロード画面
 
-en: Under the poo after the Bull fight, the haze is brown to match instead of a blue band. Off = the original. Normal water is never changed. Needs Underwater Shimmer (Picture) on
-ja: Bull戦のあと、ウンチの中では青い帯ではなく、茶色のもやになります。切 = オリジナル。通常の水は変わりません。水中のゆらぎ(画質)が入であることが必要です
+en: The game's loading screen while a level loads (off: black, then the level fades in). From the next load
+ja: レベルのロード中にゲームのロード画面を表示します(切:黒画面のあと、レベルがフェードイン)。次のロードから
+
+en: Uncensored
+ja: 無修正
+
+en: Uncensored audio
+ja: 無修正オーディオ
+
+en: Cutscene voices and songs without the bleeps (decensor patch). Changes when the game is started again
+ja: カットシーンのボイスと歌のピー音をなくします(デセンサーパッチ)。ゲームの再起動後に反映されます
+
+en: Uncensored text
+ja: 無修正テキスト
+
+en: Subtitles and other text without the censoring (decensor patch). Changes from the next level that loads
+ja: 字幕などのテキストの検閲をなくします(デセンサーパッチ)。次にロードされるレベルから反映されます
+
+en: Needs the decensor patch in a "decensor" folder next to the game (or paths.decensor_dir in settings.ini)
+ja: ゲームの隣の「decensor」フォルダにデセンサーパッチが必要です(またはsettings.iniのpaths.decensor_dir)
 
 en: Above 30 fps tails, ragdolls and cloth move at the original speed (off: faster, 4x as fast at 120)
 ja: 30 fps超でも、しっぽ、ラグドール、布がオリジナルの速度で動きます(切:速くなり、120では4倍)
@@ -1232,6 +1304,12 @@ ja: イージー
 en: Options that change the game itself. All off by default, as the original; nothing here is kept in your saves
 ja: ゲームそのものを変えるオプションです。すべて初期設定は切(オリジナルどおり)で、ここの設定はセーブデータに保存されません
 
+en: Pub Crawl
+ja: はしご酒
+
+en: Walk drunk Conker round the pub instead of the menu's boards: each board's page opens at its door or spot (the closet, the Xbox Live stairs, the toilet, the hall, the fireplace and the window). From the next start
+ja: メニューのボードの代わりに、酔ったConkerでパブを歩き回ります。各ボードのページはそのドアや場所で開きます(物置、Xbox Liveの階段、トイレ、廊下、暖炉、窓)。次回起動から
+
 en: Melee
 ja: 近接攻撃
 
@@ -1247,23 +1325,17 @@ ja: 猶予つきコンボ
 en: A bat or frying-pan press made a little too early waits for its moment instead of breaking the combo
 ja: バットやフライパンを少し早く押しても、コンボが途切れずにちょうどよいタイミングまで待ちます
 
-en: Fast Weapon Draw
-ja: 武器の高速出し入れ
-
-en: Every weapon comes out and goes away 2.5 times as fast (the bat is in hand in about half a second instead of over a second)
-ja: すべての武器を2.5倍の速さで出し入れします(バットは1秒以上かかるところ、約0.5秒で手に持ちます)
-
-en: Camera Switch
-ja: カメラ切り替え
-
-en: The camera zoom button (right stick click, V) switches between the normal camera and over the shoulder, with nothing out or the bat / frying pan out; drawing them never changes the view. Over the shoulder with nothing out the camera stays behind Conker and the right stick or mouse turn him. The Unlocked Camera's reset on that button is off
-ja: カメラのズームボタン(右スティック押し込み、V)で、通常のカメラと肩越し視点を切り替えます。何も持っていないときも、バット / フライパンを出しているときも使えます。武器を出しても視点は変わりません。何も持たずに肩越し視点のときは、カメラがConkerの後ろに留まり、右スティックかマウスでConkerの向きを変えます。このボタンでのアンロックカメラのリセットは切になります
-
 en: Swing While Jumping
 ja: ジャンプ中スイング
 
 en: The bat or frying pan swings during a jump too (attack with it out; with Free Swing on, its button takes it out, swings and puts it away in the air). The jump keeps its arc
 ja: ジャンプ中もバットかフライパンを振れます(武器を出して攻撃。フリースイングが入なら、そのボタンで空中で武器を出し、振って、しまいます)。ジャンプの軌道は変わりません
+
+en: Fast Weapon Draw
+ja: 武器の高速出し入れ
+
+en: Every weapon comes out and goes away 2.5 times as fast (the bat is in hand in about half a second instead of over a second)
+ja: すべての武器を2.5倍の速さで出し入れします(バットは1秒以上かかるところ、約0.5秒で手に持ちます)
 
 en: Unload Reloaded
 ja: Unload Reloaded
@@ -1286,6 +1358,12 @@ ja: カットシーンを合わせる
 en: The training's weapon scenes match the weapon. Bat: no frying-pan line in the weapon rack scene, and the gargoyle scene starts at the uppercut. Frying Pan: the gargoyle scene goes from his first line straight to the uppercut. From the next cutscene
 ja: トレーニングの武器のシーンが武器に合わせて変わります。バット:武器ラックのシーンでフライパンのセリフがなく、ガーゴイルのシーンはアッパーカットから始まります。フライパン:ガーゴイルのシーンは最初のセリフからアッパーカットへ直接つながります。次のカットシーンから
 
+en: Free Swing
+ja: フリースイング
+
+en: The controller's Reload button (X) or the keyboard's Attack key (Mouse 1) takes the bat or frying pan out and swings at once; it goes away as soon as the swinging is over. The camera stays free
+ja: コントローラのリロードボタン(X)またはキーボードの攻撃キー(Mouse 1)で、バットかフライパンを出してすぐに振ります。振り終わるとすぐにしまいます。カメラは自由なままです
+
 en: Milk Fix
 ja: ミルク修正
 
@@ -1297,12 +1375,6 @@ ja: 鍵ゴブリングなし
 
 en: In the training cave the key hops out after the frying-pan tutorial: no goblins (as the original N64 game). Changes at once until the goblins have come out
 ja: トレーニングの洞窟で、フライパンのチュートリアルのあとに鍵が跳び出します。ゴブリンは出ません(オリジナルのN64版と同じ)。ゴブリンが出てくるまではすぐに反映されます
-
-en: Free Swing
-ja: フリースイング
-
-en: The controller's Reload button (X) or the keyboard's Attack key (Mouse 1) takes the bat or frying pan out and swings at once; it goes away as soon as the swinging is over. The camera stays free
-ja: コントローラのリロードボタン(X)またはキーボードの攻撃キー(Mouse 1)で、バットかフライパンを出してすぐに振ります。振り終わるとすぐにしまいます。カメラは自由なままです
 
 en: Which texture packs are on, and their order
 ja: どのテクスチャパックをオンにするかと、その順番
@@ -1546,9 +1618,6 @@ ja: マウス(見回し)
 
 en: Sensitivity left and right
 ja: 左右の感度
-
-en: Back to the default (100 %)
-ja: デフォルトに戻す(100 %)
 
 en: Sensitivity up and down
 ja: 上下の感度
@@ -2075,6 +2144,10 @@ ja: 潜る
 
 en: Launch
 ja: 飛び立つ
+
+## qp_words
+en: Do you want to\nclose the game?
+ja: ゲームを\n終了しますか?
 
 ## settings.c
 en: How the game is shown: windowed (a window), borderless (default; a\nwindow without a frame covering the monitor: instant Alt+Tab) or\nfullscreen (exclusive full screen: the game takes the monitor at its\nown resolution and refresh rate; Alt+Tab takes a moment). F11 or\nAlt+Enter switches between it and a window in the game. Applies at\nonce.
@@ -3299,5 +3372,38 @@ ja: ディスクイメージが途中で終わっています。壊れている�
 
 
 ## no longer in the code (kept for their translations)
+en: Interact (Pub Menu)
+ja: 調べる(パブメニュー)
+
+en: Back to off (0 %: as sharp as Shadows draws them)
+ja: 切に戻す(0 %:影の設定どおりのシャープさ)
+
+en: Back to off (0 %)
+ja: 切に戻す(0 %)
+
+en: Pub Menu
+ja: パブメニュー
+
+en: Poo Fix
+ja: ウンチ修正
+
+en: Under the poo after the Bull fight, the haze is brown to match instead of a blue band. Off = the original. Normal water is never changed. Needs Underwater Shimmer (Picture) on
+ja: Bull戦のあと、ウンチの中では青い帯ではなく、茶色のもやになります。切 = オリジナル。通常の水は変わりません。水中のゆらぎ(画質)が入であることが必要です
+
+en: Camera Switch
+ja: カメラ切り替え
+
+en: Chapters
+ja: チャプター
+
+en: Game 1
+ja: ゲーム1
+
+en: Game 2
+ja: ゲーム2
+
+en: Game 3
+ja: ゲーム3
+
 en: On a picture wider than 4:3: the HUD, speech bubbles and on-screen texts in their original shape instead of stretched to the picture's width
 ja: 4:3より横長の画面で、HUD・吹き出し・画面上の文字を画面の幅に引き伸ばさず、元の形で表示します

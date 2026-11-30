@@ -18,6 +18,7 @@
 #include "edit_save.h"
 #include "photo_mode.h"
 #include "settings.h"
+#include "warp.h"
 
 #define LEVEL     0x007FA1F8u
 #define MULTI     0x007819D5u
@@ -140,6 +141,8 @@ static const char *not_counted(void)
     if (MEM8(MULTI))
         return "multiplayer";
     if (MEM32(LEVEL) == 0x1Du && MEM32(FE_STATE) == 3u)
+        return "the main menu";
+    if (conker_PubWalkMode())           /* to-do 296: the Pub Menu's walk is the menu */
         return "the main menu";
     if (scene && !s_cutscenes)
         return "a cutscene (Time cutscenes off)";

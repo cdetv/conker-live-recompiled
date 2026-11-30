@@ -468,6 +468,28 @@ static const Option s_options[] = {
       "The murky water colour while the camera is under water (the game's\n"
       "fog under water): 1 = on as the original (default), 0 = off (clear\n"
       "water). Separate from fog, which is the fog above water." },
+    /* To-do 55 (0.8.0, step 2; user 2026-11-14 / -16 / -28: one choice,
+     * Original / Clear / Ultra Clear, ripples with step 4; Low original,
+     * Medium clear with the copy at half size, High clear and Ultra ultra
+     * at full size; the shore stays 0). */
+    { "picture", "water", OPT_CHOICE, "clear", "original", "RECOMP_WATER",
+      "original clear ultra",
+      "How water looks: original (as on the Xbox), clear (default: you see\n"
+      "the bed sharply where the water is shallow; deep water keeps its\n"
+      "colour) or ultra (Ultra Clear: you see much deeper into the water).\n"
+      "With clear and ultra, rivers, lakes and the sea get fine ripples that\n"
+      "drift with the current (stronger with ultra). Applies at once." },
+    { "picture", "water_detail", OPT_CHOICE, "full", "full",
+      "RECOMP_WATER_DETAIL", "half full",
+      "With clear water: the picture of the bed at full size (default) or\n"
+      "half (softer, faster on a weak graphics card). Applies at once." },
+    /* To-do 55 step 4 (user 2026-11-28: its own switch, Low / Medium off,
+     * High / Ultra on). */
+    { "picture", "water_ripples", OPT_BOOL, "1", "0", "RECOMP_WATER_RIPPLES",
+      NULL,
+      "With clear water: rings spread on the water round Conker and other\n"
+      "characters as they swim, wade or jump in, and where drops land:\n"
+      "1 = on (default), 0 = off. Applies at once." },
     { "picture", "screen_haze", OPT_BOOL, "1", "1", "RECOMP_SCREEN_HAZE", NULL,
       "The game's screen haze in some levels (a mist or colour wash over\n"
       "the whole view, e.g. the green gas in Chemical Warfare): 1 = on as\n"
@@ -502,9 +524,10 @@ static const Option s_options[] = {
       "window: 0 = they fill the window as gameplay does (default), 1 = in\n"
       "the original 4:3 shape with black bars at the sides." },
     { "picture", "poo_fix", OPT_BOOL, "1", "1", "RECOMP_POO_FIX", NULL,
-      "Under the poo after the Bull fight, that haze drawn brown to match\n"
-      "the poo instead of the original's blue band: 1 = on (default),\n"
-      "0 = the original. Normal water is never changed." },
+      "Poo Tint (F2 Graphics, under Underwater Shimmer; this key from its old\n"
+      "name, Poo Fix): under the poo after the Bull fight, that haze drawn\n"
+      "brown to match the poo instead of the original's blue band: 1 = on\n"
+      "(default), 0 = the original. Normal water is never changed." },
     { "picture", "cutscene_blur", OPT_CHOICE, "updated", "updated",
       "RECOMP_DOF", "off original updated cinematic",
       N_("Depth of field in cutscenes (the background or foreground out of\n"
@@ -644,6 +667,13 @@ static const Option s_options[] = {
     /* Extras (the Recomp Addons of 0.6.0; the tab's name, user 2026-11-23;
      * SPEC 10.4, addons.c): options that change the game itself, all off by
      * default (user 2026-11-16; docs/research/r4-0.6.0-addons-plan.md). */
+    /* To-do 296 (user 2026-11-28): the walkable main menu; "Pub Menu"
+     * (pub_menu, [display]) until to-do 299 (user 2026-11-29: Pub Crawl, in
+     * Extras). Never shipped under the old name, so no old line is read. */
+    { "extras", "pub_crawl", OPT_BOOL, "0", "0", "RECOMP_PUB_MENU", NULL,
+      "Pub Crawl: drunk Conker walks round the main menu's pub and opens the\n"
+      "menu's pages at its doors and spots: 1 = on, 0 = off (default; the\n"
+      "original menu). From the next start." },
     { "extras", "weapon", OPT_CHOICE, "both", "both", "RECOMP_WEAPON",
       "both bat pan",
       "Extras, the weapon Conker uses: both (default; as the game: the\n"
@@ -703,7 +733,8 @@ static const Option s_options[] = {
     /* The camera switch (to-do 42; off by default = the original, user
      * 2026-11-23; swing.c). */
     { "extras", "camera_switch", OPT_BOOL, "0", "0", "RECOMP_CAMERA_SWITCH", NULL,
-      "Extras, Camera Switch: 1 = the camera zoom button (right stick click, V)\n"
+      "Over-the-Shoulder Camera (F2 Fixes; this key and section from its old\n"
+      "name, Camera Switch): 1 = the camera zoom button (right stick click, V)\n"
       "switches between the normal camera and over the shoulder, with nothing\n"
       "out or the bat / frying pan out; drawing them never changes the view.\n"
       "Over the shoulder with nothing out the camera stays behind Conker and\n"
@@ -961,6 +992,9 @@ static const Option s_options[] = {
       "D-pad up held with the right stick up / down." },
     { "controls_story", "story_cam_zoom_out", OPT_KEY, "wheeldown", "wheeldown", NULL,
       NULL, NULL },
+    { "controls_story", "story_interact", OPT_KEY, "e", "e", NULL, NULL,
+      "Pub Crawl (F2 Extras): opens a page at its spot (the fireplace, the window).\n"
+      "On the controller X." },
     { "controls_story", "story_pause", OPT_KEY, "esc", "esc", NULL, NULL, NULL },
     { "controls_story", "story_back_button", OPT_KEY, "none", "none", NULL, NULL, NULL },
     { "controls_story", "story_dpad_up", OPT_KEY, "up", "up", NULL, NULL, NULL },
@@ -1175,6 +1209,11 @@ static const struct {
     { "ambient_occlusion",    { "0",        "0",       "1",      "1"       } },
     /* User 2026-11-25 (to-do 51): off only on Low. */
     { "per_pixel_lighting",   { "0",        "1",       "1",      "1"       } },
+    /* User 2026-11-16 / -28 (to-do 55): Ultra takes Ultra Clear (user
+     * 2026-11-28); Ripples (step 4) on High and Ultra (user 2026-11-28). */
+    { "water",                { "original", "clear",   "clear",  "ultra"   } },
+    { "water_detail",         { "half",     "half",    "full",   "full"    } },
+    { "water_ripples",        { "0",        "0",       "1",      "1"       } },
     { "cutscene_blur",        { "original", "updated", "updated", "updated" } },
     { "texture_filter",       { "original", "aniso4",  "aniso8", "aniso16" } },
     { "hrtf",                 { "0",        "1",       "1",      "1"       } },

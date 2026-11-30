@@ -2302,6 +2302,11 @@ int menu_mouse_on(void)
     return s_on != 0;
 }
 
+int menu_mouse_pad_last(void)
+{
+    return s_pad_last != 0;
+}
+
 void menu_mouse_pad_used(void)
 {
     InterlockedExchange(&s_pad_last, 1);

@@ -204,13 +204,14 @@ static int s_own_log;
  * can turn either on mid-session; a run that began without it kept every
  * conversation as recorded until a restart). --debug's blanket unlock alone
  * doesn't count: test runs on save copies would carve every start.
- * "pan" (Extras' Frying Pan, to-do 44), "milk" (the Milk Fix, to-do 45) and
- * "sharp" (the sharper text and buttons, to-do 53): always, so the options
- * work without a restart (user 2026-11-16: made at the first start whatever
- * the options). */
+ * "pan" (Extras' Frying Pan, to-do 44), "milk" (the Milk Fix, to-do 45),
+ * "pee" (the Pub Menu's peeing, to-do 296) and "sharp" (the sharper text and
+ * buttons, to-do 53): always, so the options work without a restart (user
+ * 2026-11-16: made at the first start whatever the options). */
 static int cache_feature_on(const char *feature)
 {
-    if (!strcmp(feature, "pan") || !strcmp(feature, "milk") || !strcmp(feature, "sharp"))
+    if (!strcmp(feature, "pan") || !strcmp(feature, "milk") || !strcmp(feature, "pee")
+        || !strcmp(feature, "sharp"))
         return 1;
     if (!strcmp(feature, "voice"))
         return cheat_unlocked_saved(CHEAT_MOUSE) || cheat_unlocked_saved(CHEAT_BEAR)

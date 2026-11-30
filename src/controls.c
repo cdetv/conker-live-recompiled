@@ -489,6 +489,10 @@ static const Action s_story[] = {
         N_("D-pad up + right stick up") }, { 0 } },
     { { "story_cam_zoom_out", N_("Camera zoom out (Unlocked Camera)"),
         N_("D-pad up + right stick down") }, { 0 } },
+    /* The Pub Menu's spots (to-do 296, user 2026-11-28: X / E at the fireplace
+     * and the window): no button of the game's; recomp_manual.c reads the
+     * keys in the walk (controls_interact), and the controller's X there. */
+    { { "story_interact", N_("Interact (Pub Crawl)"), "X" }, { 0 } },
     { { "story_pause", N_("Pause"), "Start" }, { XBOX_KBM_START }, 0, 0, PAD(PAUSE) },
     { { "story_back_button", N_("Back button"), "Back" }, { XBOX_KBM_BACK } },
     { { "story_dpad_up", N_("D-pad up"), N_("D-pad up") }, { XBOX_KBM_DPAD_UP } },
@@ -930,6 +934,13 @@ static volatile LONG64 s_zoom_key;
 static volatile LONG64 s_bat_aim_key[2];   /* toggle, hold */
 static volatile LONG s_sling_toggle;
 static volatile LONG64 s_cam_zoom_keys[2];
+static volatile LONG64 s_interact_keys;
+
+/* The Pub Menu's Interact keys (story_interact, to-do 296); any thread. */
+ControlKeys controls_interact(void)
+{
+    return (ControlKeys)s_interact_keys;
+}
 
 /* Unlocked Camera's zoom keys, while single player's on-foot keys are on,
  * or its swimming keys (the same rows; to-do 256, user's report 2026-11-16:
@@ -1136,6 +1147,7 @@ static void apply_set(int set)
         InterlockedExchange64(&s_bat_aim_key[modern ? 0 : 1], keys_of("story_bat_aim_alt"));
         InterlockedExchange64(&s_cam_zoom_keys[0], keys_of("story_cam_zoom_in"));
         InterlockedExchange64(&s_cam_zoom_keys[1], keys_of("story_cam_zoom_out"));
+        InterlockedExchange64(&s_interact_keys, keys_of("story_interact"));
         InterlockedExchange(&s_sling_toggle,
                             !strcmp(settings_get("story_slingshot_aim"),
                                     "toggle"));

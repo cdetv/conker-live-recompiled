@@ -51,9 +51,11 @@
 #include "room_reverb.h"
 #include "dev_logs.h"
 #include "motion_blur.h"       /* camera motion blur (to-do 235) */
+#include "water.h"             /* better water (to-do 55) */
 #include "addons.h"            /* Recomp Addons (0.6.0) */
 #include "cutscene_edits.h"    /* Extras: Update Cutscene (to-do 47) */
 #include "swing.h"             /* Extras: the swing piece (to-dos 42, 233, 234) */
+#include "ui_text.h"           /* the quit question's words in the game's language (to-do 298) */
 
 int overlay_cheat_keys_free(void);
 int conker_CheatScreen(void);
@@ -77,6 +79,17 @@ static int warp_spot_active(void);
 static int cutview_sweep_skip(void);
 static int wide_scene_hides_id(uint32_t id);
 static int menu_hides_char_id(uint32_t id);
+static int pub_walkin_boot(uint32_t rec);
+static int pub_menu_on(void);
+static int pub_page_closing(float *cap);
+static int pub_page_up(void);
+static void pub_walkin_level_load(void);
+static void pub_walkin_scene_end(void);
+static int qp_shown(void);              /* to-do 298: the quit question as a game page */
+static void qp_board(uint32_t page);
+static void qp_tick(void);
+static void qp_walk_draw(void);
+static void qp_boxes(void);
 static void noclip_move(void);
 static void noclip_level_load(void);
 static void game1_title(void);
@@ -6490,12 +6503,64 @@ static void tp_group_alpha(uint32_t page, int g, float a)
     g_esi = r_esi; g_edi = r_edi; g_ebp = r_ebp; g_esp = r_esp;
 }
 
-void sub_00205340(void)
+/* A fade's alpha (+0x20 drawn, +0x24 asked for) no more than cap. */
+static void tp_fade_cap(uint32_t f, float cap)
+{
+    if (!tp_is_fade(f))
+        return;
+    if (MEMF(f + 0x20u) > cap)
+        MEMF(f + 0x20u) = cap;
+    if (MEMF(f + 0x24u) > cap)
+        MEMF(f + 0x24u) = cap;
+}
+
+/* A page over the Pub Menu's walk (to-do 296; user 2026-11-29). The board titles
+ * (groups 0-5) belong to the boards' view, which the walk never shows: the menu set
+ * the open board's title to fade in as its page zoomed out (after a close) and left
+ * the last board's fading out over the next page (the Chapters title over the Game 1
+ * door), so here they are put out each frame. Closing (pub_page_closing), every
+ * other group's fades are held at most at the zoom's cap: the page's words fade out
+ * with the zoom instead of being cut when the walk takes over at zoom 0 (Chapters'
+ * zoom out is quick, its words were still up). */
+static void tp_pub_page(uint32_t page)
+{
+    uint32_t ids = MEM32(page + 0x14u), ide = MEM32(page + 0x18u), els = MEM32(page + 4u);
+    int n = ide > ids && ide - ids < 0x400u ? (int)((ide - ids) / 4u) : 0;
+    float cap;
+    const int closing = pub_page_closing(&cap);
+
+    for (int i = 0; i < n; i++) {
+        const uint32_t g = MEM32(ids + 4u * (uint32_t)i), el = MEM32(els + 4u * (uint32_t)i);
+        uint32_t cb, ce;
+
+        if (!xact_va_ok(el) || (g >= 6u && !closing))
+            continue;
+        cb = MEM32(el + 8u);
+        ce = MEM32(el + 12u);
+        for (uint32_t c = cb; c < ce && c - cb < 0x100u; c += 4u) {
+            const uint32_t f = MEM32(c);
+            if (!tp_is_fade(f))
+                continue;
+            if (g < 6u) {
+                MEMF(f + 0x20u) = MEMF(f + 0x24u) = MEMF(f + 0x28u) = 0.0f;
+            } else
+                tp_fade_cap(f, cap);
+        }
+    }
+}
+
+static void menu_title_alphas(void)
 {
     uint32_t page;
     int g, k;
     sub_00205340_gen();
     page = MEM32(0x0085E550u) ? MEM32(MEM32(0x0085E550u)) : 0;
+    if (page && pub_page_up() && MEM32(0x007FA1F8u) == 0x1D) {
+        if (page == s_tp_page)
+            tp_put_back();
+        tp_pub_page(page);
+        return;
+    }
     if (!page || MEM8(0x008498B4u) != 0 || MEM32(0x007FA1F8u) != 0x1D
         || MEM32(0x00776574u) != 3 || MEM8(0x00776278u) != 0
         || MEMF(0x00776220u) != 0.0f || MEMF(0x00776224u) != 0.0f) {
@@ -6536,6 +6601,16 @@ void sub_00205340(void)
             }
         }
     }
+}
+
+/* The front end's page draw (0x00205490) calls this just before it draws the page: the
+ * board titles' alphas, then the quit question over the boards (to-do 298). */
+void sub_00205340(void)
+{
+    uint32_t page;
+    menu_title_alphas();
+    page = MEM32(0x0085E550u) ? MEM32(MEM32(0x0085E550u)) : 0;
+    qp_board(page);
 }
 
 /* ── Mouse in menus: the boards' pages (to-do 40 step 3; menu_page.h) ─────
@@ -8960,10 +9035,13 @@ static void submenu_call(void (*gen)(void))
     MEM32(0x00776214u) = keep;
 }
 
+static int pub_page_call(void);         /* to-do 296: a page over the pub walk (below) */
 extern void sub_001FA7D0_gen(void);
 void sub_001FA7D0(void)
 {
     options_row_press();                /* to-do 196: A on Options' Cheats row */
+    if (pub_page_call())
+        return;
     submenu_call(sub_001FA7D0_gen);
 }
 extern void sub_001FAF70_gen(void);
@@ -10807,6 +10885,65 @@ void sub_000D9950(void)
     sub_000D9950_gen();
 }
 
+/* Better water (to-do 55, water.c): the world draw of one view (0x002A5AA0,
+ * cdecl: view as a short), the game's frame copy for its water (0x00064B60,
+ * cdecl: view) and the level pass (0x00064C20, cdecl: view, pass). The copy
+ * mark (toolkit host effect NV_HOST_FX_WATER_COPY = 8) goes ahead of the
+ * view's first copy, and the water window opens right after that copy
+ * (NV_HOST_FX_WATER_PASS = 9, p0 1); it closes (p0 0) after the level's last
+ * pass (pass 2) or, failing that, at the end of the world draw. */
+static const uint32_t s_water_open = 1u, s_water_close = 0u;
+
+extern void sub_002A5AA0_gen(void);
+void sub_002A5AA0(void)
+{
+    water_world_begin((uint32_t)(int16_t)MEM32(g_esp + 4u));
+    sub_002A5AA0_gen();
+    if (water_world_end())
+        host_fx_mark(9u, &s_water_close, 1);            /* NV_HOST_FX_WATER_PASS */
+}
+
+extern void sub_00064B60_gen(void);
+void sub_00064B60(void)
+{
+    uint32_t prm[WATER_COPY_PARAMS], rp[WATER_PARAMS];
+    int on = water_copy_mark(dof_host_ok(), prm);
+
+    if (on) {
+        /* The ripples (step 4): this view's new rings, then its sheet. */
+        while (water_rings_mark(rp))
+            host_fx_mark(15u, rp, WATER_PARAMS);        /* NV_HOST_FX_WATER_RINGS */
+        if (water_ripples_mark(rp))
+            host_fx_mark(14u, rp, WATER_PARAMS);        /* NV_HOST_FX_WATER_RIPPLES */
+        host_fx_mark(8u, prm, WATER_COPY_PARAMS);       /* NV_HOST_FX_WATER_COPY */
+    }
+    sub_00064B60_gen();
+    if (on)
+        host_fx_mark(9u, &s_water_open, 1);             /* NV_HOST_FX_WATER_PASS */
+}
+
+/* Better water's ripples (to-do 55 step 4, water.c): the game's ring spawn
+ * (0x00191B00: the matrix in eax, its translation the ring's spot; stack
+ * arguments: the ring's time, its two sizes, its texture (-1: no ring),
+ * flags). Every ring the game makes goes through it (2026-11-28). */
+extern void sub_00191B00_gen(void);
+void sub_00191B00(void)
+{
+    water_ring_spawn(g_eax, MEM32(g_esp + 4u), MEM32(g_esp + 8u),
+                     MEM32(g_esp + 12u), MEM32(g_esp + 16u));
+    sub_00191B00_gen();
+}
+
+extern void sub_00064C20_gen(void);
+void sub_00064C20(void)
+{
+    uint32_t pass = MEM32(g_esp + 8u);
+
+    sub_00064C20_gen();
+    if (water_pass_end(pass))
+        host_fx_mark(9u, &s_water_close, 1);
+}
+
 /* ── Conker: cutscene skip (F2 Cutscenes; to-do 16, SPEC 10.2) ───────────
  *
  * The game's skip: 0x00050020 (every frame while a scene plays) asks
@@ -10964,6 +11101,7 @@ void sub_002AA0C0_enter(void)
     if (cutevent_log_on())
         cutevent_where("level change");
     cutview_level_load();
+    pub_walkin_level_load();   /* the Pub Menu's walk-in (to-do 296) */
     noclip_level_load();
     addons_level_load();       /* Extras: the Frying Pan's swaps (to-do 44) */
 }
@@ -11002,9 +11140,16 @@ void sub_0034EF90_enter(void)
  * scene (chain) starts are noted (0x0004EC10 from anywhere but the chain's
  * next part, return 0x00050A39); for that call their flag reads 0, so a skip
  * stops only what the scenes started. A scene's own stop events still run in
- * a skip. RECOMP_SKIP_KEEP_MUSIC=0 = the original; [SKIP] line per tune kept. */
+ * a skip. RECOMP_SKIP_KEEP_MUSIC=0 = the original; [SKIP] line per tune kept.
+ * The Pub Crawl walk's walk-in (to-do 306): the walk's load opens with the
+ * walk-in scene, and the level's own tune AD_SEQ_pub (34, a cutscene tune in
+ * the table) starts a few frames after it (ad_gamemus_newlevel once the level
+ * music gate opens), so the note above missed it and a skip stopped the pub's
+ * music for good (two calls: the skip, then its scene end). In the walk it is
+ * kept too (pub_walk_keeps_tune), as the walk-in played out keeps it. */
 #define SKIP_KEEP_MAX 8
 static int s_skip_keep[SKIP_KEEP_MAX], s_skip_keep_n;
+static int pub_walk_keeps_tune(uint32_t tune);
 
 static int skip_keep_music_on(void)
 {
@@ -11037,22 +11182,24 @@ void sub_0001F6D0(void)
     uint32_t mus = MEM32(g_esp + 4u), head, node, hidden[16];
     int n = 0, k = 0, i;
 
-    if (!skip_keep_music_on() || !s_skip_keep_n || !xact_va_ok(mus)
-        || !xact_va_ok(head = MEM32(mus + 4u))) {
+    if (!skip_keep_music_on() || !xact_va_ok(mus) || !xact_va_ok(head = MEM32(mus + 4u))) {
         sub_0001F6D0_gen();
         return;
     }
     for (node = MEM32(head + 0xCu); xact_va_ok(node) && node != head && n < 16;
          node = MEM32(node + 0xCu), n++) {
         uint32_t t = MEM32(node);
+        int walk;
         if (!xact_va_ok(t) || MEM32(t + 0x18u) != 1u)
             continue;
         for (i = 0; i < s_skip_keep_n && s_skip_keep[i] != (int)MEM32(t); i++)
             ;
-        if (i < s_skip_keep_n && k < 16) {
+        walk = i >= s_skip_keep_n && pub_walk_keeps_tune(MEM32(t));
+        if ((i < s_skip_keep_n || walk) && k < 16) {
             hidden[k++] = t;
             MEM32(t + 0x18u) = 0;
-            fprintf(stderr, "[SKIP] tune %u kept: it played before the scene\n", MEM32(t) & 0xFFFu);
+            fprintf(stderr, "[SKIP] tune %u kept: %s\n", MEM32(t) & 0xFFFu,
+                    walk ? "the Pub Crawl walk's own tune" : "it played before the scene");
         }
     }
     sub_0001F6D0_gen();
@@ -11083,6 +11230,7 @@ void sub_000507A0_enter(void)
                 (int)MEM8(0x0076F0B8u) - 1, MEM8(0x00765601u), MEM32(g_esp));
     cutedits_scene_end(s, MEM8(0x0076F0B7u), (int)MEM8(0x0076F0B8u) - 1);
     cutview_scene_end();
+    pub_walkin_scene_end();
 }
 
 void sub_0004FDC0_enter(void)
@@ -11333,6 +11481,8 @@ static double skip_ms(void)
 #define SKIP_COVER_MIN_MS 600.0
 #define SKIP_COVER_SETTLE 8             /* frames of what follows first */
 static volatile double g_cover_t0, g_cover_t1;  /* start / release, 0 = none */
+static volatile double g_cover_out_ms = 300.0;  /* the fade out (the Pub Menu's walk-in: longer) */
+static double s_cover_min_ms = SKIP_COVER_MIN_MS;   /* black at least (the walk-in: shorter) */
 static uint32_t s_cover_key;                    /* level << 8 | scene skipped */
 static int s_cover_load;                        /* a load was seen */
 static int s_cover_ready;                       /* frames the release held */
@@ -11341,6 +11491,8 @@ static int s_skip_log = -1;
 static void skip_cover_start(uint32_t key)
 {
     g_cover_t1 = 0.0;
+    g_cover_out_ms = 300.0;
+    s_cover_min_ms = SKIP_COVER_MIN_MS;
     g_cover_t0 = skip_ms();
     s_cover_key = key;
     /* The next part (cutscene_end 0x000507A0 starts scene [0x0076F0B8] - 1
@@ -11358,6 +11510,8 @@ static void skip_cover_start(uint32_t key)
  * while the skip and a load happen (a load is rarely seen here), so a
  * frame of state 0 between them can't let go mid-load (user's 120 fps
  * glimpse of the throne and the cards, 2026-11-04). */
+static int pub_menu_pending(void);
+
 static void skip_cover_poll(void)
 {
     double now, t0 = g_cover_t0;
@@ -11367,7 +11521,7 @@ static void skip_cover_poll(void)
     if (t0 <= 0.0 || g_cover_t1 > 0.0)
         return;
     now = skip_ms();
-    if ((cutview_active() || warp_spot_active()) && now - t0 < 30000.0) {
+    if ((cutview_active() || warp_spot_active() || pub_menu_pending()) && now - t0 < 30000.0) {
         s_cover_ready = 0;              /* it comes off once he is back at his spot */
         return;
     }
@@ -11383,14 +11537,14 @@ static void skip_cover_poll(void)
                && (run == 1 || now - lv_seen >= 2500.0);
     } else
         done = run == 0 || (run == 1 && key != s_cover_key);
-    if (!done || now - t0 < SKIP_COVER_MIN_MS) {
+    if (!done || now - t0 < s_cover_min_ms) {
         s_cover_ready = 0;
         if (now - t0 < 30000.0)
             return;
     } else if (++s_cover_ready < SKIP_COVER_SETTLE)
         return;
     g_cover_t1 = now;
-    if (s_skip_log > 0)
+    if (dev_log(DLOG_SKIP) > 0)         /* (s_skip_log is read only once a scene asks) */
         fprintf(stderr, "[SKIP] cover off after %.0f ms (load %d, level 0x%02X, scene %u, "
                 "state %u)\n", now - t0, s_cover_load, lv, key & 0xFFu, run);
 }
@@ -11407,7 +11561,7 @@ float conker_SkipCover(void)
     if (t0 <= 0.0)
         return 0.0f;
     if (t1 > 0.0) {
-        double out = 1.0 - (now - t1) / 300.0;
+        double out = 1.0 - (now - t1) / g_cover_out_ms;
         if (out <= 0.0) {
             g_cover_t0 = g_cover_t1 = 0.0;
             return 0.0f;
@@ -11741,7 +11895,7 @@ void conker_BulletToggle(void)
 static int bullet_now(void)
 {
     if (s_bullet && (!(cheats_active() & CHEAT_BIT(CHEAT_BULLET))
-                     || MEM8(0x007819D5u) || conker_OnMainMenu())) {
+                     || MEM8(0x007819D5u) || conker_OnMainMenu() || conker_PubWalkMode())) {
         InterlockedExchange(&s_bullet, 0);
         fprintf(stderr, "[CHEATS] Bullet time off (cheat off or not in the story)\n");
     }
@@ -11831,6 +11985,142 @@ static int dip_fix_on(void)
         g_dip_fix = !e || atoi(e) != 0;
     }
     return fps60_on() || g_dip_fix;
+}
+
+/* Pupils at any frame rate (to-do 297, user 2026-11-29: drunk Conker's eyes rolled
+ * faster at 60 / 120). 0x0008CDF0, once a frame per character (eax), turns the pupils
+ * (+0x478 / +0x47A / +0x47C / +0x47E, s16; the right / left pupil bones from them at the
+ * end) a fixed step a call towards their target (0x400, 0x200 with none), and the drunk
+ * roll (+0x474 0) subtracts its wobble +0x482.. at the start but adds it x 256 at the end:
+ * a drift every call. Its clocks (+0x476, +0x480) count vblanks, but those per-call
+ * moves ran 2x at 60, 4x at 120, for every character with pupils. Now each call's change
+ * of the four is scaled by the frame's share of a 30 Hz frame (the step [0x007FA24C];
+ * 1 at 30 = the original) and the bones set again from the result. Where the call sets
+ * them from the wobble bytes (+0x474 1, the spinning eyes, counting the bytes up a call;
+ * 4 on character type 0x26), the bytes' change is scaled instead (with the remainder kept)
+ * and the pupils follow them. RECOMP_PUPIL_FIX=0 = original; RECOMP_PUPIL_LOG=<s> prints
+ * Conker's [PUPIL] lines (mode, counter, the four) for 600 frames from <s> s after start. */
+static int s_pupil_fix = -1, s_pupil_log = -1;
+static long s_pupil_log_from;           /* ms after the start */
+static float s_pupil_rest[64][4];       /* per character: the wobble bytes' remainders */
+
+static int pupil_fix_on(void)
+{
+    if (s_pupil_fix < 0) {
+        const char *e = getenv("RECOMP_PUPIL_FIX");
+        s_pupil_fix = !(e && *e == '0');
+        e = getenv("RECOMP_PUPIL_LOG");
+        s_pupil_log = e && atoi(e) > 0 ? 600 : 0;
+        s_pupil_log_from = e ? atol(e) * 1000L : 0;
+    }
+    return s_pupil_fix;
+}
+
+extern void sub_0008DCA0(void);
+static void pupil_bone(uint32_t esi, uint32_t obj, uint32_t name, uint32_t ebx, float x, float y)
+{
+    union { float f; uint32_t u; } fx, fy;
+    fx.f = x;
+    fy.f = y;
+    g_esp -= 4; MEM32(g_esp) = fy.u;
+    g_esp -= 4; MEM32(g_esp) = fx.u;
+    g_esp -= 4; MEM32(g_esp) = name;
+    g_esp -= 4; MEM32(g_esp) = obj;
+    g_esp -= 4; MEM32(g_esp) = 0;       /* return address, popped by the callee */
+    g_ebx = ebx;
+    g_eax = esi;
+    sub_0008DCA0();
+    g_esp += 16;                        /* cdecl: the caller drops the arguments */
+}
+
+extern void sub_0008CDF0_gen(void);
+void sub_0008CDF0(void)
+{
+    const uint32_t c = g_eax, base = MEM32(0x0084A5F8u);
+    uint32_t r_eax, r_ebx, r_ecx, r_edx, r_esi, r_edi, r_esp;
+    int16_t s0[4], s1[4], sb[4];
+    int8_t b0[4], b1[4];
+    uint8_t mode;
+    float k;
+    int set_from_bytes = 1, changed = 0;
+    uint32_t idx;
+
+    if ((!pupil_fix_on() && !s_pupil_log) || !xact_va_ok(c)) {
+        sub_0008CDF0_gen();
+        return;
+    }
+    mode = MEM8(c + 0x474u);
+    for (int i = 0; i < 4; i++) {
+        s0[i] = (int16_t)MEM16(c + 0x478u + 2u * (uint32_t)i);
+        b0[i] = (int8_t)MEM8(c + 0x482u + (uint32_t)i);
+    }
+    sub_0008CDF0_gen();
+    r_eax = g_eax; r_ebx = g_ebx; r_ecx = g_ecx; r_edx = g_edx;     /* as it left them */
+    r_esi = g_esi; r_edi = g_edi; r_esp = g_esp;
+    k = MEMF(0x007FA24Cu);
+    if (!(k > 0.0f))
+        k = 0.0f;
+    if (k > 4.0f)
+        k = 4.0f;
+    for (int i = 0; i < 4; i++) {
+        s1[i] = (int16_t)MEM16(c + 0x478u + 2u * (uint32_t)i);
+        b1[i] = (int8_t)MEM8(c + 0x482u + (uint32_t)i);
+    }
+    if (s_pupil_log > 0 && c == base && attach_ms() >= s_pupil_log_from) {
+        s_pupil_log--;
+        fprintf(stderr, "[PUPIL] mode %u count %u step %.2f | %d %d %d %d -> %d %d %d %d | wobble %d %d %d %d\n",
+                mode, MEM16(c + 0x480u), k, s0[0], s0[1], s0[2], s0[3], s1[0], s1[1], s1[2], s1[3],
+                b1[0], b1[1], b1[2], b1[3]);
+    }
+    if (!s_pupil_fix || k == 1.0f || !MEM32(c + 0x3C8u) || !xact_va_ok(MEM32(c + 0x74u)))
+        return;                         /* the original's frame, or no pupils drawn */
+    /* Set from the wobble bytes this call (+0x478 = +0x482 << 8, +0x47A = +0x484, +0x47C
+     * = +0x483, +0x47E = +0x485)? */
+    {
+        static const int bi[4] = { 0, 2, 1, 3 };
+        for (int i = 0; i < 4; i++)
+            if ((uint16_t)s1[i] != (uint16_t)((uint8_t)b1[bi[i]] << 8))
+                set_from_bytes = 0;
+        if (set_from_bytes && mode == 1) {
+            /* The spinning eyes: the bytes count up by a call. */
+            idx = c >= base ? (c - base) / 0x6D0u : 64u;
+            for (int j = 0; j < 4; j++) {
+                const float want = (float)(int8_t)(b1[j] - b0[j]) * k
+                                   + (idx < 64u ? s_pupil_rest[idx][j] : 0.0f);
+                const int whole = (int)want;
+                if (idx < 64u)
+                    s_pupil_rest[idx][j] = want - (float)whole;
+                b1[j] = (int8_t)(b0[j] + whole);
+                MEM8(c + 0x482u + (uint32_t)j) = (uint8_t)b1[j];
+            }
+            for (int i = 0; i < 4; i++)
+                sb[i] = (int16_t)((uint8_t)b1[bi[i]] << 8);
+            changed = 1;
+        } else if (!set_from_bytes) {
+            for (int i = 0; i < 4; i++)
+                sb[i] = (int16_t)(s0[i] + (int)lrintf((float)(s1[i] - s0[i]) * k));
+            changed = 1;
+        }
+    }
+    if (changed) {
+        const uint32_t n = MEM8(c + 0x511u) ? MEM8(c + 0x511u) : 1u;
+        const float u = 2.170139e-05f;
+
+        for (int i = 0; i < 4; i++)
+            MEM16(c + 0x478u + 2u * (uint32_t)i) = (uint16_t)sb[i];
+        for (uint32_t i = 0; i < n && i < 8u; i++) {
+            const uint32_t slot = c + 0x4C4u + 4u * i, a = MEM32(slot - 20u);
+            uint32_t m;
+            if (!xact_va_ok(a) || !(m = MEM32(a + 0x24u)) || !xact_va_ok(m))
+                continue;
+            pupil_bone(MEM32(m + 8u), MEM32(slot), 0x005F0D0Cu, 0x005F0CF8u,
+                       (float)-(int)sb[1] * u, (float)(int)sb[3] * u);    /* right_pupil */
+            pupil_bone(MEM32(m + 8u), MEM32(slot), 0x005F0CECu, 0x005F0CDCu,
+                       (float)-(int)sb[0] * u, (float)(int)sb[2] * u);    /* left_pupil */
+        }
+    }
+    g_eax = r_eax; g_ebx = r_ebx; g_ecx = r_ecx; g_edx = r_edx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
 }
 
 /* The frame time fix (to-do 109, #16): in the story frame_timer_update
@@ -13528,6 +13818,13 @@ static void ucam_water_input(uint32_t cam)
     }
 }
 
+/* The pub walk's camera (to-do 296), below with the walk. */
+static int pubcam_on(uint32_t cam);
+static int pubcam_hall_eye(uint32_t cam, float eye[3]);
+static int pubcam_fix_view(uint32_t cam, float eye[3], float at[3]);
+static void pubcam_update(int pub);
+static void pubcam_ease(uint32_t cam);
+
 /* cam_ctl_ease_caller (esi = controller, ebx = camera, [esp+4] = dt): eases
  * every channel; the zoom (the normal view's or a weapon's) is on its
  * distance and height targets for the call. */
@@ -13539,6 +13836,10 @@ void sub_000386C0(void)
 
     if (cam && cam == MEM32(0x008470DCu))
         ucam_wrec_update(cam);
+    if (pubcam_on(cam) && MEM32(cam + 4u) == ctl) {
+        pubcam_ease(cam);               /* the pub walk's closer camera (to-do 296) */
+        return;
+    }
     if (cam && MEM32(cam + 4u) == ctl) {
         if (s_ucam_wframe == s_ctl_frame && ucam_weapon(cam, NULL, NULL))
             z = s_ucam_wzoom;
@@ -13670,14 +13971,15 @@ extern void sub_0003C6F0_gen(void);
 void sub_0003C6F0(void)
 {
     uint32_t cam = g_eax;
+    const int pub = pubcam_on(cam);     /* the pub walk's closer, lower camera (to-do 296) */
 
     swing_shoulder_tick(cam);           /* the weaponless shoulder view's framing */
     if (!swing_camera_normal(cam)) {
-        sub_0003C6F0_gen();
+        pubcam_update(pub);
         return;
     }
     MEM8(cam) = 0;
-    sub_0003C6F0_gen();
+    pubcam_update(pub);
     MEM8(cam) = 1;
 }
 
@@ -13692,9 +13994,35 @@ void sub_00046490(void)
 {
     uint32_t cam = MEM32(g_esp + 4u), ctl = cam ? MEM32(cam + 4u) : 0;
     static const uint32_t xs[] = { 0x2F4u, 0x330u, 0x318u, 0x324u };
-    float dx, dz;
+    float dx, dz, eye[3], at[3];
     int i;
 
+    if (pubcam_fix_view(cam, eye, at)) {  /* the Pub Menu's locked shots (to-do 296, round 4) */
+        float was[3], wat[3];
+        for (i = 0; i < 3; i++) {
+            was[i] = MEMF(cam + 0x330u + 4u * (uint32_t)i);
+            wat[i] = MEMF(cam + 0x2F4u + 4u * (uint32_t)i);
+            MEMF(cam + 0x330u + 4u * (uint32_t)i) = eye[i];
+            MEMF(cam + 0x2F4u + 4u * (uint32_t)i) = at[i];
+        }
+        sub_00046490_gen();
+        for (i = 0; i < 3; i++) {       /* the camera eases on from its own eye and look-at */
+            MEMF(cam + 0x330u + 4u * (uint32_t)i) = MEMF(cam + 0x324u + 4u * (uint32_t)i) = was[i];
+            MEMF(cam + 0x2F4u + 4u * (uint32_t)i) = MEMF(cam + 0x318u + 4u * (uint32_t)i) = wat[i];
+        }
+        return;
+    }
+    if (pubcam_hall_eye(cam, eye)) {    /* the Pub Menu's hall: the eye stays outside (to-do 296) */
+        float was[3];
+        for (i = 0; i < 3; i++) {
+            was[i] = MEMF(cam + 0x330u + 4u * (uint32_t)i);
+            MEMF(cam + 0x330u + 4u * (uint32_t)i) = eye[i];
+        }
+        sub_00046490_gen();
+        for (i = 0; i < 3; i++)         /* the camera eases on from its own eye */
+            MEMF(cam + 0x330u + 4u * (uint32_t)i) = MEMF(cam + 0x324u + 4u * (uint32_t)i) = was[i];
+        return;
+    }
     swing_shoulder_side(cam, &dx, &dz);
     if ((dx == 0.0f && dz == 0.0f) || !ctl || MEM8(ctl + 0x7FAu) == 1u) {
         sub_00046490_gen();
@@ -13808,7 +14136,10 @@ static void start_held_back(DWORD port, XBOX_INPUT_STATE *st)
         return;
     if (!(st->Gamepad.wButtons & XBOX_GAMEPAD_START))
         held_back[port] = 0;
-    else if (held_back[port] || overlay_blocks_pause()) {
+    else if (held_back[port] || overlay_blocks_pause() || conker_PubWalk()) {
+        /* To-do 296: Start in the Pub Menu's walk asks the quit question. */
+        if (!held_back[port] && port == 0 && !overlay_blocks_pause() && conker_PubWalk())
+            overlay_pub_quit();
         held_back[port] = 1;
         st->Gamepad.wButtons &= (WORD)~XBOX_GAMEPAD_START;
     }
@@ -13903,6 +14234,9 @@ static void binds_filter(XBOX_INPUT_STATE *st)
     InterlockedExchange(&s_pad_in_bat_hold, o.bat_hold);
     InterlockedExchange(&s_pad_gyro_lt, in.modern ? o.aim : o.lt > th);
 }
+
+static volatile LONG s_pub_prompt;      /* the Pub Menu's press spot (to-do 296; below) */
+static volatile LONG s_pub_b_block;     /* ... and the B that closed its page */
 
 static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
 {
@@ -14012,6 +14346,8 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
             InterlockedExchange(&s_skip_lt_block, 0);
     }
     binds_filter(st);
+    if (s_pub_prompt)                   /* to-do 296: X is Interact at a Pub Menu spot */
+        a[XBOX_BUTTON_X] = 0;
     /* Free Swing's controller button: Reload's (the game's X after the
      * binds); swing.c's final hook keeps it from the game where it applies. */
     swing_pad_x(a[XBOX_BUTTON_X] > XBOX_ANALOG_BUTTON_THRESHOLD);
@@ -14030,6 +14366,18 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
     /* The bat flying: its aim taps the left trigger (bat_poll). */
     if (controls_mode() == CONTROLS_BAT_AIR)
         a[XBOX_BUTTON_LTRIGGER] = s_pad_out_lt ? 255 : 0;
+    /* To-do 296: no peeing at a Pub Menu press spot (Modern's context key, E, is
+     * Interact's key there too). */
+    if (s_pub_prompt)
+        a[XBOX_BUTTON_B] = 0;
+    /* To-do 296: the B that closed a Pub Menu page stays from the walk until let go. */
+    if (s_pub_b_block) {
+        if (a[XBOX_BUTTON_B] > XBOX_ANALOG_BUTTON_THRESHOLD
+            || s_input_seen.bAnalogButtons[XBOX_BUTTON_B] > XBOX_ANALOG_BUTTON_THRESHOLD)
+            a[XBOX_BUTTON_B] = 0;
+        else
+            InterlockedExchange(&s_pub_b_block, 0);
+    }
     return 0;
 }
 
@@ -17331,7 +17679,29 @@ void sub_00205490(void)
         return;
     }
     sub_00205490_gen();
+    qp_boxes();                         /* the quit question's Yes / No for the mouse (to-do 298) */
     mp_end(MENU_SCREEN_BOARD);
+}
+
+/* 0x00201E20: the front end's draw (from 0x002A60B0, every frame in level 0x1D): the
+ * draw of front-end state [0x00776574] from the table at 0x0059B400 (none for state 0,
+ * 0x00205490 for 3), then the glow pass and the rest. The Pub Menu's titles in the walk
+ * (to-do 296) are drawn first, where state 3's menu draw would be, so the glow pass
+ * that follows treats them as it treats the menu's. */
+static void pub_titles_draw(void);
+static void pub_menu_draw_check(void);
+static void pubp_x_begin(void);
+static void pubp_x_end(void);
+extern void sub_00201E20_gen(void);
+void sub_00201E20(void)
+{
+    pub_menu_draw_check();
+    qp_tick();                          /* the quit question's fade (to-do 298) */
+    pubp_x_begin();
+    pub_titles_draw();
+    qp_walk_draw();                     /* ... over the walk, after the titles (they give way) */
+    pubp_x_end();                       /* the Pub Menu's X prompt for the overlay, or none */
+    sub_00201E20_gen();
 }
 
 /* Idle Demo (to-do 150, SPEC 10.1): frontend_attract_timer 0x001F9EB0 adds
@@ -17353,7 +17723,8 @@ void sub_001F9EB0_enter(void)
         const char *e = getenv("RECOMP_IDLE_DEMO");
         g_idle_demo = !(e && *e == '0');
     }
-    if (!g_idle_demo)
+    /* To-do 298: nor while the quit question is up (the game sees no press meanwhile). */
+    if (!g_idle_demo || qp_shown())
         MEM32(0x008756A8u) = 0u;            /* 0.0f */
 }
 
@@ -17419,6 +17790,8 @@ void sub_001F6C50(void)
     static int done;
     const uint32_t rec = g_eax;
 
+    if (pub_walkin_boot(rec))           /* the Pub Menu's walk-in (to-do 296) */
+        return;
     if (!done && skip_walk_in_on() && MEM32(0x00849C60u) == 0 && MEM32(rec) == 1u) {
         uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_esp = g_esp, left, snd, mus;
 
@@ -17440,6 +17813,8 @@ void sub_001F6C50(void)
         MEM32(rec) = 3u;
         MEM32(0x00776574u) = 3u;
         MEM8(0x00801A33u) = 0;
+        if (pub_menu_on())              /* black from here until the walk (to-do 296) */
+            skip_cover_start(0x1Du << 8 | MEM8(0x0076F0DCu));
         snd = MEM32(0x00847024u);
         mus = xact_va_ok(snd) ? MEM32(snd + 0x3Cu) : 0;
         if (mus) {
@@ -17461,7 +17836,17 @@ void sub_001F6C50(void)
         fflush(stderr);
         return;
     }
-    sub_001F6C50_gen();
+    {
+        /* A press during the boot movie goes straight to the menu (boot state 3 in this
+         * call, the movie still marked playing): with the Pub Menu on, black from this
+         * frame until the walk, never the menu (to-do 296, user 2026-11-29). */
+        const int playing = MEM32(0x00849C60u) != 0 && MEM32(rec) == 1u;
+        sub_001F6C50_gen();
+        if (playing && MEM32(rec) == 3u && pub_menu_on()) {
+            skip_cover_start(0x1Du << 8 | MEM8(0x0076F0DCu));
+            fprintf(stderr, "[PUBMENU] the boot movie skipped by a press: black until the walk\n");
+        }
+    }
 }
 
 extern void sub_00356EB0_gen(void);
@@ -17800,7 +18185,8 @@ void sub_0053B140_enter(void)
  *   0x001F8DA3) the item is left out of the list.
  * - The main menu's "Xbox Live" / "& Co" (UIFrontend keys LIVE, LIVE2, read
  *   by 0x001F4F40 through the text lookup) become the Menus text
- *   FT_Multiplayer (in the player's language) and a blank line.
+ *   FT_Multiplayer (in the player's language) and a blank line; with
+ *   --debug too (to-do 303, the user 2026-11-29), where the Live ways stay.
  *
  * RECOMP_MENU_LOG=1: [TEXT] each new (key, caller) pair the text lookup
  * 0x003F9CB0 (cdecl: table, wide key, &out; edi = the key hash table;
@@ -17955,6 +18341,8 @@ static void game1_title(void) { game_title(0); }
 static void game2_title(void) { game_title(1); }
 static void game3_title(void) { game_title(2); }
 
+static uint32_t s_pubp_buf, s_pubp_key; /* the Pub Menu's prompt (round 4, pubp_build): our
+                                           guest block; the key's wide string in it */
 extern void sub_003F9CB0_gen(void);
 void sub_003F9CB0(void)
 {
@@ -17968,7 +18356,7 @@ void sub_003F9CB0(void)
      * index 0x37. The blank line is a lone space (the int 0x20 at
      * 0x00563B70 in .rdata, read as a wide string), as a missing text would
      * draw "ERR: Unable To Find Text Entry". */
-    if (ret == 0x001F4F5Du && live_hidden() && (int)g_eax != -1) {
+    if (ret == 0x001F4F5Du && (int)g_eax != -1) {   /* with --debug too (to-do 303) */
         uint32_t tr = MEM32(0x00849800u), mp = tr ? MEM32(tr + 0x37u * 4) : 0;
         if (guest_wstr_is(key, "LIVE") && mp && MEM16(mp))
             MEM32(out) = mp;
@@ -17984,6 +18372,12 @@ void sub_003F9CB0(void)
             title_rewrite(MEM32(out), "Options", options, 5);
         else if (guest_wstr_is(key, "CHAPTERS"))
             title_rewrite(MEM32(out), "Chapters", chapters, 5);
+    }
+    /* To-do 296 round 4: the Pub Menu's key prompt says the Interact key (pubp_build). */
+    if (ret == 0x001F4F5Du && s_pubp_key && guest_wstr_is(key, "RECOMP_PUBKEY")) {
+        MEM32(out) = s_pubp_key;
+        if ((int)g_eax == -1)
+            g_eax = 0;
     }
     /* To-do 196: the Options page's demo row is our Cheats row, and the
      * pause menu's X prompt has our key. */
@@ -18183,6 +18577,11 @@ int conker_CheatScreen(void)
 {
     if (MEM8(0x007FA275u))
         return 2;
+    /* To-do 304 (the user 2026-11-29): in the Pub Crawl walk, at the Options spot by
+     * the fireplace (its prompt showing), as Options highlighted on the boards. Its
+     * page over the walk is the boards' own state 3 and passes below. */
+    if (s_pub_prompt == 2 && conker_PubWalk())
+        return 1;
     return MEM32(0x007FA1F8u) == 0x1D && MEM32(0x00776574u) == 3
         && MEM8(0x0077625Eu) == 1 && MEMF(0x0077621Cu) == 0.0f
         && MEMF(0x00776224u) == 0.0f && MEM8(0x00776278u) == 0
@@ -18311,6 +18710,130 @@ void sub_002E8300(void)
         s_imp_until = 0;
     }
     sub_002E8300_gen();
+}
+
+/* To-do 305 (user 2026-11-29): peeing on the fire imp in Pub Crawl's walk. The pee
+ * is Conker's own attack (his table entry 17: hit kind 0x36, damage 1, no sound),
+ * and the game applies it to him like any hit (0x002EDDD0, victim in eax; cdecl,
+ * 12 arguments): the imp has 1 of 1 health and no reaction table of his own, so he
+ * is either put out (a short walk, a puff of smoke, his slot emptied) or wakes up as
+ * the story's fire imp (taunts, chases Conker; his flame attack, whose sound is
+ * lavahiss2 0x434, burns Conker to death, and a death in the walk loads level 0x40).
+ * The user asked: the sizzle, no reaction. So in the front end any hit on a fire imp
+ * only plays lavahiss2 at him and starts the hit's own no-hit window (+0x234, as the
+ * game does from the entry's +0x22: 16 game frames for the pee), so the stream on
+ * him sizzles at the game's hit rate; nothing else of the hit happens. lavahiss2's
+ * wave bank is sfx_X (conker_sb.bin), loaded for the walk in cheats_frame.
+ * RECOMP_IMP_PEE_FIX=0 = the original. */
+#define IMP_SIZZLE_CUE 0x434u           /* lavahiss2: the imp's own flame sound */
+extern void sub_002EDDD0_gen(void);
+extern void sub_00024FA0(void);
+
+static int imp_pee_fix_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_IMP_PEE_FIX");
+        on = !(e && *e == '0');
+    }
+    return on;
+}
+
+/* The game's sound on a character (0x00024FA0: eax 2, stdcall (sound manager,
+ * sound, character, -1.0)), as the hit code plays a hit's sound. */
+static void imp_sizzle(uint32_t imp)
+{
+    const uint32_t snd = MEM32(0x00847024u);
+    uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+
+    if (!xact_va_ok(snd) || !xact_va_ok(MEM32(snd + 0x40u)))
+        return;
+    g_esp -= 4; MEM32(g_esp) = 0xBF800000u;   /* -1.0 */
+    g_esp -= 4; MEM32(g_esp) = imp;
+    g_esp -= 4; MEM32(g_esp) = IMP_SIZZLE_CUE;
+    g_esp -= 4; MEM32(g_esp) = MEM32(snd + 0x40u);
+    g_esp -= 4; MEM32(g_esp) = 0;             /* return address, popped by the callee */
+    g_eax = 2;
+    sub_00024FA0();
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+}
+
+void sub_002EDDD0(void)
+{
+    static unsigned said;
+    const uint32_t victim = g_eax;
+
+    if (imp_pee_fix_on() && MEM32(0x007FA1F8u) == 0x1Du && xact_va_ok(victim)
+        && MEM32(victim + 0x68u) == 0x3Au) {
+        const uint32_t table = MEM32(g_esp + 8u), index = MEM32(g_esp + 0x10u);
+        const uint32_t entry = table + index * 0x30u;
+        const uint8_t window = xact_va_ok(entry) ? MEM8(entry + 0x22u) : 0;
+
+        if (window & 0x80u)
+            MEM8(victim + 0x234u) = window & 0x3Fu;
+        imp_sizzle(victim);
+        if (said++ < 4)
+            fprintf(stderr, "[PUBMENU] the fire imp is hit (kind 0x%02X): sizzle, no reaction "
+                    "(window %u)\n", xact_va_ok(entry) ? MEM8(entry) & 0x7Fu : 0xFFu,
+                    window & 0x3Fu);
+        g_esp += 4;                     /* its plain ret; the caller pops the arguments */
+        return;
+    }
+    sub_002EDDD0_gen();
+}
+
+/* To-do 305, round 2 (user 2026-11-30: peed on, he still floated round the bar, spinning, and came
+ * at Conker; no death now): the pee's stream touches characters by itself, apart from the attack's
+ * hit above. Its update (0x00147ED0, param = the stream effect: its segments traced up to 1195 long,
+ * each against the scene, 0x002D1F60) sets a fire imp (kind 0x3A) it touches to AI state 10 (+0x43D,
+ * its timer +0x420 = 0): the story's peed-on fire imp, who coughs up the wee, taunts and chases, or is
+ * put out (gone). Every character it touches also gets +0x534 = 1; 0x00148EA0 only adds splash /
+ * steam particles. The attack's hit reaches ~100 ahead of him, the stream much further (from ~140 on
+ * only the stream reached the imp in the test). So in the front end each fire imp's three fields
+ * are put back after the call, and a touch plays the sizzle as a hit does, once per the pee's no-hit
+ * window (+0x234: the hit path above sets it, the game counts it down), so stream and hit share it. */
+#define IMP_PEE_WINDOW 16u              /* the pee's entry +0x22 & 0x3F (0x90) */
+extern void sub_00147ED0_gen(void);
+void sub_00147ED0(void)
+{
+    const uint32_t base = MEM32(0x0084A5F8u);
+    uint32_t imp[4], t420[4], t534[4];
+    uint8_t st[4];
+    static unsigned said;
+    int n = 0, i;
+
+    if (!imp_pee_fix_on() || MEM32(0x007FA1F8u) != 0x1Du || !xact_va_ok(base)) {
+        sub_00147ED0_gen();
+        return;
+    }
+    for (i = 0; i < 0x80 && n < 4; i++) {
+        const uint32_t c = base + (uint32_t)i * 0x6D0u;
+        if (MEM32(c + 0x68u) != 0x3Au)
+            continue;
+        imp[n] = c;
+        st[n] = MEM8(c + 0x43Du);
+        t420[n] = MEM32(c + 0x420u);
+        t534[n] = MEM32(c + 0x534u);
+        n++;
+    }
+    sub_00147ED0_gen();
+    for (i = 0; i < n; i++) {
+        const uint32_t c = imp[i];
+        if (MEM8(c + 0x43Du) == st[i] && MEM32(c + 0x420u) == t420[i]
+            && MEM32(c + 0x534u) == t534[i])
+            continue;
+        MEM8(c + 0x43Du) = st[i];
+        MEM32(c + 0x420u) = t420[i];
+        MEM32(c + 0x534u) = t534[i];
+        if (MEM8(c + 0x234u))
+            continue;
+        MEM8(c + 0x234u) = IMP_PEE_WINDOW;
+        imp_sizzle(c);
+        if (said++ < 4)
+            fprintf(stderr, "[PUBMENU] the pee's stream on the fire imp: sizzle, no reaction\n");
+    }
 }
 
 extern void sub_002F1620(void);
@@ -18583,21 +19106,39 @@ static volatile int g_warp_cp = -1, g_warp_level = -1, g_warp_soak = -1, g_warpe
 static int g_warp_quiet;                /* the viewer's: no note, it comes back */
 static int s_menu_walk;                 /* a warp into the menu's own level (to-do 165) */
 static int s_menu_walked;               /* ... and not yet in another level since */
+static int s_pub_page;                  /* board + 1 while a menu page is up over the walk (to-do 296) */
+static int s_pub_walkin;                /* the Pub Menu's walk-in: 1 its load asked, 2 the load / scene (to-do 296) */
+static int s_pub_walkin_go;             /* ... the boot movie has ended: load at the frame's end */
+static volatile LONG s_pub_title_ask;   /* the titles' page is missing: pub_menu_frame makes it */
+static int s_pub_silent;                /* frames left of that silent page (pub_page_silent) */
+static int s_pub_mp_back;               /* Multiplayer's menu (level 0x46) was up: the walk starts at the Live door */
 
 /* In the menu's level 0x1D after a "MainMenu" warp, with the front end not
- * running (its state 0x00776574 is 0 once a game runs). */
+ * running (its state 0x00776574 is 0 once a game runs), or running only for a
+ * page shown over the walk (to-do 296). */
 static int menu_walk(void)
 {
-    return s_menu_walk && MEM32(0x007FA1F8u) == 0x1D && MEM32(0x00776574u) == 0;
+    return s_menu_walk && MEM32(0x007FA1F8u) == 0x1D
+        && (MEM32(0x00776574u) == 0 || s_pub_page);
+}
+
+/* A skip in the walk keeps the pub's tune AD_SEQ_pub (34, the tune the boot's press
+ * skip starts: 0x0001E750(mgr, 0x22)): the walk-in in the walk or the walk itself
+ * (to-do 306; sub_0001F6D0). */
+static int pub_walk_keeps_tune(uint32_t tune)
+{
+    return tune == 0x22u && (s_pub_walkin == 2 || menu_walk());
 }
 
 /* Back on the main menu from the walk (pause menu, Quit): the same level loads
  * again and keeps character 0 set up as Conker, which a fresh main menu never
  * does, so he rode along with the menu's camera, his tail across the boards.
- * He (id 1) isn't drawn there until another level has loaded. */
+ * He (id 1) isn't drawn there until another level has loaded. The Pub Menu's
+ * walk-in shows him as the board menu's does (to-do 300: he was hidden in it). */
 static int menu_hides_char_id(uint32_t id)
 {
-    return id == 1 && s_menu_walked && MEM32(0x007FA1F8u) == 0x1D && MEM32(0x00776574u) != 0;
+    return id == 1 && s_menu_walked && MEM32(0x007FA1F8u) == 0x1D && MEM32(0x00776574u) != 0
+        && !s_pub_page;
 }
 
 /* Camera setup (cdecl, [esp+4] the camera): in level 0x1D it starts the camera
@@ -18760,8 +19301,12 @@ int conker_Warped(void)
  * which is what comes next in the story. */
 #define WSPOT_MAINMENU 255              /* above every checkpoint number */
 #define WSPOT_SOAK_TRE 254              /* the Soak warp to ThroneRoomExtended (to-do 261) */
-#define MENU_WALK_SCALE 1.1875f         /* his size there: 1 = the menu's characters' scale;
-                                           1 and 1.125 a little small beside them, 1.25 a little big (user 2026-11-12) */
+#define WSPOT_PUBMENU  253              /* the Pub Menu's start (to-do 296) */
+#define WSPOT_PUBMP    252              /* ... back from Multiplayer (round 3) */
+#define MENU_WALK_SCALE 1.1f            /* his size there: 1 = the menu's characters' scale (user 2026-11-28:
+                                           1.1; 1.1875 from 2026-11-12 jammed in the closet and the bar flap) */
+#define MENU_WALK_COLLIDE 0.8f          /* his collision's size there: the biggest that fits every door the
+                                           walkable main menu needs (to-do 296 size check; sub_00301610 below) */
 static const struct { uint8_t cp; int16_t x, y, z; } s_cp_spots[] = {
     {   0,    894,   1681,    970 },
     {   4,    622,    935,  -2674 },
@@ -18811,6 +19356,20 @@ static const struct { uint8_t cp; int16_t x, y, z; } s_cp_spots[] = {
      * (camera yaw 0 = -z); the place the user picked (2026-11-12). Not in the hall:
      * at the menu characters' size (below) its walls hold the camera ~70 behind him. */
     { WSPOT_MAINMENU, 22,  60,    793 },
+    /* Not a checkpoint: the Pub Menu's start (to-do 296), where the walk-in ends: the
+     * boards' eye, point id 0 of the table [0x0084B0E0] (8 180 3), on the floor;
+     * facing in (-z, toward the bar) as the MainMenu spot. 18 further in (user
+     * 2026-11-29: "ugh" as he came in): at z 3 he stands 2 up on something (16.2, the
+     * floor round it 14.25), and he was held at y 60 (no floor read: +0x228 -10000)
+     * and let go, so he fell 44 and landed with conk_land. Now on the floor itself. */
+    { WSPOT_PUBMENU,   8,  15,    -15 },
+    /* Not a checkpoint: the Pub Menu back from Multiplayer (round 3, the user's fallback for
+     * "the return played inside the walk"): behind the bar just outside the Live doorway,
+     * facing away from it (+z, toward the flap), on the flap -> Live door line ~280 short of
+     * Multiplayer's spot (-47 -1357: its page fires within 80). The camera behind him sits
+     * down the stairs and looks out through the stone doorway: at z -1217 his tail filled
+     * the picture, from -1080 he shows with the bar, Berri and the title (kit mp_spot_try.py). */
+    { WSPOT_PUBMP,   -65,  15,  -1080 },
     /* Not a checkpoint: the Soak warp to ThroneRoomExtended (level 0x48, to-do 261).
      * The soak test's start in this multiplayer-style map is a coin flip: the room's
      * middle (~0 -386 0) or far outside it (21632 335 21728, 26496 335 26752 ...), in
@@ -18821,6 +19380,7 @@ static const struct { uint8_t cp; int16_t x, y, z; } s_cp_spots[] = {
 };
 static int s_cv_pend_scene;              /* the cutscene viewer, below */
 static int s_wspot = -1, s_wspot_wait, s_wspot_held;
+static int s_wspot_hold = 20;           /* frames he is held there (the walk-in's end: fewer) */
 static uint32_t s_wspot_level;
 
 #define WARP_SPOT_WAIT 12               /* frames after a load, before he is put there */
@@ -18829,6 +19389,473 @@ static uint32_t s_wspot_level;
 static int warp_spot_active(void)
 {
     return s_wspot >= 0 && s_wspot_wait >= WARP_SPOT_WAIT;
+}
+
+/* A character's collision body (cdecl, the character in ecx; to-do 296): the player
+ * branch scales height 180 by +0x264 and radius 60 by +0x260, so his collision
+ * grows with his size and at the pub walk's 1.1 he jams in the closet and the bar
+ * flap (fits to 0.8). In the walk, Conker (character 0) gets 0.8 for this call
+ * only and his size back on the way out: nothing else here reads them, and the
+ * function has a single exit. */
+extern void sub_00301610_gen(void);
+void sub_00301610(void)
+{
+    const uint32_t c = g_ecx;
+    float sx, sy;
+
+    if (!menu_walk() || c != MEM32(0x0084A5F8u) || !xact_va_ok(c)) {
+        sub_00301610_gen();
+        return;
+    }
+    sx = MEMF(c + 0x260u);
+    sy = MEMF(c + 0x264u);
+    MEMF(c + 0x260u) = MEMF(c + 0x264u) = MENU_WALK_COLLIDE;
+    sub_00301610_gen();
+    MEMF(c + 0x260u) = sx;
+    MEMF(c + 0x264u) = sy;
+}
+
+/* The pub walk's camera (to-do 296; user 2026-11-28: "closer, lower"). The level's
+ * far camera (preset 3, wanted distance 470-630 at the steepest pitch) pivots round
+ * the look-at point, which mode 1 (0x0003EAA0) copies from the controller's spring
+ * (ctl+0x19C) right after stepping it (0x0004A170). The spring's height above him
+ * comes from a bone of his model (0x0004A270), so it grows with his drawn size
+ * (~22 + 157 x size: 100 at his usual 0.5, 194 at the walk's 1.1); the entrance
+ * hall's ceiling (~230 up) then squeezed the camera into his tail. In the walk,
+ * camera 0's spring height above his feet is x PUBCAM_AIM after its step (the
+ * look-at takes that) and put back after camera_update (the spring's own motion is
+ * untouched, nothing compounds); the wanted distance / height are x PUBCAM_DIST
+ * (times the Unlocked Camera's zoom when that is on), and the walk starts at a
+ * shallower pitch. RECOMP_PUBCAM=0 = the level's own camera; RECOMP_PUBCAM=aim,
+ * dist,pitch tries other values. */
+/* Tried 2026-11-29 (_work\t296\camtry.ps1): pivot 0.5 (~97 up, his middle) with distance 0.5 put
+ * the camera at his tail's height, the tail filling half the picture in the hall at every pitch
+ * (the ceiling lets the pitch go no lower than ~-25 there); his head (0.75, ~146 up) with 0.65
+ * shows the hall round the tail and him at the Game 1 spot. */
+/* User 2026-11-29 (after the closer camera, 0.65 / -25, in play): "the default camera in the
+ * main menu the same as the Unlocked Camera zoomed back", as their screenshots: 0.65 x the
+ * Unlocked Camera's farthest zoom 2 = 1.3, starting flatter (-15). Its zoom still works on top. */
+#define PUBCAM_AIM   0.75f              /* the pivot's height above his feet x this (~146: his head) */
+#define PUBCAM_DIST  1.3f               /* the wanted distance and height x this */
+#define PUBCAM_PITCH -15.0f             /* the walk's starting pitch (the level's: the steepest) */
+static float s_pubcam_aim = PUBCAM_AIM, s_pubcam_dist = PUBCAM_DIST, s_pubcam_pitch = PUBCAM_PITCH;
+static int s_pubcam = -1;               /* -1 = not read yet */
+static uint32_t s_pubcam_spring;        /* the spring lowered in this camera_update, 0 = none */
+static float s_pubcam_y, s_pubcam_y1;   /* its own +4 / +0x1C, put back after */
+
+static int pubcam_on(uint32_t cam)
+{
+    if (s_pubcam < 0) {
+        const char *e = getenv("RECOMP_PUBCAM");
+        s_pubcam = !(e && e[0] == '0' && !e[1]);
+        if (s_pubcam && e && *e)
+            sscanf(e, "%f,%f,%f", &s_pubcam_aim, &s_pubcam_dist, &s_pubcam_pitch);
+        if (s_pubcam)
+            fprintf(stderr, "[PUBCAM] pub walk camera: pivot height x %.2f, distance x %.2f, "
+                    "starts at pitch %.0f\n", s_pubcam_aim, s_pubcam_dist, s_pubcam_pitch);
+        else
+            fprintf(stderr, "[PUBCAM] off: the level's own camera in the pub walk\n");
+    }
+    return s_pubcam && cam && cam == MEM32(0x008470DCu) && menu_walk()
+        && MEM8(0x0076F0E0u) != 1;      /* a scene's camera is the scene's (the walk-in) */
+}
+
+/* The entrance hall (to-do 296): a straight corridor along z, ~200 wide, ~230 high.
+ * Walking into it toward the camera, the camera swung round to his side and its line
+ * of sight let it into the side wall (eye at x 120, the picture all wood). While he
+ * is in it the camera's yaw (ctl +0x60, +0x5C follows; 0 looks -z, 180 +z) goes to
+ * the hall's axis on the room's side (180, looking in): eased when within 90 degrees,
+ * a cut beyond (a swing would pass through the walls). Until 2026-11-29 it followed
+ * his facing, behind him either way. */
+#define PUBCAM_HALL_X0  -90.0f
+#define PUBCAM_HALL_X1  130.0f
+#define PUBCAM_HALL_Z0  880.0f          /* the room's end of the hall */
+#define PUBCAM_HALL_Z1  1360.0f         /* the street door (z ~1349) */
+#define PUBCAM_HALL_EYE_Z  740.0f       /* the drawn eye no further in (pubcam_hall_eye; 770 sat
+                                           in the arch's frame, the hall's ceiling above) */
+#define PUBCAM_HALL_EYE_Y  200.0f       /* ... and no higher */
+#define PUBCAM_HALL_IN     820.0f       /* from his z here, eased to the full clamp at +80 */
+
+/* The small rooms the camera looks into from the pub (round 3, user 2026-11-29: the closet
+ * (Chapters) and the bathroom (Game 3) "like Game 1's hall"). Each in its own frame: along =
+ * how far past the doorway's middle (mx, mz) into the room (direction ux, uz), side = across
+ * it. While he is in (|side| <= half_w, in0 <= along <= depth) the camera looks in from the
+ * pub (pubcam_hall), and the drawn eye stays at most eye_k along (outside the doorway), at
+ * most eye_y high and within +-eye_w of the axis (pubcam_hall_eye), eased in over his first
+ * 80 past eye_in. The hall's row is its old z / x box exactly (axis +z, middle x 20, arch
+ * z 800). Measured 2026-11-29 (kit room_probe.py: free-camera shots from the doorway at
+ * several distances and heights; room_width.py): the closet's doorway is narrow, the open
+ * door filling its right side, and from 60 outside at up to ~230 high he shows with the
+ * coats behind him; the bathroom's saloon doors open on a corridor ~150 wide to the toilet,
+ * seen down its length from 60 outside them. */
+typedef struct {
+    float mx, mz, ux, uz;               /* the doorway's middle, into the room (unit) */
+    float half_w, in0, depth;           /* "in": across, along from, along to */
+    float eye_k, eye_y, eye_w, eye_in;  /* the drawn eye's limits; its clamp's start */
+    float eye_far;                      /* ... and no further out than this along */
+    float eye_s;                        /* the eye's sideways limits are eye_s +- eye_w */
+    float app_from, app_w;              /* lined up in front of the doorway (along from, |side|
+                                           within): the camera eases round to look in; 0 = off */
+} PubRoom;
+#define PUB_ROOM_NO_FAR -100000.0f
+/* With the camera looking in, the walk camera's own eye stays ~650 back in the pub: the
+ * hall's and the bathroom's views down their length are clear from there, the closet's
+ * passed Gregg's table and scythe with him small in its narrow door (round 3 shots): its
+ * drawn eye comes no further out than 180 (the probe's clear views) and keeps left of the
+ * open door's panel (its hinge at side +41), the bathroom's no further than 240. Going
+ * through their doorways the camera, still to his side, was squeezed against the frame:
+ * lined up in front of the door it already turns to look in (not the hall, as checked). */
+static const PubRoom s_pub_rooms[] = {
+    /* the entrance hall (Game 1): its arch at z 800, x -90..130 */
+    {   20.0f,  800.0f, 0.0f, 1.0f,  110.0f, PUBCAM_HALL_Z0 - 800.0f, PUBCAM_HALL_Z1 - 800.0f,
+        PUBCAM_HALL_EYE_Z - 800.0f, PUBCAM_HALL_EYE_Y, 70.0f, PUBCAM_HALL_IN - 800.0f,
+        PUB_ROOM_NO_FAR, 0.0f, 0.0f, 0.0f },
+    /* the closet (Chapters): doorway 660 645, its back 1011 765 */
+    {  660.0f,  645.0f, 0.9462f, 0.3235f,  140.0f, 50.0f, 420.0f,  -60.0f, 230.0f, 15.0f, 0.0f,
+       -180.0f, -35.0f, -120.0f, 70.0f },
+    /* the bathroom (Game 3): between the saloon doors, toward the man at the toilet -1448 -359 */
+    { -902.0f, -215.0f, -0.9669f, -0.2550f, 150.0f, 60.0f, 700.0f,  -60.0f, 230.0f, 25.0f, 0.0f,
+      -240.0f, 0.0f, -120.0f, 90.0f },
+};
+#define PUB_ROOMS ((int)(sizeof(s_pub_rooms) / sizeof(s_pub_rooms[0])))
+
+static float pub_room_along(const PubRoom *r, float x, float z)
+{
+    return (x - r->mx) * r->ux + (z - r->mz) * r->uz;
+}
+
+static float pub_room_side(const PubRoom *r, float x, float z)
+{
+    return (x - r->mx) * -r->uz + (z - r->mz) * r->ux;
+}
+
+/* Locked camera shots (round 4, the user's screenshots 2026-11-29): while he is behind the
+ * bar, at the closet (Chapters), in the entrance hall (Game 1) or in the bathroom (Game 3)
+ * the picture is taken from a fixed eye looking at a fixed point, eased in from the walk
+ * camera and back out over PUB_FIX_BLEND seconds (smoothstep on both the eye and the
+ * look-at; pubcam_fix_view, from the camera_update_view_matrix wrapper). The game's own
+ * camera goes on underneath, its yaw turned to the shot's direction (pubcam_hall), so the
+ * stick moves him as the picture suggests and the way back out is continuous. Places
+ * matched to the user's shots with the free camera (kit fixcam_try.py, sheets
+ * _work\t296\round4\): the bar from the room, high, the title and Berri at the left; the
+ * closet from beside Gregg's table, he facing the camera; the hall from the left of the
+ * band (Gregg's scythe at the left); the bathroom from the soldiers' table by the clock.
+ * When (the user's words): the bar "as soon as he passes the bar door" (past the flap on
+ * the flap -> Live door line, the flap open), Chapters "in the normal Chapters animation
+ * spot" (the closet door open), Game 1 "entering the exit hall" (past the arch, z 800),
+ * Game 3 "just as you enter the bathroom hallway" (past the saloon doors). */
+typedef struct { float ex, ey, ez, tx, ty, tz; } PubShot;
+enum { PUB_SHOT_BAR, PUB_SHOT_CLOSET, PUB_SHOT_HALL, PUB_SHOT_BATH, PUB_SHOTS };
+static PubShot s_pub_shots[PUB_SHOTS] = {
+    { -140.0f, 400.0f,   80.0f,     0.0f, 290.0f, -700.0f },  /* behind the bar */
+    {  111.0f, 230.0f,   87.0f,   820.0f, 110.0f,  700.0f },  /* the closet */
+    { -140.0f, 200.0f,  140.0f,    10.0f, 170.0f, 1000.0f },  /* the entrance hall (tuned in the
+                                                                 walk itself: RECOMP_PUBSHOT) */
+    { -322.0f, 150.0f,  -62.0f, -1150.0f,  90.0f, -280.0f },  /* the bathroom */
+};
+#define PUB_FIX_BLEND 1.0f              /* seconds from the walk camera to a shot and back (0.8
+                                           measured ~0.4 s of motion in frame dumps: gentler) */
+#define PUB_FIX_LIFT 120.0f             /* the eye rises this much midway (an arc): the straight
+                                           way into the closet's shot passed through Gregg's hood */
+static int s_pub_fix = -1;              /* the shot shown (or being left), -1 none */
+static int s_pub_fix_zone = -1;         /* the shot whose zone he is in this frame */
+static float s_pub_fix_b;               /* 0 = the walk camera, 1 = the shot */
+static int s_pub_fix_snap;              /* start in the shot, no blend (back from Multiplayer) */
+static int pub_door_is_open(int board);
+
+/* Which shot's zone he is in (with a little hysteresis: was = the last zone). */
+static int pub_fix_zone(float x, float z, int was)
+{
+    /* The bar: past the flap (-108 -424) on its line to the Live door (-47 -1357). */
+    {
+        const float ax = -108.0f, az = -424.0f, dx = -47.0f - ax, dz = -1357.0f - az;
+        const float t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
+        /* (back from Multiplayer the flap opens only once he is put: the snap counts too) */
+        if ((pub_door_is_open(0) || s_pub_fix_snap) && t >= (was == PUB_SHOT_BAR ? 0.03f : 0.08f)
+            && t <= 1.2f)
+            return PUB_SHOT_BAR;
+    }
+    if (pub_door_is_open(2))
+        return PUB_SHOT_CLOSET;
+    if (x >= PUBCAM_HALL_X0 - 20.0f && x <= PUBCAM_HALL_X1 + 20.0f && z <= PUBCAM_HALL_Z1 + 40.0f
+        && z >= (was == PUB_SHOT_HALL ? 770.0f : 800.0f))
+        return PUB_SHOT_HALL;
+    {
+        const PubRoom *r = &s_pub_rooms[2];     /* the bathroom: past the saloon doors */
+        const float a = pub_room_along(r, x, z), s = pub_room_side(r, x, z);
+        if (fabsf(s) <= 160.0f && a <= r->depth && a >= (was == PUB_SHOT_BATH ? -20.0f : 10.0f))
+            return PUB_SHOT_BATH;
+    }
+    return -1;
+}
+
+/* RECOMP_PUBSHOT=n,ex,ey,ez,tx,ty,tz[;...] (tests): shot n (0 bar, 1 closet, 2 hall, 3
+ * bathroom) from that eye to that point instead, read once. */
+static void pubcam_fix_env(void)
+{
+    static int done;
+    const char *e;
+
+    if (done)
+        return;
+    done = 1;
+    e = getenv("RECOMP_PUBSHOT");
+    while (e && *e) {
+        int n;
+        PubShot s;
+        if (sscanf(e, "%d,%f,%f,%f,%f,%f,%f", &n, &s.ex, &s.ey, &s.ez, &s.tx, &s.ty, &s.tz) == 7
+            && n >= 0 && n < PUB_SHOTS) {
+            s_pub_shots[n] = s;
+            fprintf(stderr, "[PUBMENU] shot %d from %.0f %.0f %.0f to %.0f %.0f %.0f "
+                    "(RECOMP_PUBSHOT)\n", n, s.ex, s.ey, s.ez, s.tx, s.ty, s.tz);
+        }
+        e = strchr(e, ';');
+        if (e)
+            e++;
+    }
+}
+
+/* Each walk frame, from camera 0's update: the zone, the blend. */
+static void pubcam_fix_frame(void)
+{
+    const uint32_t c = MEM32(0x0084A5F8u);
+    float dt = MEMF(0x007FA21Cu);
+    int z = -1;
+
+    pubcam_fix_env();
+    if (!(dt > 0.0f && dt < 0.5f))
+        dt = 1.0f / 60.0f;
+    if (xact_va_ok(c) && !photo_active())
+        z = pub_fix_zone(MEMF(c + 0x78u), MEMF(c + 0x80u), s_pub_fix_zone);
+    if (z != s_pub_fix_zone)
+        fprintf(stderr, "[PUBMENU] camera: %s\n", z == PUB_SHOT_BAR ? "the bar's shot"
+                : z == PUB_SHOT_CLOSET ? "the closet's shot" : z == PUB_SHOT_HALL
+                ? "the hall's shot" : z == PUB_SHOT_BATH ? "the bathroom's shot" : "the walk camera");
+    s_pub_fix_zone = z;
+    if (z >= 0 && (s_pub_fix < 0 || s_pub_fix == z || s_pub_fix_b <= 0.0f))
+        s_pub_fix = z;
+    if (s_pub_fix_snap && z < 0 && ++s_pub_fix_snap > 90)
+        s_pub_fix_snap = 0;             /* no zone after the put: no snap */
+    if (s_pub_fix_snap && z >= 0) {
+        s_pub_fix = z;
+        s_pub_fix_b = 1.0f;
+        s_pub_fix_snap = 0;
+    } else if (z >= 0 && z == s_pub_fix) {
+        s_pub_fix_b += dt / PUB_FIX_BLEND;
+        if (s_pub_fix_b > 1.0f)
+            s_pub_fix_b = 1.0f;
+    } else if (s_pub_fix >= 0) {        /* leaving (or another zone: out first) */
+        s_pub_fix_b -= dt / PUB_FIX_BLEND;
+        if (s_pub_fix_b <= 0.0f) {
+            s_pub_fix_b = 0.0f;
+            s_pub_fix = z;
+        }
+    }
+}
+
+/* The drawn view's eye and look-at for camera_update_view_matrix: 0 = the camera's own.
+ * The blend starts from the walk camera's drawn eye (the rooms' held eye where that
+ * applies, pubcam_hall_eye). */
+static int pubcam_hall_eye(uint32_t cam, float eye[3]);
+static int pubcam_fix_view(uint32_t cam, float eye[3], float at[3])
+{
+    const PubShot *s;
+    float b;
+
+    if (s_pub_fix < 0 || s_pub_fix_b <= 0.0f || !pubcam_on(cam) || photo_active())
+        return 0;
+    s = &s_pub_shots[s_pub_fix];
+    b = s_pub_fix_b * s_pub_fix_b * (3.0f - 2.0f * s_pub_fix_b);
+    if (!pubcam_hall_eye(cam, eye))
+        for (int i = 0; i < 3; i++)
+            eye[i] = MEMF(cam + 0x330u + 4u * (uint32_t)i);
+    for (int i = 0; i < 3; i++)
+        at[i] = MEMF(cam + 0x2F4u + 4u * (uint32_t)i);
+    eye[0] += b * (s->ex - eye[0]);
+    eye[1] += b * (s->ey - eye[1]) + PUB_FIX_LIFT * 4.0f * b * (1.0f - b);
+    eye[2] += b * (s->ez - eye[2]);
+    at[0] += b * (s->tx - at[0]);
+    at[1] += b * (s->ty - at[1]);
+    at[2] += b * (s->tz - at[2]);
+    return 1;
+}
+
+static void pubcam_hall(void)
+{
+    const uint32_t c = MEM32(0x0084A5F8u), cam = MEM32(0x008470DCu);
+    const uint32_t ctl = xact_va_ok(cam) ? MEM32(cam + 4u) : 0;
+    float x, z, want, yaw, d, dt;
+
+    if (!xact_va_ok(c) || !xact_va_ok(ctl))
+        return;
+    x = MEMF(c + 0x78u);
+    z = MEMF(c + 0x80u);
+    if (s_pub_fix_zone >= 0) {
+        /* In a shot's zone: the game camera looks the shot's way (yaw: 0 looks -z, 180 +z,
+         * 90 -x: along (dx, dz) is atan2(-dx, -dz)), eased, but only once the picture is all
+         * the shot's: turned while the blend began, its swing showed as a whip at the blend's
+         * start (frame dumps, the closet: the change per frame 7 -> 25 at once). */
+        const PubShot *s = &s_pub_shots[s_pub_fix_zone];
+        if (s_pub_fix != s_pub_fix_zone || s_pub_fix_b < 0.999f)
+            return;
+        yaw = MEMF(ctl + 0x60u);
+        want = atan2f(-(s->tx - s->ex), -(s->tz - s->ez)) * (180.0f / 3.14159265f);
+        d = fmodf(want - yaw + 540.0f, 360.0f) - 180.0f;
+        dt = MEMF(0x007FA21Cu);
+        if (!(dt > 0.0f && dt < 0.5f))
+            dt = 1.0f / 60.0f;
+        yaw += d * (1.0f - expf(-dt * 5.0f));
+        MEMF(ctl + 0x60u) = MEMF(ctl + 0x5Cu) = yaw;
+        return;
+    }
+    for (int i = 0; i < PUB_ROOMS; i++) {
+        const PubRoom *r = &s_pub_rooms[i];
+        const float a = pub_room_along(r, x, z), s = pub_room_side(r, x, z);
+        const int in = fabsf(s) <= r->half_w && a >= r->in0 && a <= r->depth;
+        const int lined = r->app_w > 0.0f && fabsf(s) <= r->app_w && a >= r->app_from && a < r->in0;
+
+        /* Coming up to the doorway from the pub with the camera on the room's side (walking
+         * toward it, the camera backs off into the room ahead of him: seen 2026-11-29 in the
+         * hall, the eye at z 1105 with him at 793, and in round 3 the bathroom): it swings
+         * round him to the pub's side, in the open pub. */
+        if (!in && !lined
+            && !(fabsf(s) <= r->half_w + 60.0f && a >= r->in0 - 400.0f && a < r->in0
+                 && pub_room_along(r, MEMF(cam + 0x330u), MEMF(cam + 0x338u)) > r->eye_k))
+            continue;
+        /* Always from the pub's side (user 2026-11-29: turned round in the hall, the camera cut
+         * to the street door's side and stuck there behind him, his fur filling the picture);
+         * the eye itself stays outside (pubcam_hall_eye). Yaw (ctl +0x60): 0 looks -z, 180 +z,
+         * 90 -x, so looking along (ux, uz) is atan2(-ux, -uz). */
+        yaw = MEMF(ctl + 0x60u);
+        want = atan2f(-r->ux, -r->uz) * (180.0f / 3.14159265f);
+        if (want <= -179.99f)           /* the hall: 180 as before (atan2 of -0 gives -180) */
+            want += 360.0f;
+        d = fmodf(want - yaw + 540.0f, 360.0f) - 180.0f;
+        if (in && (d > 90.0f || d < -90.0f)) {
+            yaw = want;
+        } else {
+            dt = MEMF(0x007FA21Cu);
+            if (!(dt > 0.0f && dt < 0.5f))
+                dt = 1.0f / 60.0f;
+            yaw += d * (1.0f - expf(-dt * 5.0f));
+        }
+        MEMF(ctl + 0x60u) = MEMF(ctl + 0x5Cu) = yaw;
+        return;
+    }
+}
+
+/* The hall's eye (to-do 296; user 2026-11-29: "when you go in the hallway the camera
+ * can't follow behind"). Measured with the free camera (him at z 1100): the hall's arch
+ * stands at z ~800, its top ~230 up; an eye at z 820-860 is inside it, and above ~250 the
+ * arch's beam hides him; from z 760 at up to 200 he shows under it. So while he is in the
+ * hall the drawn view's eye (camera_update_view_matrix, its wrapper sub_00046490 above)
+ * stays at most at z PUBCAM_HALL_EYE_Z, at most PUBCAM_HALL_EYE_Y high and within the
+ * arch's width, eased in over his first 80 units past z 820; the camera's own eye (and
+ * so its easing, the stick's directions) is left as it was. Not under photo mode. */
+static int pubcam_hall_eye(uint32_t cam, float eye[3])
+{
+    const uint32_t c = MEM32(0x0084A5F8u);
+    float x, z;
+
+    if (!pubcam_on(cam) || !xact_va_ok(c) || photo_active())
+        return 0;
+    x = MEMF(c + 0x78u);
+    z = MEMF(c + 0x80u);
+    for (int i = 0; i < 3; i++)
+        eye[i] = MEMF(cam + 0x330u + 4u * (uint32_t)i);
+    for (int i = 0; i < PUB_ROOMS; i++) {
+        const PubRoom *r = &s_pub_rooms[i];
+        const float a = pub_room_along(r, x, z), s = pub_room_side(r, x, z);
+        const float ea = pub_room_along(r, eye[0], eye[2]), es = pub_room_side(r, eye[0], eye[2]);
+        float t, lim, da = 0.0f, ds = 0.0f;
+
+        if (fabsf(s) > r->half_w || a <= r->eye_in || a > r->depth) {
+            /* He is in the pub, but the camera backed into the room ahead of him (walking
+             * toward it; with the far camera, user 2026-11-29, from ~400 out): the picture is
+             * taken from the doorway instead (continuous: only held at the line). */
+            if (fabsf(es) > r->half_w + 30.0f || ea <= r->eye_k || a > r->depth)
+                continue;
+            eye[0] -= (ea - r->eye_k) * r->ux;
+            eye[2] -= (ea - r->eye_k) * r->uz;
+            return 1;
+        }
+        t = (a - r->eye_in) / 80.0f;
+        if (t > 1.0f)
+            t = 1.0f;
+        if (ea > r->eye_k)
+            da = -t * (ea - r->eye_k);
+        else if (ea < r->eye_far)
+            da = t * (r->eye_far - ea);
+        if (eye[1] > r->eye_y)
+            eye[1] -= t * (eye[1] - r->eye_y);
+        lim = es < r->eye_s - r->eye_w ? r->eye_s - r->eye_w
+            : es > r->eye_s + r->eye_w ? r->eye_s + r->eye_w : es;
+        ds = t * (lim - es);
+        eye[0] += da * r->ux + ds * -r->uz;
+        eye[2] += da * r->uz + ds * r->ux;
+        return 1;
+    }
+    return 0;
+}
+
+/* camera_update's call (its wrapper sub_0003C6F0 above): the spring step below
+ * lowers camera 0's spring in the walk; its own height goes back after the call. */
+static int s_pubcam_in;                 /* inside camera 0's update in the walk */
+static void pubcam_update(int pub)
+{
+    if (pub) {
+        pubcam_fix_frame();
+        pubcam_hall();
+    } else if (s_pub_fix >= 0 || s_pub_fix_zone >= 0) {
+        s_pub_fix = s_pub_fix_zone = -1;  /* out of the walk (a scene, a page's game) */
+        s_pub_fix_b = 0.0f;
+    }
+    s_pubcam_in = pub;
+    s_pubcam_spring = 0;
+    sub_0003C6F0_gen();
+    s_pubcam_in = 0;
+    if (s_pubcam_spring) {
+        MEMF(s_pubcam_spring + 4u) = s_pubcam_y;
+        MEMF(s_pubcam_spring + 0x1Cu) = s_pubcam_y1;
+        s_pubcam_spring = 0;
+    }
+}
+
+/* The look-at spring's step (eax = camera, esi = spring, [esp+4] = dt, callee pops;
+ * from mode 1 0x0003EAA0, which copies the spring's place into the look-at point
+ * next). In the walk, for camera 0's own spring (ctl+0x19C), its height above
+ * Conker's feet is x s_pubcam_aim once the step is done. */
+extern void sub_0004A170_gen(void);
+void sub_0004A170(void)
+{
+    const uint32_t cam = g_eax, spring = g_esi, c = MEM32(0x0084A5F8u);
+
+    sub_0004A170_gen();
+    if (!s_pubcam_in || cam != MEM32(0x008470DCu) || !xact_va_ok(cam)
+        || spring != MEM32(cam + 4u) + 0x19Cu || !xact_va_ok(c) || s_pubcam_spring)
+        return;
+    s_pubcam_spring = spring;
+    s_pubcam_y = MEMF(spring + 4u);
+    s_pubcam_y1 = MEMF(spring + 0x1Cu);
+    MEMF(spring + 4u) = MEMF(c + 0x7Cu) + (s_pubcam_y - MEMF(c + 0x7Cu)) * s_pubcam_aim;
+    MEMF(spring + 0x1Cu) = MEMF(spring + 4u);
+}
+
+/* cam_ctl_ease_caller's call (its wrapper sub_000386C0 above): the wanted distance
+ * and height shorter for the call (the far camera rewrites them every frame). */
+static void pubcam_ease(uint32_t cam)
+{
+    const uint32_t ctl = MEM32(cam + 4u);
+    const float d0 = MEMF(ctl + 0x26Cu), h0 = MEMF(ctl + 0x270u);
+    float z = s_pubcam_dist;
+
+    if (s_ucam_frame == s_ctl_frame && ucam_view(cam))
+        z *= s_ucam_zoom;               /* the Unlocked Camera's zoom on top */
+    MEMF(ctl + 0x26Cu) = d0 * z;
+    MEMF(ctl + 0x270u) = h0 * z;
+    sub_000386C0_gen();
+    MEMF(ctl + 0x26Cu) = d0;
+    MEMF(ctl + 0x270u) = h0;
 }
 
 /* After the load and any scene it opens with, under the skip's black: a while at the
@@ -18871,24 +19898,47 @@ static void warp_spot_frame(void)
     MEMF(c + 0xDCu) = 0.0f;
     MEMF(c + 0x110u) = 0.0f;
     MEMF(c + CHAR_FALL_FROM) = y;
-    if (s_cp_spots[s_wspot].cp >= WSPOT_SOAK_TRE) {
+    if (s_cp_spots[s_wspot].cp >= WSPOT_PUBMENU) {
         const uint32_t cam = MEM32(0x008470DCu), ctl = xact_va_ok(cam) ? MEM32(cam + 4u) : 0;
         if (xact_va_ok(ctl))            /* looking down the hall into the pub / at the soldiers */
             MEMF(ctl + 0x60u) = MEMF(ctl + 0x5Cu) = 0.0f;
         /* He faces in too (user 2026-11-12): facing +0x170 / +0x174, s16 in
          * 1/65536 turns, 0 = +x (the hall's side wall), 16384 = -z. */
         MEM16(c + 0x170u) = MEM16(c + 0x174u) = 0x4000u;
+    } else if (s_cp_spots[s_wspot].cp == WSPOT_PUBMP) {
+        /* Back from Multiplayer: his back to the Live door, facing +z (0xC000) toward the
+         * bar flap; the picture starts in the bar's locked shot (round 4, the user: "start in
+         * this angle after exiting multiplayer"), the game camera under it looking that way
+         * (-z, yaw -10). */
+        const uint32_t cam = MEM32(0x008470DCu), ctl = xact_va_ok(cam) ? MEM32(cam + 4u) : 0;
+        if (xact_va_ok(ctl))
+            MEMF(ctl + 0x60u) = MEMF(ctl + 0x5Cu) = -10.2f;
+        MEM16(c + 0x170u) = MEM16(c + 0x174u) = 0xC000u;
+        if (!s_pub_fix_snap)
+            s_pub_fix_snap = 1;
     }
-    if (s_cp_spots[s_wspot].cp == WSPOT_MAINMENU) {
+    if (s_cp_spots[s_wspot].cp == WSPOT_MAINMENU || s_cp_spots[s_wspot].cp == WSPOT_PUBMENU
+        || s_cp_spots[s_wspot].cp == WSPOT_PUBMP) {
         /* His size like the menu's characters (user 2026-11-12: "much smaller"):
          * the character scale +0x260 / +0x264 (+0x268 / +0x26C copies; the matrix
          * in 0x000808F0 = model scale x it) is 1 / the level scale (0x1D: 2) for
          * him, so his usual size; the menu's characters keep 1, twice that. */
         MEMF(c + 0x260u) = MEMF(c + 0x264u) = MEMF(c + 0x268u) = MEMF(c + 0x26Cu) = MENU_WALK_SCALE;
+        if (pubcam_on(MEM32(0x008470DCu))) {
+            /* The level starts the camera at its steepest pitch (a load writes -89):
+             * the closer camera starts shallower (to-do 296). +0x34 / +0x38 ease after
+             * the wanted +0x8EC. */
+            const uint32_t ctl = MEM32(MEM32(0x008470DCu) + 4u);
+            if (xact_va_ok(ctl))
+                MEMF(ctl + 0x8ECu) = MEMF(ctl + 0x38u) = MEMF(ctl + 0x34u) = s_pubcam_pitch;
+        }
     }
-    if (++s_wspot_held >= 20) {
+    if (++s_wspot_held >= s_wspot_hold) {
+        s_wspot_hold = 20;
         if (s_cp_spots[s_wspot].cp == WSPOT_MAINMENU)
             fprintf(stderr, "[WARP] MainMenu: put at %.0f %.0f %.0f\n", x, y, z);
+        else if (s_cp_spots[s_wspot].cp == WSPOT_PUBMENU || s_cp_spots[s_wspot].cp == WSPOT_PUBMP)
+            fprintf(stderr, "[PUBMENU] walking: put at %.0f %.0f %.0f\n", x, y, z);
         else if (s_cp_spots[s_wspot].cp == WSPOT_SOAK_TRE)
             fprintf(stderr, "[WARP] Soak ThroneRoomExtended: put at %.0f %.0f %.0f\n",
                     x, y, z);
@@ -18897,6 +19947,1488 @@ static void warp_spot_frame(void)
                     s_cp_spots[s_wspot].cp, x, y, z);
         s_wspot = -1;
     }
+}
+
+/* ---- The walkable main menu ("Pub Menu", to-do 296; plan docs/research/r-pub-menu-plan.md) ----
+ *
+ * Six spots in the pub, one per main menu board (the user's, 2026-11-28, read with
+ * pos): walking near a board's animation spot opens its door(s); its activation spot
+ * opens the board's real page, by walking there or with X / E there. The page runs
+ * over the walk: front-end state [0x00776574] 3 with that board and the boards'
+ * zoom, as the menu has it, while the walk's camera and Conker stay as they are. */
+#define PUB_NONE    0x7FFF
+#define PUB_ANIM_R  150.0f              /* an animation spot's reach (start value, tune in play) */
+#define PUB_ACT_R   80.0f               /* an activation spot's reach (likewise) */
+#define PUB_ACT_DY  120.0f              /* ... and how far above / below it still counts */
+#define PUB_REARM   40.0f               /* a spot fires again once he is this much further out */
+#define PUB_CLOSE   30.0f               /* a door shuts again this much past its reach */
+#define PUB_DRUNK   320                 /* his drink amount in the walk (ctl+8): B starts a pee
+                                           only above ~250 (300 did, 250 didn't); it drains
+                                           ~34 a second and the game ends it near 100: ~6 s */
+
+typedef struct {
+    int8_t  board;                      /* 0 Multiplayer, 1 Options, 2 Chapters, 3-5 Game 1-3 */
+    uint8_t press;                      /* 1 = X / E there, 0 = by walking there */
+    int16_t ax, ay, az;                 /* the animation spot; ax PUB_NONE = none */
+    int16_t px, py, pz;                 /* the activation spot */
+    uint8_t door[2];                    /* its door objects' ids (+0xC6), 0 none */
+} PubSpot;
+
+/* A door is open while he is within PUB_ANIM_R of the line from its animation spot
+ * to its activation spot (into the closet, down the stairs, into the bathroom). The
+ * doors' ids: the menu's own table 0x006BD0C0 (conker-notes 2026-11-28). Game 1's
+ * street door (id 6) stays shut (the user's design). */
+static const PubSpot s_pub_spots[6] = {
+    { 0, 0,  -108,  14,  -424,    -47, -26, -1357, { 1, 0 } },  /* bar flap; down the Live stairs */
+    { 1, 1, PUB_NONE, 0,    0,    481,  12,  -285, { 0, 0 } },  /* at the fireplace */
+    { 2, 0,   463,  15,   411,   1011,  23,   765, { 4, 0 } },  /* closet door; its back */
+    { 3, 0, PUB_NONE, 0,    0,     13,   6,  1187, { 0, 0 } },  /* in the hall, before the street door */
+    { 4, 1,  -433,  14,   347,   -433,  14,   347, { 8, 9 } },  /* the window's shutters, under it */
+    { 5, 0,  -593,  10,  -150,  -1448,  -5,  -359, { 3, 5 } },  /* saloon doors; the man at the toilet */
+};
+static const uint8_t s_pub_door_ids[] = { 1, 3, 4, 5, 6, 8, 9 };
+static uint8_t s_pub_door_open[6], s_pub_fired[6];
+
+static int pub_door_is_open(int board)  /* (the spots are in board order) */
+{
+    return board >= 0 && board < 6 && s_pub_door_open[board];
+}
+/* Frames in a row he has been out (a tp passes through elsewhere for a frame: the
+ * Game 1 page opened again after a tp within its own spot). */
+#define PUB_OUT_FRAMES 8
+static uint8_t s_pub_out[6], s_pub_door_out[6];
+
+/* Off by default (the F2 toggle comes with step 3.1; RECOMP_PUB_MENU=1 for tests). */
+static int pub_menu_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_PUB_MENU");
+        on = e && *e == '1';
+    }
+    return on;
+}
+
+/* The real main menu is up with the Pub Menu on and the walk not entered yet (the
+ * frames before pub_menu_frame's start, after a skipped movie or a quit from a game),
+ * or the walk's load until he is put at his spot (warp_spot_active holds the black
+ * only from WARP_SPOT_WAIT frames after the load: before, the cover could lift for a
+ * moment and come back). A cover of ours stays black over it (skip_cover_poll), so
+ * the original menu never flashes before the walk (user 2026-11-29, round 3). Not in
+ * the walk-in (s_pub_walkin: its scene shows). */
+static int pub_menu_pending(void)
+{
+    if (!pub_menu_on() || MEM32(0x007FA1F8u) != 0x1Du)
+        return 0;
+    if (!s_menu_walk)
+        return MEM32(0x00776574u) == 3u;
+    return s_wspot >= 0 && (s_cp_spots[s_wspot].cp == WSPOT_PUBMENU
+                            || s_cp_spots[s_wspot].cp == WSPOT_PUBMP) && !s_pub_walkin;
+}
+
+/* The front end's draw (the sub_00201E20 wrapper), before it draws. Back from Multiplayer
+ * the menu's first frame was drawn before pub_menu_frame saw it: black from here. And
+ * RECOMP_SKIP_LOG: the real menu (or the walk's load before he is put) drawn with the Pub
+ * Menu on and no full black of ours over it (the flash the user saw, round 3). */
+static void pub_menu_draw_check(void)
+{
+    if (pub_menu_on() && s_pub_mp_back && !s_menu_walk && MEM32(0x007FA1F8u) == 0x1Du
+        && MEM32(0x00776574u) == 3u && g_cover_t0 <= 0.0)
+        skip_cover_start(0x1Du << 8 | MEM8(0x0076F0DCu));
+    if (pub_menu_pending() && conker_SkipCover() < 1.0f && dev_log(DLOG_SKIP) > 0) {
+        static unsigned n;
+        if (n++ < 20)
+            fprintf(stderr, "[PUBMENU] drawn uncovered before the walk (cover %.2f, menu "
+                    "state %u)\n", conker_SkipCover(), MEM32(0x00776574u));
+    }
+}
+
+/* A pub object by its id (array [0x008471B8], 0x150 bytes each, id +0xC6, count
+ * [0x0076FD10]), 0 if none. */
+static uint32_t pub_obj(uint8_t id)
+{
+    const uint32_t arr = MEM32(0x008471B8u);
+    const int n = (int)MEM32(0x0076FD10u);
+
+    if (!id || !xact_va_ok(arr) || n <= 0 || n > 256)
+        return 0;
+    for (int i = 0; i < n; i++)
+        if (MEM8(arr + (uint32_t)i * 0x150u + 0xC6u) == id)
+            return arr + (uint32_t)i * 0x150u;
+    return 0;
+}
+
+/* +0xDC: 1 swings a door open (~0.6 s), 0 swings it shut; the menu's own zoom
+ * writes them too (0x001FD0F0; 2 = open, 0x001FE420). */
+static void pub_door(const PubSpot *s, int open)
+{
+    for (int k = 0; k < 2; k++) {
+        const uint32_t o = pub_obj(s->door[k]);
+        if (o && (MEM32(o + 0xDCu) != 0) != open)
+            MEM32(o + 0xDCu) = open ? 1u : 0u;
+    }
+}
+
+/* His flat distance to the line from a spot's animation spot to its activation spot. */
+static float pub_line_dist(const PubSpot *s, float x, float z)
+{
+    const float ax = s->ax == PUB_NONE ? s->px : s->ax, az = s->ax == PUB_NONE ? s->pz : s->az;
+    const float dx = s->px - ax, dz = s->pz - az, l2 = dx * dx + dz * dz;
+    float t = 0.0f;
+
+    if (l2 > 0.0f) {
+        t = ((x - ax) * dx + (z - az) * dz) / l2;
+        t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    }
+    return hypotf(x - (ax + t * dx), z - (az + t * dz));
+}
+
+/* Peeing (to-do 296): B while drunk pees when his B kind (ctl+0xAC, the level's
+ * own; 0 in the pub) is 3; it opens class 0x21's control xml from the disc, which
+ * the front end lacks (the game halts: probed 2026-11-29), so only when the carved
+ * cache serves all seven files (caff_cache.c, feature "pee"). Taken back to what
+ * it was before he leaves the walk (a page, a warp): another level must never
+ * start with it. */
+extern int caff_assets_has(const char *rel);   /* caff_redirect.c */
+static int s_pub_pee_set;               /* ctl+0xAC is ours */
+static uint32_t s_pub_pee_ctl, s_pub_pee_was;
+
+static int pub_pee_ready(void)
+{
+    static const char *const files[] = {        /* below aid\ */
+        "xmldata\\mpControl\\singleplayer\\piss\\default.xmldata.bin",
+        "xmldata\\mpCamera\\singleplayer\\piss\\default.xmldata.bin",
+        "anim\\characters\\conker\\Single\\undoeszip\\default.rba",
+        "anim\\characters\\conker\\Single\\whizz2\\default.rba",
+        "anim\\characters\\conker\\Single\\whizzturn\\default.rba",
+        "texture\\globaleffects\\we_stream\\default.rba",
+        "particle\\character\\fluid\\piss\\default.bin",
+    };
+    static int ready = -1;
+
+    if (ready < 0) {
+        ready = 1;
+        for (size_t i = 0; i < sizeof files / sizeof files[0]; i++)
+            if (!caff_assets_has(files[i])) {
+                fprintf(stderr, "[PUBMENU] no peeing: the carved cache lacks aid\\%s\n", files[i]);
+                ready = 0;
+                break;
+            }
+    }
+    return ready;
+}
+
+static void pub_pee(uint32_t ctl, int on)
+{
+    if (on && !s_pub_pee_set && xact_va_ok(ctl) && pub_pee_ready()) {
+        s_pub_pee_ctl = ctl;
+        s_pub_pee_was = MEM32(ctl + 0xACu);
+        s_pub_pee_set = 1;
+    }
+    if (!s_pub_pee_set)
+        return;
+    if (on && ctl == s_pub_pee_ctl)
+        MEM32(ctl + 0xACu) = 3u;
+    else {
+        if (xact_va_ok(s_pub_pee_ctl) && MEM32(s_pub_pee_ctl + 0xACu) == 3u)
+            MEM32(s_pub_pee_ctl + 0xACu) = s_pub_pee_was;
+        s_pub_pee_set = 0;
+    }
+}
+
+/* A board's page over the walk: the menu's state 3 on that board, zooming in at
+ * the board's own speed (table 0x006BD080) as after its A. */
+static void pub_page_open(int board)
+{
+    pub_pee(0, 0);                      /* a page may start a game or Multiplayer */
+    s_pub_page = board + 1;
+    s_pub_silent = 0;
+    MEM8(0x0077625Du) = MEM8(0x0077625Eu) = MEM8(0x0077625Fu) = (uint8_t)board;
+    MEMF(0x00776218u) = 0.0f;           /* between two boards: none */
+    MEMF(0x0077621Cu) = 0.0f;           /* not turning */
+    MEMF(0x00776220u) = 0.0f;           /* the zoom, 0..1 */
+    MEMF(0x00776224u) = MEMF(0x006BD080u + (uint32_t)board * 4u);
+    MEM32(0x00776574u) = 3u;
+    fprintf(stderr, "[PUBMENU] page %d over the walk (Conker at %.0f %.0f %.0f)\n", board,
+            MEMF(MEM32(0x0084A5F8u) + 0x78u), MEMF(MEM32(0x0084A5F8u) + 0x7Cu),
+            MEMF(MEM32(0x0084A5F8u) + 0x80u));
+}
+
+/* The titles' page made (pub_titles_draw found none): the menu's state 3 for three frames
+ * with no zoom (nothing shows, he stands still), so its update's one-time start block
+ * runs and its state-3 draw builds the page; then the walk again. */
+#define PUB_SILENT_FRAMES 3
+static void pub_page_silent(void)
+{
+    pub_page_open(1);
+    MEMF(0x00776224u) = 0.0f;           /* no zoom */
+    s_pub_silent = PUB_SILENT_FRAMES;
+    fprintf(stderr, "[PUBMENU] titles: the menu's page made (a silent page of %d frames)\n",
+            PUB_SILENT_FRAMES);
+}
+
+/* A page is up over the walk (the board titles' hook sub_00205340, above). */
+static int pub_page_up(void)
+{
+    return s_pub_page != 0;
+}
+
+/* Closing (B: the zoom's speed [0x00776224] negative until the zoom is back at 0):
+ * the page's words may show no more than cap, which follows the zoom down from
+ * PUB_CLOSE_FADE (user 2026-11-29: Chapters' words were cut at the end). */
+#define PUB_CLOSE_FADE 0.7f             /* the zoom at which they start to fade */
+static int pub_page_closing(float *cap)
+{
+    const float zoom = MEMF(0x00776220u);
+
+    *cap = 1.0f;
+    if (!s_pub_page || !(MEMF(0x00776224u) < 0.0f))
+        return 0;
+    *cap = zoom >= PUB_CLOSE_FADE ? 1.0f : zoom > 0.0f ? zoom / PUB_CLOSE_FADE : 0.0f;
+    return 1;
+}
+
+/* The menu update's call while a page is up over the walk (its wrapper above). The
+ * boards' camera 0x001FD0F0 holds the menu's A / B and the zoom (the page shows from
+ * zoom 0.5, B zooms back to 0), so it runs here too, but what it does to the camera
+ * (the eye, the look-at, mode 0x80000), to Conker (moved to the look-at, +0x468) and
+ * to the doors is put back: the walk's camera and the hotspots' doors stay. Once
+ * the zoom is back at 0 the page is closed: state 0, the walk again. Returns 1 when
+ * it ran the update. */
+static int pub_page_call(void)
+{
+    uint32_t cam, c, keep[0x40], cpos[3], cflag, mode, doors[sizeof s_pub_door_ids], obj[sizeof s_pub_door_ids];
+    size_t i;
+
+    if (!s_pub_page)
+        return 0;
+    cam = MEM32(0x008470DCu);
+    c = MEM32(0x0084A5F8u);
+    if (MEM32(0x007FA1F8u) != 0x1D || MEM32(0x00776574u) != 3u || !xact_va_ok(cam)
+        || !xact_va_ok(c)) {
+        fprintf(stderr, "[PUBMENU] page %d left (level 0x%02X, state %u)\n", s_pub_page - 1,
+                MEM32(0x007FA1F8u), MEM32(0x00776574u));
+        s_pub_page = 0;
+        s_pub_silent = 0;
+        return 0;
+    }
+    for (i = 0; i < 0x40; i++)
+        keep[i] = MEM32(cam + 0x2D0u + 4u * (uint32_t)i);
+    for (i = 0; i < 3; i++)
+        cpos[i] = MEM32(c + 0x78u + 4u * (uint32_t)i);
+    cflag = MEM32(c + 0x468u);
+    mode = MEM32(cam + 0xC0u);
+    for (i = 0; i < sizeof s_pub_door_ids; i++) {
+        obj[i] = pub_obj(s_pub_door_ids[i]);
+        doors[i] = obj[i] ? MEM32(obj[i] + 0xDCu) : 0;
+    }
+    if (s_pub_silent)
+        MEM32(0x00776238u) = 0;         /* the silent page takes no press (A would zoom in) */
+    {
+        const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_esp = g_esp;
+        g_eax = 0;                      /* camera 0 */
+        g_esp -= 4;
+        MEM32(g_esp) = 0;               /* return address */
+        sub_001FD0F0();
+        g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_esp = r_esp;
+    }
+    for (i = 0; i < 0x40; i++)
+        MEM32(cam + 0x2D0u + 4u * (uint32_t)i) = keep[i];
+    for (i = 0; i < 3; i++)
+        MEM32(c + 0x78u + 4u * (uint32_t)i) = cpos[i];
+    MEM32(c + 0x468u) = cflag;
+    submenu_call(sub_001FA7D0_gen);
+    MEM32(cam + 0xC0u) = mode;
+    for (i = 0; i < sizeof s_pub_door_ids; i++)
+        if (obj[i])
+            MEM32(obj[i] + 0xDCu) = doors[i];
+    if (s_pub_silent) {                 /* the titles' silent page (pub_page_silent) */
+        if (--s_pub_silent == 0) {
+            fprintf(stderr, "[PUBMENU] titles: silent page done (the page %s)\n",
+                    MEM32(0x0085E550u) ? "is there" : "is still missing");
+            s_pub_page = 0;
+            MEM32(0x00776574u) = 0;
+            MEMF(0x00776220u) = MEMF(0x00776224u) = 0.0f;
+        }
+        return 1;
+    }
+    if (MEM32(0x00776574u) == 3u && MEMF(0x00776220u) == 0.0f && MEMF(0x00776224u) == 0.0f) {
+        fprintf(stderr, "[PUBMENU] page %d closed: walking again\n", s_pub_page - 1);
+        s_pub_page = 0;
+        MEM32(0x00776574u) = 0;
+        InterlockedExchange(&s_pub_b_block, 1);
+    }
+    return 1;
+}
+
+static void pub_menu_enter(int cover);
+
+/* The real main menu at rest: its boards up, or a board's page fully zoomed in (a
+ * quit from a game comes back on that game's page, in the hall: checked 2026-11-29),
+ * not zooming or turning, no scene (the walk-in, the one after a quit), nothing
+ * loading, the Live box closed. */
+static int pub_menu_at_rest(void)
+{
+    const float zoom = MEMF(0x00776220u);
+
+    return MEM32(0x007FA1F8u) == 0x1D && MEM32(0x00776574u) == 3u
+        && (zoom == 0.0f || zoom == 1.0f) && MEMF(0x00776224u) == 0.0f
+        && MEMF(0x0077621Cu) == 0.0f && MEM8(0x00776278u) == 0 && MEM8(0x0076F0E0u) != 1
+        && MEM8(0x0076F0B6u) == 0 && MEM8(0x00862D08u) == 0 && !MEM8(0x007819D6u)
+        && !MEM8(0x0076EC82u) && !MEM8(0x00771130u) && !MEM8(0x007FA275u)
+        && !cutview_active();
+}
+
+/* Each frame: the start from the main menu, then in the walk the doors and the
+ * activation spots. */
+#define PUB_ENTER_WAIT 10               /* frames of the menu at rest first (its start block runs) */
+static volatile LONG s_pub_prompt;      /* board + 1 while he stands at a press spot (the hint; pad_filter's X) */
+static int s_pub_x_was;
+
+/* Interact (to-do 296): the controller's X as pressed (before any binds), or the
+ * story_interact keys (E by default). */
+static int pub_interact_down(void)
+{
+    return s_input_seen.bAnalogButtons[XBOX_BUTTON_X] > XBOX_ANALOG_BUTTON_THRESHOLD
+        || controls_keys_held(CONTROLS_STORY, controls_interact());
+}
+
+static void pub_menu_frame(void)
+{
+    static int rest;
+    const uint32_t c = MEM32(0x0084A5F8u);
+    float x, y, z;
+    int press, prompt;
+
+    if (s_pub_prompt && (s_pub_page || !menu_walk()))
+        InterlockedExchange(&s_pub_prompt, 0);
+    if (s_pub_walkin_go) {              /* the walk-in's load (pub_walkin_boot) */
+        s_pub_walkin_go = 0;
+        s_pub_walkin = 1;
+        pub_menu_enter(0);
+        return;
+    }
+    if (s_pub_title_ask) {              /* the titles' page is missing (pub_titles_draw) */
+        InterlockedExchange(&s_pub_title_ask, 0);
+        if (pub_menu_on() && menu_walk() && !s_pub_page && !MEM32(0x0085E550u)
+            && MEM8(0x0076F0E0u) != 1 && !MEM8(0x007819D6u) && s_wspot < 0) {
+            pub_page_silent();
+            return;
+        }
+    }
+    if (pub_menu_on() && MEM32(0x007FA1F8u) == 0x46u)
+        s_pub_mp_back = 1;              /* Multiplayer's menu: back, the walk starts at the Live door */
+    /* Back from Multiplayer (round 3): the real menu comes back zoomed in on the Live door
+     * and its camera walks back up the stairs to the boards for ~6.7 s (not a scene, the
+     * boards' zoom: the walk-in's way can't play it in the walk). The user's fallback: no
+     * such walk, the walk at once, black from the menu's first frame, he at the Live door. */
+    if (pub_menu_on() && !s_menu_walk && s_pub_mp_back && MEM32(0x007FA1F8u) == 0x1Du
+        && MEM32(0x00776574u) == 3u && !MEM8(0x007819D6u) && !MEM8(0x0076EC82u)
+        && !MEM8(0x00771130u) && !MEM8(0x007FA275u)) {
+        if (rest == 0 && g_cover_t0 <= 0.0)
+            skip_cover_start(0x1Du << 8 | MEM8(0x0076F0DCu));
+        if (++rest >= PUB_ENTER_WAIT) {
+            rest = 0;
+            pub_menu_enter(1);
+        }
+        return;
+    }
+    if (pub_menu_on() && !s_menu_walk && pub_menu_at_rest() && !qp_shown()) {   /* to-do 298 */
+        if (rest == 0 && g_cover_t0 <= 0.0)     /* black from the first frame, not the wait's last */
+            skip_cover_start(0x1Du << 8 | MEM8(0x0076F0DCu));
+        if (++rest >= PUB_ENTER_WAIT) {
+            rest = 0;
+            pub_menu_enter(1);
+        }
+        return;
+    }
+    rest = 0;
+    if (s_pub_page && (MEM32(0x007FA1F8u) != 0x1D || MEM32(0x00776574u) != 3u)) {
+        fprintf(stderr, "[PUBMENU] page %d ended by the game (level 0x%02X, state %u)\n",
+                s_pub_page - 1, MEM32(0x007FA1F8u), MEM32(0x00776574u));
+        s_pub_page = 0;
+        s_pub_silent = 0;
+    }
+    if (!pub_menu_on() || !menu_walk() || s_pub_page || !xact_va_ok(c) || warp_spot_active()
+        || MEM8(0x0076F0E0u) == 1 || MEM8(0x007819D6u)) {
+        s_pub_x_was = 1;                /* a press held from a page (or a load) doesn't count */
+        pub_pee(0, 0);
+        return;
+    }
+    x = MEMF(c + 0x78u);
+    y = MEMF(c + 0x7Cu);
+    z = MEMF(c + 0x80u);
+    {
+        /* Drunk (the user's idea): the drink amount ctl+8 (s16) topped up, ctl+0x22
+         * 0 = drunk (1 hungover, 2 gassed): the Frontend package's drunk stance and
+         * walk (0x002D5870 runs while ctl+8 > 0); peeing drains it, below 100 he
+         * would turn hungover (conker-notes 2026-11-28 "Drunk"). */
+        const uint32_t ctl = MEM32(c + 0x568u);
+        if (xact_va_ok(ctl)) {
+            /* A pee (item ctl+0xA0 = 3) runs until it has drained the drink (~37 a
+             * second) below 100 and the game ends it (probed 2026-11-29: topped up
+             * all along, it never ended): topped up only between pees. */
+            if (MEM32(ctl + 0xA0u) != 3u) {
+                if ((int16_t)MEM16(ctl + 8u) < PUB_DRUNK)
+                    MEM16(ctl + 8u) = (uint16_t)PUB_DRUNK;
+                MEM8(ctl + 0x22u) = 0;
+            }
+            pub_pee(ctl, 1);            /* B pees */
+        }
+    }
+    {
+        const int down = pub_interact_down();
+        press = down && !s_pub_x_was;
+        s_pub_x_was = down;
+    }
+    prompt = 0;
+    for (int i = 0; i < 6; i++) {
+        const PubSpot *s = &s_pub_spots[i];
+        float da;
+
+        if (s->door[0]) {
+            const float d = pub_line_dist(s, x, z);
+            if (!s_pub_door_open[i] && d < PUB_ANIM_R) {
+                s_pub_door_open[i] = 1;
+                fprintf(stderr, "[PUBMENU] board %d: door opens (%.0f %.0f %.0f)\n", s->board,
+                        x, y, z);
+            } else if (s_pub_door_open[i] && d > PUB_ANIM_R + PUB_CLOSE) {
+                if (++s_pub_door_out[i] >= PUB_OUT_FRAMES) {
+                    s_pub_door_open[i] = 0;
+                    fprintf(stderr, "[PUBMENU] board %d: door shuts\n", s->board);
+                }
+            } else
+                s_pub_door_out[i] = 0;
+            pub_door(s, s_pub_door_open[i]);
+        }
+        da = hypotf(x - s->px, z - s->pz);
+        if (da > PUB_ACT_R || fabsf(y - s->py) > PUB_ACT_DY) {
+            if (da <= PUB_ACT_R + PUB_REARM)
+                s_pub_out[i] = 0;
+            else if (s_pub_fired[i] && ++s_pub_out[i] >= PUB_OUT_FRAMES)
+                s_pub_fired[i] = 0;
+            continue;
+        }
+        s_pub_out[i] = 0;
+        if (s->press) {                 /* Interact there; again after each close */
+            prompt = s->board + 1;
+            if (!press)
+                continue;
+        } else if (s_pub_fired[i])
+            continue;
+        s_pub_fired[i] = 1;
+        InterlockedExchange(&s_pub_prompt, 0);
+        pub_page_open(s->board);
+        return;
+    }
+    InterlockedExchange(&s_pub_prompt, prompt);
+}
+
+/* The Pub Menu's walk in any of its states (pages, loads; warp.h): our hooks that
+ * treat it as the menu (to-do 296 step 3.8: the speedrun timer, cheats, Edit Save).
+ * Any thread. */
+int conker_PubWalkMode(void)
+{
+    return pub_menu_on() && s_menu_walk && MEM32(0x007FA1F8u) == 0x1Du;
+}
+
+/* Start / Esc's quit question (to-do 296, user 2026-11-28; warp.h). Any thread. */
+int conker_PubWalk(void)
+{
+    return pub_menu_on() && menu_walk() && !s_pub_page && s_wspot < 0
+        && MEM8(0x0076F0E0u) != 1 && !MEM8(0x007819D6u) && !MEM8(0x0076EC82u);
+}
+
+/* After his movement each frame (noclip_move): Game 1's street door stays shut and
+ * has no collision of its own (he walked through it), so in the walk with the Pub
+ * Menu on he is held this side of it. */
+#define PUB_STREET_Z  1300.0f           /* the door (z ~1349) less his collision's radius (0.8 x 60) */
+static void pub_door_clamp(uint32_t c)
+{
+    float x, z;
+
+    if (!pub_menu_on() || !menu_walk() || s_pub_page)
+        return;
+    x = MEMF(c + 0x78u);
+    z = MEMF(c + 0x80u);
+    if (x < -110.0f || x > 150.0f || z <= PUB_STREET_Z || z > PUB_STREET_Z + 200.0f)
+        return;
+    MEMF(c + 0x80u) = MEMF(c + 0x38u) = PUB_STREET_Z;
+}
+
+/* ---- The boards' titles in the walk (to-do 296; the user's request 2026-11-29) ----
+ *
+ * "The menu items' text appears when he reaches a spot that activates a menu item's
+ * animation", at the places the user marked: each board's own title (the front end's
+ * UI page [[0x0085E550]], groups 0-5: the title font, its glow and pulse, the game's
+ * language and Game 1-3's save names) drawn in the room at that place, turned to face
+ * the camera. It fades in while he is within PUB_TITLE_R of the board's animation spot
+ * (Multiplayer, Chapters, Game 2, Game 3: where its door starts to open), while he
+ * stands at the fireplace with the hint (Options), and while he walks up to or is in
+ * the hall (Game 1); never while a page is up, and only in front of the camera.
+ *
+ * The draw (pub_titles_draw, from the front end's draw 0x00201E20 before its state
+ * draw): for each title shown, every group's fades (vtable 0x005FBDF4: +0x20 the alpha
+ * drawn, +0x24 asked for, +0x28 a float rate, >0 while asked) are 0 but that title's,
+ * and ui_page_draw 0x0024EBB0 (page, world matrix, clock step) draws the page with a
+ * world matrix of ours: the camera's axes (its inverse view, [0x0084B868]+0x50) times
+ * the size, placed so the title's own point (its text's x / y, page units) lands on
+ * the spot. The menu's page matrix (0x0024EC50) is the same axes x 0.1, 70 in front of
+ * the eye: our size is 0.1 x (spot's distance from the boards' eye 8 180 3) / 70, so
+ * from the room's middle a title looks as big as on the menu, times s_pub_title_size.
+ * The page exists once the menu's state-3 draw has run with its update's start block
+ * done ([0x0084980F]); after the walk-in nothing has run it, so a page of three
+ * frames with no zoom (pub_page_silent) makes it the first time a title is wanted. */
+typedef struct { float x, y, z; } PubTitleAt;
+/* Tuned 2026-11-29 with pubtitle and free-camera shots against the user's marked pictures
+ * (the doors' objects as the first guesses: closet hinge 655 27 687, window shutters
+ * -442 258 776 / -702 261 588, saloon doors -948 56 -76 / -857 56 -355); then, after
+ * their look in play, Multiplayer centred over the Live door, Game 2 down into the gap
+ * between the beam and the window, Chapters just above the closet door and smaller, all
+ * centred on the spot (pub_titles_draw), Options moved to keep the look they approved. */
+static PubTitleAt s_pub_title_at[6] = {
+    {  -45.0f, 520.0f, -470.0f },       /* Multiplayer: over the bar, centred over the Live door */
+    {  644.0f, 310.0f, -261.0f },       /* Options: on the chimney over the mantel */
+    {  660.0f, 390.0f,  620.0f },       /* Chapters: just above the closet door */
+    {   20.0f, 360.0f,  790.0f },       /* Game 1: the beam over the hall's arch (z ~800) */
+    { -620.0f, 450.0f,  647.0f },       /* Game 2: between the beam and the window's top */
+    { -880.0f, 430.0f, -215.0f },       /* Game 3: the Cock and Plucker sign over the saloon doors */
+};
+static float s_pub_title_size[6] = { 1.0f, 1.0f, 0.6f, 1.0f, 0.85f, 0.85f };
+static float s_pub_title_a[6];          /* each title's alpha now */
+static int s_pub_title_force = -1;      /* console pubtitle show: shown wherever he is */
+static int s_pub_title_said;
+#define PUB_TITLE_FADE 4.0f             /* alpha a second, in and out */
+#define PUB_TITLE_NEAR 100.0f           /* no title nearer the camera's eye than this (depth) */
+#define PUB_TITLE_R    200.0f           /* a title shows within this of its animation spot */
+
+/* Each walk frame (warp_frame, after pub_menu_frame): what each title wants, eased. */
+static void pub_titles_frame(void)
+{
+    const uint32_t c = MEM32(0x0084A5F8u);
+    float dt = MEMF(0x007FA21Cu), want[6] = { 0 };
+
+    if (!(dt > 0.0f && dt < 0.5f))
+        dt = 1.0f / 60.0f;
+    if (pub_menu_on() && menu_walk() && !s_pub_page && xact_va_ok(c) && MEM8(0x0076F0E0u) != 1
+        && !MEM8(0x007819D6u) && !(g_cover_t0 > 0.0 && g_cover_t1 <= 0.0)
+        && !qp_shown()) {               /* to-do 298: they give way to the quit question */
+        const float x = MEMF(c + 0x78u), z = MEMF(c + 0x80u);
+        /* Near the board's animation spot itself, not the door's whole reach (that runs
+         * on into the closet, the bathroom, down the stairs: from in there the title over
+         * the door showed through the wall, menu text has no depth test). */
+        for (int b = 0; b < 6; b++) {
+            const PubSpot *s = &s_pub_spots[b];
+            if (s->ax != PUB_NONE && hypotf(x - s->ax, z - s->az) < PUB_TITLE_R)
+                want[b] = 1.0f;
+        }
+        /* Multiplayer: the whole time the bar flap is open, behind the bar up to the Live
+         * door (user 2026-11-29, round 3). Checked from there both ways: its place over
+         * the bar's front leaves the picture at the top as he nears the door, and looking
+         * back from the doorway it stands over the pub, seen through the opening. Round 4
+         * (user): Chapters and Game 3 likewise while the closet door / the saloon doors
+         * are open (in the closet, in the bathroom); Game 1's covers the whole hall
+         * already. Seen through the rooms' walls no more: the camera looks in from the pub
+         * there (pub_fixcam). */
+        if (s_pub_door_open[0])
+            want[0] = 1.0f;
+        if (s_pub_door_open[2])
+            want[2] = 1.0f;
+        if (s_pub_door_open[5])
+            want[5] = 1.0f;
+        if (s_pub_prompt == 2)          /* Options: at the fireplace, with the hint */
+            want[1] = 1.0f;
+        if (x >= PUBCAM_HALL_X0 - 60.0f && x <= PUBCAM_HALL_X1 + 60.0f    /* Game 1: up to */
+            && z >= PUBCAM_HALL_Z0 - 280.0f && z <= PUBCAM_HALL_Z1)       /* the hall, in it */
+            want[3] = 1.0f;
+        if (s_pub_title_force >= 0 && s_pub_title_force < 6)
+            want[s_pub_title_force] = 1.0f;
+    }
+    for (int b = 0; b < 6; b++) {
+        float *a = &s_pub_title_a[b];
+        if (*a < want[b])
+            *a = *a + dt * PUB_TITLE_FADE > want[b] ? want[b] : *a + dt * PUB_TITLE_FADE;
+        else if (*a > want[b])
+            *a = *a - dt * PUB_TITLE_FADE < want[b] ? want[b] : *a - dt * PUB_TITLE_FADE;
+    }
+}
+
+/* Every group's fades 0, but group b's at a. */
+static void pub_title_alphas(uint32_t page, int b, float a)
+{
+    const uint32_t ids = MEM32(page + 0x14u), ide = MEM32(page + 0x18u), els = MEM32(page + 4u);
+    const int n = ide > ids && ide - ids < 0x400u ? (int)((ide - ids) / 4u) : 0;
+
+    for (int i = 0; i < n; i++) {
+        const uint32_t g = MEM32(ids + 4u * (uint32_t)i), el = MEM32(els + 4u * (uint32_t)i);
+        uint32_t cb, ce;
+
+        if (!xact_va_ok(el))
+            continue;
+        cb = MEM32(el + 8u);
+        ce = MEM32(el + 12u);
+        for (uint32_t ch = cb; ch < ce && ch - cb < 0x100u; ch += 4u) {
+            const uint32_t f = MEM32(ch);
+            if (!tp_is_fade(f))
+                continue;
+            if (g == (uint32_t)b) {
+                MEMF(f + 0x20u) = MEMF(f + 0x24u) = a;
+                MEMF(f + 0x28u) = 1.0f;
+            } else
+                MEMF(f + 0x20u) = MEMF(f + 0x24u) = MEMF(f + 0x28u) = 0.0f;
+        }
+    }
+}
+
+extern void sub_0024EBB0(void);
+/* The titles' widths (round 4, for the Interact prompt at a title's bottom right): the text
+ * draw 0x00248C10 measures a centred text with 0x003D4F60 (its wrapper below records the
+ * widest while one of our titles draws), in the page units of the text's x. */
+static int s_pub_measure = -1;          /* the board whose title is drawing, -1 none */
+static float s_pub_meas_w, s_pub_meas_h;
+static float s_pub_title_w[6], s_pub_title_h[6];
+/* The Interact prompt in the room (rounds 4-5, the user 2026-11-29: the key prompt
+ * "matches the glow / movement" of the Options / Game 2 headings; the controller's X "the
+ * art from the game, as the cheats prompt in the pause screen"). The key: an element of
+ * the game's own menu page (pubp_build adds it to the main menu page as the pause page
+ * gets its X Cheats): per press board (Options = group 1, Game 2 = group 4) a heading
+ * text RECOMP_PUBKEY (the Interact key, s_pubp_key) in the title's group (the page has
+ * one element per group, the nodes are its children), so drawn with its fade, glow pass
+ * and pulse; white (the user's word), not the titles' gold. The X: the overlay draws the
+ * game's X_BUTT picture (the sharp PNG) where pubp_x_place projects it (conker_PubPromptX):
+ * a sprite node makes nothing on the main menu (the X_BUTT texture isn't loaded there).
+ * The X glows (a pulsing halo), fades with the title and drifts as its letters do (the
+ * user's pick of glow / plain, 2026-11-29: glow; "the X does not" move with the letters).
+ * Placed each frame at the title's right end (its width as the game measured it). New
+ * groups can't be added: the build makes only the model's. */
+#define PUBP_GAP   0.10f                /* the prompt this far right of the title (x its height) */
+#define PUBP_DY    (-0.30f)             /* its point this far up from the title's (x its height) */
+#define PUBP_X_DX  0.30f                /* the X's middle further right (x the title's height) */
+#define PUBP_X_SIZE 0.42f               /* the X's width (x the title's height) */
+#define PUBP_KEY_SIZE 0.55f             /* the key's letters x Options' heading size */
+static uint32_t s_pubp_page;            /* the page the elements below are of */
+static uint32_t s_pubp_fade[2], s_pubp_leaf[2];   /* the key's, per press board */
+/* The X's place for the overlay: two slots, the one not being read written, then made
+ * current. x, y in the picture's half heights from its middle (y up), r the X's half
+ * width, a its alpha, at the tick it was placed (stale after 250 ms = not drawn). */
+static struct { float x, y, r, a; DWORD at; } s_pubx[2];
+static volatile LONG s_pubx_cur;
+static int s_pubx_placed;               /* placed in this front end draw */
+
+/* The titles' drift: their glow wrapper (0x005FBD54, mode 3) has the text draw move each
+ * letter corner by strength [0x006BD958] (0.9) x 5.4 times (n(x), n(y), n(z)), n(c) =
+ * noise(seed [0x00849C38] + c x 0.05 + the UI clock [0x00849C40] x 0.5), the corner in the
+ * text's page units (0x00248670; the seed is 0 for the titles). The noise 0x00247DA0:
+ * smooth value noise, a hash per whole number, -1..1. */
+static float pubp_noise(float v)
+{
+    const float fl = floorf(v), f = v - fl, s = (3.0f - 2.0f * f) * f * f;
+    uint32_t a = (uint32_t)(int32_t)fl + 0x3EE2D9BCu, b = a + 1u;
+    a ^= a << 13;
+    b ^= b << 13;
+    a = ((a * a * 0x3D73u + 0xC0AE5u) * a - 0x2DF722F3u) & 0x7FFFFFFFu;
+    b = ((b * b * 0x3D73u + 0xC0AE5u) * b - 0x2DF722F3u) & 0x7FFFFFFFu;
+    return (1.0f - (float)(int32_t)a * 9.3132257e-10f) * (1.0f - s)
+           + (1.0f - (float)(int32_t)b * 9.3132257e-10f) * s;
+}
+
+static float pubp_drift(float c)
+{
+    return 0.9f * 5.4f * pubp_noise(c * 0.05f + MEMF(0x00849C40u) * 0.5f);
+}
+
+/* Our key elements: the page has one element per group (ids at +0x14) and a group's
+ * nodes are its children (chains: a fade, a glow pulse, ... the text; +0x14 the next).
+ * Groups 1 / 4: child 0 the title, then ours (s_pubp_*[0] / [1]). */
+static void pubp_find(uint32_t page)
+{
+    static const uint32_t groups[2] = { 1u, 4u };
+    const uint32_t ids = MEM32(page + 0x14u), ide = MEM32(page + 0x18u), els = MEM32(page + 4u);
+    const int n = ide > ids && ide - ids < 0x400u ? (int)((ide - ids) / 4u) : 0;
+    const int log = dev_log(DLOG_MENU) > 0;
+
+    memset(s_pubp_fade, 0, sizeof s_pubp_fade);
+    memset(s_pubp_leaf, 0, sizeof s_pubp_leaf);
+    s_pubp_page = page;
+    for (int sl = 0; sl < 2; sl++)
+        for (int i = 0; i < n; i++) {
+            const uint32_t el = MEM32(els + 4u * (uint32_t)i);
+            uint32_t cb, ce;
+            int k = 0;
+            if (MEM32(ids + 4u * (uint32_t)i) != groups[sl] || !xact_va_ok(el))
+                continue;
+            cb = MEM32(el + 8u);
+            ce = MEM32(el + 12u);
+            for (uint32_t c = cb; xact_va_ok(c) && c < ce && c - cb < 0x100u; c += 4u, k++) {
+                uint32_t o = MEM32(c), leaf = o;
+                for (int d = 0; d < 6 && xact_va_ok(leaf) && !tp_is_text(leaf)
+                                && xact_va_ok(MEM32(leaf + 0x14u)); d++)
+                    leaf = MEM32(leaf + 0x14u);
+                if (log) {
+                    uint32_t q = o;
+                    fprintf(stderr, "[PUBMENU] prompt: group %u child %d chain", groups[sl], k);
+                    for (int d = 0; d < 6 && xact_va_ok(q); d++, q = MEM32(q + 0x14u))
+                        fprintf(stderr, " %08X(vt %08X)", q, MEM32(q));
+                    fprintf(stderr, "; leaf");
+                    for (uint32_t f = 0x18u; f < 0x30u && xact_va_ok(leaf); f += 4u)
+                        fprintf(stderr, " %g", MEMF(leaf + f));
+                    fprintf(stderr, "\n");
+                }
+                if (k == 0 || !tp_is_text(leaf) || s_pubp_leaf[sl])
+                    continue;           /* the title; only our key's text */
+                s_pubp_fade[sl] = tp_is_fade(o) ? o : 0;
+                s_pubp_leaf[sl] = leaf;
+            }
+            break;
+        }
+}
+
+static void pubp_alpha(uint32_t f, float a)
+{
+    if (!tp_is_fade(f))
+        return;
+    MEMF(f + 0x20u) = MEMF(f + 0x24u) = a;
+    MEMF(f + 0x28u) = a > 0.0f ? 1.0f : 0.0f;
+}
+
+/* The X's middle (the point px, py on the page, through the title's matrix m) and its
+ * width d (page units) onto the picture: the render camera [0x0084B868] (inverse view
+ * +0x50, eye +0x80, forward minus the row +0x70) and the viewport's tall field of view
+ * [[0x0084A13C]+0x264]. */
+static void pubp_x_place(const float *m, float px, float py, float d, float a)
+{
+    const uint32_t cam = MEM32(0x0084B868u), vp = MEM32(0x0084A13Cu);
+    float v[3], depth = 0.0f, sx = 0.0f, sy = 0.0f, t, sc;
+    LONG n;
+
+    if (!xact_va_ok(cam) || !xact_va_ok(vp))
+        return;
+    t = tanf(MEMF(vp + 0x264u) * 0.5f * (3.14159265f / 180.0f));
+    if (!(t > 0.05f && t < 5.0f))
+        return;
+    for (int k = 0; k < 3; k++)
+        v[k] = px * m[k] + py * m[4 + k] + m[12 + k] - MEMF(cam + 0x80u + 4u * (uint32_t)k);
+    for (int k = 0; k < 3; k++) {
+        depth -= v[k] * MEMF(cam + 0x70u + 4u * (uint32_t)k);
+        sx += v[k] * MEMF(cam + 0x50u + 4u * (uint32_t)k);
+        sy += v[k] * MEMF(cam + 0x60u + 4u * (uint32_t)k);
+    }
+    if (depth < 10.0f)
+        return;
+    sc = sqrtf(m[4] * m[4] + m[5] * m[5] + m[6] * m[6]);   /* a page unit in the world */
+    n = s_pubx_cur ? 0 : 1;
+    s_pubx[n].x = sx / (depth * t);
+    s_pubx[n].y = sy / (depth * t);
+    s_pubx[n].r = 0.5f * d * sc / (depth * t);
+    s_pubx[n].a = a;
+    s_pubx[n].at = GetTickCount();
+    InterlockedExchange(&s_pubx_cur, n);
+    s_pubx_placed = 1;
+}
+
+/* Around the front end's title draw (sub_00201E20): no X placed this time = none. */
+static void pubp_x_begin(void)
+{
+    s_pubx_placed = 0;
+}
+
+static void pubp_x_end(void)
+{
+    LONG n;
+    if (s_pubx_placed || s_pubx[s_pubx_cur].a <= 0.0f)
+        return;
+    n = s_pubx_cur ? 0 : 1;
+    s_pubx[n].a = 0.0f;
+    s_pubx[n].at = GetTickCount();
+    InterlockedExchange(&s_pubx_cur, n);
+}
+
+/* For the overlay (warp.h): the controller's X while he stands at a press spot and a
+ * controller was used last. Any thread. */
+int conker_PubPromptX(float *x, float *y, float *r, float *alpha)
+{
+    const LONG n = s_pubx_cur;
+    if (GetTickCount() - s_pubx[n].at > 250u || !(s_pubx[n].a > 0.004f) || !(s_pubx[n].r > 0.0f))
+        return 0;
+    *x = s_pubx[n].x;
+    *y = s_pubx[n].y;
+    *r = s_pubx[n].r;
+    *alpha = s_pubx[n].a;
+    return 1;
+}
+
+/* While board b's title draws (after pub_title_alphas gave its group the alpha a): our
+ * key put at the title's right end and shown or hidden; the X placed for the overlay. */
+static void pubp_frame(uint32_t page, int b, float a, const float *m)
+{
+    const int sl = b == 1 ? 0 : b == 4 ? 1 : -1;
+    const char *key = controls_keys_label(controls_interact());
+    const int has_key = key && *key && strcmp(key, "-") != 0;
+    int here, pad;
+    float ax, ay, w, h, x, y;
+
+    if (sl < 0 || !s_pubp_buf)
+        return;
+    if (page != s_pubp_page)
+        pubp_find(page);
+    if (s_tp_el[b][1] && s_tp_el[b][1] == s_pubp_leaf[sl])
+        s_tp_el[b][1] = 0;              /* not a second line of the title (tp_find's) */
+    here = (int)s_pub_prompt - 1 == b;
+    pad = overlay_pad_last() || !has_key;
+    if (has_key && xact_va_ok(s_pubp_key)) {     /* the key's label (binds may change) */
+        uint32_t i;
+        for (i = 0; key[i] && i < 31u; i++)
+            MEM16(s_pubp_key + 2u * i) = (uint16_t)(uint8_t)key[i];
+        MEM16(s_pubp_key + 2u * i) = 0;
+    }
+    if (!s_tp_el[b][0])
+        return;
+    ax = MEMF(s_tp_el[b][0] + 0x18u);
+    ay = MEMF(s_tp_el[b][0] + 0x1Cu);
+    w = s_pub_title_w[b] > 1.0f ? s_pub_title_w[b] : 320.0f;
+    h = s_pub_title_h[b] > 1.0f ? s_pub_title_h[b] : 125.0f;
+    x = ax + w * 0.5f + PUBP_GAP * h;
+    y = ay + PUBP_DY * h;
+    if (tp_is_text(s_pubp_leaf[sl])) {           /* the key: its text starts at x */
+        const uint32_t t = s_pubp_leaf[sl];
+        MEMF(t + 0x18u) = x;
+        MEMF(t + 0x1Cu) = y;
+        MEM8(t + 0x28u) = 0;
+        MEM8(t + 0x29u) = 1;            /* white (the user's word), not the titles' gold */
+        MEMF(t + 0x2Cu) = MEMF(t + 0x30u) = MEMF(t + 0x34u) = 1.0f;
+    }
+    pubp_alpha(s_pubp_fade[sl], here && !pad ? a : 0.0f);
+    if (here && pad) {                  /* the X's middle drifts as a letter corner there */
+        const float px = x + PUBP_X_DX * h, py = y;
+        pubp_x_place(m, px + pubp_drift(px), py + pubp_drift(py), PUBP_X_SIZE * h, a);
+    }
+}
+
+extern void sub_003D4F60_gen(void);
+void sub_003D4F60(void)
+{
+    const uint32_t pw = MEM32(g_esp + 8u), ph = MEM32(g_esp + 12u);
+
+    sub_003D4F60_gen();
+    if (s_pub_measure < 0)
+        return;
+    if (xact_va_ok(pw) && MEMF(pw) > s_pub_meas_w && MEMF(pw) < 5000.0f)
+        s_pub_meas_w = MEMF(pw);
+    if (xact_va_ok(ph) && MEMF(ph) > s_pub_meas_h && MEMF(ph) < 5000.0f)
+        s_pub_meas_h = MEMF(ph);
+}
+
+static int s_pub_titles_drew;           /* this frame: the UI clock stepped (qp_walk_draw) */
+
+static void pub_titles_draw(void)
+{
+    uint32_t wrap, page, cam, mtx;
+    int first = 1, any = 0;
+
+    s_pub_titles_drew = 0;
+    for (int b = 0; b < 6; b++)
+        any |= s_pub_title_a[b] > 0.004f;
+    if (!any || !menu_walk() || s_pub_page || MEM32(0x00776574u) != 0 || photo_hud_hidden())
+        return;
+    wrap = MEM32(0x0085E550u);
+    page = xact_va_ok(wrap) ? MEM32(wrap) : 0;
+    if (!xact_va_ok(page)) {
+        InterlockedExchange(&s_pub_title_ask, 1);
+        return;
+    }
+    if (page != s_tp_page)
+        tp_find(page);
+    cam = MEM32(0x0084B868u);
+    if (!xact_va_ok(cam))
+        return;
+    for (int b = 0; b < 6; b++) {
+        const uint32_t el = s_tp_el[b][0];
+        const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+        const uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+        const float *p = &s_pub_title_at[b].x;
+        float ax, ay, s, m[16], d, depth, a, keep_x[2];
+        uint8_t keep_c[2];
+
+        if (s_pub_title_a[b] <= 0.004f || !el || !tp_is_text(el))
+            continue;
+        /* Only in front of the camera: the text faces it, so all of it lies at the spot's
+         * depth; behind the eye the projection turned it into a huge glow over the picture
+         * (seen 2026-11-29, the camera turned away from the closet). Faded in from 100 to
+         * 250 in front. */
+        depth = 0.0f;
+        for (int k = 0; k < 3; k++)     /* forward = minus the inverse view's third row */
+            depth -= (p[k] - MEMF(cam + 0x80u + 4u * (uint32_t)k))
+                     * MEMF(cam + 0x70u + 4u * (uint32_t)k);
+        a = s_pub_title_a[b] * (depth <= PUB_TITLE_NEAR ? 0.0f
+                                : depth >= PUB_TITLE_NEAR + 150.0f ? 1.0f
+                                : (depth - PUB_TITLE_NEAR) / 150.0f);
+        if (a <= 0.004f)
+            continue;
+        ax = MEMF(el + 0x18u);          /* the title's own point on the menu's page */
+        ay = MEMF(el + 0x1Cu);
+        d = sqrtf((p[0] - 8.0f) * (p[0] - 8.0f) + (p[1] - 180.0f) * (p[1] - 180.0f)
+                  + (p[2] - 3.0f) * (p[2] - 3.0f));
+        s = 0.1f * d / 70.0f * s_pub_title_size[b];
+        for (int r = 0; r < 3; r++)
+            for (int k = 0; k < 4; k++)
+                m[r * 4 + k] = MEMF(cam + 0x50u + 4u * (uint32_t)(r * 4 + k)) * s;
+        for (int k = 0; k < 3; k++)
+            m[12 + k] = p[k] - ax * m[k] - ay * m[4 + k];
+        m[15] = 1.0f;
+        if (!s_pub_title_said) {
+            s_pub_title_said = 1;
+            fprintf(stderr, "[PUBMENU] titles: board %d's at %.0f %.0f %.0f, its point %.1f %.1f "
+                    "on the page, size %.2f\n", b, p[0], p[1], p[2], ax, ay, s);
+        }
+        pub_title_alphas(page, b, a);
+        pubp_frame(page, b, a, m);      /* the Interact prompt with its title (round 4) */
+        /* Centred on the spot (user 2026-11-29: Multiplayer "centred over the bar door"):
+         * the text draw 0x00248C10 centres a text on its x when its byte +0x28 is set
+         * (the board titles leave it 0: they start a little left of x, so a title facing
+         * the camera hung to the right of its spot, by a different amount from each
+         * side). For the call every text of the group is centred on the first one's x
+         * (Multiplayer's "& Co" under "Xbox Live"); x and the byte go back after. Only the
+         * plain texts (vtable 0x005FBD90: Multiplayer, Options, Chapters): Game 1-3's
+         * callback texts already sit centred on theirs (measured, shots 2026-11-29). */
+        for (int k = 0; k < 2; k++) {
+            const uint32_t t = s_tp_el[b][k];
+            keep_x[k] = 0.0f;
+            keep_c[k] = 0;
+            if (!t || MEM32(t) != 0x005FBD90u)
+                continue;
+            keep_x[k] = MEMF(t + 0x18u);
+            keep_c[k] = MEM8(t + 0x28u);
+            MEMF(t + 0x18u) = ax;
+            MEM8(t + 0x28u) = 1;
+        }
+        g_esp -= 64;
+        mtx = g_esp;
+        for (int k = 0; k < 16; k++)
+            MEMF(mtx + 4u * (uint32_t)k) = m[k];
+        g_esp -= 12;
+        MEM32(g_esp) = wrap;
+        MEM32(g_esp + 4u) = mtx;
+        MEM32(g_esp + 8u) = first ? 1u : 0u;  /* the UI clock steps once a frame */
+        g_esp -= 4;
+        MEM32(g_esp) = 0;               /* return address */
+        s_pub_measure = b;
+        s_pub_meas_w = s_pub_meas_h = 0.0f;
+        sub_0024EBB0();
+        s_pub_measure = -1;
+        if (s_pub_meas_w > 0.0f) {      /* (Game 1-3's pulse: their width moves a little) */
+            if (fabsf(s_pub_meas_w - s_pub_title_w[b]) > 0.1f * s_pub_meas_w)
+                fprintf(stderr, "[PUBMENU] titles: board %d's text %.1f x %.1f (page units)\n", b,
+                        s_pub_meas_w, s_pub_meas_h);
+            s_pub_title_w[b] = s_pub_meas_w;
+            s_pub_title_h[b] = s_pub_meas_h;
+        }
+        g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+        g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+        for (int k = 0; k < 2; k++) {
+            const uint32_t t = s_tp_el[b][k];
+            if (!t || MEM32(t) != 0x005FBD90u)
+                continue;
+            MEMF(t + 0x18u) = keep_x[k];
+            MEM8(t + 0x28u) = keep_c[k];
+        }
+        first = 0;
+        s_pub_titles_drew = 1;
+    }
+}
+
+/* ── To-do 298: the quit question as a game page ─────────────────────────────
+ *
+ * The user's words (2026-11-29): "when you press start on the main menu, the black backdrop
+ * that gets shown when selecting options appears, and a prompt asking 'Do you want to close
+ * the game?' pops up with Yes / No options, written in the games font with the same
+ * glowing/moving look". For the Pub Menu walk's Start / Esc and the boards' B / Esc / right
+ * click (the user's pick; F2's Close game keeps its ImGui question). The game's own question
+ * box does it: the main menu page's group 0x17, "Do you want to reboot / to the Xbox
+ * Dashboard?" (the game asks it after a save error at start): its rectangular_blur (the dark
+ * backdrop each page has), two lines with the titles' glow and drift (wrapper 0x005FBD54,
+ * mode 3), the error line (a callback text: kept hidden here) and a sideways list, row 0
+ * "No" on the right, row 1 "Yes" on the left (the game's words in its language; its glow
+ * mode 1, a pulse). Its children's chains hold fades of two kinds, 0x005FBDF4 and the
+ * picture's 0x005FBDA4 (same alpha call 0x00247FF0, update and fields: +0x20 drawn, +0x24
+ * asked, +0x28 rate). Ours: the two lines (N_ below, in the game's language), the cursor
+ * (the overlay's, overlay.cpp ask_quit_game: pad, keys, mouse) and the alpha (QP_FADE a
+ * second, in and out). Over the boards (front-end state 3) the menu's own page draw shows it
+ * (qp_board, just before that draw); over the walk (state 0) it is drawn here as the titles
+ * in the room are, with the page's own matrix (0x0024EC50: the camera's, 70 in front). The
+ * fields changed go back once it has faded out (the game's own box stays as it was).
+ */
+#define QP_GROUP 0x17u
+#define QP_FADE  4.0f                   /* alpha a second: 0.25 s in and out */
+#define QP_MAXF  16
+#define QP_LINE  0x200u                 /* bytes per line in our block (UTF-16) */
+static volatile LONG s_qp_want, s_qp_yes;   /* the overlay's (conker_QuitPageSet) */
+static volatile LONG s_qp_drawn;        /* GetTickCount of its last draw (or board set-up) */
+static float s_qp_a;                    /* its alpha now (game thread) */
+static int s_qp_was;                    /* wanted last frame */
+static int s_qp_cur = -1;               /* the cursor shown; a change clicks */
+static uint32_t s_qp_page;              /* the page the parts below are of */
+static uint32_t s_qp_fade[QP_MAXF], s_qp_hide[4];   /* the group's fades; the error line's */
+static int s_qp_nf, s_qp_nh;
+static uint32_t s_qp_line[2];           /* the upper and the lower line */
+static uint32_t s_qp_list, s_qp_row[2]; /* the No / Yes list, its rows (0 No, 1 Yes) */
+static uint32_t s_qp_pic;               /* its backdrop (a picture element, rectangular_blur) */
+static struct { uint32_t str; float x, y; } s_qp_own[2];   /* the lines as the page made them */
+static float s_qp_own_pic[2];           /* the backdrop's half size and opacity as made */
+/* The backdrop as the Options page has it (user 2026-11-29: "the black backdrop that gets
+ * shown when selecting options"): the same texture there at half size 720 and opacity 1;
+ * the box's own is 560 at 0.7 ("Sp7"), lighter and smaller (dumped, _work\t298\blur.py). */
+#define QP_PIC_HALF    720.0f
+#define QP_PIC_OPACITY 1.0f
+static int s_qp_changed;                /* those fields are ours now */
+static uint32_t s_qp_buf;               /* our guest block: the two lines */
+static int s_qp_lang = -1;              /* the game's language they were made for */
+static int s_qp_lines;                  /* 1 or 2 lines of ours */
+static SRWLOCK s_qp_lock = SRWLOCK_INIT;
+static float s_qp_box[2][4];            /* Yes, No on the screen (normalised) */
+static DWORD s_qp_box_at;
+
+void conker_QuitPageSet(int up, int yes)
+{
+    InterlockedExchange(&s_qp_want, up ? 1 : 0);
+    InterlockedExchange(&s_qp_yes, yes ? 1 : 0);
+}
+
+unsigned conker_QuitPageAge(void)
+{
+    const DWORD t = (DWORD)s_qp_drawn;
+    const int d = (int)(GetTickCount() - t);   /* (t is the tick | 1: may be 1 ahead) */
+    return t ? (unsigned)(d > 0 ? d : 0) : 0xFFFFFFFFu;
+}
+
+int conker_QuitPageBoxes(float yes[4], float no[4])
+{
+    int ok;
+    AcquireSRWLockShared(&s_qp_lock);
+    ok = s_qp_box_at && GetTickCount() - s_qp_box_at < 250u;
+    memcpy(yes, s_qp_box[0], sizeof s_qp_box[0]);
+    memcpy(no, s_qp_box[1], sizeof s_qp_box[1]);
+    ReleaseSRWLockShared(&s_qp_lock);
+    return ok;
+}
+
+static int qp_shown(void)
+{
+    return s_qp_want || s_qp_a > 0.0f;
+}
+
+static int qp_is_fade(uint32_t o)
+{
+    return o >= 0x00010000u && (MEM32(o) == 0x005FBDF4u || MEM32(o) == 0x005FBDA4u);
+}
+
+/* The next node of a child's chain: +0x14 only for the wrappers (the two fades, the glow);
+ * elsewhere +0x14 is something else (a picture's x, a text's string). 0 = the chain ends. */
+static uint32_t qp_next(uint32_t o)
+{
+    uint32_t vt, n;
+    if (!xact_va_ok(o))
+        return 0;
+    vt = MEM32(o);
+    if (vt != 0x005FBDF4u && vt != 0x005FBDA4u && vt != 0x005FBD54u)
+        return 0;
+    n = MEM32(o + 0x14u);
+    return xact_va_ok(n) ? n : 0;
+}
+
+static void qp_fade_set(uint32_t f, float a)
+{
+    if (!qp_is_fade(f))
+        return;
+    MEMF(f + 0x20u) = MEMF(f + 0x24u) = a;
+    MEMF(f + 0x28u) = a > 0.0f ? 1.0f : 0.0f;
+}
+
+/* Group 0x17's parts on this page; 1 = all there. */
+static int qp_find(uint32_t page)
+{
+    const uint32_t ids = MEM32(page + 0x14u), ide = MEM32(page + 0x18u), els = MEM32(page + 4u);
+    const int n = ide > ids && ide - ids < 0x400u ? (int)((ide - ids) / 4u) : 0;
+    uint32_t el = 0, cb, ce, lines[2] = { 0, 0 };
+    int nl = 0;
+
+    s_qp_page = page;
+    s_qp_nf = s_qp_nh = 0;
+    s_qp_line[0] = s_qp_line[1] = s_qp_list = s_qp_row[0] = s_qp_row[1] = s_qp_pic = 0;
+    for (int i = 0; i < n; i++)
+        if (MEM32(ids + 4u * (uint32_t)i) == QP_GROUP) {
+            el = MEM32(els + 4u * (uint32_t)i);
+            break;
+        }
+    if (!xact_va_ok(el))
+        return 0;
+    cb = MEM32(el + 8u);
+    ce = MEM32(el + 12u);
+    for (uint32_t c = cb; xact_va_ok(c) && c < ce && c - cb < 0x100u; c += 4u) {
+        uint32_t o = MEM32(c), f[6];
+        int nf = 0, hide = 0;
+        for (int d = 0; d < 6 && xact_va_ok(o); d++, o = qp_next(o)) {
+            const uint32_t vt = MEM32(o);
+            if (qp_is_fade(o))
+                f[nf++] = o;
+            if (vt == 0x005FBD04u) {    /* the error line (a callback text) */
+                hide = 1;
+                break;
+            }
+            if (vt == 0x005FBD90u) {
+                if (nl < 2)
+                    lines[nl++] = o;
+                break;
+            }
+            if (vt == 0x005FBD18u) {
+                s_qp_list = o;
+                break;
+            }
+            if (vt == 0x005FBCF0u) {    /* a picture: the backdrop */
+                if (!s_qp_pic)
+                    s_qp_pic = o;
+                break;
+            }
+        }
+        for (int k = 0; k < nf; k++) {
+            if (hide && s_qp_nh < 4)
+                s_qp_hide[s_qp_nh++] = f[k];
+            else if (!hide && s_qp_nf < QP_MAXF)
+                s_qp_fade[s_qp_nf++] = f[k];
+        }
+    }
+    if (nl == 2) {                      /* the upper one first */
+        const int up = MEMF(lines[0] + 0x1Cu) >= MEMF(lines[1] + 0x1Cu) ? 0 : 1;
+        s_qp_line[0] = lines[up];
+        s_qp_line[1] = lines[1 - up];
+    }
+    if (xact_va_ok(s_qp_list)) {
+        const uint32_t rb = MEM32(s_qp_list + 0x18u), re = MEM32(s_qp_list + 0x1Cu);
+        if (xact_va_ok(rb) && re == rb + 8u) {
+            s_qp_row[0] = MEM32(rb);
+            s_qp_row[1] = MEM32(rb + 4u);
+        }
+    }
+    {
+        char no[24] = "?", yes[24] = "?";
+        if (xact_va_ok(s_qp_row[0]))
+            guest_wstr(MEM32(s_qp_row[0] + 0x14u), no, (int)sizeof no);
+        if (xact_va_ok(s_qp_row[1]))
+            guest_wstr(MEM32(s_qp_row[1] + 0x14u), yes, (int)sizeof yes);
+        fprintf(stderr, "[QUIT] page %08X: group 0x%02X, %d fades, %d hidden, lines %08X %08X, "
+                "backdrop %08X, list %08X: row 0 \"%s\", row 1 \"%s\"\n", page, QP_GROUP, s_qp_nf,
+                s_qp_nh, s_qp_line[0], s_qp_line[1], s_qp_pic, s_qp_list, no, yes);
+    }
+    return s_qp_line[0] && s_qp_line[1] && s_qp_row[0] && s_qp_row[1];
+}
+
+/* Our two lines in the game's language (XGetLanguage 1 English, 2 Japanese, 3 German,
+ * 4 French, 5 Spanish, 6 Italian), from lang\<code>.txt; "\n" splits them. */
+static void qp_words(int lang)
+{
+    static const char *const codes[7] = { "", "", "ja", "de", "fr", "es", "it" };
+    const char *s = ui_text_in(lang >= 0 && lang < 7 ? codes[lang] : "",
+                               N_("Do you want to\nclose the game?"));
+    const char *nl = strchr(s, '\n');
+
+    if (!s_qp_buf) {
+        const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+        const uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+        g_esp -= 4; MEM32(g_esp) = 2u * QP_LINE;
+        g_esp -= 4; MEM32(g_esp) = 0;  /* return address */
+        sub_0024EDF0();
+        s_qp_buf = xact_va_ok(g_eax) ? g_eax : 0;
+        g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+        g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+        if (!s_qp_buf)
+            return;
+    }
+    s_qp_lang = lang;
+    s_qp_lines = nl ? 2 : 1;
+    for (int k = 0; k < 2; k++) {
+        const char *from = k == 0 ? s : nl ? nl + 1 : "";
+        const int len = k == 0 && nl ? (int)(nl - s) : (int)strlen(from);
+        wchar_t w[QP_LINE / 2];
+        int n = len > 0 ? MultiByteToWideChar(CP_UTF8, 0, from, len, w, QP_LINE / 2 - 1) : 0;
+        for (int i = 0; i < n; i++)
+            MEM16(s_qp_buf + QP_LINE * (uint32_t)k + 2u * (uint32_t)i) = (uint16_t)w[i];
+        MEM16(s_qp_buf + QP_LINE * (uint32_t)k + 2u * (uint32_t)(n > 0 ? n : 0)) = 0;
+    }
+    fprintf(stderr, "[QUIT] words for the game's language %d (%s): %d line(s)\n", lang,
+            lang >= 0 && lang < 7 && *codes[lang] ? codes[lang] : "en", s_qp_lines);
+}
+
+static void qp_put_back(void)
+{
+    if (s_qp_changed && s_qp_page && s_qp_page == (MEM32(0x0085E550u)
+                                                    ? MEM32(MEM32(0x0085E550u)) : 0)) {
+        for (int k = 0; k < 2; k++) {
+            const uint32_t t = s_qp_line[k];
+            if (!tp_is_text(t))
+                continue;
+            MEM32(t + 0x14u) = s_qp_own[k].str;
+            MEMF(t + 0x18u) = s_qp_own[k].x;
+            MEMF(t + 0x1Cu) = s_qp_own[k].y;
+        }
+        if (xact_va_ok(s_qp_list))
+            MEM32(s_qp_list + 0x24u) = 0;
+        for (int k = 0; k < 2; k++)
+            if (xact_va_ok(s_qp_row[k]))
+                MEMF(s_qp_row[k] + 0x3Cu) = 0.0f;
+        if (xact_va_ok(s_qp_pic)) {
+            MEMF(s_qp_pic + 0x20u) = s_qp_own_pic[0];
+            MEMF(s_qp_pic + 0x24u) = s_qp_own_pic[1];
+        }
+        for (int i = 0; i < s_qp_nf; i++)
+            qp_fade_set(s_qp_fade[i], 0.0f);
+        fprintf(stderr, "[QUIT] the page's box put back as it was\n");
+    }
+    s_qp_changed = 0;
+    s_qp_cur = -1;
+}
+
+/* The box at alpha a with our words and the overlay's cursor. 1 = ready to draw. ease: no
+ * page update runs (the walk), so the rows' highlight is eased here. */
+static int qp_apply(uint32_t page, float a, int ease)
+{
+    const int yes = s_qp_yes != 0;
+
+    if (page != s_qp_page || !s_qp_row[1]) {
+        static uint32_t said;
+        s_qp_changed = 0;               /* another page: the old one's fields went with it */
+        if (!qp_find(page)) {
+            if (said != page)
+                fprintf(stderr, "[QUIT] page %08X: its question box is missing\n", page);
+            said = page;
+            s_qp_page = 0;
+            return 0;
+        }
+    }
+    if ((int)MEM32(GAME_LANGUAGE) != s_qp_lang || !s_qp_buf)
+        qp_words((int)MEM32(GAME_LANGUAGE));
+    if (!s_qp_buf)
+        return 0;
+    if (!s_qp_changed) {
+        for (int k = 0; k < 2; k++) {
+            s_qp_own[k].str = MEM32(s_qp_line[k] + 0x14u);
+            s_qp_own[k].x = MEMF(s_qp_line[k] + 0x18u);
+            s_qp_own[k].y = MEMF(s_qp_line[k] + 0x1Cu);
+        }
+        if (xact_va_ok(s_qp_pic)) {
+            s_qp_own_pic[0] = MEMF(s_qp_pic + 0x20u);
+            s_qp_own_pic[1] = MEMF(s_qp_pic + 0x24u);
+        }
+        s_qp_changed = 1;
+    }
+    if (xact_va_ok(s_qp_pic)) {
+        MEMF(s_qp_pic + 0x20u) = QP_PIC_HALF;
+        MEMF(s_qp_pic + 0x24u) = QP_PIC_OPACITY;
+    }
+    for (int i = 0; i < s_qp_nf; i++)
+        qp_fade_set(s_qp_fade[i], a);
+    for (int i = 0; i < s_qp_nh; i++)
+        qp_fade_set(s_qp_hide[i], 0.0f);
+    for (int k = 0; k < 2; k++) {       /* centred (byte +0x28; the draw clears it again) */
+        const uint32_t t = s_qp_line[k];
+        MEM32(t + 0x14u) = s_qp_buf + QP_LINE * (uint32_t)k;
+        MEMF(t + 0x18u) = 0.0f;
+        MEMF(t + 0x1Cu) = s_qp_lines == 2 ? s_qp_own[k].y
+                                          : 0.5f * (s_qp_own[0].y + s_qp_own[1].y);
+        MEM8(t + 0x28u) = 1;
+    }
+    MEM32(s_qp_list + 0x24u) = yes ? 1u : 0u;
+    /* The chosen row's highlight (as the list's alpha call 0x002499F0 does for its cursor
+     * row): +0x38 its direction, +1 towards lit, -1 back (the row's draw 0x00249620 sets -1
+     * after each draw); +0x3C the level 0..1 its update 0x002495C0 eases by 1 / the style's
+     * +0x38 a second (the draw: the style's lit colour, a pulse, 1/8 bigger). */
+    for (int k = 0; k < 2; k++) {
+        const uint32_t row = s_qp_row[k], st = MEM32(row + 0x10u);
+        const float dir = (k == 1) == yes ? 1.0f : -1.0f;
+        MEMF(row + 0x38u) = dir;
+        if (ease && xact_va_ok(st) && MEMF(st + 0x38u) > 0.01f) {
+            float dt = MEMF(0x007FA21Cu), h;
+            if (!(dt > 0.0f && dt < 0.5f))
+                dt = 1.0f / 60.0f;
+            h = MEMF(row + 0x3Cu) + dir * dt / MEMF(st + 0x38u);
+            MEMF(row + 0x3Cu) = h < 0.0f ? 0.0f : h > 1.0f ? 1.0f : h;
+        }
+    }
+    if (s_qp_cur >= 0 && s_qp_cur != yes && s_qp_want)
+        cheat_cue(0xD14u);              /* the sideways list's move, as the game's 0x00249D00 */
+    s_qp_cur = yes;
+    return 1;
+}
+
+/* Every frame in level 0x1D (the front end's draw): the alpha towards the overlay's wish. */
+static void qp_tick(void)
+{
+    float dt = MEMF(0x007FA21Cu);
+    const int want = s_qp_want && MEM32(0x007FA1F8u) == 0x1Du;
+
+    if (!(dt > 0.0f && dt < 0.5f))
+        dt = 1.0f / 60.0f;
+    if (want != s_qp_was) {
+        fprintf(stderr, "[QUIT] the game's question: %s (alpha %.2f)\n",
+                want ? "up" : "going (fades out)", s_qp_a);
+        if (!want && s_qp_a > 0.5f)
+            cheat_cue(0xD16u);          /* the list's choose, as the game's 0x00249D00 */
+    }
+    s_qp_was = want;
+    s_qp_a += want ? dt * QP_FADE : -dt * QP_FADE;
+    s_qp_a = s_qp_a < 0.0f ? 0.0f : s_qp_a > 1.0f ? 1.0f : s_qp_a;
+}
+
+/* Over the boards (sub_00205340, the page draw next): the box set up, the board's title
+ * giving way to it. */
+static void qp_board(uint32_t page)
+{
+    if (!xact_va_ok(page) || MEM32(0x007FA1F8u) != 0x1Du || MEM32(0x00776574u) != 3u
+        || pub_page_up())
+        return;
+    if (s_qp_a <= 0.0f) {
+        if (s_qp_changed)
+            qp_put_back();
+        return;
+    }
+    if (!qp_apply(page, s_qp_a, 0))     /* (the menu's page update eases the rows here) */
+        return;
+    {
+        const uint32_t ids = MEM32(page + 0x14u), ide = MEM32(page + 0x18u), els = MEM32(page + 4u);
+        const int n = ide > ids && ide - ids < 0x400u ? (int)((ide - ids) / 4u) : 0;
+        for (int i = 0; i < n; i++) {
+            const uint32_t g = MEM32(ids + 4u * (uint32_t)i), el = MEM32(els + 4u * (uint32_t)i);
+            if (g >= 6u || !xact_va_ok(el))
+                continue;
+            for (uint32_t c = MEM32(el + 8u); c < MEM32(el + 12u) && c - MEM32(el + 8u) < 0x100u;
+                 c += 4u)
+                if (qp_is_fade(MEM32(c)))
+                    MEMF(MEM32(c) + 0x20u) *= 1.0f - s_qp_a;
+        }
+    }
+    InterlockedExchange(&s_qp_drawn, (LONG)(GetTickCount() | 1u));
+}
+
+/* Yes / No where the last draw put them (the texts the frame's draw kept, s_mt). */
+static void qp_boxes(void)
+{
+    float b[2][4];
+    int got = 0;
+
+    if (s_qp_a <= 0.0f || !s_qp_changed || !s_qp_row[1])
+        return;
+    for (int k = 0; k < 2; k++) {
+        const uint32_t row = s_qp_row[1 - k], str = xact_va_ok(row) ? MEM32(row + 0x14u) : 0;
+        for (int i = 0; i < s_mt_n && str; i++)
+            if (s_mt[i].str == str && !s_mt[i].pic) {
+                b[k][0] = s_mt[i].b.x0;
+                b[k][1] = s_mt[i].b.y0;
+                b[k][2] = s_mt[i].b.x1;
+                b[k][3] = s_mt[i].b.y1;
+                got |= 1 << k;
+                break;
+            }
+    }
+    if (got != 3)
+        return;
+    if (!s_qp_box_at || GetTickCount() - s_qp_box_at > 1000u)
+        fprintf(stderr, "[QUIT] Yes at %.3f %.3f .. %.3f %.3f, No at %.3f %.3f .. %.3f %.3f "
+                "(normalised)\n", b[0][0], b[0][1], b[0][2], b[0][3], b[1][0], b[1][1], b[1][2],
+                b[1][3]);
+    AcquireSRWLockExclusive(&s_qp_lock);
+    memcpy(s_qp_box, b, sizeof b);
+    s_qp_box_at = GetTickCount();
+    ReleaseSRWLockExclusive(&s_qp_lock);
+}
+
+/* Over the walk (state 0; sub_00201E20, after the room's titles): the menu's page drawn with
+ * only the box, in front of the camera as a page is. */
+extern void sub_0024EC50(void);
+static void qp_walk_draw(void)
+{
+    uint32_t wrap, page, mtx;
+
+    if (s_qp_a <= 0.0f) {
+        if (s_qp_changed && !pub_page_up() && MEM32(0x00776574u) == 0)
+            qp_put_back();
+        return;
+    }
+    if (!menu_walk() || s_pub_page || MEM32(0x00776574u) != 0 || photo_hud_hidden()
+        || !xact_va_ok(MEM32(0x0084B868u)))
+        return;
+    wrap = MEM32(0x0085E550u);
+    page = xact_va_ok(wrap) ? MEM32(wrap) : 0;
+    if (!xact_va_ok(page)) {
+        InterlockedExchange(&s_pub_title_ask, 1);  /* made by a silent page (pub_menu_frame) */
+        return;
+    }
+    {                                   /* every other group's fades out */
+        const uint32_t ids = MEM32(page + 0x14u), ide = MEM32(page + 0x18u), els = MEM32(page + 4u);
+        const int n = ide > ids && ide - ids < 0x400u ? (int)((ide - ids) / 4u) : 0;
+        for (int i = 0; i < n; i++) {
+            const uint32_t el = MEM32(els + 4u * (uint32_t)i);
+            if (MEM32(ids + 4u * (uint32_t)i) == QP_GROUP || !xact_va_ok(el))
+                continue;
+            for (uint32_t c = MEM32(el + 8u); c < MEM32(el + 12u) && c - MEM32(el + 8u) < 0x100u;
+                 c += 4u)
+                for (uint32_t o = MEM32(c), d = 0; d < 6 && xact_va_ok(o); d++, o = qp_next(o))
+                    if (qp_is_fade(o))
+                        qp_fade_set(o, 0.0f);
+        }
+    }
+    if (!qp_apply(page, s_qp_a, 1))
+        return;
+    {
+        const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+        const uint32_t r_esi = g_esi, r_edi = g_edi, r_ebp = g_ebp, r_esp = g_esp;
+        g_esp -= 64;
+        mtx = g_esp;
+        g_esp -= 4; MEM32(g_esp) = mtx;
+        g_esp -= 4; MEM32(g_esp) = 0;   /* return address */
+        sub_0024EC50();                 /* the page's matrix */
+        g_esp = mtx;
+        g_esp -= 12;
+        MEM32(g_esp) = wrap;
+        MEM32(g_esp + 4u) = mtx;
+        MEM32(g_esp + 8u) = s_pub_titles_drew ? 0u : 1u;   /* the UI clock steps once a frame */
+        g_esp -= 4;
+        MEM32(g_esp) = 0;               /* return address */
+        s_mt_n = 0;                     /* its texts' boxes (the mouse's Yes / No) */
+        s_mt_on = 1;
+        sub_0024EBB0();
+        s_mt_on = 0;
+        g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+        g_esi = r_esi; g_edi = r_edi; g_ebp = r_ebp; g_esp = r_esp;
+    }
+    qp_boxes();
+    InterlockedExchange(&s_qp_drawn, (LONG)(GetTickCount() | 1u));
+}
+
+/* Console pubtitle (--debug): a title's place and size, or one shown wherever he is. */
+int conker_PubTitle(int board, int what, float x, float y, float z, float size)
+{
+    if (what == 2) {                    /* show <board> / -1 = none */
+        s_pub_title_force = board >= 0 && board < 6 ? board : -1;
+        return 1;
+    }
+    if (board < 0 || board >= 6)
+        return 0;
+    if (what == 1) {                    /* set */
+        s_pub_title_at[board].x = x;
+        s_pub_title_at[board].y = y;
+        s_pub_title_at[board].z = z;
+        if (size > 0.0f)
+            s_pub_title_size[board] = size;
+    }
+    return 1;
+}
+
+void conker_PubTitleGet(int board, float *x, float *y, float *z, float *size)
+{
+    if (board < 0 || board >= 6)
+        return;
+    *x = s_pub_title_at[board].x;
+    *y = s_pub_title_at[board].y;
+    *z = s_pub_title_at[board].z;
+    *size = s_pub_title_size[board];
 }
 
 /* While the soak test runs, [0x00771130] keeps every level request out, so a level exit
@@ -18968,18 +21500,22 @@ void sub_001F04F0_enter(void)
  * the first tasks start; here no task has started and nothing has been done, which is
  * how the soak test finds a level: BullPaddock with the targets still in the hole. What
  * the soak test leaves to its start from the main menu is done as 0x0009EEE0 does it:
- * the progress wiped, the save slot let go (nothing saves), the pause off, the items gone. */
-static void warp_soak_go(int level)
+ * the progress wiped, the save slot let go (nothing saves), the pause off, the items gone.
+ * keep = the Pub Menu's load from the main menu (to-do 296): the progress and the slot are
+ * left as the menu has them. */
+static void warp_soak_go(int level, int keep)
 {
     const uint32_t ctl = MEM32(MEM32(0x0084A5F8u) + 0x568u), slot = MEM32(0x0084B118u);
     const uint32_t audio = MEM32(0x00847024u);
 
-    g_esp -= 4;
-    MEM32(g_esp) = 0;
-    sub_0035DF40();
-    if (slot)
-        MEM8(slot + 0x2B8u) = 1;
-    MEM32(0x0084B118u) = 0;
+    if (!keep) {
+        g_esp -= 4;
+        MEM32(g_esp) = 0;
+        sub_0035DF40();
+        if (slot)
+            MEM8(slot + 0x2B8u) = 1;
+        MEM32(0x0084B118u) = 0;
+    }
     MEM16(0x00847258u) = 0;
     MEM8(0x007FA275u) = 0;
     MEM8(ctl + 0x1FCu) = 0;
@@ -19015,6 +21551,133 @@ static void warp_soak_go(int level)
     MEM32(0x00776574u) = 0;
 }
 
+/* The Pub Menu's start (to-do 296): from the real main menu at rest, the menu's level
+ * loaded again as the debug MainMenu walk loads it (Soak: no tasks, no exits), with the
+ * menu's progress and slot kept and no "nothing is saved" note; black at once (the
+ * skip's cover) until he stands where the walk-in ended (WSPOT_PUBMENU). cover 0: no
+ * cover (the walk-in's load after the boot movie, pub_walkin_boot: the scene shows). */
+static void pub_menu_enter(int cover)
+{
+    const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    const uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+
+    if (cover)
+        skip_cover_start(0x1Du << 8 | MEM8(0x0076F0DCu));
+    /* The front end's screen fade (0xFF in the XBE's data, black over everything:
+     * game_draw 0x002A451B) is counted down only by the front end's updates (the menu's
+     * frontend_menu_update, the boot movie's): with Skip Intro and the sound banks
+     * already on the hard disk the walk-in started before it had, and the walk stayed
+     * black (user 2026-11-29, round 3). The walk has our cover for that. */
+    MEM8(0x006BCFE8u) = 0;
+    s_menu_walk = s_menu_walked = 1;
+    s_soak_level = 0x1D;
+    s_soak_arrived = 0;
+    s_pub_page = 0;
+    memset(s_pub_fired, 0, sizeof s_pub_fired);
+    memset(s_pub_door_open, 0, sizeof s_pub_door_open);
+    memset(s_pub_out, 0, sizeof s_pub_out);
+    memset(s_pub_door_out, 0, sizeof s_pub_door_out);
+    warp_soak_go(0x1D, 1);
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+    s_wspot = -1;
+    for (size_t i = 0; i < sizeof(s_cp_spots) / sizeof(s_cp_spots[0]); i++)
+        if (s_cp_spots[i].cp == (s_pub_mp_back ? WSPOT_PUBMP : WSPOT_PUBMENU)) {
+            s_wspot = (int)i;
+            s_wspot_wait = s_wspot_held = 0;
+            s_wspot_hold = 20;
+            s_wspot_level = 0x1D;
+        }
+    fprintf(stderr, "[PUBMENU] the main menu's pub as a walk (level 0x1D loads again)%s\n",
+            s_pub_mp_back ? ": back from Multiplayer, at the Live door" : "");
+    s_pub_mp_back = 0;
+}
+
+/* The walk-in into the walk (user 2026-11-29: after its last blink the original menu
+ * flashed, the music stopped, the pub loaded again and the tune began again). With
+ * the Pub Menu on, the boot movie's natural end (0x001F6C50 -> 0x001F6C00: boot state
+ * 3, menu state 3 and the menu level's opening, scene 1, in the front end) instead
+ * loads the pub as the walk at once (behind the movie's black) with scene 1 as the
+ * level's opening, as the cutscene viewer starts one (cutview_level_load): the walk-in
+ * plays in the walk, his own model hidden (it is his eyes), and at its end only the
+ * black of its blink: no menu, no second load, the tune goes on. Then he is put at the
+ * walk-in's end (WSPOT_PUBMENU) under the cover, which fades out slower (0.5 s, the
+ * user's edit). Held like Skip Walk In's press until the front end has loaded. Not with
+ * Skip Walk In (no walk-in: the menu at rest's way, pub_menu_frame). */
+static int pub_walkin_boot(uint32_t rec)
+{
+    uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_esp = g_esp, left, c, v;
+
+    if (!pub_menu_on() || skip_walk_in_on() || MEM32(0x00849C60u) != 0 || MEM32(rec) != 1u
+        || MEM32(rec + 4u) != 0)
+        return 0;
+    g_esp -= 4; MEM32(g_esp) = 3;
+    g_esp -= 4; MEM32(g_esp) = 0;       /* return address */
+    sub_0005F5F0();
+    g_esp -= 4; MEM32(g_esp) = g_eax;
+    g_esp -= 4; MEM32(g_esp) = 0;
+    sub_0005FD30();
+    left = g_eax;
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_esp = r_esp;
+    c = MEM32(0x0084A5F8u);
+    if (!xact_va_ok(c) || !xact_va_ok(MEM32(c + 0x568u))) {
+        fprintf(stderr, "[PUBMENU] walk-in: no player yet, the front end's walk-in\n");
+        return 0;
+    }
+    MEM32(0x00849C60u) = 1;             /* "the movie plays": no end this call */
+    sub_001F6C50_gen();
+    MEM32(0x00849C60u) = 0;
+    if (left || MEM32(rec) != 1u)
+        return 1;
+    MEM32(rec) = 3u;                    /* the boot is done, as 0x001F6C00 leaves it */
+    MEM32(rec + 4u) += 1u;
+    MEM8(0x00801A33u) = 0;
+    if (xact_va_ok(MEM32(0x00847010u)) && xact_va_ok(v = MEM32(MEM32(0x00847010u) + 0x58u))) {
+        MEMF(v + 4u) = 1.0f;            /* the menu sound's volume, as the press skip does */
+        MEM8(v + 9u) = 0;
+        if (!MEM8(v + 8u))
+            MEM8(v + 8u) = 1;
+    }
+    s_pub_walkin_go = 1;                /* the load at the frame's end (pub_menu_frame) */
+    fprintf(stderr, "[PUBMENU] walk-in: the boot movie ended, the pub loads as the walk "
+            "with the walk-in as its opening\n");
+    return 1;
+}
+
+/* The level load's start (0x002AA0C0): the walk's load opens with scene 1. */
+static void pub_walkin_level_load(void)
+{
+    if (s_pub_walkin != 1)
+        return;
+    if (MEM32(0x007FA1F4u) != 0x1Du) {
+        s_pub_walkin = 0;
+        return;
+    }
+    MEM8(0x0076F0B6u) = 2;              /* scene 1 + 1 */
+    MEM8(0x0076F0B5u) = 1;              /* slot 0 was free: not a next part */
+    MEM8(0x007655F0u) = 0;
+    MEM32(0x007655ECu) = 0;
+    s_pub_walkin = 2;
+}
+
+/* A scene ends (0x000507A0, esi = its slot): the walk-in's last part, black at once
+ * (the blink's own black goes on) and he is put at his spot straight away. */
+static void pub_walkin_scene_end(void)
+{
+    if (s_pub_walkin != 2 || MEM32(0x007FA1F8u) != 0x1Du || MEM8(0x0076F0E0u) != 1
+        || MEM8(0x0076F0B8u))
+        return;
+    s_pub_walkin = 0;
+    skip_cover_start(0x1Du << 8 | (g_esi < 4u ? MEM8(0x0076F0DCu + g_esi) : 1u));
+    g_cover_out_ms = 500.0;             /* the user's edit: ~0.3 s black, then a fade */
+    s_cover_min_ms = 250.0;
+    if (s_wspot >= 0) {
+        s_wspot_wait = WARP_SPOT_WAIT;  /* nothing to wait for: no scene follows, */
+        s_wspot_hold = 8;               /* no load moves him: 8 frames of putting there */
+    }
+    fprintf(stderr, "[PUBMENU] walk-in ended: black, he is put at his spot\n");
+}
+
 static void warp_frame(void)
 {
     int cp = g_warp_cp, level = g_warp_level, soak = g_warp_soak;
@@ -19024,9 +21687,12 @@ static void warp_frame(void)
 
     warp_spot_frame();
     soak_level_frame();
-    if (g_warped && MEM32(0x007FA1F8u) == 0x1D && MEM32(0x00776574u) && !MEM8(0x007819D6u))
+    pub_menu_frame();
+    pub_titles_frame();
+    if (g_warped && MEM32(0x007FA1F8u) == 0x1D && MEM32(0x00776574u) && !MEM8(0x007819D6u)
+        && !s_pub_page)
         g_warped = 0;
-    if (s_menu_walk && (MEM32(0x00776574u)
+    if (s_menu_walk && ((MEM32(0x00776574u) && !s_pub_page)
                         || (MEM32(0x007FA1F8u) != 0x1D && !MEM8(0x007819D6u))))
         s_menu_walk = 0;
     if (s_menu_walked && MEM32(0x007FA1F8u) != 0x1D && !MEM8(0x007819D6u))
@@ -19043,12 +21709,13 @@ static void warp_frame(void)
         fprintf(stderr, "[WARP] refused: %s\n", no ? no : "no player yet");
         return;
     }
+    pub_pee(0, 0);                      /* to-do 296: no level starts with the pub's pee */
     s_soak_level = soak;
     s_soak_arrived = 0;
     if (soak >= 0) {
         s_menu_walk = soak == 0x1D;
         s_menu_walked |= s_menu_walk;
-        warp_soak_go(soak);
+        warp_soak_go(soak, 0);
         g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
         g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
         s_wspot = -1;
@@ -19057,6 +21724,7 @@ static void warp_frame(void)
                 if (s_cp_spots[i].cp == (s_menu_walk ? WSPOT_MAINMENU : WSPOT_SOAK_TRE)) {
                     s_wspot = (int)i;
                     s_wspot_wait = s_wspot_held = 0;
+                    s_wspot_hold = 20;
                     s_wspot_level = (uint32_t)soak;
                 }
         g_warped = 1;
@@ -19090,6 +21758,7 @@ static void warp_frame(void)
             if (s_cp_spots[i].cp == cp) {
                 s_wspot = (int)i;
                 s_wspot_wait = s_wspot_held = 0;
+                s_wspot_hold = 20;
                 s_wspot_level = MEM32(0x007FA1F4u);
             }
     if (!g_warp_quiet)
@@ -20067,6 +22736,81 @@ static uint32_t pause_node(uint32_t table, const char *tail)
     return 0;
 }
 
+/* The Pub Menu's key prompt elements (rounds 4-5; pubp_frame above): the main menu page's
+ * model gets two more nodes for its build, as the pause page gets its two: per press
+ * board a heading like Options' (key RECOMP_PUBKEY, PUBP_KEY_SIZE its size), in the
+ * title's group. Only with the Pub Menu on (the real menu never shows them then: the
+ * walk takes its place, pages zero the title groups). 1 = built with them. */
+#define PUBP_BUILD_RET 0x00205854u
+#define PUBP_EXTRA 2
+extern void sub_0024B8F0_gen(void);
+static int pubp_build(uint32_t model)
+{
+    /* (An X picture node, as the pause page's UI_W2_Spr_X_BUTT, makes nothing here: the
+     * builder's sprite case 'S' finds its texture by name, FUN_000687f0 / FUN_00076130,
+     * and skips the node when there is none; the Boot package's X_BUTT isn't loaded on
+     * the main menu. The X is the overlay's: pubp_x_place, conker_PubPromptX.) */
+    static const char *const names[PUBP_EXTRA] = {
+        "|Titles|recomp296|UI_W1_Hed_RECOMP_PUBKEY", "|Titles|recomp296|UI_W4_Hed_RECOMP_PUBKEY",
+    };
+    uint32_t table, n, hed, tab, nm, nodes, i;
+
+    if (!pub_menu_on() || !xact_va_ok(model) || !xact_va_ok(table = MEM32(model + 0x10u))
+        || MEM32(table + 8u) || MEM32(table + 0xCu) || (n = MEM32(table)) > 400u
+        || !(hed = pause_node(table, "UI_W1_Hed_OPTIONS")))
+        return 0;
+    if (!s_pubp_buf) {
+        uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+        uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+        g_esp -= 4; MEM32(g_esp) = 0x2000u;
+        g_esp -= 4; MEM32(g_esp) = 0;  /* return address */
+        sub_0024EDF0();
+        s_pubp_buf = xact_va_ok(g_eax) ? g_eax : 0;
+        g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+        g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+        if (!s_pubp_buf)
+            return 0;
+        s_pubp_key = s_pubp_buf + 0x1F00u;
+        MEM16(s_pubp_key) = 'E';
+        MEM16(s_pubp_key + 2u) = 0;
+    }
+    if (16u + (n + PUBP_EXTRA) * 12u > 0x1600u)
+        return 0;
+    tab = s_pubp_buf;
+    nm = s_pubp_buf + 0x1600u;
+    nodes = s_pubp_buf + 0x1800u;
+    for (i = 0; i < PUBP_EXTRA; i++) {
+        const uint32_t nd = nodes + 0x30u * i, from = hed;
+        const uint32_t title = i == 0 ? hed : pause_node(table, "UI_W4_V1r_GAME_2");
+        for (uint32_t k = 0; k < 0x30u; k += 4)
+            MEM32(nd + k) = MEM32(from + k);
+        if (xact_va_ok(title)) {        /* near the board's title (moved each frame anyway) */
+            MEMF(nd + 0x0u) = MEMF(nd + 0xCu) = MEMF(title) + 200.0f;
+            MEMF(nd + 0x4u) = MEMF(nd + 0x10u) = MEMF(title + 4u);
+            MEMF(nd + 0x8u) = MEMF(nd + 0x14u) = MEMF(title + 8u);
+        }
+        MEMF(nd + 0x18u) = MEMF(hed + 0x18u) * PUBP_KEY_SIZE;
+        guest_cstr(nm + 64u * i, names[i]);
+    }
+    MEM32(tab) = n + PUBP_EXTRA;
+    MEM32(tab + 4u) = tab + 16u;
+    MEM32(tab + 8u) = MEM32(tab + 0xCu) = 0;
+    for (i = 0; i < n * 3u; i++)
+        MEM32(tab + 16u + 4u * i) = MEM32(MEM32(table + 4u) + 4u * i);
+    for (i = 0; i < PUBP_EXTRA; i++) {
+        const uint32_t e = tab + 16u + 12u * (n + i);
+        MEM32(e) = nm + 64u * i;
+        MEM32(e + 4u) = 0;
+        MEM32(e + 8u) = nodes + 0x30u * i;
+    }
+    MEM32(model + 0x10u) = tab;
+    sub_0024B8F0_gen();
+    MEM32(model + 0x10u) = table;
+    s_pubp_page = 0;                    /* found again on the next draw */
+    fprintf(stderr, "[PUBMENU] prompt: the menu page built with the key elements\n");
+    return 1;
+}
+
 static void pause_pos(float *x, float *y)
 {
     const char *e = getenv("RECOMP_PAUSE_CHEATS_POS");
@@ -20084,6 +22828,28 @@ void sub_0024B8F0(void)
     int want = cheats_menu_ok() && CHEAT_STORY();
     float x, y;
 
+    if (MEM32(g_esp) == 0x00205854u && dev_log(DLOG_MENU) > 0 && xact_va_ok(model)
+        && xact_va_ok(table = MEM32(model + 0x10u))) {
+        /* RECOMP_MENU_LOG (round 4 research): the main menu page's node names, once. */
+        static int said;
+        uint32_t cnt = MEM32(table), ent = MEM32(table + 4u);
+        char nm[96];
+        if (!said++)
+            for (i = 0; i < cnt && i < 400u; i++) {
+                uint32_t s = MEM32(ent + 12u * i), nd = MEM32(ent + 12u * i + 8u), k;
+                if (!xact_va_ok(s))
+                    continue;
+                for (k = 0; k < sizeof nm - 1 && MEM8(s + k); k++)
+                    nm[k] = (char)MEM8(s + k);
+                nm[k] = 0;
+                fprintf(stderr, "[MENU] node %u %s at %.1f %.1f %.1f size %.2f\n", i, nm,
+                        xact_va_ok(nd) ? MEMF(nd) : 0.0f, xact_va_ok(nd) ? MEMF(nd + 4u) : 0.0f,
+                        xact_va_ok(nd) ? MEMF(nd + 8u) : 0.0f,
+                        xact_va_ok(nd) ? MEMF(nd + 0x18u) : 0.0f);
+            }
+    }
+    if (MEM32(g_esp) == PUBP_BUILD_RET && pubp_build(model))
+        return;
     if (MEM32(g_esp) != PAUSE_BUILD_RET) {
         sub_0024B8F0_gen();
         return;
@@ -20354,13 +23120,40 @@ static void cheats_frame(void)
          * a banked code sound's bank (It's War's for the gun codes, hd_sfx for
          * the Mouse) while its sound waits or plays. A sound asked for before
          * its bank is in plays once it is (or not, past the wait). User
-         * 2026-11-11. */
+         * 2026-11-11.
+         * To-do 301 (the user's ripple, 2026-11-29): letting these banks go on
+         * the main menu (10 s after Options) set the menu camera's zoom sway
+         * jumping for ~0.1 s (frames 30 ms at most, ticks as usual; how the two
+         * meet is not known). On the menu's level (the boards and Pub Crawl) a
+         * bank loaded here now stays until another level loads, whose load
+         * lets it go anyway (conker_SoundBank: "forgotten"). RECOMP_MENU_BANK_
+         * KEEP=0 = as before. */
         static ULONGLONG bulb_keep, bulb_wait, typing, bk_keep[BANKED_N], bk_wait[BANKED_N];
+        static int keep_on = -1, menu_bulb, menu_bk[BANKED_N];
         ULONGLONG now = GetTickCount64();
-        int bulb_ok, ahead;
+        const int on_menu = MEM32(0x007FA1F8u) == 0x1D;
+        /* To-do 305 (user 2026-11-30): Pub Crawl's pee plays zipper (wave bank sfx =
+         * hd_sfx) and piss1 / piss2 (sfx_looped = hd_sfx_looped), the fire imp's sizzle
+         * lavahiss2 is in sfx_X: none is the front end's own (XACT error 317, silent),
+         * and the walk's own load of the pub lets the boot's go, so the walk loads them
+         * (kept on the menu's level, as below). */
+        const int walk_pee = conker_PubWalkMode() && pub_pee_ready();
+        int bulb_ok, ahead, want;
+        if (keep_on < 0) {
+            const char *e = getenv("RECOMP_MENU_BANK_KEEP");
+            keep_on = !(e && *e == '0');
+        }
+        if (!on_menu || !keep_on) {
+            menu_bulb = 0;
+            memset(menu_bk, 0, sizeof menu_bk);
+        }
         if (conker_CheatScreen())
             bulb_keep = now + 10000u;
-        bulb_ok = conker_SoundBank(SOUND_BANK_X, now < bulb_keep || now < bulb_wait);
+        want = now < bulb_keep || now < bulb_wait || menu_bulb
+               || (imp_pee_fix_on() && conker_PubWalkMode());   /* the sizzle (to-do 305) */
+        if (want && on_menu && keep_on)
+            menu_bulb = 1;
+        bulb_ok = conker_SoundBank(SOUND_BANK_X, want);
         if (sounds & CHEAT_SOUND_HOLD) {
             bulb_wait = now + 1500u;
             typing = now + 15000u;      /* a banked code may be on its way */
@@ -20382,7 +23175,11 @@ static void cheats_frame(void)
                 s_banked_pending[i] = 0;
                 bk_wait[i] = now + 10000u;
             }
-            ok = conker_SoundBank(s_banked[i].bank, now < bk_keep[i] || bk_wait[i] || ahead);
+            want = now < bk_keep[i] || bk_wait[i] || ahead || menu_bk[i]
+                   || (walk_pee && s_banked[i].bank == SOUND_BANK_SFX);   /* zipper */
+            if (want && on_menu && keep_on)
+                menu_bk[i] = 1;
+            ok = conker_SoundBank(s_banked[i].bank, want);
             if (bk_wait[i] && ok) {
                 cheat_cue_play(s_banked[i].cue);
                 bk_wait[i] = 0;
@@ -20391,6 +23188,15 @@ static void cheats_frame(void)
                 fprintf(stderr, "[CHEATSND] %s bank didn't load in time\n", s_banked[i].what);
                 bk_wait[i] = 0;
             }
+        }
+        {
+            static int menu_looped;     /* the pee stream's bank (walk_pee above) */
+            if (!on_menu || !keep_on)
+                menu_looped = 0;
+            want = walk_pee || menu_looped;
+            if (want && on_menu && keep_on)
+                menu_looped = 1;
+            conker_SoundBank(SOUND_BANK_SFX_LOOPED, want);
         }
     }
     {
@@ -20447,7 +23253,7 @@ static void cheats_frame(void)
         return;
     cheat_chapters_changed(on);
     cheat_money((on & CHEAT_BIT(CHEAT_MONEY)) != 0);
-    if (!on || conker_OnMainMenu())
+    if (!on || conker_OnMainMenu() || conker_PubWalkMode())  /* the Pub Menu = the menu (to-do 296) */
         return;
     c = MEM32(0x0084A5F8u);
     if (!xact_va_ok(c) || !xact_va_ok(ctl = MEM32(c + 0x568u)))
@@ -20473,7 +23279,7 @@ static float size_factor(void)
     uint32_t on = cheats_active();
 
     if (!(on & (CHEAT_BIT(CHEAT_MOUSE) | CHEAT_BIT(CHEAT_BEAR))) || !CHEAT_STORY()
-        || conker_OnMainMenu())
+        || conker_OnMainMenu() || conker_PubWalkMode())
         return 1.0f;
     return (on & CHEAT_BIT(CHEAT_MOUSE)) ? 0.5f : 2.0f;
 }
@@ -21239,6 +24045,8 @@ const char *conker_EditSaveRefused(int slot)
 
     if (slot < 1 || slot > 3)
         return "Game 1, 2 or 3";
+    if (conker_PubWalkMode())           /* to-do 296: its pages show the slots read before */
+        return "Not in Pub Crawl's walk: use the main menu with Pub Crawl off";
     rec = MEM32(0x0084B120u + 4u * (uint32_t)(slot - 1));
     if (rec && rec == MEM32(0x0084B118u) && MEM32(0x007FA1F8u) != 0x1Du)
         return "That game is being played: quit to the main menu first";
@@ -22004,6 +24812,10 @@ static void noclip_move(void)
 
     if (mine)
         s_noclip_up = on;
+    if (mine && s_pub_page) {           /* to-do 296: still while a menu page is up over the walk */
+        g_esp += 4;                     /* ret */
+        return;
+    }
     /* A warp or any load (to-do 145): noclip stays on, but the level has set him up
      * anew (the character object is reused) with a new camera, so he takes off again
      * there: the new level's energy is the one kept, and its camera's flags are the
@@ -22044,6 +24856,8 @@ static void noclip_move(void)
         cheat_spin_hide_crouch(c);
         sub_002D6570();
         cheat_spin_show_crouch(c);
+        if (mine)
+            pub_door_clamp(c);          /* to-do 296: Game 1's street door */
         if (settle) {
             s_noclip_settle = 0;
             noclip_landing(c);

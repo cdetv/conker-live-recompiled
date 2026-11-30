@@ -152,6 +152,7 @@
 #include "speaker_test.h"           /* to-do 231 (--debug) */
 #include "motion_blur.h"            /* to-do 235 */
 #include "char_lighting.h"          /* to-do 51 */
+#include "water.h"                  /* to-do 55 */
 #include "addons.h"                 /* Extras (0.6.0's Recomp Addons) */
 #include "swing.h"                  /* Extras: the swing piece */
 #include "tex_packs.h"              /* Extras: Texture Packs (to-do 288) */
@@ -840,7 +841,7 @@ static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
     /* Esc on the main menu's boards: the quit question (to-do 28). The
      * game never sees this Esc (there it would be B, which does nothing). */
     if (m == WM_KEYDOWN && w == VK_ESCAPE && !s_want_open && !s_want_pause
-        && !photo_active() && conker_MainMenuBoard()) {
+        && !photo_active() && (conker_MainMenuBoard() || conker_PubWalk())) {  /* to-do 296 */
         if (!(l & (1L << 30)))
             InterlockedCompareExchange(&s_want_open, MENU_QUIT, MENU_NONE);
         return 1;
@@ -1008,6 +1009,14 @@ static bool s_ask_quit;       /* "Do you want to close the game?" is up */
  * it pressed Close Game under the question again. */
 #define QUIT_ARM_SEC 0.25
 static double s_quit_closed_at = -1.0e9;    /* ImGui's time of the last No */
+/* To-do 298 (user 2026-11-29): the question from the main menu (MENU_QUIT: the Pub Menu
+ * walk's Start / Esc, the boards' B / Esc / right click) is the game's own page
+ * (recomp_manual.c qp_*); here only its answer (ask_quit_game). F2's Close game keeps the
+ * ImGui question. RECOMP_QUIT_PAGE=0 = the ImGui question there too. */
+static bool s_quit_game;            /* this question is the game's page */
+static bool s_quit_yes;             /* its cursor on Yes (No first) */
+static double s_quit_opened_at;     /* ImGui's time it opened */
+static double s_quit_going_at = -1.0;   /* ... its No: fading out until QUIT_ARM_SEC later */
 static bool s_report_unfocus; /* Report Bug: Esc / B in the description: the
                                * box lets go of the keys, its text kept */
 static bool s_focus;          /* give the menu the focus next frame */
@@ -1336,6 +1345,22 @@ static bool init_imgui(ID3D11Device *dev, ID3D11DeviceContext *ctx,
 static void report_begin(void);
 static void report_end(void);
 
+/* A menu opened or switched to: MENU_QUIT asks with the game's page (to-do 298). */
+static void quit_game_begin(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_QUIT_PAGE");
+        on = !(e && *e == '0');
+    }
+    s_quit_game = s_menu == MENU_QUIT && on;
+    s_quit_yes = false;
+    s_quit_opened_at = ImGui::GetTime();
+    s_quit_going_at = -1.0;
+    if (!s_quit_game)
+        conker_QuitPageSet(0, 0);
+}
+
 static void open_menu(void)
 {
     XINPUT_STATE pad;
@@ -1356,6 +1381,7 @@ static void open_menu(void)
     s_focus = true;
     s_open = true;
     s_ask_quit = s_menu == MENU_QUIT;
+    quit_game_begin();
     /* ImGui's clock stands while no menu is up: an earlier No's wait
      * (to-do 272) is not this menu's. */
     s_quit_closed_at = -1.0e9;
@@ -1390,6 +1416,7 @@ static void switch_menu(void)
     s_error[0] = '\0';
     s_focus = true;
     s_ask_quit = s_menu == MENU_QUIT;
+    quit_game_begin();
     s_capture_idx = -1;
     s_ask_reset = -1;
     s_packs_open = false;
@@ -1417,6 +1444,10 @@ static void close_menu(void)
         report_end();
     s_open = false;
     s_capture_idx = -1;
+    if (s_quit_game) {                  /* the game's question fades out (to-do 298) */
+        conker_QuitPageSet(0, 0);
+        s_quit_game = false;
+    }
     InterlockedExchange(&s_want_open, MENU_NONE);
     if (s_pad_menu)
         xbox_InputSetBlocked(photo_frozen() && !photo_freecam_game());   /* photo mode keeps it */
@@ -1443,6 +1474,16 @@ static void pad_to_menu(bool on)
         s_stick_latch = true;
     xbox_InputSetBlocked(on || (photo_frozen() && !photo_freecam_game()));   /* photo mode keeps it */
     fprintf(stderr, "[OVERLAY] pad to the %s\n", on ? "menu" : "game");
+}
+
+extern "C" int overlay_pad_last(void)
+{
+    static int force = -2;
+    if (force == -2) {
+        const char *e = getenv("RECOMP_PUB_PROMPT_PAD");
+        force = e && *e ? (*e == '1' ? 1 : 0) : -1;
+    }
+    return force >= 0 ? force : menu_mouse_pad_last();
 }
 
 /* For photo mode (photo_mode.c, game thread): a menu is up, so the pad and
@@ -2328,7 +2369,7 @@ static void drain_events(bool *close)
             /* Not its repeats: an Esc held after cancelling "Set a key"
              * would close the menu. */
             if (e.w == VK_ESCAPE && down && !(e.l & (1L << 30)) && !s_popup_open
-                && !s_item_active && s_capture_idx < 0)
+                && !s_item_active && s_capture_idx < 0 && !s_quit_game)   /* to-do 298: its No */
                 *close = true;
             /* Report Bug: Esc in the description leaves the box with the
              * text kept; ImGui never gets it (its Esc throws away what was
@@ -2725,7 +2766,8 @@ static void feed_pad(bool *close)
     /* Not with the Close game question up: it wants an answer. */
     if ((pressed & (XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_BACK)) && !s_ask_quit)
         *close = true;
-    if ((pressed & XINPUT_GAMEPAD_B) && !s_popup_open && !s_item_active)
+    if ((pressed & XINPUT_GAMEPAD_B) && !s_popup_open && !s_item_active
+        && !s_quit_game)                /* to-do 298: the game's question takes B as No */
         *close = true;
     /* Report Bug: B in the description leaves the box, the text kept (as
      * Esc there); ImGui never gets B (its cancel throws the text away). */
@@ -2864,6 +2906,11 @@ static void save(const char *key, const char *value)
 static FILE *s_dump;
 static bool s_dump_first;
 static const char *s_dump_needs;
+/* When what they need is a choice: the values it may have for them to be
+ * available (Water's clear / ultra, HUD Shape's 4:3), so the launcher greys
+ * them out the same way (its own rule knew checkboxes only). */
+static const char *const *s_dump_needs_on;
+static int s_dump_needs_on_n;
 /* The single player scheme the entries being shown belong to (the launcher
  * shows them under that scheme only). */
 static const char *s_dump_scheme;
@@ -2893,6 +2940,15 @@ static bool dump_item(const char *type, const char *label, const char *key)
     }
     if (s_dump_needs)
         fprintf(s_dump, ", \"needs\": \"%s\"", s_dump_needs);
+    if (s_dump_needs && s_dump_needs_on) {
+        fputs(", \"needs_on\": [", s_dump);
+        for (int i = 0; i < s_dump_needs_on_n; i++) {
+            if (i)
+                fputs(", ", s_dump);
+            settings_json_string(s_dump, s_dump_needs_on[i]);
+        }
+        fputc(']', s_dump);
+    }
     if (s_dump_scheme)
         fprintf(s_dump, ", \"scheme\": \"%s\"", s_dump_scheme);
     if (s_dump_parent)
@@ -3003,6 +3059,15 @@ static void end_needs(void)
 {
     ImGui::EndDisabled();
     s_dump_needs = NULL;
+    s_dump_needs_on = NULL;
+}
+
+/* After begin_needs on a choice: the values it may have for the entries to
+ * be available, for the dump (the menu's own test is begin_needs'). */
+static void dump_needs_on(const char *const *on, int n)
+{
+    s_dump_needs_on = on;
+    s_dump_needs_on_n = n;
 }
 
 /* A note the launcher shows too (F3's explanations); note() alone for the
@@ -3107,6 +3172,8 @@ static void checkbox(const char *label, const char *key, bool applies_now,
             conker_SetScreenDrops(on);
         if (!strcmp(key, "underwater_overlay") && !settings_env_override(key))
             conker_SetUnderwaterOverlay(on);
+        if (!strcmp(key, "water_ripples") && !settings_env_override(key))
+            conker_SetWaterRipples(on);
         if (!strcmp(key, "poo_fix") && !settings_env_override(key))
             conker_SetPooFix(on);
         if (!strcmp(key, "stretch_fmv") && !settings_env_override(key))
@@ -3344,6 +3411,14 @@ static void choice(const char *label, const char *key,
                 if (!s_error[0] && !strcmp(key, "movie_upscale")
                     && !settings_env_override(key))
                     xbox_SetMovieUpscale(i);
+                /* To-do 55: original, clear, ultra (WATER_ULTRA); detail
+                 * half, full. */
+                if (!s_error[0] && !strcmp(key, "water")
+                    && !settings_env_override(key))
+                    conker_SetWater(i == 2 ? WATER_ULTRA : i);
+                if (!s_error[0] && !strcmp(key, "water_detail")
+                    && !settings_env_override(key))
+                    conker_SetWaterDetail(i);
                 if (!s_error[0] && !strcmp(key, "wide_bubbles")
                     && !settings_env_override(key))
                     conker_SetWideBubbles(i);
@@ -3871,6 +3946,116 @@ static void ask_quit(void)
     ImGui::EndPopup();
 }
 
+/* A box of the game's (normalised, y up) under the mouse (back-buffer px), grown by a third
+ * of its height round it. */
+static bool quit_box_hit(const float *b, unsigned w, unsigned h, ImVec2 m)
+{
+    const float x0 = (b[0] + 1.0f) * 0.5f * (float)w, x1 = (b[2] + 1.0f) * 0.5f * (float)w;
+    const float y0 = (1.0f - b[3]) * 0.5f * (float)h, y1 = (1.0f - b[1]) * 0.5f * (float)h;
+    const float g = (y1 - y0) / 3.0f;
+    return m.x >= x0 - g && m.x <= x1 + g && m.y >= y0 - g && m.y <= y1 + g;
+}
+
+/* To-do 298: the main menu's quit question drawn by the game (recomp_manual.c qp_*, the
+ * page's own question box); here only its answer. Slot 1's pad as ImGui gets it (the D-pad
+ * and the left stick one set of directions), the menus' keys (controls.c s_menu: A / D and
+ * the arrows move, E / Space / Enter choose, Q / Esc / Backspace go back) and the mouse (Yes
+ * / No where the game drew them: hovering picks, a click answers, a right click is No). Yes
+ * on the left, No on the right; No has the cursor first. As ask_quit: no answer in its first
+ * QUIT_ARM_SEC (to-do 272); after its No it fades out for QUIT_ARM_SEC with the game still
+ * held, so a press right after (the Deck's Space) reaches nothing. Not drawn by the game
+ * within half a second (the page gone: a load): the ImGui question takes over. */
+static void ask_quit_game(unsigned w, unsigned h)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    const double now = ImGui::GetTime(), age = now - s_quit_opened_at;
+    float yb[4], nb[4];
+
+    s_popup_open = true;                /* B and Esc are its, not the menu's close */
+    if (s_quit_going_at >= 0.0) {       /* (after Yes it stays up while the window closes) */
+        conker_QuitPageSet(s_quit_going_at > now ? 1 : 0, s_quit_yes);
+        if (now - s_quit_going_at >= QUIT_ARM_SEC) {
+            s_ask_quit = false;
+            s_quit_closed_at = now;
+        }
+        return;
+    }
+    conker_QuitPageSet(1, s_quit_yes);
+    if (age > 0.5 && conker_QuitPageAge() > 400u) {
+        fprintf(stderr, "[OVERLAY] Close game question: the game hasn't drawn it (last %u ms "
+                "ago): the ImGui question instead\n", conker_QuitPageAge());
+        conker_QuitPageSet(0, 0);
+        s_quit_game = false;
+        return;
+    }
+    const bool boxes = conker_QuitPageBoxes(yb, nb) != 0;
+    const ImVec2 m = io.MousePos;
+    const bool left = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false)
+                      || ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false)
+                      || ImGui::IsKeyPressed(ImGuiKey_A, false);
+    const bool right = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false)
+                       || ImGui::IsKeyPressed(ImGuiKey_RightArrow, false)
+                       || ImGui::IsKeyPressed(ImGuiKey_D, false);
+    bool choose = ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false)
+                  || ImGui::IsKeyPressed(ImGuiKey_Enter, false)
+                  || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)
+                  || ImGui::IsKeyPressed(ImGuiKey_Space, false)
+                  || ImGui::IsKeyPressed(ImGuiKey_E, false);
+    const bool back = ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)
+                      || ImGui::IsKeyPressed(ImGuiKey_Escape, false)
+                      || ImGui::IsKeyPressed(ImGuiKey_Q, false)
+                      || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)
+                      || ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+    int click = -1;                     /* 1 Yes, 0 No */
+
+    /* A move: the position changed since the last frame (ImGui's MouseDelta is 0 for the
+     * first event after the menu opened, which cleared the mouse). */
+    static ImVec2 last(-FLT_MAX, -FLT_MAX);
+    static double last_for = -1.0;      /* the question last was of */
+    if (last_for != s_quit_opened_at) {
+        last_for = s_quit_opened_at;
+        last = ImVec2(-FLT_MAX, -FLT_MAX);
+    }
+    const bool moved = ImGui::IsMousePosValid(&m)
+                       && (!ImGui::IsMousePosValid(&last) || m.x != last.x || m.y != last.y);
+    last = m;
+    if (boxes && ImGui::IsMousePosValid(&m)) {
+        const bool on_yes = quit_box_hit(yb, w, h, m), on_no = !on_yes && quit_box_hit(nb, w, h, m);
+        if (moved && (on_yes || on_no))
+            s_quit_yes = on_yes;
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && (on_yes || on_no))
+            click = on_yes ? 1 : 0;
+    }
+    if (age < QUIT_ARM_SEC) {
+        if (choose || back || click >= 0)
+            fprintf(stderr, "[OVERLAY] Close game question: %s %.0f ms after it opened, "
+                    "ignored\n", back ? "Esc / B" : "an answer", age * 1000.0);
+        return;
+    }
+    if (left)
+        s_quit_yes = true;
+    if (right)
+        s_quit_yes = false;
+    if (click >= 0) {
+        s_quit_yes = click == 1;
+        choose = true;
+    }
+    if (choose && s_quit_yes) {
+        fprintf(stderr, "[OVERLAY] Close game (the game's question)\n");
+        fflush(stderr);
+        conker_QuitPageSet(1, 1);
+        PostMessageA(s_hwnd, WM_CLOSE, 0, 0);
+        s_quit_going_at = 1.0e18;       /* nothing more taken; the window closes */
+        return;
+    }
+    if (choose || back) {
+        fprintf(stderr, "[OVERLAY] Close game question: No (%s)\n",
+                back ? "Esc / B / right click" : "chosen");
+        s_quit_going_at = now;
+        conker_QuitPageSet(0, s_quit_yes);
+    }
+}
+
 /* Before Begin: where the menu was left (settings.ini, key), else small at
  * the top left (or right), wide (in text heights) and tall (part of the
  * picture, 0 = fitted to what it holds). On the first opening, and again after
@@ -3902,10 +4087,9 @@ static void place_window(int which, const char *key, unsigned w, unsigned h,
     }
 }
 
-/* F2's tabs (to-do 11; layout user 2026-11-06): Display, Picture, Sound,
- * Fixes (what changes the game itself: the decensor patch, cutscene skips,
- * pop-in, menu speeds, Poo Fix). w and h: the picture's size; close: set
- * to close the menu. */
+/* F2's tabs (to-do 11; layout user 2026-11-06; headings and order in every
+ * tab: to-do 299, user 2026-11-29): Display, Graphics, Sound, Fixes, Extras.
+ * w and h: the picture's size; close: set to close the menu. */
 static void display_tab(unsigned w, unsigned h, bool *close)
 {
     /* The picture takes the resolution's shape: there is no separate
@@ -3961,6 +4145,9 @@ static void display_tab(unsigned w, unsigned h, bool *close)
                                      lang_names[4], lang_names[5] };
     (void)w; (void)h; (void)close;
 
+    /* Headings: to-do 299 (user 2026-11-29): Screen, HDR, HUD, Speech bubbles,
+     * Language (under Speech bubbles, above On screen: the user's), On screen. */
+    section(N_("Screen"));
     choice(N_("Display mode"), "display_mode", mode_values, mode_names,
            (int)(sizeof(mode_values) / sizeof(mode_values[0])), true);
     choice(N_("Render resolution"), "render_resolution", res_values, res_names,
@@ -3975,6 +4162,7 @@ static void display_tab(unsigned w, unsigned h, bool *close)
     }
     choice(N_("VSync"), "vsync", vsync_values, vsync_names,
            (int)(sizeof(vsync_values) / sizeof(vsync_values[0])), true);
+    section(N_("HDR"));
     /* To-do 239 (user 2026-11-17: in the Display tab; the defaults confirmed
      * at the user's monitor 2026-11-27). Greyed out where Windows HDR is off
      * for the window's monitor (the launcher can't tell: it shows the row).
@@ -4016,23 +4204,41 @@ static void display_tab(unsigned w, unsigned h, bool *close)
             end_needs();
         }
     }
-    /* Was "Text and menus" under its own Language heading (to-do 11). */
-    choice(N_("Text language"), "language", lang_values, lang_names,
-           (int)(sizeof(lang_values) / sizeof(lang_values[0])), false);
-    note(N_("    Voices are English in every language"));
-    /* To-do 229: this port's own menus, at once. */
-    choice(N_("Menu language"), "ui_language", ui_values, ui_names,
-           (int)(sizeof(ui_values) / sizeof(ui_values[0])), true,
-           N_("The language of this port's own menus: F2, F3, photo mode and the "
-              "F1 line (the game's own menus follow Text language)"));
-    if (!ui_text_japanese_font() && !s_dump
-        && !_stricmp(settings_get("ui_language"), "japanese"))
-        note(N_("    No Japanese font found in Windows: shown in English"));
     /* To-dos 152-154 (user 2026-11-09). */
-    section(N_("On screen"));
+    section(N_("HUD"));
     checkbox(N_("Hide HUD"), "hide_hud", true,
              N_("Energy, lives, money, the counters and the weapon sight hidden "
                 "while playing"));
+    /* To-do 237 (user 2026-11-27: HUD Shape and HUD Placement; then bubbles and
+     * the pause screen on rows of their own); HUD Placement greyed out while
+     * stretched. Names and order (user 2026-11-28): Correct (4:3) / Stretched,
+     * Widescreen (stretched) / 4:3 for the pause screen, the default on top;
+     * the setters take the value (1 = 4:3), not the row. */
+    static const char *const hs_values[] = { "4:3", "stretched" };
+    static const char *const hs_names[] = { N_("Correct"), N_("Stretched") };
+    static const char *const ps_values[] = { "stretched", "4:3" };
+    static const char *const ps_names[] = { N_("Widescreen"), "4:3" };
+    choice(N_("HUD Shape"), "hud_shape", hs_values, hs_names,
+           (int)(sizeof(hs_values) / sizeof(hs_values[0])), true,
+           N_("On a picture wider than 4:3: the HUD and on-screen texts in their "
+              "original shape instead of stretched to the picture's width"));
+    begin_needs("hud_shape", strcmp(settings_get("hud_shape"), "4:3") != 0);
+    static const char *const hs_43[] = { "4:3" };
+    dump_needs_on(hs_43, 1);
+    slider(N_("HUD Placement"), "hud_area", 0.0f, 100.0f, "100", "%.0f %%",
+           N_("Back to the default (100 %: the screen's edges; 0 %: the 4:3 area "
+              "in the middle)"));
+    end_needs();
+    choice(N_("Pause Screen"), "pause_screen", ps_values, ps_names,
+           (int)(sizeof(ps_values) / sizeof(ps_values[0])), true,
+           N_("On a picture wider than 4:3: Widescreen fills the screen (with HUD "
+              "Shape Correct its pictures and words keep their own shape); 4:3 keeps "
+              "its original shape, with black bars at the sides"));
+    /* To-do 53 step 5 (user 2026-11-27). */
+    checkbox(N_("Sharper Text and Buttons"), "sharp_gui", true,
+             N_("The game's letters and button pictures made sharper on this PC from "
+                "your own game files. Texture packs you turn on still win"));
+    section(N_("Speech bubbles"));
     /* To-do 183 (user 2026-11-10). */
     checkbox(N_("Hide Speech Bubbles"), "hide_bubbles", true,
              N_("Speech bubbles hidden, in cutscenes and in play (photo mode's "
@@ -4048,37 +4254,24 @@ static void display_tab(unsigned w, unsigned h, bool *close)
               "line shows at once instead of scrolling (the original: 20 letters, "
               "4 lines). Auto: while the picture is wider than 4:3. From the next "
               "bubble"));
-    /* To-do 237 (user 2026-11-27: HUD Shape and HUD Placement; then bubbles and
-     * the pause screen on rows of their own); HUD Placement greyed out while
-     * stretched. Names and order (user 2026-11-28): Correct (4:3) / Stretched,
-     * Widescreen (stretched) / 4:3 for the pause screen, the default on top;
-     * the setters take the value (1 = 4:3), not the row. */
-    static const char *const hs_values[] = { "4:3", "stretched" };
-    static const char *const hs_names[] = { N_("Correct"), N_("Stretched") };
-    static const char *const ps_values[] = { "stretched", "4:3" };
-    static const char *const ps_names[] = { N_("Widescreen"), "4:3" };
-    choice(N_("HUD Shape"), "hud_shape", hs_values, hs_names,
-           (int)(sizeof(hs_values) / sizeof(hs_values[0])), true,
-           N_("On a picture wider than 4:3: the HUD and on-screen texts in their "
-              "original shape instead of stretched to the picture's width"));
-    begin_needs("hud_shape", strcmp(settings_get("hud_shape"), "4:3") != 0);
-    slider(N_("HUD Placement"), "hud_area", 0.0f, 100.0f, "100", "%.0f %%",
-           N_("Back to the default (100 %: the screen's edges; 0 %: the 4:3 area "
-              "in the middle)"));
-    end_needs();
     choice(N_("Bubble Shape"), "bubble_shape", hs_values, hs_names,
            (int)(sizeof(hs_values) / sizeof(hs_values[0])), true,
            N_("On a picture wider than 4:3: speech bubbles in their original shape "
               "instead of stretched to the picture's width"));
-    choice(N_("Pause Screen"), "pause_screen", ps_values, ps_names,
-           (int)(sizeof(ps_values) / sizeof(ps_values[0])), true,
-           N_("On a picture wider than 4:3: Widescreen fills the screen (with HUD "
-              "Shape Correct its pictures and words keep their own shape); 4:3 keeps "
-              "its original shape, with black bars at the sides"));
-    /* To-do 53 step 5 (user 2026-11-27). */
-    checkbox(N_("Sharper Text and Buttons"), "sharp_gui", true,
-             N_("The game's letters and button pictures made sharper on this PC from "
-                "your own game files. Texture packs you turn on still win"));
+    section(N_("Language"));
+    /* Was "Text and menus" under its own Language heading (to-do 11). */
+    choice(N_("Text language"), "language", lang_values, lang_names,
+           (int)(sizeof(lang_values) / sizeof(lang_values[0])), false);
+    note(N_("    Voices are English in every language"));
+    /* To-do 229: this port's own menus, at once. */
+    choice(N_("Menu language"), "ui_language", ui_values, ui_names,
+           (int)(sizeof(ui_values) / sizeof(ui_values[0])), true,
+           N_("The language of this port's own menus: F2, F3, photo mode and the "
+              "F1 line (the game's own menus follow Text language)"));
+    if (!ui_text_japanese_font() && !s_dump
+        && !_stricmp(settings_get("ui_language"), "japanese"))
+        note(N_("    No Japanese font found in Windows: shown in English"));
+    section(N_("On screen"));
     checkbox(N_("Speedrun Timer"), "speedrun_timer", true,
              N_("Game time without loads from a new game, in the top right "
                 "corner: the total and the current chapter's part"));
@@ -4210,9 +4403,13 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
     };
     (void)w; (void)close;
 
+    /* Headings and order: to-do 299 (user 2026-11-29). The Quality preset's
+     * options first, under it. */
+    section(N_("Quality"));
     presets_choice();
     choice(N_("Render scale"), "render_scale", scale_values, scale_names,
            settings_debug() ? 16 : 10, true);
+    ImGui::Indent();
     /* To-do 220 (#22). */
     checkbox(N_("Automatic resolution"), "auto_resolution", true,
              N_("Lowers the render scale by itself when the graphics card can't "
@@ -4240,18 +4437,28 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
     }
     choice(N_("Upscaler (render scale below 1x)"), "upscaler", up_values,
            up_names, (int)(sizeof(up_values) / sizeof(up_values[0])), true);
-    choice(N_("Texture filtering"), "texture_filter", filter_values, filter_names,
-           (int)(sizeof(filter_values) / sizeof(filter_values[0])), true);
+    ImGui::Unindent();
     choice(N_("Anti-aliasing"), "antialiasing", aa_values, aa_names,
            (int)(sizeof(aa_values) / sizeof(aa_values[0])), true);
+    /* To-do 299 (user 2026-11-29): beside anti-aliasing; the reset goes to the
+     * default (100 %), as the other sliders' do. */
+    slider(N_("Sharpening"), "sharpen", 0.0f, 100.0f, "100", "%.0f %%",
+           N_("Back to the default (100 %)"));
+    choice(N_("Texture filtering"), "texture_filter", filter_values, filter_names,
+           (int)(sizeof(filter_values) / sizeof(filter_values[0])), true);
+    character_foliage_detail_choice();
+
+    section(N_("Lighting & shadows"));
     choice(N_("Shadows"), "shadow_resolution", shadow_values, shadow_names,
            (int)(sizeof(shadow_values) / sizeof(shadow_values[0])), true);
-    /* To-do 105: the game's own shadows at original, nothing to soften. */
-    ImGui::BeginDisabled(!_stricmp(settings_get("shadow_resolution"),
-                                   "original"));
-    slider(N_("Shadow softness"), "shadow_softness", 0.0f, 100.0f, "0",
-           "%.0f %%", N_("Back to off (0 %: as sharp as Shadows draws them)"));
-    ImGui::EndDisabled();
+    /* To-do 105: the game's own shadows at original, nothing to soften. To-do
+     * 299: greyed in the launcher too, and the reset goes to the default. */
+    begin_needs("shadow_resolution",
+                !_stricmp(settings_get("shadow_resolution"), "original"));
+    dump_needs_on(shadow_values + 1, 4);
+    slider(N_("Shadow softness"), "shadow_softness", 0.0f, 100.0f, "50",
+           "%.0f %%", N_("Back to the default (50 %)"));
+    end_needs();
     checkbox(N_("Smooth world shadows"), "smooth_world_shadows", true,
              N_("The shadows baked into the levels (fences, plants, buildings) "
                 "read smoothly instead of as blocky steps. Off = as the "
@@ -4262,6 +4469,7 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
                 "fences, between rocks, at the foot of walls. Characters, grass "
                 "and water are not darkened. Costs some GPU time. Off = as the "
                 "original"));
+    ImGui::Indent();
     begin_needs("ambient_occlusion",
                 !strcmp(settings_get("ambient_occlusion"), "0"));
     slider(N_("AO strength"), "ao_strength", 0.0f, 100.0f, "50", "%.0f %%",
@@ -4269,6 +4477,7 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
     slider(N_("AO radius"), "ao_radius", 10.0f, 100.0f, "50", "%.0f",
            N_("Back to the default (50)"));
     end_needs();
+    ImGui::Unindent();
     /* To-do 51 (0.7.0; user 2026-11-25: after the AO sliders, on by
      * default, off on the Low preset). */
     checkbox(N_("Per-pixel character lighting"), "per_pixel_lighting", true,
@@ -4276,7 +4485,8 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
                 "light edges crawling along tails and arms; soft edges on the "
                 "shadows characters cast on each other. Off = as the "
                 "original"));
-    character_foliage_detail_choice();
+
+    section(N_("Brightness & colour"));
     {
         static const char *const orig = N_("Back to the original (1.00)");
         slider(N_("Gamma"), "gamma", 0.5f, 1.5f, "1", "%.2f", orig);
@@ -4287,31 +4497,102 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
          * precision leaves pad and arrow-key steps stuck at 0. */
         slider(N_("Black level"), "black_level", -20.0f, 20.0f, "0",
                "%.0f %%", N_("Back to the original (0 %)"));
-        slider(N_("Sharpening"), "sharpen", 0.0f, 100.0f, "0", "%.0f %%",
-               N_("Back to off (0 %)"));
-        slider(N_("Glow (the game's own)"), "glow", 0.0f, 100.0f, "100",
-               "%.0f %%", N_("Back to the original (100 %)"));
     }
+
+    section(N_("Screen effects"));
+    slider(N_("Glow (the game's own)"), "glow", 0.0f, 100.0f, "100",
+           "%.0f %%", N_("Back to the original (100 %)"));
     checkbox(N_("Fog"), "fog", true,
              N_("The distance fog that fades far scenery into the level's "
                 "colour. Off = far scenery as clear as near (the level's far "
                 "end may show). Under water, Underwater Fog decides"));
-    checkbox(N_("Underwater Fog"), "underwater_fog", true,
-             N_("The murky water colour while the camera is under water. Off "
-                "= clear water"));
     checkbox(N_("Haze"), "screen_haze", true,
              N_("The mist or colour wash in some levels. Off = a clear view "
                 "(e.g. no green gas in Chemical Warfare)"));
     checkbox(N_("Vignette"), "vignette", true,
              N_("The dark corners round the picture in some levels. Off = "
                 "the picture as bright at the edges as in the middle"));
+    /* To-do 235 (0.7.0): the slider greyed out while it is off. */
+    checkbox(N_("Camera motion blur"), "motion_blur", true,
+             N_("Blurs the picture during quick camera turns, as a film camera "
+                "would; slow turns and the middle of the screen stay sharp. "
+                "Not in the main menu, photo mode or split screen. Costs some "
+                "GPU time while turning. Off = as the original"));
+    ImGui::Indent();
+    begin_needs("motion_blur", !strcmp(settings_get("motion_blur"), "0"));
+    slider(N_("Motion blur strength"), "motion_blur_strength", 0.0f, 100.0f,
+           "50", "%.0f %%", N_("Back to the default (50 %)"));
+    end_needs();
+    ImGui::Unindent();
+
+    section(N_("Water"));
+    {
+        /* To-do 55 (0.8.0; user 2026-11-14: one choice; Clear + ripples
+         * joins with step 4). The detail greyed out with Original. */
+        /* Ultra Clear: user 2026-11-28 (clear at depth 600, ultra 1500). */
+        static const char *const wt_values[] = { "original", "clear", "ultra" };
+        static const char *const wt_names[] = {
+            N_("Original (as on the Xbox)"),
+            N_("Clear (the bed shows where it is shallow)"),
+            N_("Ultra Clear (you see deep into the water)"),
+        };
+        static const char *const wd_values[] = { "half", "full" };
+        static const char *const wd_names[] = {
+            N_("Half (softer, faster)"), N_("Full (sharpest)"),
+        };
+        /* Coloured fluids (step 3, 2026-11-28): the same two choices; the
+         * ripples (step 5) come with them too. */
+        choice(N_("Water"), "water", wt_values, wt_names, 3, true,
+               N_("How water looks. Clear: you see the bed sharply where the "
+                  "water is shallow; deep water keeps its colour. Sewage, "
+                  "slime and prune juice get clearer the same way. Ultra "
+                  "Clear: you see much deeper into the water. Rivers, lakes "
+                  "and the sea get fine ripples that drift with the current "
+                  "(stronger with Ultra Clear)"));
+        ImGui::Indent();
+        begin_needs("water", !_stricmp(settings_get("water"), "original"));
+        static const char *const wt_on[] = { "clear", "ultra" };
+        dump_needs_on(wt_on, 2);
+        choice(N_("Water detail"), "water_detail", wd_values, wd_names, 2,
+               true,
+               N_("With Clear or Ultra Clear: the picture of the bed under the "
+                  "water and fluids at full size or half. Half is softer and "
+                  "faster on a weak graphics card"));
+        /* Step 4 (user 2026-11-28: its own row, greyed out with Original). */
+        checkbox(N_("Ripples"), "water_ripples", true,
+                 N_("With Clear or Ultra Clear: rings spread on the water round "
+                    "Conker and other characters as they swim, wade or jump "
+                    "in, and where drops land"));
+        end_needs();
+        ImGui::Unindent();
+    }
     checkbox(N_("Screen drops"), "screen_drops", true,
              N_("Water and blood drops on the screen and the streaks they "
                 "leave. Off = a clean screen"));
-    checkbox(N_("Stretch FMV"), "stretch_fmv", true,
-             N_("The movies (boot intro, idle demo, multiplayer briefings) "
-                "stretched to the window. Off = their own 4:3 shape with black "
-                "bars at the sides. Story cutscenes: Cutscenes in 4:3"));
+    checkbox(N_("Underwater Fog"), "underwater_fog", true,
+             N_("The murky water colour while the camera is under water. Off "
+                "= clear water"));
+    checkbox(N_("Underwater Shimmer"), "underwater_overlay", true,
+             N_("The shimmering haze round Conker under water, which shows as "
+                "a band at eye level. Off = a clear view under water"));
+    /* Poo Fix in F2 Fixes until 0.8.0; to-do 299 (user 2026-11-29): Poo Tint,
+     * under the Underwater Shimmer it tints, greyed out while that is off. */
+    ImGui::Indent();
+    begin_needs("underwater_overlay",
+                !strcmp(settings_get("underwater_overlay"), "0"));
+    checkbox(N_("Poo Tint"), "poo_fix", true,
+             N_("Under the poo after the Bull fight, the haze is brown to "
+                "match instead of a blue band. Off = the original. Normal "
+                "water is never changed. Needs Underwater Shimmer on"));
+    end_needs();
+    ImGui::Unindent();
+
+    section(N_("Cutscenes & movies"));
+    checkbox(N_("Cutscenes in 4:3"), "cutscenes_43", true,
+             N_("Story cutscenes in the original 4:3 shape with black bars at "
+                "the sides. Off = they fill the window as gameplay does"));
+    choice(N_("Cutscene blur"), "cutscene_blur", dof_values, dof_names,
+           (int)(sizeof(dof_values) / sizeof(dof_values[0])), true);
     {
         /* To-do 54 (0.7.0). Values in xbox_SetMovieUpscale's order. */
         static const char *const mv_values[] = { "original", "fsr" };
@@ -4327,28 +4608,22 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
                   "plain stretch, softer. Story cutscenes are drawn by the "
                   "game and stay as they are"));
     }
-    checkbox(N_("Cutscenes in 4:3"), "cutscenes_43", true,
-             N_("Story cutscenes in the original 4:3 shape with black bars at "
-                "the sides. Off = they fill the window as gameplay does"));
-    checkbox(N_("Underwater Shimmer"), "underwater_overlay", true,
-             N_("The shimmering haze round Conker under water, which shows as "
-                "a band at eye level. Off = a clear view under water"));
-    choice(N_("Cutscene blur"), "cutscene_blur", dof_values, dof_names,
-           (int)(sizeof(dof_values) / sizeof(dof_values[0])), true);
-    /* To-do 235 (0.7.0): the slider greyed out while it is off. */
-    checkbox(N_("Camera motion blur"), "motion_blur", true,
-             N_("Blurs the picture during quick camera turns, as a film camera "
-                "would; slow turns and the middle of the screen stay sharp. "
-                "Not in the main menu, photo mode or split screen. Costs some "
-                "GPU time while turning. Off = as the original"));
-    begin_needs("motion_blur", !strcmp(settings_get("motion_blur"), "0"));
-    slider(N_("Motion blur strength"), "motion_blur_strength", 0.0f, 100.0f,
-           "50", "%.0f %%", N_("Back to the default (50 %)"));
-    end_needs();
+    checkbox(N_("Stretch FMV"), "stretch_fmv", true,
+             N_("The movies (boot intro, idle demo, multiplayer briefings) "
+                "stretched to the window. Off = their own 4:3 shape with black "
+                "bars at the sides. Story cutscenes: Cutscenes in 4:3"));
+
+    section(N_("Retro"));
     choice(N_("CRT / scanlines"), "crt", crt_values, crt_names,
            (int)(sizeof(crt_values) / sizeof(crt_values[0])), true);
+    /* To-do 299: greyed out while CRT is off (in the launcher too). */
+    ImGui::Indent();
+    begin_needs("crt", !_stricmp(settings_get("crt"), "off"));
+    dump_needs_on(crt_values + 1, 2);
     slider(N_("CRT strength"), "crt_strength", 0.0f, 100.0f, "50", "%.0f %%",
            N_("Back to the default (50 %)"));
+    end_needs();
+    ImGui::Unindent();
     if (_stricmp(settings_get("crt"), "off") && h < 960) {
         /* The toolkit fades them out below 2 pixels per line. */
         char buf[128];
@@ -4501,29 +4776,40 @@ static void sound_tab(unsigned w, unsigned h, bool *close)
     checkbox(N_("Silence sound while paused"), "pause_silence", true);
 }
 
-/* In the user's order (2026-11-06); a plain line ends the Cutscenes group,
- * so the options after it do not read as part of it. */
+/* Headings and order: to-do 299 (user 2026-11-29): Camera, Cutscenes, Main
+ * menu, Loading, then Uncensored (greyed out without the patch: last). */
 static void fixes_tab(unsigned w, unsigned h, bool *close)
 {
     (void)w; (void)h;
 
-    /* The decensor patch (decensor.c): greyed out without it. */
-    section(N_("Uncensored"));
-    bool have_audio = decensor_available(0) != 0;
-    bool have_text = decensor_available(1) != 0;
-    begin_needs("decensor", !have_audio);
-    checkbox(N_("Uncensored audio"), "uncensored_audio", false,
-             N_("Cutscene voices and songs without the bleeps (decensor "
-                "patch). Changes when the game is started again"));
-    end_needs();
-    begin_needs("decensor", !have_text);
-    checkbox(N_("Uncensored text"), "uncensored_text", true,
-             N_("Subtitles and other text without the censoring (decensor "
-                "patch). Changes from the next level that loads"));
-    end_needs();
-    if (!have_audio && !have_text)
-        note(N_("    Needs the decensor patch in a \"decensor\" folder next to "
-                "the game (or paths.decensor_dir in settings.ini)"));
+    /* To-dos 41, 227 (user 2026-11-15): on by default. */
+    section(N_("Camera"));
+    checkbox(N_("Unlocked Camera"), "unlocked_camera", true,
+             N_("Single player: tilt the camera from straight down on Conker to "
+                "looking up, zoom smoothly with the mouse wheel or D-pad up + "
+                "right stick, and reset it with the zoom button (right stick "
+                "click / V). Off: the original camera, where the zoom button "
+                "switches between near and far"));
+    /* To-do 228 (user 2026-11-15): the game's own figure (top to bottom),
+     * and what it makes across the window's shape. */
+    {
+        char fmt[96];
+        float v = roundf(slide_value(slide_for("field_of_view")));
+        snprintf(fmt, sizeof(fmt), T("%%.0f\xC2\xB0 (%.0f\xC2\xB0 across)"),
+                 conker_FovAcross(v));
+        slider(N_("Field of view"), "field_of_view", 40.0f, 75.0f, "50", fmt,
+               N_("Back to the original (50\xC2\xB0)"));
+    }
+    /* The camera switch (to-do 42; off = the original, user 2026-11-23): in
+     * Extras until 0.8.0 as Camera Switch; to-do 299 (user 2026-11-29): here,
+     * as Over-the-Shoulder Camera. */
+    checkbox(N_("Over-the-Shoulder Camera"), "camera_switch", true,
+             N_("The camera zoom button (right stick click, V) switches between the "
+                "normal camera and over the shoulder, with nothing out or the bat / "
+                "frying pan out; drawing them never changes the view. Over the "
+                "shoulder with nothing out the camera stays behind Conker and the "
+                "right stick or mouse turn him. The Unlocked Camera's reset on that "
+                "button is off"));
 
     /* To-do 16 (user 2026-11-04): Hold to Skip shown while the first is
      * on; the dump always lists it, under its parent. */
@@ -4546,26 +4832,24 @@ static void fixes_tab(unsigned w, unsigned h, bool *close)
         ImGui::Unindent();
     }
 
-    /* To-dos 41, 227 (user 2026-11-15): on by default. */
-    section(N_("Camera"));
-    checkbox(N_("Unlocked Camera"), "unlocked_camera", true,
-             N_("Single player: tilt the camera from straight down on Conker to "
-                "looking up, zoom smoothly with the mouse wheel or D-pad up + "
-                "right stick, and reset it with the zoom button (right stick "
-                "click / V). Off: the original camera, where the zoom button "
-                "switches between near and far"));
-    /* To-do 228 (user 2026-11-15): the game's own figure (top to bottom),
-     * and what it makes across the window's shape. */
-    {
-        char fmt[96];
-        float v = roundf(slide_value(slide_for("field_of_view")));
-        snprintf(fmt, sizeof(fmt), T("%%.0f\xC2\xB0 (%.0f\xC2\xB0 across)"),
-                 conker_FovAcross(v));
-        slider(N_("Field of view"), "field_of_view", 40.0f, 75.0f, "50", fmt,
-               N_("Back to the original (50\xC2\xB0)"));
-    }
-
-    line();
+    section(N_("Main menu"));
+    checkbox(N_("Skip Intro"), "skip_intro", false,
+             N_("Start straight at the main menu, without the logo and the "
+                "intro movie. From the next start"));
+    /* To-do 186 (user 2026-11-09): on by default; only with Skip Intro
+     * (greyed in the launcher too since to-do 299). */
+    ImGui::Indent();
+    begin_needs("skip_intro", strcmp(settings_get("skip_intro"), "1") != 0);
+    checkbox(N_("Skip Walk In"), "skip_walk_in", false,
+             N_("With Skip Intro: no walk into the bar either, straight to the "
+                "menu as when the movie is skipped (off: Conker walks in). From "
+                "the next start"));
+    end_needs();
+    ImGui::Unindent();
+    /* To-dos 150, 151 (user 2026-11-09). */
+    checkbox(N_("Idle Demo"), "idle_demo", true,
+             N_("The demo movie after about 2 minutes on the main menu without a "
+                "press, as the original (off: it never starts)"));
     checkbox(N_("Main Menu Speed"), "main_menu_speed", true,
              N_("Above 60 fps the main menu turns between its boards and zooms "
                 "into them at the original speed (off: faster, twice as fast at "
@@ -4573,27 +4857,8 @@ static void fixes_tab(unsigned w, unsigned h, bool *close)
     checkbox(N_("Sub-menu Speed"), "submenu_speed", true,
              N_("Above 60 fps game select and the chapter list fade at the "
                 "original speed (off: faster, twice as fast at 120)"));
-    /* To-dos 150, 151 (user 2026-11-09). */
-    checkbox(N_("Idle Demo"), "idle_demo", true,
-             N_("The demo movie after about 2 minutes on the main menu without a "
-                "press, as the original (off: it never starts)"));
-    checkbox(N_("Skip Intro"), "skip_intro", false,
-             N_("Start straight at the main menu, without the logo and the "
-                "intro movie. From the next start"));
-    /* To-do 186 (user 2026-11-09): on by default; only with Skip Intro. */
-    ImGui::Indent();
-    ImGui::BeginDisabled(strcmp(settings_get("skip_intro"), "1") != 0);
-    checkbox(N_("Skip Walk In"), "skip_walk_in", false,
-             N_("With Skip Intro: no walk into the bar either, straight to the "
-                "menu as when the movie is skipped (off: Conker walks in). From "
-                "the next start"));
-    ImGui::EndDisabled();
-    ImGui::Unindent();
-    /* To-do 26 (Fixes tab: user 2026-11-07): the game's own loading
-     * screen, which the port drew but never showed. */
-    checkbox(N_("Loading Screen"), "loading_screen", true,
-             N_("The game's loading screen while a level loads (off: black, "
-                "then the level fades in). From the next load"));
+
+    section(N_("Loading"));
     /* To-do 118: the loads' wait for the old music's fade-out (on by
      * default and no longer "experimental" from 0.3.4, user 2026-11-18). */
     checkbox(N_("Fast Load"), "fast_loads", true,
@@ -4601,20 +4866,37 @@ static void fixes_tab(unsigned w, unsigned h, bool *close)
                 "the main menu takes about half a second instead of 3 or more; "
                 "the music stops at once when a load starts (off: the original "
                 "wait). From the next load"));
-    /* It tints the Underwater Shimmer (Picture tab): greyed out while that
-     * is off (it was shown under it before the tabs, user 2026-11-03). */
-    begin_needs("underwater_overlay",
-                !strcmp(settings_get("underwater_overlay"), "0"));
-    checkbox(N_("Poo Fix"), "poo_fix", true,
-             N_("Under the poo after the Bull fight, the haze is brown to "
-                "match instead of a blue band. Off = the original. Normal "
-                "water is never changed. Needs Underwater Shimmer (Picture) on"));
+    /* To-do 26 (Fixes tab: user 2026-11-07): the game's own loading
+     * screen, which the port drew but never showed. */
+    checkbox(N_("Loading Screen"), "loading_screen", true,
+             N_("The game's loading screen while a level loads (off: black, "
+                "then the level fades in). From the next load"));
+
+    /* The decensor patch (decensor.c): greyed out without it. */
+    section(N_("Uncensored"));
+    bool have_audio = decensor_available(0) != 0;
+    bool have_text = decensor_available(1) != 0;
+    begin_needs("decensor", !have_audio);
+    checkbox(N_("Uncensored audio"), "uncensored_audio", false,
+             N_("Cutscene voices and songs without the bleeps (decensor "
+                "patch). Changes when the game is started again"));
     end_needs();
-    /* On by default, a debug choice (user 2026-11-04). */
-    if (settings_debug())
+    begin_needs("decensor", !have_text);
+    checkbox(N_("Uncensored text"), "uncensored_text", true,
+             N_("Subtitles and other text without the censoring (decensor "
+                "patch). Changes from the next level that loads"));
+    end_needs();
+    if (!have_audio && !have_text)
+        note(N_("    Needs the decensor patch in a \"decensor\" folder next to "
+                "the game (or paths.decensor_dir in settings.ini)"));
+    /* On by default, a debug choice (user 2026-11-04); after a plain line, so
+     * it does not read as part of Uncensored (to-do 299). */
+    if (settings_debug()) {
+        ImGui::Separator();
         checkbox("Physics at 30 Hz (debug)", "physics_30hz", true,
                  N_("Above 30 fps tails, ragdolls and cloth move at the original "
                     "speed (off: faster, 4x as fast at 120)"));
+    }
 }
 
 /* Extras (the Recomp Addons of 0.6.0, to-dos 44-47; the tab's name: user
@@ -4873,6 +5155,15 @@ static void addons_tab(unsigned w, unsigned h, bool *close)
 
     info(N_("Options that change the game itself. All off by default, as the "
             "original; nothing here is kept in your saves"));
+    /* Pub Crawl (to-do 296, user 2026-11-28: the walkable main menu; off by
+     * default): Pub Menu in F2 Fixes until to-do 299 (user 2026-11-29: "its not
+     * a fix really it a new feature"), first in Extras since. */
+    section(N_("Main menu"));
+    checkbox(N_("Pub Crawl"), "pub_crawl", false,
+             N_("Walk drunk Conker round the pub instead of the menu's boards: "
+                "each board's page opens at its door or spot (the closet, the "
+                "Xbox Live stairs, the toilet, the hall, the fireplace and the "
+                "window). From the next start"));
     /* The swing piece (to-dos 42, 233, 234; swing.c; folded into 0.6.0,
      * user 2026-11-23; names: user 2026-11-23; "Melee", first: user
      * 2026-11-25). */
@@ -4885,22 +5176,14 @@ static void addons_tab(unsigned w, unsigned h, bool *close)
     checkbox(N_("Forgiving Combo"), "forgiving_combo", true,
              N_("A bat or frying-pan press made a little too early waits for its "
                 "moment instead of breaking the combo"));
-    checkbox(N_("Fast Weapon Draw"), "fast_draw", true,
-             N_("Every weapon comes out and goes away 2.5 times as fast (the bat is "
-                "in hand in about half a second instead of over a second)"));
-    /* The camera switch (to-do 42; off = the original, user 2026-11-23). */
-    checkbox(N_("Camera Switch"), "camera_switch", true,
-             N_("The camera zoom button (right stick click, V) switches between the "
-                "normal camera and over the shoulder, with nothing out or the bat / "
-                "frying pan out; drawing them never changes the view. Over the "
-                "shoulder with nothing out the camera stays behind Conker and the "
-                "right stick or mouse turn him. The Unlocked Camera's reset on that "
-                "button is off"));
     /* Swing While Jumping (to-do 48; swing.c). */
     checkbox(N_("Swing While Jumping"), "air_swing", true,
              N_("The bat or frying pan swings during a jump too (attack with it out; "
                 "with Free Swing on, its button takes it out, swings and puts it away "
                 "in the air). The jump keeps its arc"));
+    checkbox(N_("Fast Weapon Draw"), "fast_draw", true,
+             N_("Every weapon comes out and goes away 2.5 times as fast (the bat is "
+                "in hand in about half a second instead of over a second)"));
     /* After Melee, with a checkbox that sets the whole set (user 2026-11-25:
      * the Frying Pan with Update Cutscene, Milk Fix, No Key Goblings, Free
      * Swing; select-all style: unticking puts them back). Greyed while the
@@ -4943,6 +5226,12 @@ static void addons_tab(unsigned w, unsigned h, bool *close)
     s_dump_parent_value = NULL;
     ImGui::EndDisabled();
     ImGui::Unindent();
+    /* Free Swing (to-do 42; swing.c; user 2026-11-23: Reload's controller
+     * button and Attack's key). */
+    checkbox(N_("Free Swing"), "free_swing", true,
+             N_("The controller's Reload button (X) or the keyboard's Attack key "
+                "(Mouse 1) takes the bat or frying pan out and swings at once; it "
+                "goes away as soon as the swinging is over. The camera stays free"));
     /* To-do 45 ("Intro Fix" in the plans; the name: user 2026-11-23): the
      * glass is made from the player's files at the start (greyed without). */
     begin_needs("milk_glass", !addons_milk_available());
@@ -4955,16 +5244,10 @@ static void addons_tab(unsigned w, unsigned h, bool *close)
              N_("In the training cave the key hops out after the frying-pan "
                 "tutorial: no goblins (as the original N64 game). Changes at "
                 "once until the goblins have come out"));
-    /* Free Swing (to-do 42; swing.c; user 2026-11-23: Reload's controller
-     * button and Attack's key). */
-    checkbox(N_("Free Swing"), "free_swing", true,
-             N_("The controller's Reload button (X) or the keyboard's Attack key "
-                "(Mouse 1) takes the bat or frying pan out and swings at once; it "
-                "goes away as soon as the swinging is over. The camera stays free"));
     /* Texture packs (to-do 288 part 2c; user 2026-11-26): a button that opens
      * their own window (packs_window), and which are on. Plain ImGui, not an
      * option helper: the launcher's list is in its Files tab, not Settings. */
-    ImGui::Separator();
+    ImGui::SeparatorText(T("Texture Packs"));  /* the button's, nothing to dump */
     if (ImGui::Button(TL("Texture Packs")))
         s_packs_open = true;
     if (ImGui::BeginItemTooltip()) {
@@ -5100,6 +5383,13 @@ static void apply_preset_key(const char *key)
             if (!_stricmp(v, dof[i]))
                 conker_SetCutsceneBlur(i);
     }
+    else if (!strcmp(key, "water"))
+        conker_SetWater(!_stricmp(v, "ultra") ? WATER_ULTRA
+                        : !_stricmp(v, "clear") ? WATER_CLEAR : WATER_ORIGINAL);
+    else if (!strcmp(key, "water_detail"))
+        conker_SetWaterDetail(_stricmp(v, "half") != 0);
+    else if (!strcmp(key, "water_ripples"))
+        conker_SetWaterRipples(strcmp(v, "0") != 0);
 }
 
 /* What a preset sets, for its button's tooltip: "Frame rate 30, ...". */
@@ -5114,6 +5404,7 @@ static void preset_tip(int p, char *out, size_t n)
         { "ambient_occlusion", N_("Ambient occlusion") },
         { "per_pixel_lighting", N_("Per-pixel character lighting") },
         { "cutscene_blur", N_("Cutscene blur") },
+        { "water", N_("Water") }, { "water_detail", N_("Water detail") },
         { "texture_filter", N_("Texture filtering") },
         { "hrtf", N_("3D sound (HRTF)") },
         { "auto_resolution", N_("Automatic resolution") },
@@ -6001,8 +6292,10 @@ static int console_keys(ImGuiInputTextCallbackData *d)
 
 /* The console: at first a band over the top of the picture, its edges and
  * corners can be dragged and where it ends up goes to settings.ini
- * (console_window). The game runs under it and the F1 counter stays above it
- * (metrics is typed here). Keyboard only; the pad stays the game's. A click
+ * (console_window). The game runs under it and the F1 counter goes just
+ * under it when it covers the counter's corner (fps_label; metrics is typed
+ * here, to-do 302: the console was pushed down under the counter instead,
+ * and a tall counter left a gap that got saved). Keyboard only; the pad stays the game's. A click
  * outside it gives the keyboard and mouse to the game with the console still
  * showing (window_hook); ~ takes them back, ~ again closes it. */
 static void build_console(unsigned w, unsigned h)
@@ -6025,19 +6318,11 @@ static void build_console(unsigned w, unsigned h)
             rw = 1.0f;
             rh = 0.45f;
         }
-        ry *= (float)h;
-        ImGui::SetNextWindowPos(ImVec2(rx * (float)w,
-                                       ry < s_fps_bottom ? s_fps_bottom : ry),
+        ImGui::SetNextWindowPos(ImVec2(rx * (float)w, ry * (float)h),
                                 ImGuiCond_Always);
         ImGui::SetNextWindowSize(ImVec2(rw * (float)w, rh * (float)h),
                                  ImGuiCond_Always);
         s_replace[MENU_CONSOLE] = false;
-    } else if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        /* The F1 counter came on over it. */
-        ImGuiWindow *win = ImGui::FindWindowByName("##console");
-        if (win && win->Pos.y < s_fps_bottom)
-            ImGui::SetNextWindowPos(ImVec2(win->Pos.x, s_fps_bottom),
-                                    ImGuiCond_Always);
     }
     ImGui::SetNextWindowSizeConstraints(ImVec2(px * 16.0f, px * 5.0f),
                                         ImVec2((float)w, (float)h));
@@ -9350,11 +9635,20 @@ static void speedrun_label(unsigned w, unsigned h)
 }
 
 /* F1: the frame rate in the top left corner, like the pause label (which
- * then goes under it). Level 1 the fps alone, 2 with the frame times. */
+ * then goes under it). Level 1 the fps alone, 2 with the frame times. With
+ * the console open over that corner it goes just under the console (to-do
+ * 302, the user's choice 2026-11-29; the console's place from last frame). */
 static void fps_label(unsigned h)
 {
-    float m = h * 0.015f;
-    ImGui::SetNextWindowPos(ImVec2(m, m), ImGuiCond_Always);
+    static ImVec2 size(120.0f, 30.0f);  /* last frame's */
+    float m = h * 0.015f, y = m;
+    if (s_open && s_menu == MENU_CONSOLE) {
+        const ImGuiWindow *con = ImGui::FindWindowByName("##console");
+        if (con && con->WasActive && con->Pos.x < m + size.x && con->Pos.x + con->Size.x > m
+            && con->Pos.y < m + size.y && con->Pos.y + con->Size.y > m)
+            y = con->Pos.y + con->Size.y + m * 0.5f;
+    }
+    ImGui::SetNextWindowPos(ImVec2(m, y), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.5f);
     ImGui::Begin("##fps", NULL,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs
@@ -9393,7 +9687,8 @@ static void fps_label(unsigned h)
     if (s_fps >= 2 && settings_debug())
         ImGui::Text("RAM %u MB  GPU %u of %u MB", s_mem_ram, s_mem_gpu,
                     s_mem_gpu_budget);
-    s_fps_bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
+    size = ImGui::GetWindowSize();
+    s_fps_bottom = ImGui::GetWindowPos().y + size.y;
     ImGui::End();
 }
 
@@ -9609,6 +9904,8 @@ static void precompile_screen(unsigned w, unsigned h)
 }
 
 static void warp_note(unsigned w, unsigned h);
+static void pub_x_prompt(ID3D11Device *dev, unsigned w, unsigned h, float x, float y, float r,
+                         float a);
 
 /* The menu, the pause label and the FPS counter, whichever are on. Nonzero
  * holds the flip: the game stays paused at this frame (F4). */
@@ -9677,6 +9974,12 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     }
     const bool warped = conker_Warped() != 0
                         && strcmp(settings_get("warp_note"), "0") != 0;
+    /* The Pub Menu's Interact prompt (to-do 296): the key is the game's own (recomp_manual.c
+     * pubp_*, drawn with the board's title in the room); the controller's X is ours, at
+     * the place it projects (round 5). */
+    float pubx_x = 0.0f, pubx_y = 0.0f, pubx_r = 0.0f, pubx_a = 0.0f;
+    const bool pub_x = !photo_active() && !precompiling
+                       && conker_PubPromptX(&pubx_x, &pubx_y, &pubx_r, &pubx_a) != 0;
     /* RECOMP_INPUT_DISPLAY=1 turns it on for script runs. */
     static const char *pad_env = getenv("RECOMP_INPUT_DISPLAY");
     const bool pad_shown = (strcmp(settings_get("input_display"), "0") != 0
@@ -9689,7 +9992,7 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
                           && !photo_active() && !precompiling;
     if (!s_want_open && !s_paused && !s_fps && !photo_frozen() && ring <= 0.0f
         && cover <= 0.0f && !precompiling && !warped && !pad_shown && !sr_shown
-        && !mm_draw)
+        && !mm_draw && !pub_x)
         return 0;
     if (!s_ready) {
         if (!init_imgui(dev, ctx, h)) {
@@ -9746,7 +10049,7 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
         if (close) {
             close_menu();
             if (!s_paused && !s_fps && !photo_frozen() && ring <= 0.0f
-                && cover <= 0.0f && !warped && !mm_draw)
+                && cover <= 0.0f && !warped && !mm_draw && !pub_x)
                 return 0;
             close = false;
         }
@@ -9764,6 +10067,8 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
         fps_label(h);
     if (warped)
         warp_note(w, h);
+    if (pub_x && !s_want_open)
+        pub_x_prompt(dev, w, h, pubx_x, pubx_y, pubx_r, pubx_a);
     if (pad_shown)
         input_display(w, h);
     if (sr_shown)
@@ -9795,8 +10100,12 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     else if (s_open && s_menu == MENU_PAD)
         build_pad_menu(w, h, &close);
     else if (s_open && s_menu == MENU_QUIT) {
-        /* The question alone; its No (or Esc / B) closes it all. */
-        ask_quit();
+        /* The question alone; its No (or Esc / B) closes it all. From the main menu the
+         * game draws it (to-do 298). */
+        if (s_quit_game)
+            ask_quit_game(w, h);
+        else
+            ask_quit();
         if (!s_ask_quit)
             close = true;
     } else if (s_open)
@@ -9847,6 +10156,16 @@ void overlay_open_quit(void)
         fprintf(stderr, "[OVERLAY] right click on the main menu: quit question\n");
 }
 
+/* Start (the game's, after the controller binds) in the Pub Menu's walk (to-do
+ * 296, user 2026-11-28): the quit question straight away. From pad_filter, which
+ * holds that Start back from the game; B there stays his. Game thread. */
+extern "C" void overlay_pub_quit(void)
+{
+    if (!s_want_pause && !photo_active()
+        && InterlockedCompareExchange(&s_want_open, MENU_QUIT, MENU_NONE) == MENU_NONE)
+        fprintf(stderr, "[OVERLAY] Start in the Pub Menu: quit question\n");
+}
+
 /* No menu of ours is up, the game isn't held and photo mode is off: the cheat
  * unlock code may listen (cheats.c). Any thread. */
 extern "C" int overlay_cheat_keys_free(void)
@@ -9884,6 +10203,271 @@ static void warp_note(unsigned w, unsigned h)
                  | ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::TextUnformatted("Warped: nothing is saved until the main menu");
     ImGui::End();
+}
+
+/* The Pub Menu's controller prompt (to-do 296 round 5, the user 2026-11-29: "the art from
+ * the game, as the cheats prompt in the pause screen"): the game's X button picture, the
+ * sharp X_BUTT PNG the "Sharper Text and Buttons" step made in <save>\assets\sharp, read
+ * once with WIC. The game can't draw it there itself (its X_BUTT texture isn't loaded on
+ * the main menu). Halved on the CPU down to 16 pixels (ImGui's sampler has no mips): each
+ * draw takes the smallest level at least as wide as the X on the screen. A soft warm halo
+ * in the button's shape (its alpha blurred) pulses with the size, and it fades with the
+ * title (the user's pick over a plain, steady X, 2026-11-29); recomp_manual.c drifts its
+ * place as the title's letters drift. No PNG: a blue circle with an X. */
+#define PUBX_LEVELS 4
+static ID3D11Device *s_pubx_dev;
+static ID3D11ShaderResourceView *s_pubx_tex[PUBX_LEVELS], *s_pubx_halo[PUBX_LEVELS];
+static UINT s_pubx_w[PUBX_LEVELS], s_pubx_hw[PUBX_LEVELS];
+static int s_pubx_state;                /* 0 not read yet, 1 read, -1 none (the circle) */
+
+struct PubxRead {
+    wchar_t path[MAX_PATH];
+    BYTE *rgba;
+    UINT w, h;
+    HRESULT hr;
+};
+
+static DWORD WINAPI pubx_read(void *arg)
+{
+    PubxRead *j = (PubxRead *)arg;
+    HRESULT com = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    IWICImagingFactory *fac = NULL;
+    IWICBitmapDecoder *dec = NULL;
+    IWICBitmapFrameDecode *fr = NULL;
+    IWICFormatConverter *cv = NULL;
+    HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&fac));
+
+    if (SUCCEEDED(hr))
+        hr = fac->CreateDecoderFromFilename(j->path, NULL, GENERIC_READ,
+                                            WICDecodeMetadataCacheOnDemand, &dec);
+    if (SUCCEEDED(hr))
+        hr = dec->GetFrame(0, &fr);
+    if (SUCCEEDED(hr))
+        hr = fac->CreateFormatConverter(&cv);
+    if (SUCCEEDED(hr))
+        hr = cv->Initialize(fr, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, NULL,
+                            0.0, WICBitmapPaletteTypeCustom);
+    if (SUCCEEDED(hr))
+        hr = cv->GetSize(&j->w, &j->h);
+    if (SUCCEEDED(hr) && (j->w < 8 || j->h < 8 || j->w > 1024 || j->h > 1024))
+        hr = E_FAIL;
+    if (SUCCEEDED(hr)) {
+        j->rgba = (BYTE *)malloc((size_t)j->w * j->h * 4);
+        hr = j->rgba ? cv->CopyPixels(NULL, j->w * 4, j->w * j->h * 4, j->rgba) : E_OUTOFMEMORY;
+    }
+    release(cv);
+    release(fr);
+    release(dec);
+    release(fac);
+    if (SUCCEEDED(com))
+        CoUninitialize();
+    j->hr = hr;
+    return 0;
+}
+
+static ID3D11ShaderResourceView *pubx_srv(ID3D11Device *dev, const BYTE *rgba, UINT w, UINT h)
+{
+    D3D11_TEXTURE2D_DESC d = {};
+    D3D11_SUBRESOURCE_DATA s = {};
+    ID3D11Texture2D *t = NULL;
+    ID3D11ShaderResourceView *v = NULL;
+
+    d.Width = w;
+    d.Height = h;
+    d.MipLevels = 1;
+    d.ArraySize = 1;
+    d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    d.SampleDesc.Count = 1;
+    d.Usage = D3D11_USAGE_IMMUTABLE;
+    d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    s.pSysMem = rgba;
+    s.SysMemPitch = w * 4;
+    if (SUCCEEDED(dev->CreateTexture2D(&d, &s, &t))) {
+        dev->CreateShaderResourceView(t, NULL, &v);
+        t->Release();
+    }
+    return v;
+}
+
+/* RGBA (w x h) halved in place into (w/2 x h/2): colour weighted by alpha. */
+static void pubx_halve(BYTE *p, UINT w, UINT h)
+{
+    const UINT w2 = w / 2, h2 = h / 2;
+    for (UINT y = 0; y < h2; y++)
+        for (UINT x = 0; x < w2; x++) {
+            unsigned sa = 0, sc[3] = { 0, 0, 0 };
+            for (UINT k = 0; k < 4; k++) {
+                const BYTE *q = p + ((size_t)(2 * y + k / 2) * w + 2 * x + k % 2) * 4;
+                sa += q[3];
+                for (int c = 0; c < 3; c++)
+                    sc[c] += (unsigned)q[c] * q[3];
+            }
+            BYTE *o = p + ((size_t)y * w2 + x) * 4;
+            for (int c = 0; c < 3; c++)
+                o[c] = (BYTE)(sa ? (sc[c] + sa / 2) / sa : 0);
+            o[3] = (BYTE)((sa + 2) / 4);
+        }
+}
+
+/* One pass of a box blur (radius r) over a w x h plane, along x (dx 1) or y. */
+static void pubx_box(float *v, float *tmp, int w, int h, int r, bool along_x)
+{
+    const int n = along_x ? w : h, lines = along_x ? h : w;
+    for (int l = 0; l < lines; l++) {
+        for (int i = 0; i < n; i++) {
+            float s = 0.0f;
+            for (int k = -r; k <= r; k++) {
+                const int j = i + k;
+                if (j >= 0 && j < n)
+                    s += along_x ? v[l * w + j] : v[j * w + l];
+            }
+            tmp[i] = s / (float)(2 * r + 1);
+        }
+        for (int i = 0; i < n; i++)
+            (along_x ? v[l * w + i] : v[i * w + l]) = tmp[i];
+    }
+}
+
+static void pubx_free(void)
+{
+    for (int i = 0; i < PUBX_LEVELS; i++) {
+        release(s_pubx_tex[i]);
+        release(s_pubx_halo[i]);
+    }
+    s_pubx_dev = NULL;
+    s_pubx_state = 0;
+}
+
+static void pubx_load(ID3D11Device *dev)
+{
+    char dir[MAX_PATH * 2], pat[MAX_PATH * 2];
+    WIN32_FIND_DATAA fd;
+    HANDLE f;
+    PubxRead j = {};
+    int made = 0;
+
+    s_pubx_dev = dev;
+    s_pubx_state = -1;
+    snprintf(dir, sizeof dir, "%s\\assets\\sharp", settings_save_dir());
+    snprintf(pat, sizeof pat, "%s\\*_X_BUTT.png", dir);
+    f = FindFirstFileA(pat, &fd);
+    if (f == INVALID_HANDLE_VALUE) {
+        fprintf(stderr, "[PUBMENU] prompt: no sharp X_BUTT picture in %s (the circle instead)\n",
+                dir);
+        return;
+    }
+    FindClose(f);
+    snprintf(pat, sizeof pat, "%s\\%s", dir, fd.cFileName);
+    if (!MultiByteToWideChar(CP_ACP, 0, pat, -1, j.path, MAX_PATH))
+        return;
+    HANDLE th = CreateThread(NULL, 0, pubx_read, &j, 0, NULL);
+    if (!th)
+        return;
+    WaitForSingleObject(th, 5000);
+    CloseHandle(th);
+    if (FAILED(j.hr) || !j.rgba) {
+        fprintf(stderr, "[PUBMENU] prompt: %s could not be read (0x%08lX)\n", fd.cFileName,
+                (unsigned long)j.hr);
+        free(j.rgba);
+        return;
+    }
+    {
+        /* The halo: the button's alpha in a canvas a quarter wider on each side, blurred
+         * (three box passes ~ a Gaussian), white. */
+        const int w = (int)j.w, h = (int)j.h, pad = w / 4, cw = w + 2 * pad, ch = h + 2 * pad;
+        const int br = pad / 3 > 1 ? pad / 3 : 1;
+        float *a = (float *)calloc((size_t)cw * ch, sizeof(float));
+        float *tmp = (float *)malloc(sizeof(float) * (size_t)(cw > ch ? cw : ch));
+        BYTE *halo = (BYTE *)malloc((size_t)cw * ch * 4);
+        if (a && tmp && halo) {
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    a[(y + pad) * cw + x + pad] = j.rgba[((size_t)y * w + x) * 4 + 3] / 255.0f;
+            for (int p = 0; p < 3; p++) {
+                pubx_box(a, tmp, cw, ch, br, true);
+                pubx_box(a, tmp, cw, ch, br, false);
+            }
+            for (int i = 0; i < cw * ch; i++) {
+                const float v = a[i] * 2.0f;
+                halo[i * 4 + 0] = halo[i * 4 + 1] = halo[i * 4 + 2] = 255;
+                halo[i * 4 + 3] = (BYTE)(v >= 1.0f ? 255 : (int)(v * 255.0f + 0.5f));
+            }
+            UINT lw = (UINT)w, lh = (UINT)h, hw = (UINT)cw, hh = (UINT)ch;
+            for (int i = 0; i < PUBX_LEVELS && lw >= 16 && hw >= 16; i++) {
+                if (i) {
+                    pubx_halve(j.rgba, lw, lh);
+                    pubx_halve(halo, hw, hh);
+                    lw /= 2; lh /= 2; hw /= 2; hh /= 2;
+                }
+                s_pubx_tex[i] = pubx_srv(dev, j.rgba, lw, lh);
+                s_pubx_halo[i] = pubx_srv(dev, halo, hw, hh);
+                s_pubx_w[i] = lw;
+                s_pubx_hw[i] = hw;
+                made += s_pubx_tex[i] && s_pubx_halo[i];
+            }
+        }
+        free(a);
+        free(tmp);
+        free(halo);
+    }
+    free(j.rgba);
+    if (made && s_pubx_tex[0]) {
+        s_pubx_state = 1;
+        fprintf(stderr, "[PUBMENU] prompt: the X from %s (%ux%u, %d sizes)\n", fd.cFileName,
+                j.w, j.h, made);
+    }
+}
+
+static void pub_x_prompt(ID3D11Device *dev, unsigned w, unsigned h, float x, float y, float r,
+                         float a)
+{
+    ImDrawList *dl = ImGui::GetBackgroundDrawList();
+    const float half = (float)h * 0.5f;
+    float cx = (float)w * 0.5f + x * half, cy = half - y * half, rad = r * half;
+    float pulse;
+
+    if (dev != s_pubx_dev)
+        pubx_free();
+    if (!s_pubx_state)
+        pubx_load(dev);
+    if (rad < 2.0f || cx < -rad || cy < -rad || cx > (float)w + rad || cy > (float)h + rad)
+        return;
+    a = a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
+    /* in and out about every 1.4 s, the size with it */
+    pulse = 0.5f + 0.5f * sinf((float)ImGui::GetTime() * 6.2831853f / 1.4f);
+    rad *= 1.0f + 0.06f * (pulse - 0.5f);
+    if (s_pubx_state > 0) {
+        int lv = 0;
+        for (int i = 0; i < PUBX_LEVELS && s_pubx_tex[i]; i++)
+            if ((float)s_pubx_w[i] >= rad * 2.0f)
+                lv = i;
+        if (s_pubx_halo[lv]) {
+            const float hr = rad * (float)s_pubx_hw[lv] / (float)s_pubx_w[lv] * 1.25f;
+            const int ha = (int)(255.0f * a * (0.45f + 0.5f * pulse));
+            dl->AddImage((ImTextureID)(intptr_t)s_pubx_halo[lv], ImVec2(cx - hr, cy - hr),
+                         ImVec2(cx + hr, cy + hr), ImVec2(0, 0), ImVec2(1, 1),
+                         IM_COL32(255, 226, 160, ha));
+        }
+        dl->AddImage((ImTextureID)(intptr_t)s_pubx_tex[lv], ImVec2(cx - rad, cy - rad),
+                     ImVec2(cx + rad, cy + rad), ImVec2(0, 0), ImVec2(1, 1),
+                     IM_COL32(255, 255, 255, (int)(255.0f * a)));
+        return;
+    }
+    {                                   /* no picture: round 4's circle */
+        ImFont *f = ImGui::GetFont();
+        const float rr = rad * 0.9f, fs = rr * 1.35f;
+        const ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0.0f, "X");
+        const int al = (int)(255.0f * a);
+        dl->AddCircleFilled(ImVec2(cx, cy), rr * 1.35f,
+                            IM_COL32(255, 226, 160, (int)(al * (0.15f + 0.25f * pulse))), 32);
+        dl->AddCircleFilled(ImVec2(cx, cy + rr * 0.08f), rr * 1.04f, IM_COL32(0, 0, 0, al * 120 / 255),
+                            32);
+        dl->AddCircleFilled(ImVec2(cx, cy), rr, IM_COL32(52, 115, 214, al * 240 / 255), 32);
+        dl->AddCircle(ImVec2(cx, cy), rr, IM_COL32(255, 255, 255, al * 110 / 255), 32, rr * 0.08f);
+        dl->AddText(f, fs, ImVec2(cx - ts.x * 0.5f, cy - ts.y * 0.5f), IM_COL32(255, 255, 255, al),
+                    "X");
+    }
 }
 
 /* Key binds and autoexec.txt (to-do 157, --debug), on the executor (console_run's

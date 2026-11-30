@@ -110,6 +110,7 @@ set(GAME_SOURCES
     src/controls.c
     src/photo_mode.c
     src/motion_blur.c
+    src/water.c
     src/decensor.c
     src/voice_pitch.c
     src/save_names.c

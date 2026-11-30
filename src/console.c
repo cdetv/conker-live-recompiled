@@ -37,6 +37,7 @@
 #include "cmd_pipe.h"
 #include "dev_logs.h"
 #include "motion_blur.h"
+#include "water.h"
 #include "char_lighting.h"
 #include "audio_fx.h"
 #include "speaker_test.h"
@@ -1143,6 +1144,206 @@ static void cmd_ao(int argc, char **argv)
           "F2 Graphics keeps it)", names[mode], strength, radius);
 }
 
+/* To-do 55: better water's mode, detail, clear water's tuning and the debug
+ * views (src/water.h), for this run only. */
+static void cmd_water(int argc, char **argv)
+{
+    /* In WATER_* order (src/water.h; 2, clear + ripples, retired into the
+     * Ripples switch: `water ripples`). */
+    static const char *const names[4] = { "original", "clear", "clear",
+                                          "ultra" };
+    static const char *const views[5] = { "off", "share", "leak", "flow",
+                                          "rings" };
+    float depth, shore;
+    int mode, view;
+
+    if (argc >= 2 && !strcmp(argv[1], "ripples")) {
+        /* In WATER_RIP_* order (src/water.h). */
+        static const char *const what[WATER_RIP_VALUES] = {
+            "bend", "shade", "sparkle", "fade", "speed", "size" };
+        static const float lo[WATER_RIP_VALUES] = { 0, 0, 0, 0.2f, 20, 0 };
+        static const float hi[WATER_RIP_VALUES] = { 500, 100, 255, 5, 160,
+                                                    1000 };
+        static const char *const usage = "water ripples wants on, off, bend "
+            "<0-500>, shade <0-100>, sparkle <0-255>, fade <0.2-5>, speed "
+            "<20-160>, size <0-1000> or auto for the mode's own";
+        float rp[WATER_RIP_VALUES];
+        int i, set;
+        if (argc == 3 && (!strcmp(argv[2], "on") || !strcmp(argv[2], "off"))) {
+            conker_SetWaterRipples(!strcmp(argv[2], "on"));
+        } else if (argc == 4) {
+            float v = !strcmp(argv[3], "auto") ? -1.0f : (float)atof(argv[3]);
+            for (i = 0; i < WATER_RIP_VALUES && strcmp(argv[2], what[i]); i++)
+                ;
+            if (i == WATER_RIP_VALUES
+                || (strcmp(argv[3], "auto") && !(v >= lo[i] && v <= hi[i]))) {
+                complain("%s", usage);
+                return;
+            }
+            conker_SetWaterRippleValue(i, v);
+        } else if (argc != 2) {
+            complain("%s", usage);
+            return;
+        }
+        set = conker_GetWaterRippleValues(rp);
+        reply("Ripples (rings) %s; bend %.0f %%%s, shade %.0f %%%s, sparkle "
+              "%.0f %%%s, fade %.1f s%s, speed %.0f%s, size %.0f %%%s (this run "
+              "only)",
+              conker_GetWaterRipples() ? "on with Clear / Ultra Clear" : "off",
+              rp[WATER_RIP_BEND], (set & 1) ? " (set)" : "",
+              rp[WATER_RIP_SHADE], (set & 2) ? " (set)" : "",
+              rp[WATER_RIP_SPARKLE], (set & 4) ? " (set)" : "",
+              rp[WATER_RIP_FADE], (set & 8) ? " (set)" : "",
+              rp[WATER_RIP_SPEED], (set & 16) ? " (set)" : "",
+              rp[WATER_RIP_SIZE], (set & 32) ? " (set)" : "");
+        return;
+    }
+
+    if (argc >= 2 && !strcmp(argv[1], "flow")) {
+        /* In WATER_FLOW_* order (src/water.h). */
+        static const char *const what[WATER_FLOW_VALUES] = {
+            "strength", "strength2", "size", "size2", "sparkle", "speed",
+            "shade" };
+        static const char *const usage = "water flow wants on, off, strength "
+            "<0-300>, strength2 <0-300>, size <10-2000>, size2 <10-2000>, "
+            "sparkle <0-255>, speed <0-1000>, shade <0-100> or auto for the "
+            "mode's own";
+        float fl[WATER_FLOW_VALUES];
+        int i, set;
+        if (argc == 3 && (!strcmp(argv[2], "on") || !strcmp(argv[2], "off"))) {
+            conker_SetWaterFlow(!strcmp(argv[2], "on"));
+        } else if (argc == 4) {
+            static const float lo[WATER_FLOW_VALUES] = { 0, 0, 10, 10, 0, 0, 0 };
+            static const float hi[WATER_FLOW_VALUES] = {
+                300, 300, 2000, 2000, 255, 1000, 100 };
+            float v = !strcmp(argv[3], "auto") ? -1.0f : (float)atof(argv[3]);
+            for (i = 0; i < WATER_FLOW_VALUES && strcmp(argv[2], what[i]); i++)
+                ;
+            if (i == WATER_FLOW_VALUES
+                || (strcmp(argv[3], "auto") && !(v >= lo[i] && v <= hi[i]))) {
+                complain("%s", usage);
+                return;
+            }
+            conker_SetWaterFlowValue(i, v);
+        } else if (argc != 2) {
+            complain("%s", usage);
+            return;
+        }
+        set = conker_GetWaterFlowValues(fl);
+        reply("Ripples %s; strength %.0f %%%s, second layer %.0f %%%s, wave "
+              "length %.0f%s / %.0f%s, sparkle %.0f %%%s, speed %.0f %%%s of "
+              "the game's swirl, shade %.0f %%%s (this run only)",
+              conker_GetWaterFlow() ? "on with Clear / Ultra Clear" : "off",
+              fl[WATER_FLOW_A], (set & 1) ? " (set)" : "",
+              fl[WATER_FLOW_B], (set & 2) ? " (set)" : "",
+              fl[WATER_FLOW_SIZE_A], (set & 4) ? " (set)" : "",
+              fl[WATER_FLOW_SIZE_B], (set & 8) ? " (set)" : "",
+              fl[WATER_FLOW_SPARKLE], (set & 16) ? " (set)" : "",
+              fl[WATER_FLOW_SPEED], (set & 32) ? " (set)" : "",
+              fl[WATER_FLOW_SHADE], (set & 64) ? " (set)" : "");
+        return;
+    }
+    if (argc >= 2 && !strcmp(argv[1], "fluid")) {
+        static const char *const what[WATER_FLUID_VALUES] = {
+            "depth", "least" };
+        float fv[WATER_FLUID_VALUES];
+        const char *name = "";
+        int i, set;
+        if (argc == 3 && (!strcmp(argv[2], "on") || !strcmp(argv[2], "off"))) {
+            conker_SetWaterFluid(!strcmp(argv[2], "on"));
+        } else if (argc == 4) {
+            float v = !strcmp(argv[3], "auto") ? -1.0f : (float)atof(argv[3]);
+            for (i = 0; i < WATER_FLUID_VALUES && strcmp(argv[2], what[i]); i++)
+                ;
+            if (i == WATER_FLUID_VALUES
+                || (strcmp(argv[3], "auto")
+                    && !(i == WATER_FLUID_DEPTH ? v >= 10.0f && v <= 10000.0f
+                         : v >= 0.0f && v <= 100.0f))) {
+                complain("water fluid wants on, off, depth <10-10000>, least "
+                         "<0-100> or auto for the level's own");
+                return;
+            }
+            conker_SetWaterFluidValue(i, v);
+        } else if (argc != 2) {
+            complain("water fluid wants on, off, depth <10-10000>, least "
+                     "<0-100> or auto for the level's own");
+            return;
+        }
+        set = conker_GetWaterFluidValues(fv, &name);
+        reply("Fluids %s; here (%s): depth %.0f%s, least %.0f %%%s (this run"
+              " only)",
+              conker_GetWaterFluid() ? "on with Clear / Ultra Clear"
+                                     : "left as drawn", name,
+              fv[WATER_FLUID_DEPTH], (set & 1) ? " (set)" : "",
+              fv[WATER_FLUID_LEAST] * 100.0f, (set & 2) ? " (set)" : "");
+        return;
+    }
+    if (argc >= 2 && !strcmp(argv[1], "under")) {
+        if (argc >= 3 && strcmp(argv[2], "on") && strcmp(argv[2], "off")) {
+            complain("water under wants on or off");
+            return;
+        }
+        if (argc >= 3)
+            conker_SetWaterUnder(!strcmp(argv[2], "on"));
+        reply("From under water: %s (this run only)",
+              conker_GetWaterUnder()
+                  ? "on (the game's look where the eye is below the surface)"
+                  : "off (better water seen from below too, for comparing)");
+        return;
+    }
+    if (argc >= 2 && !strcmp(argv[1], "mask")) {
+        if (argc >= 3 && strcmp(argv[2], "on") && strcmp(argv[2], "off")) {
+            complain("water mask wants on or off");
+            return;
+        }
+        conker_SetWaterMask(argc >= 3 ? !strcmp(argv[2], "on")
+                                      : !conker_GetWaterMask());
+    } else if (argc >= 3 && !strcmp(argv[1], "detail")) {
+        if (strcmp(argv[2], "half") && strcmp(argv[2], "full")) {
+            complain("water detail wants half or full");
+            return;
+        }
+        conker_SetWaterDetail(!strcmp(argv[2], "full"));
+    } else if (argc >= 3 && (!strcmp(argv[1], "depth")
+                             || !strcmp(argv[1], "shore"))) {
+        int d = !strcmp(argv[1], "depth");
+        float v = (float)atof(argv[2]);
+        if (d ? v != 0.0f && (v < 10.0f || v > 10000.0f)
+              : v < 0.0f || v > 100.0f) {
+            complain(d ? "water depth wants 10 to 10000 (world units), or 0 for "
+                         "the mode's own"
+                       : "water shore wants 0 to 100 (percent)");
+            return;
+        }
+        conker_SetWaterTuning(d ? v : -1.0f, d ? -1.0f : v, -1);
+    } else if (argc >= 3 && !strcmp(argv[1], "view")) {
+        for (view = 0; view < 5 && strcmp(argv[2], views[view]); view++)
+            ;
+        if (view == 5) {
+            complain("water view wants off, share, leak, flow or rings");
+            return;
+        }
+        conker_SetWaterTuning(-1.0f, -1.0f, view);
+    } else if (argc >= 2) {
+        for (mode = 0; mode < 4 && strcmp(argv[1], names[mode]); mode++)
+            ;
+        if (mode == 4) {
+            complain("water wants original, clear, ultra, detail <half|full>, "
+                     "depth <units>, shore <percent>, view "
+                     "<off|share|leak|flow|rings>, mask [on|off], under "
+                     "[on|off], fluid ..., flow ... or ripples ...");
+            return;
+        }
+        conker_SetWater(mode);
+    }
+    conker_GetWaterTuning(&depth, &shore, &view);
+    reply("Water %s, detail %s, depth %.0f, shore %.0f %%, view %s, debug view "
+          "%s (this run only)", names[conker_GetWater()],
+          conker_GetWaterDetail() ? "full" : "half", depth, shore, views[view],
+          conker_GetWaterMask() ? "on: blue clear, orange coloured, magenta as "
+          "drawn" : "off");
+}
+
 /* To-do 51: per-pixel character lighting off / on / in even frames only,
  * and its debug views (src/char_lighting.h), for this run only. */
 static void cmd_lit(int argc, char **argv)
@@ -1458,6 +1659,64 @@ static void cmd_pos(int argc, char **argv)
         return;
     }
     say_place("Conker is at", x, y, z);
+}
+
+static int parse_float(const char *s, float *out);
+
+/* pubtitle (to-do 296): the Pub Menu's board titles in the room. */
+static const char *const s_pub_boards[6] = { "mp", "options", "chapters", "game1", "game2", "game3" };
+
+static int pub_board(const char *s)
+{
+    for (int i = 0; i < 6; i++)
+        if (!_stricmp(s, s_pub_boards[i]) || (s[0] == '0' + i && !s[1]))
+            return i;
+    return -1;
+}
+
+static void cmd_pubtitle(int argc, char **argv)
+{
+    float x, y, z, size = 0.0f;
+    int b;
+
+    if (argc <= 1) {
+        for (b = 0; b < 6; b++) {
+            conker_PubTitleGet(b, &x, &y, &z, &size);
+            reply("%d %s: %.0f %.0f %.0f, size %.2f", b, s_pub_boards[b], x, y, z, size);
+        }
+        return;
+    }
+    if (!_stricmp(argv[1], "show")) {
+        b = argc > 2 ? pub_board(argv[2]) : -1;
+        if (argc > 2 && b < 0 && _stricmp(argv[2], "off")) {
+            complain("Which board? mp, options, chapters, game1, game2, game3 (or 0-5), or off");
+            return;
+        }
+        conker_PubTitle(b, 2, 0, 0, 0, 0);
+        if (b < 0)
+            reply("Titles as he walks again");
+        else
+            reply("%s's title shown wherever he is", s_pub_boards[b]);
+        return;
+    }
+    b = pub_board(argv[1]);
+    if (b < 0) {
+        complain("Which board? mp, options, chapters, game1, game2, game3 (or 0-5)");
+        return;
+    }
+    if (argc >= 5) {
+        if (!parse_float(argv[2], &x) || !parse_float(argv[3], &y) || !parse_float(argv[4], &z)
+            || (argc >= 6 && (!parse_float(argv[5], &size) || size <= 0.0f))) {
+            complain("pubtitle <board> <x> <y> <z> [size]");
+            return;
+        }
+        conker_PubTitle(b, 1, x, y, z, size);
+    } else if (argc != 2) {
+        complain("pubtitle <board> <x> <y> <z> [size]");
+        return;
+    }
+    conker_PubTitleGet(b, &x, &y, &z, &size);
+    reply("%s: %.0f %.0f %.0f, size %.2f", s_pub_boards[b], x, y, z, size);
 }
 
 static int parse_float(const char *s, float *out)
@@ -2769,6 +3028,9 @@ static const Command s_commands[] = {
       "puts Conker there (a number from chars; cam = freecam's camera)", cmd_tp },
     { "spot", "save|go|delete <name> | list",
       "named places, kept per level in the save folder (spots.txt)", cmd_spot },
+    { "pubtitle", "[<board> [<x> <y> <z> [size]]] | show <board>|off",
+      "Pub Crawl's board titles in the room (mp, options, chapters, game1, game2, game3): "
+      "where each stands and its size for this run; show: one shown wherever he is", cmd_pubtitle },
     { "set", "energy|lives|cash|oxygen <n>", "sets one of Conker's values (oxygen: seconds of air)",
       cmd_set },
     { "kill", "", "Conker dies now: a life lost and the reload, as the game's instant kills",
@@ -2816,6 +3078,33 @@ static const Command s_commands[] = {
       "camera motion blur for this run (view = the motion as colour each frame; ramp: "
       "none under lo, all from hi degrees a second; max: the longest smear, guest pixels; "
       "middle: the share of the half diagonal kept sharp)", cmd_mblur },
+    { "water", "[original|clear|ultra] | detail <half|full> | depth <units> | "
+      "shore <percent> | view <off|share|leak|flow|rings> | mask [on|off] | under [on|off] | fluid [on|off|"
+      "depth|least <value|auto>] | flow [on|off|strength|strength2|size|size2|"
+      "sparkle|speed|shade <value|auto>] | ripples [on|off|bend|shade|sparkle|fade|"
+      "speed|size <value|auto>]",
+      "better water for this run (ultra: Ultra Clear; depth: how thick clear water "
+      "is before it shows 63 % of the game's colour, 0 = the mode's own: 600 clear, "
+      "1500 ultra; shore: the least of it anywhere, "
+      "default 0; view share: that share in grey, "
+      "leak: red where the bend reaches "
+      "above the water, flow: the ripples' slope in red / green, the current's "
+      "speed in blue; mask: every water batch tinted by its kind, blue clear, "
+      "orange coloured, magenta left as drawn; fluid: coloured fluids on or left as "
+      "drawn, and this level's values as clear water's depth (world units) and shore "
+      "(percent), auto = the level's own; flow: clear water's ripples drifting along "
+      "the current, on or off, their strength (percent of the game's swirl added; "
+      "strength2 the second layer, 0 = one), wave lengths (world units), sparkle "
+      "(percent), speed (percent of the game's swirl) and shade (percent lighter / "
+      "darker on their slopes), auto = the mode's own; ripples: rings round "
+      "swimmers, splashes and drops (F2 Ripples), on or off, how much they bend "
+      "the bed (percent), shade and sparkle (percent), fade (seconds), speed "
+      "(world units a second), size (percent of each ring's dip); view rings: a "
+      "checker of 100 world units on the water, red round the player, that must "
+      "stay put as the camera moves; under: the game's look where the camera is "
+      "below the surface (photo mode, freecam), on or off for comparing; the share, "
+      "leak and flow views show those pixels blue)",
+      cmd_water },
     { "lit", "[off|on|even] | view <off|vertex|key|ambient|blobs|term|face> | soft <ramp> [knee]",
       "per-pixel character lighting for this run (even = in even frames only; views: "
       "vertex = the maths at the corners, key / ambient / blobs / term alone, face = "

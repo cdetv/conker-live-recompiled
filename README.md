@@ -172,6 +172,7 @@ included.
 | Character & foliage detail | Grass, fur and distant characters thin out or vanish | **Extended**: full detail at any distance (grass and flowers, characters, fur and ambient particles (experimental) can each be turned on or off), and distant characters keep their full model twice as far; **Original** as on the Xbox; **Low** for a weaker PC |
 | Cutscene blur (depth of field) | Original | Off, original, updated or cinematic |
 | Glow | Always on | Adjustable 0–100 % |
+| Water | Original | **Clear** or **Ultra Clear**: you see the bed through shallow water (deep water keeps its colour), and sewage, slime and prune juice get clearer too; rivers, lakes and the sea ripple along their current, and rings spread round anyone swimming, wading or splashing, and where drops land |
 | Fog | Always on | Distance fog and the murky underwater fog can each be turned off for a clear view |
 | Haze | Always on | Can be turned off for a clear view (e.g. the green gas in some levels) |
 | Vignette | Always on | Can be turned off |
@@ -243,6 +244,17 @@ included.
 
 <table>
   <tr>
+    <th width="50%">Ambient occlusion off (as on the Xbox)</th>
+    <th width="50%">Ambient occlusion on</th>
+  </tr>
+  <tr>
+    <td><img src="images/compare-ao-a.png" alt="A wooden bridge below a grassy rock, without ambient occlusion"></td>
+    <td><img src="images/compare-ao-b.png" alt="The same bridge with ambient occlusion: shade under the bridge's sides and along the foot of the rock"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
     <th width="50%">Fog on (as on the Xbox)</th>
     <th width="50%">Fog off</th>
   </tr>
@@ -257,6 +269,19 @@ included.
   <tr>
     <td><img src="images/compare-underwater-fog-a.png" alt="Conker swimming in murky green water"></td>
     <td><img src="images/compare-underwater-fog-b.png" alt="The same moment with Underwater Fog off: clear water"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <th width="33%">Water: Original (as on the Xbox)</th>
+    <th width="33%">Water: Clear</th>
+    <th width="33%">Water: Ultra Clear</th>
+  </tr>
+  <tr>
+    <td><img src="images/compare-water-a.png" alt="Conker swimming in a pond of dark water, as on the Xbox"></td>
+    <td><img src="images/compare-water-b.png" alt="The same moment with Clear water: the pond's bed shows where it is shallow, with ripples on the surface"></td>
+    <td><img src="images/compare-water-c.png" alt="The same moment with Ultra Clear water: the bed shows further out into the deeper water"></td>
   </tr>
 </table>
 
@@ -311,6 +336,10 @@ included.
   shotgun keep their own close view, with a slight zoom of their own.
 - **Field of view** from 40° to 75° (50° as on the Xbox); story cutscenes keep
   their own.
+- **Over-the-Shoulder Camera** (off by default; called Camera Switch in F2 →
+  Extras before 0.8.0): the camera button (right stick click, V) switches
+  between the normal camera and over the shoulder, with nothing out or with the
+  bat or frying pan out; drawing them never changes the view.
 
 ### Extras
 
@@ -318,18 +347,22 @@ Options that change the game itself, in F2 → **Extras** (and the launcher's
 Settings tab). All are off by default, as the original, and none is kept in
 your saves, so you can switch them on and off at any time. Single player only.
 
+**Main menu**:
+
+- **Pub Crawl**: walk drunk Conker round the main menu's pub instead of
+  choosing from its boards. Each board's page opens at its own place. Doors
+  open as he comes near and each board's title glows in the room at its place;
+  B or Esc closes a page and he walks on. From the next start.
+
 **Melee**:
 
 - **Quick Swing**: hold attack to keep swinging. **Normal** repeats the first
   two hits (a press in time still gives the uppercut), **Easy** all three.
 - **Forgiving Combo**: a press made a little too early waits for its moment
   instead of breaking the combo.
-- **Fast Weapon Draw**: every weapon comes out and goes away 2.5 times as fast.
-- **Camera Switch**: the camera button (right stick click, V) switches between
-  the normal camera and over the shoulder, with nothing out or with the bat or
-  frying pan out; drawing them never changes the view.
 - **Swing While Jumping**: the bat or frying pan swings in the air too, combo
   included, and the jump keeps its arc.
+- **Fast Weapon Draw**: every weapon comes out and goes away 2.5 times as fast.
 
 **Unload Reloaded** undoes some of what *Live & Reloaded* changed. The
 checkbox beside its title turns on all of it at once (Weapon Frying Pan with
@@ -579,7 +612,7 @@ The controller's button pairs are the defaults: F3 > Slots > Chords changes them
 | P | | Pause or resume (gameplay and cutscenes) |
 | Mouse wheel | D-pad up + right stick | Zoom the camera in or out ([Unlocked Camera](#camera)) |
 | V | Right stick click | Put the camera back behind Conker ([Unlocked Camera](#camera)) |
-| Esc (main menu) | B (main menu) | Close the game (asks first) |
+| Esc (main menu) | B (main menu), Start ([Pub Crawl](#extras)) | Close the game (asks first) |
 | Space, E or left mouse (hold) | LT (hold) | Skip a cutscene |
 
 Saves, settings, photos and logs are in the `userdata` folder next to `conker.exe` (from 0.1.3; the launcher's Files tab can keep them in `%LOCALAPPDATA%\conker-lr-recomp\` instead, where older versions kept them).
@@ -590,7 +623,6 @@ Ideas for future updates, in no particular order. Plans can change.
 
 - Frame rates above 120 fps
 - Expanded button prompts
-- Improved water and fluids
 - Achievements
 - Working online play (via System Link emulation)
 - Expanded multiplayer features

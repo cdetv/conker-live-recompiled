@@ -46,6 +46,41 @@ int conker_LevelSorted(int pos);
 /* A warp happened and the main menu hasn't come since: nothing saves. */
 int conker_Warped(void);
 
+/* The Pub Menu's controller prompt (round 5): the game's X button picture to draw while
+ * he stands at a press spot and a controller was used last: its middle x, y in the
+ * picture's half heights from the middle (x right, y up; it drifts as the title's
+ * letters do), r its half width in the same units, alpha (the title's fade). 0 = none.
+ * Any thread. */
+int conker_PubPromptX(float *x, float *y, float *r, float *alpha);
+
+/* The Pub Menu's walk is on screen and his to move (no page, no load, no scene):
+ * Start / Esc there ask the quit question instead of pausing. Any thread. */
+int conker_PubWalk(void);
+
+/* The Pub Menu's walk in any of its states (a page up, a load): the hooks that
+ * count it as the menu (the speedrun timer, cheats, Edit Save). Any thread. */
+int conker_PubWalkMode(void);
+
+/* The quit question as a game page (to-do 298): the main menu page's own question box
+ * (the "reboot to the Dashboard?" box, group 0x17) with our words in the game's language,
+ * over the boards or the Pub Menu walk. The overlay owns the question (input, answer);
+ * the game draws it. Any thread.
+ * Set, every overlay frame while it asks: up 1 = shown (fading in), 0 = fading out;
+ * yes = the cursor on Yes (else No). */
+void conker_QuitPageSet(int up, int yes);
+/* Milliseconds since the game last drew it (or prepared it for the boards' draw);
+ * a large number = never. */
+unsigned conker_QuitPageAge(void);
+/* Its Yes and No words on the screen (normalised: x -1 left .. 1 right, y -1 bottom ..
+ * 1 top; x0 y0 x1 y1), as last drawn; 0 = not drawn lately. */
+int conker_QuitPageBoxes(float yes[4], float no[4]);
+
+/* The Pub Menu's board titles in the room (to-do 296; console pubtitle): what 1 = put
+ * board's title at x y z (size > 0: times its size), 2 = show board's title wherever he
+ * is (board -1: none). 0 = bad board. Get: its place and size. */
+int conker_PubTitle(int board, int what, float x, float y, float z, float size);
+void conker_PubTitleGet(int board, float *x, float *y, float *z, float *size);
+
 /* The cutscene viewer (to-do 99). Bit n of a level's scenes = its scene n; 0 = it
  * has none. */
 unsigned long long conker_CutsceneScenes(int level);

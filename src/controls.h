@@ -222,6 +222,8 @@ int controls_bat_aim(ControlKeys *toggle, ControlKeys *hold);
 /* Unlocked Camera's zoom keys (story_cam_zoom_in / _out); returns 1 while
  * single player's on-foot keys are on. For the window thread (overlay.cpp). */
 int controls_cam_zoom(ControlKeys *in, ControlKeys *out);
+/* The Pub Menu's Interact keys (story_interact; to-do 296). */
+ControlKeys controls_interact(void);
 
 #ifdef __cplusplus
 }

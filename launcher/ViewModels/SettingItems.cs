@@ -49,6 +49,9 @@ public abstract partial class SettingItem(MenuEntry entry) : ObservableObject
 
     public string? Needs { get; } = entry.Needs;
 
+    /// <summary>When <see cref="Needs"/> is a choice: the values it may have for this row to be available (Water's clear / ultra).</summary>
+    public IReadOnlyList<string>? NeedsOn { get; } = entry.NeedsOn;
+
     /// <summary>
     /// The menu's tooltip in the language shown, else the option's settings.ini comment, in the
     /// language shown too (to-do 289 step 4: the game marks those comments for translation; the

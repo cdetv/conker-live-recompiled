@@ -266,8 +266,11 @@ public sealed partial class SettingsViewModel : ObservableObject, ISettingsOwner
     /// <summary>
     /// As in F2, a row under a checkbox (the Pop-in Fix's parts, the particle density under one of
     /// them) shows only while that checkbox is on and shown itself; parents come first in the menu.
-    /// A row that needs something is greyed out without it: the decensor patch, or a checkbox on
-    /// (Poo Fix needs Underwater Shimmer, on another tab).
+    /// A row that needs something is greyed out without it: the decensor patch, a checkbox on
+    /// (Poo Tint needs Underwater Shimmer, Skip Walk In needs Skip Intro), or a choice at one of the
+    /// values the dump lists (Water detail and Ripples need Water Clear or Ultra Clear, HUD Placement
+    /// needs HUD Shape 4:3, Shadow softness needs Shadows above original, CRT strength needs CRT on;
+    /// to-do 299).
     /// </summary>
     private void ShowChildren()
     {
@@ -277,6 +280,8 @@ public sealed partial class SettingsViewModel : ObservableObject, ISettingsOwner
             {
                 null => true,
                 "decensor" => haveDecensor,
+                string needs when item.NeedsOn is { } on => ChoiceValue(needs) is not { } now
+                    || on.Contains(now, StringComparer.OrdinalIgnoreCase),
                 string needs => items.OfType<CheckItem>().FirstOrDefault(c => c.Key == needs)?.IsOn ?? true,
             };
 
@@ -300,6 +305,11 @@ public sealed partial class SettingsViewModel : ObservableObject, ISettingsOwner
 
         presetRow?.Update(values);
     }
+
+    /// <summary>A choice's value now: its row's, else the file's (null: not known).</summary>
+    private string? ChoiceValue(string key) =>
+        items.OfType<ChoiceItem>().FirstOrDefault(c => string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase))
+            ?.Selected?.Value ?? values.GetValueOrDefault(key);
 
     /// <summary>A group heading's checkbox (Unload Reloaded): every option it sets, shown and saved shortly.</summary>
     private void ApplyGroup(GroupItem group, bool on)

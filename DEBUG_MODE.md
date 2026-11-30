@@ -47,7 +47,8 @@ A small window over the game, which keeps running under it. It remembers where y
   (the level as the game's soak test loads it). Nothing is saved until you go back to the
   main menu; a small note on screen says so (it can be turned off under Options).
   **MainMenu** is the main menu's own pub as a place to walk: Conker starts just inside, as
-  big as the menu's characters. Quit from the pause menu to go back to the real main menu.
+  big as the menu's characters, with the camera close behind him. Quit from the pause menu to
+  go back to the real main menu.
 - **Cutscene viewer**: pick a level and one of its scenes and watch it. Afterwards you are
   back where you were; the story doesn't move on and nothing is saved. Hold the skip button
   to skip any scene.
@@ -56,7 +57,8 @@ A small window over the game, which keeps running under it. It remembers where y
   scene, drawn as lines) and timescale (the game's speed, 0 to 300 %).
 - **Edit Save**: moves Game 1, 2 or 3 to the start of a chapter's part, exactly as picking it
   from the Chapters list would. A copy of the old save goes to `edit_save_backups\` first.
-  Not for the save being played: go back to the main menu first.
+  Not for the save being played: go back to the main menu first. Not in Pub Crawl's pub
+  either: turn Pub Crawl off (F2 Extras) and use the main menu.
 - **Jukebox**: the game's sounds by name, and its music tunes. A tune from another level
   loads its music first (about 2 seconds). Tunes that can't play where you are are greyed out;
   hover one to see where it plays.
@@ -111,6 +113,8 @@ these.
 | `tp cam` | Puts Conker where the freecam is. |
 | `spot save <name>` | Saves where Conker stands under a name (one word), per level. |
 | `spot go <name>` / `spot delete <name>` / `spot list` | Goes there, removes it, lists this level's spots. |
+| `pubtitle [<board> [<x> <y> <z> [size]]]` | Pub Crawl's titles in the room (boards `mp`, `options`, `chapters`, `game1`, `game2`, `game3`): lists them, or moves and sizes one for this run. |
+| `pubtitle show <board>\|off` | Shows that board's title wherever Conker is, or back to showing them as he walks. |
 | `chars [count]` | Lists the level's characters, nearest first: number, type, distance and energy. |
 
 Warp and the cutscene viewer don't work in a multiplayer match, with the pause menu open or
@@ -165,6 +169,12 @@ only, except Multiplayer unlocks.
 | `hud [stretched\|4:3]`, `hud area <0-100>`, `hud bubbles stretched\|4:3`, `hud pause stretched\|4:3` | The shapes on a wide picture for this run (not saved; F2 Display's HUD Shape, HUD Placement, Bubble Shape and Pause Screen keep yours): the HUD stretched or each piece in its 4:3 shape as the original (`4:3` = Correct in F2), the side pieces from the 4:3 area in the middle (0) to the screen edges (100); speech bubbles stretched or 4:3; the pause screen's frame stretched or the whole screen in 4:3. Changes a paused picture too. The `hud mp...` commands are tests (see `help hud`). |
 | `ao [off\|on\|alone]`, `ao strength <0-100>`, `ao radius <10-100>` | Ambient occlusion for this run (not saved): off, on, or `alone` (only the occlusion, as grey), and its two sliders. Changes a photo-mode picture too. `ao span`, `ao luma`, `ao floor` tune the effect itself (see `help ao`). |
 | `mblur [off\|on\|view]`, `mblur strength <0-100>` | Camera motion blur for this run (not saved): off, on, or `view` (the camera's motion as colour instead of the blur), and how long the smear is. `mblur ramp`, `mblur max`, `mblur middle` tune when it starts, its longest smear and the sharp middle (see `help mblur`). |
+| `water [original\|clear\|ultra]`, `water mask [on\|off]` | Better water for this run (not saved; `ultra` = Ultra Clear), and a view that tints every water surface by its kind: blue = clear water, orange = coloured fluid, magenta = left as the game draws it. |
+| `water detail half\|full`, `water depth <10-10000>\|0`, `water shore <0-100>`, `water view off\|share\|leak\|flow\|rings` | Clear water's settings for this run: the picture of the bed at half or full size; how deep the water must be before it shows most of its colour (0 = the choice's own: 600 for Clear, 1500 for Ultra Clear); the least colour anywhere in percent (default 0); and views of how much colour each spot keeps (`share`, grey; sewage, slime and juice too), where the bed is read straight (`leak`, red) or the ripples (`flow`: their slope in red / green, the current's speed in blue), or a checker of 100 world units laid on the water (`rings`: red round Conker; it should stay put on the world as the camera moves). |
+| `water flow [on\|off]`, `water flow strength\|strength2\|size\|size2\|sparkle\|speed\|shade <value\|auto>` | Clear water's ripples for this run: on (fine ripples drifting along the current, with Clear and Ultra Clear) or off, and their values: the two layers' strength (percent of the game's own swirl), wave lengths (world units), sparkle (percent), speed (percent of the game's own swirl) and shade (percent lighter / darker on their slopes); `auto` = the choice's own. No value: says them. |
+| `water ripples [on\|off]`, `water ripples bend\|shade\|sparkle\|fade\|speed\|size <value\|auto>` | The rings on the water for this run (F2 Ripples): on (rings round Conker and other characters as they swim, wade or jump in, and where drops land, with Clear and Ultra Clear) or off, and their values: how much they bend the bed (percent), the shade and sparkle on them (percent), how long a ring takes to die away (seconds), how fast rings spread (world units a second) and the size of every ring (percent); `auto` = the choice's own. No value: says them. |
+| `water under [on\|off]` | The water seen from below with photo mode's or the free camera under its surface, for this run: on (the default: the game's own look there) or off (better water from below too, for comparing). The `share`, `leak` and `flow` views show those spots blue. No value: says it. |
+| `water fluid [on\|off]`, `water fluid depth\|least <value\|auto>` | Sewage, slime, prune juice and pools for this run: on (clearer where shallow, deep parts as the game draws them) or as the game draws them, and this level's values, as clear water's `depth` (world units) and `shore` (percent); `auto` = the level's own. No value: says them. |
 | `lit [off\|on]`, `lit view <name>` | Per-pixel character lighting for this run (not saved). Views show one part of the lighting on characters alone: `key`, `ambient`, `blobs` (the shadows characters cast on each other), `term`, `face`; `vertex` = worked out at the corners only; `off` = the normal picture. `lit soft <ramp> [knee]` tunes how soft the edges of those shadows are (`0 0` = the original's hard edges; see `help lit`). |
 | `texpacks [<pack>\|<pack>... \| off]` | Texture packs for this run (not saved): the folders in `textures\packs` to turn on, the top one first (it wins when two packs change the same texture), or `off`. Switches while you play, with a short hitch. No value: which are on, and which folders there are. |
 | `soak` | Starts the game's soak test (from the main menu; close the game to stop it). |

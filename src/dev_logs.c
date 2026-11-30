@@ -57,6 +57,9 @@ static const struct {
     { "mblur", "RECOMP_MBLUR_LOG", "[MBLUR] camera motion blur: on / off and why, cuts, "
       "every 2 s the frames blurred and the quickest turn; 2 = also every frame's turn "
       "(deg/s), move and share", 2 },
+    { "water", "RECOMP_WATER_LOG", "[WATER] better water: per level its refraction meshes and "
+      "copy texture, the camera going under / above water, every 10 s the views, copies and "
+      "water passes marked and why not", 1 },
 };
 
 static volatile LONG s_level[DLOG_COUNT];

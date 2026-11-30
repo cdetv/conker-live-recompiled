@@ -176,6 +176,9 @@ de: Kamera wegzoomen (Freie Kamera)
 en: D-pad up + right stick down
 de: Steuerkreuz oben + rechter Stick unten
 
+en: Interact (Pub Crawl)
+de: Interagieren (Kneipentour)
+
 en: Pause
 de: Pause
 
@@ -518,6 +521,9 @@ de: 30 fps (original)
 en: Same as Text language
 de: Wie Textsprache
 
+en: Screen
+de: Bildschirm
+
 en: Display mode
 de: Anzeigemodus
 
@@ -533,14 +539,14 @@ de: Aus = original (läuft schneller, wenn die Bildrate einbricht)
 en: VSync
 de: VSync
 
+en: HDR
+de: HDR
+
 en: Off
 de: Aus
 
 en: On (HDR10)
 de: Ein (HDR10)
-
-en: HDR
-de: HDR
 
 en: HDR10: the brightest parts of the 3D picture (sun, lamps, gunfire, glints) shine brighter than white, while the HUD, text and menus stay at the paper white. Needs Windows HDR on for the monitor
 de: HDR10: Die hellsten Stellen des 3D-Bilds (Sonne, Lampen, Mündungsfeuer, Glanzlichter) leuchten heller als Weiß, während HUD, Texte und Menüs beim Papierweiß bleiben. Braucht Windows-HDR für den Monitor
@@ -572,50 +578,14 @@ de: Lichter-Spreizung
 en: Back to the default (50 %)
 de: Zurück zum Standard (50 %)
 
-en: Text language
-de: Textsprache
-
-en: Voices are English in every language
-de: Die Sprachausgabe ist in jeder Sprache Englisch
-
-en: Menu language
-de: Menüsprache
-
-en: The language of this port's own menus: F2, F3, photo mode and the F1 line (the game's own menus follow Text language)
-de: Sprache der eigenen Menüs dieses Ports: F2, F3, Fotomodus und die F1-Zeile (die Menüs des Spiels folgen der Textsprache)
-
-en: No Japanese font found in Windows: shown in English
-de: Keine japanische Schriftart in Windows gefunden: Anzeige auf Englisch
-
-en: On screen
-de: Auf dem Bildschirm
+en: HUD
+de: HUD
 
 en: Hide HUD
 de: HUD ausblenden
 
 en: Energy, lives, money, the counters and the weapon sight hidden while playing
 de: Energie, Leben, Geld, Zähler und Waffenvisier sind im Spiel ausgeblendet
-
-en: Hide Speech Bubbles
-de: Sprechblasen ausblenden
-
-en: Speech bubbles hidden, in cutscenes and in play (photo mode's HUD key hides them anyway)
-de: Sprechblasen ausgeblendet, in Zwischensequenzen und im Spiel (die HUD-Taste des Fotomodus blendet sie ohnehin aus)
-
-en: Auto (wider than 4:3)
-de: Auto (breiter als 4:3)
-
-en: On
-de: Ein
-
-en: Off (original)
-de: Aus (original)
-
-en: Wide Speech Bubbles
-de: Breite Sprechblasen
-
-en: Speech bubbles up to 27 letters wide and 6 lines tall, so a long line shows at once instead of scrolling (the original: 20 letters, 4 lines). Auto: while the picture is wider than 4:3. From the next bubble
-de: Sprechblasen bis zu 27 Zeichen breit und 6 Zeilen hoch, sodass ein langer Satz auf einmal erscheint, statt durchzulaufen (das Original: 20 Zeichen, 4 Zeilen). Auto: solange das Bild breiter als 4:3 ist. Ab der nächsten Sprechblase
 
 en: Correct
 de: Korrekt
@@ -638,12 +608,6 @@ de: HUD-Platzierung
 en: Back to the default (100 %: the screen's edges; 0 %: the 4:3 area in the middle)
 de: Zurück zum Standard (100 %: die Bildschirmränder; 0 %: der 4:3-Bereich in der Mitte)
 
-en: Bubble Shape
-de: Sprechblasen-Form
-
-en: On a picture wider than 4:3: speech bubbles in their original shape instead of stretched to the picture's width
-de: Bei einem Bild breiter als 4:3: Sprechblasen in ihrer ursprünglichen Form, statt auf die Breite des Bildes gestreckt
-
 en: Pause Screen
 de: Pausenbildschirm
 
@@ -655,6 +619,57 @@ de: Schärfere Schrift und Tasten
 
 en: The game's letters and button pictures made sharper on this PC from your own game files. Texture packs you turn on still win
 de: Die Buchstaben und Tastenbilder des Spiels, auf diesem PC aus deinen eigenen Spieldateien schärfer gemacht. Texturpakete, die du einschaltest, haben weiter Vorrang
+
+en: Speech bubbles
+de: Sprechblasen
+
+en: Hide Speech Bubbles
+de: Sprechblasen ausblenden
+
+en: Speech bubbles hidden, in cutscenes and in play (photo mode's HUD key hides them anyway)
+de: Sprechblasen ausgeblendet, in Zwischensequenzen und im Spiel (die HUD-Taste des Fotomodus blendet sie ohnehin aus)
+
+en: Auto (wider than 4:3)
+de: Auto (breiter als 4:3)
+
+en: On
+de: Ein
+
+en: Off (original)
+de: Aus (original)
+
+en: Wide Speech Bubbles
+de: Breite Sprechblasen
+
+en: Speech bubbles up to 27 letters wide and 6 lines tall, so a long line shows at once instead of scrolling (the original: 20 letters, 4 lines). Auto: while the picture is wider than 4:3. From the next bubble
+de: Sprechblasen bis zu 27 Zeichen breit und 6 Zeilen hoch, sodass ein langer Satz auf einmal erscheint, statt durchzulaufen (das Original: 20 Zeichen, 4 Zeilen). Auto: solange das Bild breiter als 4:3 ist. Ab der nächsten Sprechblase
+
+en: Bubble Shape
+de: Sprechblasen-Form
+
+en: On a picture wider than 4:3: speech bubbles in their original shape instead of stretched to the picture's width
+de: Bei einem Bild breiter als 4:3: Sprechblasen in ihrer ursprünglichen Form, statt auf die Breite des Bildes gestreckt
+
+en: Language
+de: Sprache
+
+en: Text language
+de: Textsprache
+
+en: Voices are English in every language
+de: Die Sprachausgabe ist in jeder Sprache Englisch
+
+en: Menu language
+de: Menüsprache
+
+en: The language of this port's own menus: F2, F3, photo mode and the F1 line (the game's own menus follow Text language)
+de: Sprache der eigenen Menüs dieses Ports: F2, F3, Fotomodus und die F1-Zeile (die Menüs des Spiels folgen der Textsprache)
+
+en: No Japanese font found in Windows: shown in English
+de: Keine japanische Schriftart in Windows gefunden: Anzeige auf Englisch
+
+en: On screen
+de: Auf dem Bildschirm
 
 en: Speedrun Timer
 de: Speedrun-Timer
@@ -793,6 +808,9 @@ de: Aktualisiert (Originaloptik, glatt)
 en: Cinematic (stronger, bokeh)
 de: Filmisch (stärker, Bokeh)
 
+en: Quality
+de: Qualität
+
 en: Render scale
 de: Render-Skalierung
 
@@ -814,20 +832,26 @@ de: Mit %ux%u gezeichnet
 en: Upscaler (render scale below 1x)
 de: Hochskalierer (Render-Skalierung unter 1x)
 
+en: Anti-aliasing
+de: Kantenglättung
+
+en: Sharpening
+de: Schärfen
+
+en: Back to the default (100 %)
+de: Zurück zum Standard (100 %)
+
 en: Texture filtering
 de: Texturfilterung
 
-en: Anti-aliasing
-de: Kantenglättung
+en: Lighting & shadows
+de: Licht & Schatten
 
 en: Shadows
 de: Schatten
 
 en: Shadow softness
 de: Schattenweichheit
-
-en: Back to off (0 %: as sharp as Shadows draws them)
-de: Zurück auf Aus (0 %: so scharf, wie Schatten sie zeichnet)
 
 en: Smooth world shadows
 de: Weiche Weltschatten
@@ -856,6 +880,9 @@ de: Figurenbeleuchtung pro Pixel
 en: Light and shadow on characters worked out per pixel: no light edges crawling along tails and arms; soft edges on the shadows characters cast on each other. Off = as the original
 de: Licht und Schatten auf Figuren pro Pixel berechnet: keine Lichtkanten, die über Schwänze und Arme wandern; weiche Ränder an den Schatten, die Figuren aufeinander werfen. Aus = wie im Original
 
+en: Brightness & colour
+de: Helligkeit & Farbe
+
 en: Back to the original (1.00)
 de: Zurück zum Original (1.00)
 
@@ -874,11 +901,8 @@ de: Schwarzwert
 en: Back to the original (0 %)
 de: Zurück zum Original (0 %)
 
-en: Sharpening
-de: Schärfen
-
-en: Back to off (0 %)
-de: Zurück auf Aus (0 %)
+en: Screen effects
+de: Bildschirmeffekte
 
 en: Glow (the game's own)
 de: Glühen (das des Spiels)
@@ -892,12 +916,6 @@ de: Nebel
 en: The distance fog that fades far scenery into the level's colour. Off = far scenery as clear as near (the level's far end may show). Under water, Underwater Fog decides
 de: Der Distanznebel, der ferne Kulissen in die Levelfarbe übergehen lässt. Aus = ferne Kulissen so klar wie nahe (das Levelende kann sichtbar sein). Unter Wasser entscheidet Unterwassernebel
 
-en: Underwater Fog
-de: Unterwassernebel
-
-en: The murky water colour while the camera is under water. Off = clear water
-de: Die trübe Wasserfarbe, solange die Kamera unter Wasser ist. Aus = klares Wasser
-
 en: Haze
 de: Dunst
 
@@ -910,17 +928,80 @@ de: Vignette
 en: The dark corners round the picture in some levels. Off = the picture as bright at the edges as in the middle
 de: Die dunklen Ecken um das Bild in manchen Levels. Aus = Bild am Rand so hell wie in der Mitte
 
+en: Camera motion blur
+de: Kamera-Bewegungsunschärfe
+
+en: Blurs the picture during quick camera turns, as a film camera would; slow turns and the middle of the screen stay sharp. Not in the main menu, photo mode or split screen. Costs some GPU time while turning. Off = as the original
+de: Macht das Bild bei schnellen Kameradrehungen unscharf, wie es eine Filmkamera täte; langsame Drehungen und die Bildmitte bleiben scharf. Nicht im Hauptmenü, im Fotomodus oder bei geteiltem Bildschirm. Kostet beim Drehen etwas GPU-Zeit. Aus = wie im Original
+
+en: Motion blur strength
+de: Stärke der Bewegungsunschärfe
+
+en: Water
+de: Wasser
+
+en: Clear (the bed shows where it is shallow)
+de: Klar (der Grund ist sichtbar, wo es flach ist)
+
+en: Ultra Clear (you see deep into the water)
+de: Ultraklar (man sieht tief ins Wasser)
+
+en: Half (softer, faster)
+de: Halb (weicher, schneller)
+
+en: Full (sharpest)
+de: Voll (am schärfsten)
+
+en: How water looks. Clear: you see the bed sharply where the water is shallow; deep water keeps its colour. Sewage, slime and prune juice get clearer the same way. Ultra Clear: you see much deeper into the water. Rivers, lakes and the sea get fine ripples that drift with the current (stronger with Ultra Clear)
+de: Wie Wasser aussieht. Klar: Wo das Wasser flach ist, sieht man den Grund scharf; tiefes Wasser behält seine Farbe. Abwasser, Schleim und Pflaumensaft werden auf dieselbe Weise klarer. Ultraklar: Man sieht viel tiefer ins Wasser. Flüsse, Seen und das Meer bekommen feine Wellen, die mit der Strömung treiben (stärker bei Ultraklar)
+
+en: Water detail
+de: Wasserdetails
+
+en: With Clear or Ultra Clear: the picture of the bed under the water and fluids at full size or half. Half is softer and faster on a weak graphics card
+de: Bei Klar oder Ultraklar: das Bild des Grunds unter dem Wasser und anderen Flüssigkeiten in voller oder halber Größe. Halb ist weicher und auf einer schwachen Grafikkarte schneller
+
+en: Ripples
+de: Wellenringe
+
+en: With Clear or Ultra Clear: rings spread on the water round Conker and other characters as they swim, wade or jump in, and where drops land
+de: Bei Klar oder Ultraklar: Ringe breiten sich auf dem Wasser um Conker und andere Figuren aus, wenn sie schwimmen, waten oder hineinspringen, und wo Tropfen landen
+
 en: Screen drops
 de: Bildschirmtropfen
 
 en: Water and blood drops on the screen and the streaks they leave. Off = a clean screen
 de: Wasser- und Blutstropfen auf dem Bildschirm und ihre Spuren. Aus = sauberer Bildschirm
 
-en: Stretch FMV
-de: FMV strecken
+en: Underwater Fog
+de: Unterwassernebel
 
-en: The movies (boot intro, idle demo, multiplayer briefings) stretched to the window. Off = their own 4:3 shape with black bars at the sides. Story cutscenes: Cutscenes in 4:3
-de: Die Videos (Intro, Demo im Leerlauf, Multiplayer-Briefings) auf das Fenster gestreckt. Aus = ihr eigenes 4:3-Format mit schwarzen Balken an den Seiten. Story-Zwischensequenzen: Zwischensequenzen in 4:3
+en: The murky water colour while the camera is under water. Off = clear water
+de: Die trübe Wasserfarbe, solange die Kamera unter Wasser ist. Aus = klares Wasser
+
+en: Underwater Shimmer
+de: Unterwasserflimmern
+
+en: The shimmering haze round Conker under water, which shows as a band at eye level. Off = a clear view under water
+de: Der flimmernde Dunst um Conker unter Wasser, der als Band auf Augenhöhe erscheint. Aus = klare Sicht unter Wasser
+
+en: Poo Tint
+de: Poo-Färbung
+
+en: Under the poo after the Bull fight, the haze is brown to match instead of a blue band. Off = the original. Normal water is never changed. Needs Underwater Shimmer on
+de: Unter dem Poo nach dem Bullenkampf ist der Dunst passend braun statt als blaues Band. Aus = Original. Normales Wasser wird nie verändert. Braucht Unterwasserflimmern ein
+
+en: Cutscenes & movies
+de: Zwischensequenzen & Videos
+
+en: Cutscenes in 4:3
+de: Zwischensequenzen in 4:3
+
+en: Story cutscenes in the original 4:3 shape with black bars at the sides. Off = they fill the window as gameplay does
+de: Story-Zwischensequenzen im originalen 4:3-Format mit schwarzen Balken an den Seiten. Aus = sie füllen das Fenster wie das Spiel
+
+en: Cutscene blur
+de: Zwischensequenz-Unschärfe
 
 en: Original (plain stretch, soft)
 de: Original (schlicht gestreckt, weich)
@@ -931,29 +1012,14 @@ de: Video-Hochskalierung
 en: How the movies (boot intro, idle demo, multiplayer briefings) are enlarged to the window. AMD FSR 1: sharper edges and smooth colour edges. Original: the original's plain stretch, softer. Story cutscenes are drawn by the game and stay as they are
 de: Wie die Videos (Intro, Demo im Leerlauf, Multiplayer-Briefings) auf das Fenster vergrößert werden. AMD FSR 1: schärfere Kanten und weiche Farbübergänge. Original: das schlichte Strecken des Originals, weicher. Story-Zwischensequenzen zeichnet das Spiel selbst; sie bleiben, wie sie sind
 
-en: Cutscenes in 4:3
-de: Zwischensequenzen in 4:3
+en: Stretch FMV
+de: FMV strecken
 
-en: Story cutscenes in the original 4:3 shape with black bars at the sides. Off = they fill the window as gameplay does
-de: Story-Zwischensequenzen im originalen 4:3-Format mit schwarzen Balken an den Seiten. Aus = sie füllen das Fenster wie das Spiel
+en: The movies (boot intro, idle demo, multiplayer briefings) stretched to the window. Off = their own 4:3 shape with black bars at the sides. Story cutscenes: Cutscenes in 4:3
+de: Die Videos (Intro, Demo im Leerlauf, Multiplayer-Briefings) auf das Fenster gestreckt. Aus = ihr eigenes 4:3-Format mit schwarzen Balken an den Seiten. Story-Zwischensequenzen: Zwischensequenzen in 4:3
 
-en: Underwater Shimmer
-de: Unterwasserflimmern
-
-en: The shimmering haze round Conker under water, which shows as a band at eye level. Off = a clear view under water
-de: Der flimmernde Dunst um Conker unter Wasser, der als Band auf Augenhöhe erscheint. Aus = klare Sicht unter Wasser
-
-en: Cutscene blur
-de: Zwischensequenz-Unschärfe
-
-en: Camera motion blur
-de: Kamera-Bewegungsunschärfe
-
-en: Blurs the picture during quick camera turns, as a film camera would; slow turns and the middle of the screen stay sharp. Not in the main menu, photo mode or split screen. Costs some GPU time while turning. Off = as the original
-de: Macht das Bild bei schnellen Kameradrehungen unscharf, wie es eine Filmkamera täte; langsame Drehungen und die Bildmitte bleiben scharf. Nicht im Hauptmenü, im Fotomodus oder bei geteiltem Bildschirm. Kostet beim Drehen etwas GPU-Zeit. Aus = wie im Original
-
-en: Motion blur strength
-de: Stärke der Bewegungsunschärfe
+en: Retro
+de: Retro
 
 en: CRT / scanlines
 de: CRT / Scanlines
@@ -1089,23 +1155,29 @@ en: Silence sound while paused
 de: Ton während der Pause stummschalten
 
 ## fixes_tab
-en: Uncensored
-de: Unzensiert
+en: Camera
+de: Kamera
 
-en: Uncensored audio
-de: Unzensierter Ton
+en: Unlocked Camera
+de: Entsperrte Kamera
 
-en: Cutscene voices and songs without the bleeps (decensor patch). Changes when the game is started again
-de: Stimmen und Lieder in Zwischensequenzen ohne die Piepser (Decensor-Patch). Gilt nach einem Neustart des Spiels
+en: Single player: tilt the camera from straight down on Conker to looking up, zoom smoothly with the mouse wheel or D-pad up + right stick, and reset it with the zoom button (right stick click / V). Off: the original camera, where the zoom button switches between near and far
+de: Einzelspieler: Kamera von senkrecht über Conker bis zum Blick nach oben neigen, mit dem Mausrad oder Steuerkreuz oben + rechtem Stick sanft zoomen und mit der Zoom-Taste zurücksetzen (rechter Stick gedrückt / V). Aus: die originale Kamera, bei der die Zoom-Taste zwischen nah und fern wechselt
 
-en: Uncensored text
-de: Unzensierter Text
+en: %%.0f° (%.0f° across)
+de: %%.0f° (%.0f° in der Breite)
 
-en: Subtitles and other text without the censoring (decensor patch). Changes from the next level that loads
-de: Untertitel und anderer Text ohne Zensur (Decensor-Patch). Gilt ab dem nächsten geladenen Level
+en: Field of view
+de: Sichtfeld
 
-en: Needs the decensor patch in a "decensor" folder next to the game (or paths.decensor_dir in settings.ini)
-de: Braucht den Decensor-Patch in einem Ordner "decensor" neben dem Spiel (oder paths.decensor_dir in settings.ini)
+en: Back to the original (50°)
+de: Zurück zum Original (50°)
+
+en: Over-the-Shoulder Camera
+de: Schulterperspektive
+
+en: The camera zoom button (right stick click, V) switches between the normal camera and over the shoulder, with nothing out or the bat / frying pan out; drawing them never changes the view. Over the shoulder with nothing out the camera stays behind Conker and the right stick or mouse turn him. The Unlocked Camera's reset on that button is off
+de: Die Kamera-Zoom-Taste (rechter Stick gedrückt, V) wechselt zwischen der normalen Kamera und der Schulteransicht, ohne Waffe oder mit Schläger / Bratpfanne in der Hand; das Ziehen ändert die Ansicht nie. In der Schulteransicht ohne Waffe bleibt die Kamera hinter Conker, und rechter Stick oder Maus drehen ihn. Das Zurücksetzen der Entsperrten Kamera auf dieser Taste ist aus
 
 en: Cutscenes
 de: Zwischensequenzen
@@ -1125,41 +1197,8 @@ de: Szenen, die das Spiel nicht überspringen lässt, brauchen die gehaltene Üb
 en: The hold-to-skip ring drawn as Conker's curled-up tail
 de: Der Halten-zum-Überspringen-Ring als Conkers eingerollter Schwanz gezeichnet
 
-en: Camera
-de: Kamera
-
-en: Unlocked Camera
-de: Entsperrte Kamera
-
-en: Single player: tilt the camera from straight down on Conker to looking up, zoom smoothly with the mouse wheel or D-pad up + right stick, and reset it with the zoom button (right stick click / V). Off: the original camera, where the zoom button switches between near and far
-de: Einzelspieler: Kamera von senkrecht über Conker bis zum Blick nach oben neigen, mit dem Mausrad oder Steuerkreuz oben + rechtem Stick sanft zoomen und mit der Zoom-Taste zurücksetzen (rechter Stick gedrückt / V). Aus: die originale Kamera, bei der die Zoom-Taste zwischen nah und fern wechselt
-
-en: %%.0f° (%.0f° across)
-de: %%.0f° (%.0f° in der Breite)
-
-en: Field of view
-de: Sichtfeld
-
-en: Back to the original (50°)
-de: Zurück zum Original (50°)
-
-en: Main Menu Speed
-de: Hauptmenü-Tempo
-
-en: Above 60 fps the main menu turns between its boards and zooms into them at the original speed (off: faster, twice as fast at 120)
-de: Über 60 fps dreht sich das Hauptmenü zwischen seinen Tafeln und zoomt mit der Originalgeschwindigkeit hinein (aus: schneller, bei 120 doppelt so schnell)
-
-en: Sub-menu Speed
-de: Untermenü-Tempo
-
-en: Above 60 fps game select and the chapter list fade at the original speed (off: faster, twice as fast at 120)
-de: Über 60 fps blenden Spielauswahl und Kapitelliste mit der Originalgeschwindigkeit ein und aus (aus: schneller, bei 120 doppelt so schnell)
-
-en: Idle Demo
-de: Leerlauf-Demo
-
-en: The demo movie after about 2 minutes on the main menu without a press, as the original (off: it never starts)
-de: Das Demovideo nach etwa 2 Minuten im Hauptmenü ohne Tastendruck, wie im Original (aus: es startet nie)
+en: Main menu
+de: Hauptmenü
 
 en: Skip Intro
 de: Intro überspringen
@@ -1173,11 +1212,26 @@ de: Einlauf überspringen
 en: With Skip Intro: no walk into the bar either, straight to the menu as when the movie is skipped (off: Conker walks in). From the next start
 de: Mit Intro überspringen: auch kein Gang in die Bar, direkt zum Menü wie beim Überspringen des Videos (aus: Conker geht hinein). Ab dem nächsten Start
 
-en: Loading Screen
-de: Ladebildschirm
+en: Idle Demo
+de: Leerlauf-Demo
 
-en: The game's loading screen while a level loads (off: black, then the level fades in). From the next load
-de: Der Ladebildschirm des Spiels beim Laden eines Levels (aus: schwarz, dann blendet das Level ein). Ab dem nächsten Laden
+en: The demo movie after about 2 minutes on the main menu without a press, as the original (off: it never starts)
+de: Das Demovideo nach etwa 2 Minuten im Hauptmenü ohne Tastendruck, wie im Original (aus: es startet nie)
+
+en: Main Menu Speed
+de: Hauptmenü-Tempo
+
+en: Above 60 fps the main menu turns between its boards and zooms into them at the original speed (off: faster, twice as fast at 120)
+de: Über 60 fps dreht sich das Hauptmenü zwischen seinen Tafeln und zoomt mit der Originalgeschwindigkeit hinein (aus: schneller, bei 120 doppelt so schnell)
+
+en: Sub-menu Speed
+de: Untermenü-Tempo
+
+en: Above 60 fps game select and the chapter list fade at the original speed (off: faster, twice as fast at 120)
+de: Über 60 fps blenden Spielauswahl und Kapitelliste mit der Originalgeschwindigkeit ein und aus (aus: schneller, bei 120 doppelt so schnell)
+
+en: Loading
+de: Laden
 
 en: Fast Load
 de: Schnell laden
@@ -1185,11 +1239,29 @@ de: Schnell laden
 en: Loads don't wait for the old music to fade out, so a load from the main menu takes about half a second instead of 3 or more; the music stops at once when a load starts (off: the original wait). From the next load
 de: Das Laden wartet nicht auf das Ausblenden der alten Musik, sodass ein Laden aus dem Hauptmenü etwa eine halbe Sekunde statt 3 oder mehr dauert; die Musik stoppt sofort, wenn ein Ladevorgang beginnt (aus: die originale Wartezeit). Ab dem nächsten Laden
 
-en: Poo Fix
-de: Poo-Korrektur
+en: Loading Screen
+de: Ladebildschirm
 
-en: Under the poo after the Bull fight, the haze is brown to match instead of a blue band. Off = the original. Normal water is never changed. Needs Underwater Shimmer (Picture) on
-de: Unter dem Poo nach dem Bullenkampf ist der Dunst passend braun statt als blaues Band. Aus = Original. Normales Wasser wird nie verändert. Braucht Unterwasserflimmern (Bild) ein
+en: The game's loading screen while a level loads (off: black, then the level fades in). From the next load
+de: Der Ladebildschirm des Spiels beim Laden eines Levels (aus: schwarz, dann blendet das Level ein). Ab dem nächsten Laden
+
+en: Uncensored
+de: Unzensiert
+
+en: Uncensored audio
+de: Unzensierter Ton
+
+en: Cutscene voices and songs without the bleeps (decensor patch). Changes when the game is started again
+de: Stimmen und Lieder in Zwischensequenzen ohne die Piepser (Decensor-Patch). Gilt nach einem Neustart des Spiels
+
+en: Uncensored text
+de: Unzensierter Text
+
+en: Subtitles and other text without the censoring (decensor patch). Changes from the next level that loads
+de: Untertitel und anderer Text ohne Zensur (Decensor-Patch). Gilt ab dem nächsten geladenen Level
+
+en: Needs the decensor patch in a "decensor" folder next to the game (or paths.decensor_dir in settings.ini)
+de: Braucht den Decensor-Patch in einem Ordner "decensor" neben dem Spiel (oder paths.decensor_dir in settings.ini)
 
 en: Above 30 fps tails, ragdolls and cloth move at the original speed (off: faster, 4x as fast at 120)
 de: Über 30 fps bewegen sich Schwänze, Ragdolls und Stoff mit der Originalgeschwindigkeit (aus: schneller, bei 120 viermal so schnell)
@@ -1232,6 +1304,12 @@ de: Leicht
 en: Options that change the game itself. All off by default, as the original; nothing here is kept in your saves
 de: Optionen, die das Spiel selbst verändern. Standardmäßig alle aus, wie im Original; nichts hiervon wird in deinen Spielständen gespeichert
 
+en: Pub Crawl
+de: Kneipentour
+
+en: Walk drunk Conker round the pub instead of the menu's boards: each board's page opens at its door or spot (the closet, the Xbox Live stairs, the toilet, the hall, the fireplace and the window). From the next start
+de: Statt der Menütafeln läuft der betrunkene Conker durch die Kneipe: Die Seite jeder Tafel öffnet sich an ihrer Tür oder Stelle (die Kammer, die Xbox-Live-Treppe, die Toilette, der Flur, der Kamin und das Fenster). Ab dem nächsten Start
+
 en: Melee
 de: Nahkampf
 
@@ -1247,23 +1325,17 @@ de: Nachsichtige Kombo
 en: A bat or frying-pan press made a little too early waits for its moment instead of breaking the combo
 de: Ein etwas zu früher Druck mit Schläger oder Bratpfanne wartet auf seinen Moment, statt die Kombo abzubrechen
 
-en: Fast Weapon Draw
-de: Schnelles Waffenziehen
-
-en: Every weapon comes out and goes away 2.5 times as fast (the bat is in hand in about half a second instead of over a second)
-de: Jede Waffe wird 2,5-mal so schnell gezogen und weggesteckt (der Schläger ist nach etwa einer halben Sekunde statt nach über einer Sekunde in der Hand)
-
-en: Camera Switch
-de: Kamerawechsel
-
-en: The camera zoom button (right stick click, V) switches between the normal camera and over the shoulder, with nothing out or the bat / frying pan out; drawing them never changes the view. Over the shoulder with nothing out the camera stays behind Conker and the right stick or mouse turn him. The Unlocked Camera's reset on that button is off
-de: Die Kamera-Zoom-Taste (rechter Stick gedrückt, V) wechselt zwischen der normalen Kamera und der Schulteransicht, ohne Waffe oder mit Schläger / Bratpfanne in der Hand; das Ziehen ändert die Ansicht nie. In der Schulteransicht ohne Waffe bleibt die Kamera hinter Conker, und rechter Stick oder Maus drehen ihn. Das Zurücksetzen der Entsperrten Kamera auf dieser Taste ist aus
-
 en: Swing While Jumping
 de: Schlagen im Sprung
 
 en: The bat or frying pan swings during a jump too (attack with it out; with Free Swing on, its button takes it out, swings and puts it away in the air). The jump keeps its arc
 de: Schläger oder Bratpfanne schlagen auch im Sprung (Angriff mit gezogener Waffe; ist Freier Schlag an, zieht dessen Taste die Waffe, schlägt und steckt sie in der Luft wieder weg). Der Sprung behält seinen Bogen
+
+en: Fast Weapon Draw
+de: Schnelles Waffenziehen
+
+en: Every weapon comes out and goes away 2.5 times as fast (the bat is in hand in about half a second instead of over a second)
+de: Jede Waffe wird 2,5-mal so schnell gezogen und weggesteckt (der Schläger ist nach etwa einer halben Sekunde statt nach über einer Sekunde in der Hand)
 
 en: Unload Reloaded
 de: Unload Reloaded
@@ -1286,6 +1358,12 @@ de: Zwischensequenz anpassen
 en: The training's weapon scenes match the weapon. Bat: no frying-pan line in the weapon rack scene, and the gargoyle scene starts at the uppercut. Frying Pan: the gargoyle scene goes from his first line straight to the uppercut. From the next cutscene
 de: Die Waffenszenen im Training passen zur Waffe. Schläger: kein Bratpfannen-Satz in der Waffenständer-Szene, und die Gargoyle-Szene beginnt beim Aufwärtshaken. Bratpfanne: Die Gargoyle-Szene springt von seinem ersten Satz direkt zum Aufwärtshaken. Ab der nächsten Zwischensequenz
 
+en: Free Swing
+de: Freier Schlag
+
+en: The controller's Reload button (X) or the keyboard's Attack key (Mouse 1) takes the bat or frying pan out and swings at once; it goes away as soon as the swinging is over. The camera stays free
+de: Die Nachladen-Taste des Controllers (X) oder die Angriff-Taste der Tastatur (Mouse 1) zieht den Schläger oder die Bratpfanne und schlägt sofort zu; die Waffe wird weggesteckt, sobald das Schlagen vorbei ist. Die Kamera bleibt frei
+
 en: Milk Fix
 de: Milch-Korrektur
 
@@ -1297,12 +1375,6 @@ de: Keine Schlüssel-Goblings
 
 en: In the training cave the key hops out after the frying-pan tutorial: no goblins (as the original N64 game). Changes at once until the goblins have come out
 de: In der Trainingshöhle hüpft der Schlüssel nach dem Bratpfannen-Tutorial heraus: keine Goblins (wie im N64-Original). Gilt sofort, solange die Goblins noch nicht herausgekommen sind
-
-en: Free Swing
-de: Freier Schlag
-
-en: The controller's Reload button (X) or the keyboard's Attack key (Mouse 1) takes the bat or frying pan out and swings at once; it goes away as soon as the swinging is over. The camera stays free
-de: Die Nachladen-Taste des Controllers (X) oder die Angriff-Taste der Tastatur (Mouse 1) zieht den Schläger oder die Bratpfanne und schlägt sofort zu; die Waffe wird weggesteckt, sobald das Schlagen vorbei ist. Die Kamera bleibt frei
 
 en: Which texture packs are on, and their order
 de: Welche Texturpakete an sind, und ihre Reihenfolge
@@ -1546,9 +1618,6 @@ de: Maus (Umsehen)
 
 en: Sensitivity left and right
 de: Empfindlichkeit links und rechts
-
-en: Back to the default (100 %)
-de: Zurück zum Standard (100 %)
 
 en: Sensitivity up and down
 de: Empfindlichkeit oben und unten
@@ -2075,6 +2144,10 @@ de: Abtauchen
 
 en: Launch
 de: Starten
+
+## qp_words
+en: Do you want to\nclose the game?
+de: Möchtest du das Spiel\nschließen?
 
 ## settings.c
 en: How the game is shown: windowed (a window), borderless (default; a\nwindow without a frame covering the monitor: instant Alt+Tab) or\nfullscreen (exclusive full screen: the game takes the monitor at its\nown resolution and refresh rate; Alt+Tab takes a moment). F11 or\nAlt+Enter switches between it and a window in the game. Applies at\nonce.
@@ -3299,5 +3372,38 @@ de: Das Disc-Image endet zu früh; es ist vielleicht beschädigt oder unvollstä
 
 
 ## no longer in the code (kept for their translations)
+en: Interact (Pub Menu)
+de: Interagieren (Kneipenmenü)
+
+en: Back to off (0 %: as sharp as Shadows draws them)
+de: Zurück auf Aus (0 %: so scharf, wie Schatten sie zeichnet)
+
+en: Back to off (0 %)
+de: Zurück auf Aus (0 %)
+
+en: Pub Menu
+de: Kneipenmenü
+
+en: Poo Fix
+de: Poo-Korrektur
+
+en: Under the poo after the Bull fight, the haze is brown to match instead of a blue band. Off = the original. Normal water is never changed. Needs Underwater Shimmer (Picture) on
+de: Unter dem Poo nach dem Bullenkampf ist der Dunst passend braun statt als blaues Band. Aus = Original. Normales Wasser wird nie verändert. Braucht Unterwasserflimmern (Bild) ein
+
+en: Camera Switch
+de: Kamerawechsel
+
+en: Chapters
+de: Kapitel
+
+en: Game 1
+de: Spiel 1
+
+en: Game 2
+de: Spiel 2
+
+en: Game 3
+de: Spiel 3
+
 en: On a picture wider than 4:3: the HUD, speech bubbles and on-screen texts in their original shape instead of stretched to the picture's width
 de: Bei einem Bild breiter als 4:3: HUD, Sprechblasen und Bildschirmtexte in ihrer ursprünglichen Form, statt auf die Breite des Bildes gestreckt

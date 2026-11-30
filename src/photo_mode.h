@@ -107,6 +107,11 @@ int overlay_pad_menu(void);
  * Report Bug, Quit; not the console or the photo panel): the game's pause
  * (Start) is kept from it, keys and pad (to-do 181). Any thread. */
 int overlay_blocks_pause(void);
+/* Start in the Pub Menu's walk (to-do 296): the quit question. Game thread. */
+void overlay_pub_quit(void);
+/* The last press or move was a controller's (the menus' mouse pointer's rule), for
+ * the Pub Menu's Interact prompt; RECOMP_PUB_PROMPT_PAD=1 / 0 forces it. Any thread. */
+int overlay_pad_last(void);
 /* The pause key (P, the F2 checkbox), for the game thread: nonzero while a
  * pause is wanted (not the debug choice old_pause, which holds the flip
  * instead), *age_ms since it was asked; refused clears it (not here). */
