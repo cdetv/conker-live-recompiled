@@ -31,7 +31,7 @@
  *     milk (src/milk_glass.c) and written as MILK_GLASS_OUT (to-do 45).
  * Built in: the frying pan (feature "pan", to-do 44), the Pub Menu's peeing
  * (feature "pee", to-do 296: seven RockSolid / Singleplayer files), the Bat mode cheat's
- * bat (feature "bat", to-do 60: 31 HauntedHouse files) and the lip timelines of
+ * bat (feature "bat", to-do 60: 32 HauntedHouse files with the aim's sight, to-do 317) and the lip timelines of
  * the 43 packages that hold them (feature "voice", to-do 216). Developer
  * switch RECOMP_CARVE_RECIPES=<file> adds
  * lines (feature "dev" there or not, they always count as wanted).
@@ -125,6 +125,10 @@ static const char s_builtin[] =
     "aid\\texture\\shared_background\\ConkerBat\\default.rba\n"
     BAT("xmldata\\mpControl\\singleplayer\\bat\\default.xmldata.bin")
     BAT("xmldata\\mpCamera\\singleplayer\\bat\\default.xmldata.bin")
+    /* The aim view's sight (left trigger while flying, to-do 317): loaded
+     * loose on the first aim outside the mansion; missing, it was drawn as a
+     * white full-screen overlay. */
+    BAT("texture\\globaleffects\\sights\\batRing\\default.rba")
     BATANIM("batattack") BATANIM("batdead") BATANIM("batfirefly") BATANIM("batflying")
     BATANIM("bathang") BATANIM("batpoint") BATANIM("batrelease") BATANIM("batrelease1")
     BATANIM("batshrug") BATANIM("batswoop") BATANIM("Fall") BATANIM("Hit")
