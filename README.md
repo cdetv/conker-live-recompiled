@@ -425,8 +425,9 @@ On a wide screen, cutscenes fill it like the rest of the game, or turn on
 
 ### Cheats
 
-Eighteen cheats, from God mode and infinite oxygen to Moon Jump, Big Head,
-walking on water, and Conker as a tiny mouse or a big bear. How to get them?
+Nineteen cheats, from God mode and infinite oxygen to Moon Jump, Big Head,
+walking on water, Conker as a tiny mouse or a big bear, and Vampire Rat: Conker
+as Count Batula's bat in any level. How to get them?
 
 > You know that fire imp? Actually, you'll find that he's, uh, context
 > sensitive. And, eh, well, actually... You hold this button, and it makes

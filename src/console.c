@@ -3053,7 +3053,7 @@ static const Command s_commands[] = {
     { "inflives", "[on|off]", "Infinite lives", cmd_cheat },
     { "mpunlocks", "[on|off]", "Multiplayer unlocks", cmd_cheat },
     { "glass", "[on|off]", "Glass Squirrel", cmd_cheat },
-    { "bullettime", "[on|off]", "Bullet time (then B or its controller chord)", cmd_cheat },
+    { "bullettime", "[on|off]", "Bullet time (then T or its controller chord)", cmd_cheat },
     { "moonjump", "[on|off]", "Moon Jump", cmd_cheat },
     { "superspeed", "[on|off]", "Super Speed", cmd_cheat },
     { "bighead", "[on|off]", "Big Head", cmd_cheat },
@@ -3062,6 +3062,7 @@ static const Command s_commands[] = {
     { "diveanywhere", "[on|off]", "Dive Anywhere (dives in any water)", cmd_cheat },
     { "mouse", "[on|off]", "Conker the Mouse (half size, higher voice)", cmd_cheat },
     { "bear", "[on|off]", "Conker the Bear (twice the size, lower voice)", cmd_cheat },
+    { "batmode", "[on|off]", "Vampire Rat (then B or its controller chord: the bat from Count Batula and back)", cmd_cheat },
     { "wireframe", "[models|all|off]", "draws characters and objects, or everything, as lines",
       cmd_wireframe },
     { "hud", "[stretched|4:3] | area <0-100> | bubbles <stretched|4:3> | pause <stretched|4:3> "

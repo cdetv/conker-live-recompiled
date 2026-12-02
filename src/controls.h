@@ -46,11 +46,11 @@ extern "C" {
  * PHOTO_MENU the Debug menu with --debug, to-do 14, and later the cheat menu,
  * SPEC 10.3: shown in F3 only with --debug for now); the rest only in photo
  * mode. Every row up to PHOTO_ANYWHERE_LAST works everywhere (PHOTO_NOCLIP
- * and PHOTO_MARK with --debug; PHOTO_BULLET while its cheat is on). Hide HUD had a key here
- * too (hud_key, to-do 152) until to-do 188 left it to F2's checkbox. */
+ * and PHOTO_MARK with --debug; PHOTO_BULLET and PHOTO_BAT while their cheat is on). Hide HUD
+ * had a key here too (hud_key, to-do 152) until to-do 188 left it to F2's checkbox. */
 enum {
     PHOTO_TOGGLE, PHOTO_PAUSE, PHOTO_REPORT, PHOTO_MENU, PHOTO_NOCLIP,
-    PHOTO_BULLET, PHOTO_MARK,
+    PHOTO_BULLET, PHOTO_BAT, PHOTO_MARK,
     PHOTO_FORWARD, PHOTO_BACK, PHOTO_LEFT, PHOTO_RIGHT, PHOTO_UP, PHOTO_DOWN,
     PHOTO_ROLL_LEFT, PHOTO_ROLL_RIGHT, PHOTO_SLOW, PHOTO_FAST,
     PHOTO_ZOOM_IN, PHOTO_ZOOM_OUT, PHOTO_TAKE, PHOTO_LEAVE, PHOTO_RESET,

@@ -150,7 +150,7 @@ only, except Multiplayer unlocks.
 | `inflives` | Infinite lives | Losing a life doesn't lower the count. |
 | `mpunlocks` | Multiplayer unlocks | Potty Mouth, Flame Fire and Purple Streak available; your real profile is not changed. |
 | `glass` | Glass Squirrel | One hit and Conker dies. God mode wins if both are on. |
-| `bullettime` | Bullet time | Then B (or its controller chord, both sticks clicked by default) switches slow motion on and off. |
+| `bullettime` | Bullet time | Then T (or its controller chord, both sticks clicked by default) switches slow motion on and off. |
 | `moonjump` | Moon Jump | A third of the gravity in the air: jumps go about 2.5 times as high and float down; falls don't hurt. |
 | `superspeed` | Super Speed | Conker covers twice the distance walking, running and in the air. |
 | `bighead` | Big Head | Conker's head drawn twice as big. |
@@ -159,6 +159,7 @@ only, except Multiplayer unlocks.
 | `diveanywhere` | Dive Anywhere | Conker can dive in any water, also before he has learnt to dive. |
 | `mouse` | Conker the Mouse | Conker at half his size, his voice higher; turns Conker the Bear off. |
 | `bear` | Conker the Bear | Conker at twice his size, his voice lower; turns Conker the Mouse off. |
+| `batmode` | Vampire Rat | Then B (or its controller chord, Back + Y by default) turns Conker into the bat from Count Batula and back, in any level; the bat flies with Count Batula's controls. Turning back in mid-air drops Conker from there. Conker again for cutscenes, and at once (in mid-air too) when it goes off. |
 
 ### The game and the picture
 

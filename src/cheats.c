@@ -43,7 +43,7 @@ static const Cheat s_cheats[CHEAT_COUNT] = {
       "what was earned.", "mpunlocks", 0x6931E29F83B0DACAull },
     { "Glass Squirrel", "One hit and Conker dies (a life lost, as any death). "
       "God mode wins when both are on.", "glass", 0x1FFDFA46D98A9796ull },
-    { "Bullet time", "B (F3 > Photo mode) or its controller chord (both sticks clicked "
+    { "Bullet time", "T (F3 > Shortcuts) or its controller chord (both sticks clicked "
       "unless changed in F3 > Slots > Chords) switch slow motion on and off; the sound "
       "stays at normal speed.", "bullettime",
       0x538C0F4EB77B41A2ull },
@@ -62,6 +62,10 @@ static const Cheat s_cheats[CHEAT_COUNT] = {
       "goes off.", "mouse", 0xD8A32F55E6D41C39ull },
     { "Conker the Bear", "Conker at twice his size, his voice lower. Conker the Mouse "
       "goes off.", "bear", 0x153534EA0CE8E196ull },
+    { "Vampire Rat", "B (F3 > Shortcuts) or its controller chord (Back + Y unless changed in "
+      "F3 > Slots > Chords) turn Conker into the bat from Count Batula and back, in any "
+      "level. Cutscenes turn him back for a while.",
+      "batmode", 0x101C2EE6A9C47433ull },
 };
 
 #define WORD_MASTER 0x8F33F9C767D23E0Dull

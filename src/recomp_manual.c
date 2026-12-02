@@ -60,6 +60,9 @@
 int overlay_cheat_keys_free(void);
 int conker_CheatScreen(void);
 static void cheats_frame(void);
+static void batmode_frame(void);       /* to-do 60 */
+void conker_BatToggle(void);
+static void bat_char_removed(uint32_t c);
 static void options_row_press(void);
 static int options_row_hidden(void);
 static uint32_t options_row_text(void);
@@ -1520,8 +1523,10 @@ void sub_0055220F_enter(void)
         xact_trk_line("setup", MEM32(g_esp + 8));
 }
 
+static void snd_stream_start(uint32_t trk);    /* Bat mode's sounds (to-do 60) */
 void sub_0055253F_enter(void)
 {
+    snd_stream_start(g_esi);
     if (xact_log_on())
         xact_trk_line("stream start", g_esi);
 }
@@ -1695,6 +1700,36 @@ static int snd_channel_of_bank(uint32_t wb)
         n = MEM32(n + 4);
     }
     return -1;
+}
+
+/* The same list: an XACT wave bank's file name without folder and ".xwb"
+ * ("sfx_speech_eng"), lower case; "" when it is not among them. */
+static const char *snd_bank_file(uint32_t wb, char *out, size_t n)
+{
+    uint32_t l = MEM32(0x0084B8F0u);
+    int guard = 0;
+    out[0] = 0;
+    while (xact_va_ok(l) && guard++ < 256) {
+        if (MEM32(l + 0x20) == wb) {
+            uint32_t bank = MEM32(l + 0x14), p = xact_va_ok(bank) ? MEM32(bank + 4) : 0;
+            size_t k = 0;
+            uint8_t c;
+            for (int i = 0; xact_va_ok(p) && i < 96 && (c = MEM8(p + (uint32_t)i)) != 0; i++) {
+                if (c == '\\' || c == '/') {
+                    k = 0;
+                    continue;
+                }
+                if (k < n - 1)
+                    out[k++] = (char)(c >= 'A' && c <= 'Z' ? c + 32 : c);
+            }
+            out[k] = 0;
+            if (strchr(out, '.'))
+                *strchr(out, '.') = 0;
+            break;
+        }
+        l = MEM32(l + 4);
+    }
+    return out;
 }
 
 /* The voices seen: wrapper -> the sound and track that last set its volume
@@ -5292,6 +5327,18 @@ static int phys30_log_on(void)
     return dev_log(DLOG_PHYS30);
 }
 
+/* A late frame at 60+ ticks instead of restarting every tail (to-do 308);
+ * RECOMP_PHYS30_LATE=0 = before. */
+static int p30_late_fix_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_PHYS30_LATE");
+        on = !(e && *e == '0');
+    }
+    return on;
+}
+
 /* Once a frame (the first sim call of a frame): advance the 30 Hz clock. */
 static void p30_frame(void)
 {
@@ -5302,7 +5349,14 @@ static void p30_frame(void)
         return;
     s_p30.fc = fc;
     step = MEMF(0x007FA24Cu);
-    if (!phys30_on() || !(step > 0.0f && step < 0.999f)) {
+    /* A step of a whole 30 fps frame or more is the game at 30 (pass the
+     * calls through), or at 60 and above (interval 1) a frame that ran late:
+     * that one stays on the 30 Hz clock as a tick (to-do 308). It used to
+     * switch this off for the frame, and switching back on started every
+     * tail afresh: frozen for two ticks, then a jump at each dropped frame. */
+    if (!phys30_on() || !(step > 0.0f)
+        || (!(step < 0.999f) && (MEM8(0x006C0268u) != 1u || !s_p30.active
+                                 || !p30_late_fix_on()))) {
         if (s_p30.active)
             s_p30.gen++;               /* snapshots stale from here */
         s_p30.active = 0;
@@ -5479,10 +5533,29 @@ static void p30_log_motion(p30_slot *s, uint32_t c, uint32_t bones)
         }
         tip = j;
     }
-    if (phys30_log_on() >= 2 && tip >= 0)  /* the last sim joint, every call */
+    if (phys30_log_on() >= 2 && tip >= 0) {  /* the last sim joint, every call */
+        char wl[512];
+        int len = 0;
         fprintf(stderr, "[P30TIP] t=%ld f%u tip %d: %.2f %.2f %.2f pos %.1f %.1f %.1f\n",
                 attach_ms(), s_p30.fc, tip, s->seen[tip][0], s->seen[tip][1],
                 s->seen[tip][2], MEMF(c + 0x78u), MEMF(c + 0x7Cu), MEMF(c + 0x80u));
+        /* [P30W] (to-do 308): this frame's clock and every sim joint as drawn,
+         * in the world: ref joint, position, scale of its first row. */
+        wl[0] = 0;
+        for (j = 0; j < s->n && len < 440; j++) {
+            const float *m = p30_bone(bones, j);
+            if (!s->w[j])
+                continue;
+            if (!len && s->ref[j] >= 0) {  /* the first one's ancestor, once */
+                const float *a = p30_bone(bones, s->ref[j]);
+                len += sprintf(wl + len, " ref%d %.1f %.1f %.1f", s->ref[j], a[12], a[13], a[14]);
+            }
+            len += sprintf(wl + len, " j%d<%d %.1f %.1f %.1f s%.3f", j, s->ref[j], m[12], m[13],
+                           m[14], sqrtf(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]));
+        }
+        fprintf(stderr, "[P30W] t=%ld f%u tick %d r %.3f step %.3f%s\n", attach_ms(), s_p30.fc,
+                s_p30.tick, s_p30.r, MEMF(0x007FA24Cu), wl);
+    }
     now = attach_ms();
     if (now - s_p30.log_ms >= 2000) {
         fprintf(stderr, "[PHYS30] t=%ld player sim joints %d: movement %.1f units/s,"
@@ -9585,6 +9658,7 @@ void sub_0007F4D0_enter(void)
 void sub_002F50C0_enter(void)
 {
     uint32_t c = MEM32(g_esp + 4), base = MEM32(0x0084A5F8u);
+    bat_char_removed(c);                /* to-do 60 */
     if (!model_log_on())
         return;
     fprintf(stderr, "[MDESTROY] t=%ld char %08X idx %d type %08X mode %u\n", attach_ms(),
@@ -11948,6 +12022,104 @@ static int framestep_log_on(void)
     return on;
 }
 
+/* Late frames (to-do 308, GitHub #27: Conker's tail jitters above 30 fps).
+ * At 60 and above the game counts a frame's time in whole vblanks of the
+ * clock. While it holds the frame rate every frame starts on a vblank and
+ * that is exact; when it can't (a 120 cap on a PC doing ~100), frames run
+ * back to back, ~10.5 ms each, but each counts the vblanks that happened to
+ * pass: 1 (8.3 ms) or 2 (16.7 ms), so a quarter of the frames moved the game
+ * twice as far as the others in the same time. Everything stuttered; the
+ * swinging tail showed it most. Each frame's start is taken here (once a
+ * frame, frame_timer_update's entry, QPC), and the real time between two
+ * starts in vblanks is that frame's length. While the game holds the rate
+ * (the last LATE_CLEAN frames each counted exactly one vblank) it keeps the
+ * whole counts, the same as before (exact; the start times wobble a little
+ * because the frame doesn't begin right at the vblank); otherwise each frame
+ * gets its real length (sub_00378620_enter, clamped to the counted vblanks
+ * +- 1), so game time follows real time frame by frame; real time the whole
+ * counts left out (frames a hair over one vblank) is paid in once it passes
+ * half a vblank (late_frame_vblanks). Only with interval 1 (60 fps and
+ * above; 30 keeps the game's own count).
+ * RECOMP_LATE_FRAME_FIX=0 = the counted vblanks. */
+#define LATE_CLEAN 30
+static struct {
+    LARGE_INTEGER freq;
+    long long t_prev;
+    int rate_prev, valid;
+    unsigned clean;                    /* frames in a row with one vblank */
+    float vb;                          /* this frame's vblanks, real time */
+    float debt;                        /* real - used vblanks, paid in */
+    unsigned n_real, n_whole;          /* log ([FSTEP] with RECOMP_FRAMESTEP_LOG) */
+    double acc_frac;                   /* the ticks' fraction carried */
+} s_late;
+
+static int late_frame_fix_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_LATE_FRAME_FIX");
+        on = !(e && *e == '0');
+    }
+    return on;
+}
+
+static void late_frame_start(void)
+{
+    LARGE_INTEGER now;
+
+    if (!s_late.freq.QuadPart)
+        QueryPerformanceFrequency(&s_late.freq);
+    QueryPerformanceCounter(&now);
+    s_late.valid = s_late.t_prev && s_late.rate_prev == g_vblank_rate
+                && now.QuadPart > s_late.t_prev;
+    s_late.vb = s_late.valid ? (float)((double)(now.QuadPart - s_late.t_prev) * g_vblank_rate
+                                       / (double)s_late.freq.QuadPart) : 0.0f;
+    s_late.t_prev = now.QuadPart;
+    s_late.rate_prev = g_vblank_rate;
+}
+
+/* This frame's vblanks for the clock's results: the counted ones while the
+ * game holds the rate, else the frame's real length (see s_late). */
+static float late_frame_vblanks(uint32_t vb)
+{
+    float e, pay;
+    s_late.clean = vb == 1u ? (s_late.clean < 1000u ? s_late.clean + 1u : 1000u) : 0u;
+    if (!late_frame_fix_on() || !s_late.valid || MEM8(0x006C0268u) != 1u || !vb) {
+        s_late.debt = 0.0f;
+        s_late.n_whole++;
+        return (float)vb;
+    }
+    if (s_late.clean >= LATE_CLEAN) {
+        e = (float)vb;
+        s_late.n_whole++;
+    } else {
+        e = s_late.vb;
+        if (e > (float)vb + 1.0f)
+            e = (float)vb + 1.0f;
+        if (e < (float)vb - 1.0f)
+            e = (float)vb - 1.0f;
+        if (e < 0.05f)
+            e = 0.05f;
+        s_late.n_real++;
+    }
+    /* Real time not yet given to the game (whole vblanks for frames a little
+     * longer than one, near the cap: the game's own count caught that up with
+     * a double step at the next miss, which now gets its real length): beyond
+     * half a vblank the excess is paid in, at most 15 % of a frame each, so
+     * game time keeps up with real time. Within it nothing changes (a frame
+     * that holds the rate keeps its whole vblank). */
+    s_late.debt += s_late.vb - e;
+    if (s_late.debt > 4.0f || s_late.debt < -4.0f)
+        s_late.debt = 0.0f;            /* a stall or a clock change: start over */
+    pay = s_late.debt > 0.5f ? s_late.debt - 0.5f : s_late.debt < -0.5f ? s_late.debt + 0.5f : 0.0f;
+    if (pay > 0.15f * e)
+        pay = 0.15f * e;
+    if (pay < -0.15f * e)
+        pay = -0.15f * e;
+    s_late.debt -= pay;
+    return e + pay;
+}
+
 /* 30 (original), 60, or above (90-1000; "uncapped" = 1000). */
 static int frame_rate(void)
 {
@@ -13050,7 +13222,10 @@ static int story_bat(int set)
         return set;
     if (MEM8(chr + 0x1B5u) == 10u)
         return CONTROLS_BAT_AIR;
-    if (MEM32(0x007FA1F8u) == 0x3Cu && MEM32(chr + 0x68u) == BAT_MODEL)
+    /* Bat mode (to-do 60) makes him the bat in any level: its movement kind
+     * 0x15 says so there. */
+    if (MEM32(chr + 0x68u) == BAT_MODEL
+        && (MEM32(0x007FA1F8u) == 0x3Cu || MEM32(chr + 0x64u) == 0x15u))
         return CONTROLS_BAT_GROUND;
     return set;
 }
@@ -14304,6 +14479,8 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
             conker_SetNoclip(!conker_Noclip());
         if (fired & CHORD_FN_BIT(CHORD_BULLET))
             conker_BulletToggle();
+        if (fired & CHORD_FN_BIT(CHORD_BAT))
+            conker_BatToggle();
         st->Gamepad.wButtons &= (WORD)~(used & 0xFFu);
         if (used & CHORD_A)
             a[XBOX_BUTTON_A] = 0;
@@ -14961,6 +15138,7 @@ void sub_002A7B60_enter(void)
     vsh_scan_poll();
     precompile_poll();                  /* --precompile-shaders only */
     controls_poll();
+    batmode_frame();                    /* to-do 60: before world_update, after the last draw */
     photo_frame_begin();
     if (g_asked_interval) {
         int rate = clock_rate();
@@ -14980,10 +15158,13 @@ void sub_002A7B60_enter(void)
     }
     /* Above 60: keep what frame_timer_update starts from, to redo its
      * results (sub_00378620_enter). Not in its reset frames (the step is
-     * fixed at 1.0 there) or with the game's own divider. */
+     * fixed at 1.0 there) or with the game's own divider. At 60 too for late
+     * frames (to-do 308, s_late): the same results from whole vblanks. */
+    late_frame_start();
     timescale_frame();
-    s_ft.armed = (g_vblank_rate > 60 || s_ts_now != 100) && !MEM8(0x007FA23Cu)
-              && !MEM32(0x008758BCu) && !MEM8(0x007FA204u);
+    s_ft.armed = (g_vblank_rate > 60 || s_ts_now != 100
+                  || (late_frame_fix_on() && MEM8(0x006C0268u) == 1u))
+              && !MEM8(0x007FA23Cu) && !MEM32(0x008758BCu) && !MEM8(0x007FA204u);
     s_ft.dt_even = frame_dt_fix_on() && !MEM8(0x007FA23Cu)
                 && !MEM32(0x008758BCu) && !MEM8(0x007FA204u);
     if (s_ft.armed) {
@@ -15013,11 +15194,14 @@ void sub_002A7B60_enter(void)
         return;
     fprintf(stderr, "[FSTEP] t=%ld %u frames (%.1f/s), interval %u, missed 0:%u 1:%u"
             " 2:%u 3+:%u, step %.3f, dt %.1f ms, vblanks %.1f/s, game time per wall"
-            " second: step %.2f s, dt %.2f s\n", now, frames,
+            " second: step %.2f s, dt %.2f s; late frame fix %s: whole vblanks %u, real length %u\n",
+            now, frames,
             frames * 1000.0 / (now - t0), MEM8(0x006C0268u), missed[0], missed[1],
             missed[2], missed[3],
             step / frames, dt * 1000.0 / frames, (vb - vb0) * 1000.0 / (now - t0),
-            step / 30.0 * 1000.0 / (now - t0), dt * 1000.0 / (now - t0));
+            step / 30.0 * 1000.0 / (now - t0), dt * 1000.0 / (now - t0),
+            late_frame_fix_on() ? "on" : "off", s_late.n_whole, s_late.n_real);
+    s_late.n_whole = s_late.n_real = 0;
     t0 = now;
     vb0 = vb;
     frames = 0;
@@ -15037,9 +15221,9 @@ void sub_002A7B60_enter(void)
  * what is derived from them (ms, us, 1 / dt, the two running sums), with
  * the timescale. Multiplayer's own way (frame_timer_update there takes dt
  * from the vblanks), and the story's too with the frame time fix below. */
-static void ft_dt_from_vblanks(uint32_t vb)
+static void ft_dt_from_vblanks(float vb)
 {
-    float ft = (float)vb * (float)s_ts_now * 0.01f / (float)g_vblank_rate, dt;
+    float ft = vb * (float)s_ts_now * 0.01f / (float)g_vblank_rate, dt;
     float old_ft = MEMF(0x007FA218u), old_dt = MEMF(0x007FA21Cu);
     int32_t us;
 
@@ -15071,7 +15255,7 @@ void sub_00378620_enter(void)
 {
     uint32_t vb, ticks;
     uint16_t half;
-    float step, inv, avg;
+    float step, inv, avg, vbf;
     int i, dt_even = s_ft.dt_even;
 
     s_game_tid = GetCurrentThreadId();
@@ -15085,12 +15269,18 @@ void sub_00378620_enter(void)
     }
     s_ft.armed = 0;
     vb = MEM32(FT_TICKS);              /* vblanks at g_vblank_rate */
+    vbf = late_frame_vblanks(vb);      /* a late frame's real length (to-do 308) */
     /* Timescale (to-do 21): the same with a slower or faster clock; carried in
-     * hundredths of a tick x rate. */
-    s_ft.acc += vb * 60u * (unsigned)s_ts_now;
+     * hundredths of a tick x rate (a late frame's fraction carried on). */
+    {
+        double x = (double)vbf * 60.0 * (double)s_ts_now + s_late.acc_frac;
+        unsigned whole = (unsigned)x;
+        s_late.acc_frac = x - (double)whole;
+        s_ft.acc += whole;
+    }
     ticks = s_ft.acc / ((unsigned)g_vblank_rate * 100u);
     s_ft.acc -= ticks * (unsigned)g_vblank_rate * 100u;
-    step = (float)vb * 30.0f * (float)s_ts_now * 0.01f / (float)g_vblank_rate;
+    step = vbf * 30.0f * (float)s_ts_now * 0.01f / (float)g_vblank_rate;
     if (s_ts_now != 100 && !MEM8(0x007819D5u) && !dt_even) {
         /* The story's dt is the real time since the last frame: everything timed
          * in seconds. Multiplayer's is worked out from the vblanks below. */
@@ -15130,7 +15320,7 @@ void sub_00378620_enter(void)
          * 15 at 30, everything timed in seconds ran double). Same formula
          * with this clock's vblank. The story too with the frame time fix
          * (frame_dt_fix_on). */
-        ft_dt_from_vblanks(vb);
+        ft_dt_from_vblanks(vbf);
     MEM32(FT_TOTAL) = s_ft.total + ticks;
     MEM32(0x007FA240u) = (uint32_t)((int32_t)MEM32(FT_TOTAL) % 30);
     MEMF(0x007FA248u) = inv;
@@ -18602,6 +18792,7 @@ int conker_CheatScreen(void)
 #define CUE_CHEAT_ONCE 0x1DDu           /* slabguy5: its wave loops, stopped after one pass */
 #define CUE_ONCE_MS    2450u           /* 106494 bytes, 16-bit mono 22050 Hz = 2.41 s */
 #define CUE_CHEAT_MICE 0x081u           /* mice: hd_sfx.xwb ("sfx"), which levels register, not the main menu */
+#define CUE_CHEAT_BAT  0x841u           /* conkthebat: cut_spooky's wave 2, 21.70-25.15 s of it (s_code_bat) */
 static const uint16_t s_code_cues[CHEAT_COUNT + 2] = {
     CUE_CHEAT_GOD,  /* God mode: tntg */
     CUE_CHEAT_WAR,  /* No reload: war_conker_gunout */
@@ -18621,7 +18812,8 @@ static const uint16_t s_code_cues[CHEAT_COUNT + 2] = {
     0x402,          /* Dive Anywhere: conkdino11 */
     CUE_CHEAT_MICE, /* Conker the Mouse: mice (sfx wave 77, as recorded: s_unpitch; user 2026-11-14) */
     0x3FE,          /* Conker the Bear: conkdino7 (the speech bank's; user 2026-11-14) */
-    0x893,          /* every cheat (master code): mogreenstuff */
+    CUE_CHEAT_BAT,  /* Bat mode: conkthebat 21.70-25.15 s (cut_spooky; user 2026-12-01) */
+    0x893,        /* every cheat (master code): mogreenstuff */
     0x880,          /* the cheat menu (unlock word, Konami code): conkmocash5 */
 };
 /* Code sounds whose wave bank the main menu doesn't register: loaded ahead
@@ -18629,6 +18821,7 @@ static const uint16_t s_code_cues[CHEAT_COUNT + 2] = {
 static const struct { uint16_t cue; uint8_t bank; const char *what; } s_banked[] = {
     { CUE_CHEAT_WAR,  SOUND_BANK_ITSWAR, "It's War's" },
     { CUE_CHEAT_MICE, SOUND_BANK_SFX,    "the sfx" },
+    { CUE_CHEAT_BAT,  SOUND_BANK_CUT_SPOOKY, "cut_spooky" },
 };
 #define BANKED_N ((int)(sizeof(s_banked) / sizeof(s_banked[0])))
 static int s_banked_pending[BANKED_N];  /* a code's sound waits for its bank */
@@ -18972,7 +19165,7 @@ static void unpitch_find(void)
 }
 
 /* A cheat sound: as recorded when it is in s_unpitch. Returns cheat_cue's. */
-static int cheat_cue_play(uint32_t cue)
+static int cue_play_raw(uint32_t cue)
 {
     for (int i = 0; i < UNPITCH_N; i++)
         if (s_unpitch[i].cue == cue) {
@@ -18983,6 +19176,429 @@ static int cheat_cue_play(uint32_t cue)
             }
         }
     return cheat_cue(cue);
+}
+
+/* ---- Bat mode's sounds (to-do 60; the user's picks 2026-12-01) ----
+ *
+ * The code: conkthebat (cut_speech's cue 0x841, the Count Batula scene's
+ * track: cut_spooky wave 2, 95 s, 16-bit mono 44,100 Hz) from 21.70 to
+ * 25.15 s. Into the bat: wacky30 (sfx wave 648), and 0.2 s after it starts
+ * one of crit1c, crit1e, crit1f (sfx waves 74, 76, 636) or, a third as
+ * likely, conkbat1 (sfx_speech_eng 288). Back to Conker: wacky30, then one of
+ * stopthat, conkbits14, conkvx4, conkbits18 (its 1.90-3.00 s) or, a third as
+ * likely, conkhang1 / conkhang2 (sfx_speech_eng 385, 239, 421, 242, 303,
+ * 304). Turned back in mid-air and hurt by the fall: conkmisc3 (348) as he
+ * gets up, one time in four. A fan dump's file number is the wave's index + 1
+ * (docs/cheat-sounds.md); none of these sound records carries a pitch.
+ *
+ * Part of a wave: XACT plays whole waves, but a streamed one is read by its
+ * track (one per playing sound, 0x74xxxxxx heap) from +0x64 (the wave's
+ * offset in the bank's data) for +0x68 bytes: the stream start 0x0055253F
+ * turns them into the read position +0x48 ([[+0x74]+0x18]+0x20, the data's
+ * file offset, + +0x64) and the bytes left +0x44 (+0x50 = 0: no loop region;
+ * +0x56 = the wave's index). Moved there for our sound only (the start
+ * rounded to the bank's alignment [[+0x74]+0x1C]+0x20), the stream reads
+ * that part and ends after it; the game's own plays of the wave are
+ * untouched. A sound is ours when we armed it right before its cue and its
+ * track's bank, wave and length match. A part that wasn't cut (another copy
+ * of the game) is stopped after its length: the code sound's track would run
+ * on for 95 s.
+ *
+ * Conker's lines move his mouth (the user asked for lip sync): the game
+ * lip-syncs only cutscene lines (timelines from the packages, conker-notes
+ * "Faces and mouths"), so ours come from the line's loudness. At the stream
+ * start its wave is read from the game folder (the same bytes the track
+ * reads) and cut in 25 ms steps, each a mouth shape: quiet = closed, hissy =
+ * EEE, loud = AAA, in between OOO or EEE by brightness (zero crossings). Each
+ * frame the shape due goes to the game's lip-sync call 0x0030F4D0 (ecx = the
+ * character, eax = blend frames, [esp+4] = expression; a shape is held until
+ * the next; 0 at the end lets his face go back after 20 frames). Conker's
+ * expressions (table [0x00743010] slot 0, 10 bytes each, +2 the mouth): 4
+ * closed, 5 EEE, 6 AAA, 7 FFF, 8 OOO, 9 MMM, all with his usual eyes. The
+ * bat's type isn't in the list of characters with faces ([0x00742F98]), so
+ * conkbat1 moves no mouth. RECOMP_BAT_LIPS=0 = no lip sync; =2 also logs each
+ * shape. */
+typedef struct {
+    uint16_t cue;               /* the sound table's number (_work\research\cues_all.tsv) */
+    const char *bank;           /* a streamed wave's bank file, no .xwb; NULL = not looked for */
+    uint16_t wave;              /* its index there (the fan dump's file number - 1) */
+    uint32_t len;               /* its bytes: another copy of the game is left alone */
+    uint32_t bps;               /* bytes a second (16-bit mono) */
+    uint16_t from_ms, to_ms;    /* the part played; 0, 0 = all of it */
+    uint8_t weight;             /* how often a random pick takes it */
+    uint8_t voice;              /* Conker's voice: his mouth moves with it */
+    const char *name;
+} SndPart;
+
+static const SndPart s_code_bat = {
+    CUE_CHEAT_BAT, "cut_spooky", 2, 8402702u, 88200u, 21700, 25150, 1, 0, "conkthebat" };
+static const SndPart s_bat_wacky = { 0x05C, NULL, 0, 0, 0, 0, 0, 1, 0, "wacky30" };
+static const SndPart s_bat_into[] = {
+    { 0x074, NULL, 0, 0, 0, 0, 0, 3, 0, "crit1c" },
+    { 0x076, NULL, 0, 0, 0, 0, 0, 3, 0, "crit1e" },
+    { 0x077, NULL, 0, 0, 0, 0, 0, 3, 0, "crit1f" },
+    { 0x1FE, NULL, 0, 0, 0, 0, 0, 1, 0, "conkbat1" },     /* said as the bat: no mouth */
+};
+static const SndPart s_bat_back[] = {
+    { 0x103, "sfx_speech_eng", 385,  21120u, 44100u, 0,    0,    3, 1, "stopthat" },
+    { 0x396, "sfx_speech_eng", 239,  40766u, 44100u, 0,    0,    3, 1, "conkbits14" },
+    { 0x0D6, "sfx_speech_eng", 421,  46504u, 44100u, 0,    0,    3, 1, "conkvx4" },
+    { 0x399, "sfx_speech_eng", 242, 178688u, 44100u, 1900, 3000, 3, 1, "conkbits18" },
+    { 0x1D0, "sfx_speech_eng", 303, 101376u, 44100u, 0,    0,    1, 1, "conkhang1" },
+    { 0x1D1, "sfx_speech_eng", 304,  57344u, 44100u, 0,    0,    1, 1, "conkhang2" },
+};
+static const SndPart s_bat_land = {
+    0x178, "sfx_speech_eng", 348, 66622u, 44100u, 0, 0, 1, 1, "conkmisc3" };
+#define BAT_VOICE_AFTER_MS 200u         /* the line after wacky30's start */
+
+#define SND_ARMED 4
+static struct {
+    const SndPart *p;                   /* NULL = free */
+    uint32_t talker;                    /* whose mouth moves (0 = none) */
+    ULONGLONG until;                    /* its stream start must come by then */
+    int matched;                        /* its stream started (maybe inside the cue's call) */
+    int e;                              /* a part not cut: its emitter, stopped at `until` */
+    uint32_t was;
+} s_snd[SND_ARMED];
+
+static int bat_lips_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_BAT_LIPS");
+        on = e && *e ? atoi(e) : 1;
+    }
+    return on;
+}
+
+/* ---- lip sync from a line's loudness ---- */
+#define LIP_HOP_MS 25
+#define LIP_MAX    400                  /* 10 s */
+#define LIP_LAG_MS 60                   /* read ahead of what is heard: the mouth follows the sound */
+#define LIP_CLOSED 4u
+#define LIP_EEE    5u
+#define LIP_AAA    6u
+#define LIP_OOO    8u
+static struct {
+    uint32_t chr;                       /* the talker; 0 = none */
+    uint32_t type;                      /* his type then (a swap ends it) */
+    uint8_t shape[LIP_MAX];
+    int n, cur;
+    double ms;                          /* played (not while paused) */
+    ULONGLONG last;
+    char name[16];
+} s_lip;
+
+extern const char *conker_GameDir(void);  /* main.c */
+extern void sub_0030F4D0(void);
+
+/* A character type with faces (the game's 0x002CF120: listed at 0x00742F98,
+ * its expression table [0x0086F380 + i * 4] set). */
+static int lip_has_faces(uint32_t c)
+{
+    uint32_t type = MEM32(c + 0x68u);
+    for (uint32_t i = 0; i < 64; i++) {
+        uint32_t t = MEM32(0x00742F98u + i * 4u);
+        if (t == 0xFFFFFFFFu)
+            return 0;
+        if (t == type)
+            return (int32_t)MEM32(0x0086F380u + i * 4u) > 0;
+    }
+    return 0;
+}
+
+/* The game's lip-sync step for one shape (0x0030F4D0: ecx = the character,
+ * eax = blend frames, [esp+4] = the expression; plain ret). */
+static void lip_set(uint32_t c, uint32_t expr, uint32_t frames)
+{
+    uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+    g_esp -= 4; MEM32(g_esp) = expr;
+    g_esp -= 4; MEM32(g_esp) = 0;       /* return address */
+    g_ecx = c;
+    g_eax = frames;
+    sub_0030F4D0();
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+}
+
+/* The shapes for len bytes of 16-bit mono at `rate`, read from the bank file
+ * at `off`. 0 when the file can't be read. */
+static int lip_read(const char *bank, uint32_t off, uint32_t len, uint32_t rate)
+{
+    char path[MAX_PATH];
+    const char *dir = conker_GameDir();
+    int16_t *pcm;
+    FILE *f = NULL;
+    uint32_t n, hop = rate * LIP_HOP_MS / 1000u, i;
+    float rms[LIP_MAX], zcr[LIP_MAX], peak = 0.0f;
+    int steps, k;
+
+    if (!dir || !*dir || !len || !rate || len > 8u * 1024u * 1024u)
+        return 0;
+    sprintf_s(path, sizeof path, "%s\\dvddata\\Audio\\%s.xwb", dir, bank);
+    if (fopen_s(&f, path, "rb") || !f)
+        return 0;
+    n = len / 2u;
+    pcm = (int16_t *)malloc(n * sizeof *pcm);
+    if (!pcm || _fseeki64(f, off, SEEK_SET) || fread(pcm, 2, n, f) != n) {
+        free(pcm);
+        fclose(f);
+        return 0;
+    }
+    fclose(f);
+    steps = (int)(n / hop);
+    if (steps > LIP_MAX)
+        steps = LIP_MAX;
+    for (k = 0; k < steps; k++) {
+        /* A 50 ms window round the step's middle. */
+        int64_t a = (int64_t)k * hop + hop / 2 - hop, b = a + 2 * (int64_t)hop;
+        double sum = 0.0;
+        int cross = 0, m = 0;
+        if (a < 0)
+            a = 0;
+        if (b > (int64_t)n)
+            b = n;
+        for (int64_t j = a; j < b; j++, m++) {
+            sum += (double)pcm[j] * pcm[j];
+            if (j > a && (pcm[j] >= 0) != (pcm[j - 1] >= 0))
+                cross++;
+        }
+        rms[k] = m ? (float)sqrt(sum / m) : 0.0f;
+        zcr[k] = m > 1 ? (float)cross / (float)(m - 1) : 0.0f;
+        if (rms[k] > peak)
+            peak = rms[k];
+    }
+    free(pcm);
+    for (k = 0; k < steps; k++) {
+        float rel = peak > 0.0f ? rms[k] / peak : 0.0f;
+        uint8_t s;
+        if (rel < 0.10f)
+            s = LIP_CLOSED;
+        else if (zcr[k] > 0.30f)
+            s = LIP_EEE;                /* s, t, f: teeth */
+        else if (rel > 0.55f)
+            s = LIP_AAA;
+        else if (rel > 0.30f)
+            s = zcr[k] < 0.06f ? LIP_OOO : LIP_EEE;
+        else
+            s = LIP_EEE;
+        s_lip.shape[k] = s;
+    }
+    /* A shape lasts two steps at least (50 ms): shorter ones take the one before. */
+    for (k = 1; k + 1 < steps; k++)
+        if (s_lip.shape[k] != s_lip.shape[k - 1] && s_lip.shape[k] != s_lip.shape[k + 1])
+            s_lip.shape[k] = s_lip.shape[k - 1];
+    for (i = 0; i < (uint32_t)steps && bat_lips_on() >= 2; i++)
+        fprintf(stderr, "%s%u%s", i ? "" : "[BATLIPS] shapes ", s_lip.shape[i],
+                i + 1 == (uint32_t)steps ? "\n" : " ");
+    s_lip.n = steps;
+    return steps > 0;
+}
+
+static void lip_start(const SndPart *p, uint32_t c, uint32_t trk, uint32_t wb)
+{
+    uint32_t off;
+    if (!bat_lips_on() || !xact_va_ok(c) || !lip_has_faces(c) || !xact_va_ok(MEM32(wb + 0x18u)))
+        return;
+    off = MEM32(MEM32(wb + 0x18u) + 0x20u) + MEM32(trk + 0x64u);
+    if (!lip_read(p->bank, off, MEM32(trk + 0x68u), p->bps / 2u)) {
+        fprintf(stderr, "[BATLIPS] %s: its wave couldn't be read (no lip sync)\n", p->name);
+        return;
+    }
+    s_lip.chr = c;
+    s_lip.type = MEM32(c + 0x68u);
+    s_lip.cur = -1;
+    s_lip.ms = 0.0;
+    s_lip.last = GetTickCount64();
+    strcpy_s(s_lip.name, sizeof s_lip.name, p->name);
+    fprintf(stderr, "[BATLIPS] %s: %d shapes from %s at %08X\n", p->name, s_lip.n, p->bank, off);
+}
+
+/* Each frame, at its start: the shape due now. Ends with the line, a scene,
+ * or a swap of the character. */
+static void lip_frame(void)
+{
+    ULONGLONG now = GetTickCount64();
+    uint32_t c = s_lip.chr;
+    int idx;
+
+    if (!c)
+        return;
+    if (MEM8(0x007FA275u)) {            /* paused: the line waits too */
+        s_lip.last = now;
+        return;
+    }
+    s_lip.ms += (double)(now - s_lip.last);
+    s_lip.last = now;
+    if (c != MEM32(0x0084A5F8u) || MEM32(c + 0x68u) != s_lip.type || !MEM32(c + 0x64u)) {
+        s_lip.chr = 0;                  /* swapped or gone: a new character has its own face */
+        return;
+    }
+    if (conker_SceneBusy()) {           /* the scene's own faces from here: ours let go (a held shape stays otherwise) */
+        lip_set(c, 0, 10);
+        s_lip.chr = 0;
+        return;
+    }
+    idx = (int)((s_lip.ms - LIP_LAG_MS) / LIP_HOP_MS);
+    if (idx < 0)
+        return;
+    if (idx >= s_lip.n) {
+        lip_set(c, 0, 10);              /* his face back after 20 frames */
+        s_lip.chr = 0;
+        return;
+    }
+    if (s_lip.shape[idx] != s_lip.cur) {
+        float fps = MEMF(0x007F9F5Cu);
+        int frames = fps > 0.0f && fps < 1000.0f ? (int)(fps * 0.06f) : 2;
+        s_lip.cur = s_lip.shape[idx];
+        lip_set(c, (uint32_t)s_lip.cur, (uint32_t)(frames < 2 ? 2 : frames > 20 ? 20 : frames));
+        if (bat_lips_on() >= 2)
+            fprintf(stderr, "[BATLIPS] %s %.0f ms: shape %d\n", s_lip.name, s_lip.ms, s_lip.cur);
+    }
+}
+
+/* ---- armed sounds: a part of a wave, a line with lip sync ---- */
+
+/* The stream start (0x0055253F's entry, esi = the track; the game thread). */
+static void snd_stream_start(uint32_t trk)
+{
+    ULONGLONG now;
+    uint32_t wb;
+    char bank[48];
+    int i;
+
+    for (i = 0; i < SND_ARMED && !s_snd[i].p; i++)
+        ;
+    if (i == SND_ARMED || !xact_va_ok(trk) || !xact_va_ok(wb = MEM32(trk + 0x74u)))
+        return;
+    now = GetTickCount64();
+    bank[0] = 0;
+    for (i = 0; i < SND_ARMED; i++) {
+        const SndPart *p = s_snd[i].p;
+        if (!p || s_snd[i].matched || now > s_snd[i].until)
+            continue;
+        if (!bank[0])
+            snd_bank_file(wb, bank, sizeof bank);
+        if (strcmp(bank, p->bank) || MEM16(trk + 0x56u) != p->wave || MEM32(trk + 0x68u) != p->len)
+            continue;
+        if (p->to_ms) {
+            uint32_t al = xact_va_ok(MEM32(wb + 0x1Cu)) ? MEM32(MEM32(wb + 0x1Cu) + 0x20u) : 0;
+            uint32_t from = (uint32_t)((uint64_t)p->bps * p->from_ms / 1000u);
+            uint32_t to = (uint32_t)((uint64_t)p->bps * p->to_ms / 1000u) & ~1u;
+            if (!al || al > 0x10000u || (al & (al - 1u)))
+                al = 2;
+            from = (from + al / 2u) / al * al;
+            if (to > p->len)
+                to = p->len;
+            if (MEM32(trk + 0x50u) || to <= from) {
+                fprintf(stderr, "[BATSND] %s: its track can't be cut (loop region %08X): "
+                        "stopped after its length\n", p->name, MEM32(trk + 0x50u));
+            } else {
+                MEM32(trk + 0x64u) += from;
+                MEM32(trk + 0x68u) = to - from;
+                s_snd[i].e = -1;        /* ends by itself */
+                fprintf(stderr, "[BATSND] %s: %.3f-%.3f s of %s wave %u (align %u)\n", p->name,
+                        (double)from / p->bps, (double)to / p->bps, bank, p->wave, al);
+            }
+        }
+        if (p->voice && s_snd[i].talker)
+            lip_start(p, s_snd[i].talker, trk, wb);
+        s_snd[i].matched = 1;
+        if (s_snd[i].e < 0)
+            s_snd[i].p = NULL;          /* nothing left to do for it */
+        return;
+    }
+}
+
+/* Plays a sound part: armed first when it is cut or moves his mouth (the
+ * stream start may come inside the cue's own call). Returns the emitter. */
+static int snd_part_play(const SndPart *p, uint32_t talker)
+{
+    int k = -1, e;
+    const int arm = p->bank && (p->to_ms || (p->voice && talker && bat_lips_on()));
+
+    if (arm) {
+        for (k = 0; k < SND_ARMED && s_snd[k].p; k++)
+            ;
+        if (k == SND_ARMED)
+            k = 0;                      /* the oldest is long done */
+        s_snd[k].p = p;
+        s_snd[k].talker = talker;
+        s_snd[k].matched = 0;
+        s_snd[k].e = -1;
+        s_snd[k].until = GetTickCount64()
+            + (p->to_ms ? (uint32_t)(p->to_ms - p->from_ms) + 500u : 3000u);
+    }
+    e = cue_play_raw(p->cue);
+    /* Still armed: a part not cut yet (or that couldn't be) is stopped at
+     * `until` unless its stream start cuts it; a line already matched is done. */
+    if (arm && s_snd[k].p == p) {
+        if (p->to_ms && e >= 0 && cheat_cue_slot(e)) {
+            s_snd[k].e = e;
+            s_snd[k].was = MEM32(cheat_cue_slot(e));
+        } else if (s_snd[k].matched) {
+            s_snd[k].p = NULL;
+        }
+    }
+    return e;
+}
+
+/* Each frame: a part whose stream never started cut is stopped after its
+ * length; an arm that found nothing is let go. */
+static void snd_armed_frame(void)
+{
+    ULONGLONG now = GetTickCount64();
+    for (int i = 0; i < SND_ARMED; i++) {
+        if (!s_snd[i].p || now < s_snd[i].until)
+            continue;
+        if (s_snd[i].e >= 0) {
+            cheat_cue_stop(s_snd[i].e, s_snd[i].was);
+            if (!s_snd[i].matched)
+                fprintf(stderr, "[BATSND] %s: no stream start of %s wave %u with %u bytes "
+                        "seen: stopped after %u ms\n", s_snd[i].p->name, s_snd[i].p->bank,
+                        s_snd[i].p->wave, s_snd[i].p->len,
+                        s_snd[i].p->to_ms - s_snd[i].p->from_ms);
+        } else if (!s_snd[i].matched) {
+            fprintf(stderr, "[BATSND] %s: its stream start wasn't seen (no lip sync)\n",
+                    s_snd[i].p->name);
+        }
+        s_snd[i].p = NULL;
+    }
+}
+
+/* Random numbers for the picks, seeded from the clock (the C library's rand()
+ * is never seeded here: every game would pick the same lines in turn). */
+static unsigned snd_rand(void)
+{
+    static unsigned seed;
+    if (!seed)
+        seed = (unsigned)GetTickCount64() | 1u;
+    seed = seed * 1103515245u + 12345u;
+    return (seed >> 16) & 0x7FFFu;
+}
+
+/* A random part by weight. */
+static const SndPart *snd_pick(const SndPart *parts, int n)
+{
+    int sum = 0, r;
+    for (int i = 0; i < n; i++)
+        sum += parts[i].weight;
+    r = sum > 0 ? (int)(snd_rand() % (unsigned)sum) : 0;
+    for (int i = 0; i < n; i++) {
+        if (r < parts[i].weight)
+            return &parts[i];
+        r -= parts[i].weight;
+    }
+    return &parts[0];
+}
+
+/* A cheat sound by number: the Bat mode code's is a part of its wave. */
+static int cheat_cue_play(uint32_t cue)
+{
+    if (cue == s_code_bat.cue)
+        return snd_part_play(&s_code_bat, 0);
+    return cue_play_raw(cue);
 }
 
 /* Each frame: pitches put back a second after their cue started. */
@@ -23268,6 +23884,422 @@ static void cheats_frame(void)
     if (on & CHEAT_BIT(CHEAT_NO_RELOAD))
         cheat_no_reload(ctl);
     cheat_speed(c, (on & CHEAT_BIT(CHEAT_SPEED)) != 0);
+}
+
+/* ---- Bat mode (to-do 60) ---- */
+
+/* Conker as the bat from Count Batula in any single-player level, done the
+ * game's own way (conker-notes 2026-12-01): the player's record (array
+ * [0x0084A1AC], 0x54 each, index = char +0x60) gets type +0x10 = 0x9A
+ * (ConkerBat) and kind +0x0C = 0x15 (the bat's movement; char_spawn_from_record
+ * copies it to char +0x64 through 0x002E57E0), then the game's respawn
+ * 0x002CC720 (char, keep place 1, 0, 0, 1, 0: char_remove 0x002F50C0, then
+ * char_spawn_from_record 0x002B2690 into the same slot, the camera set up
+ * again) makes him that. Back: the record's old type and kind, the same call.
+ *
+ * Outside Level\HauntedHouse the bat's files come from the carved cache
+ * (caff_cache.c, feature "bat"): nothing happens without the model and the two
+ * xml (a missing xml halts the game).
+ *
+ * When: at the frame's start (frame_timer_update, right before world_update),
+ * never inside the characters' update (a scene can start from there) and never
+ * after the draw queued his model. Only when it is safe: story, no scene, not
+ * paused or loading, standing on the ground (the bat: landed or flying; back
+ * in mid-air, Conker drops from there), not swimming, driving or dying, no
+ * weapon or item out. A scene turns him back at the next
+ * frame's start, wherever he is (the scene places him); once it is over he
+ * turns into the bat again. A load, reload or death rebuilds the record
+ * (0x002B4F70 writes the level's type): Conker again, then the bat once it is
+ * safe. The bat the story makes (Count Batula) is the game's: any removal of
+ * the player we didn't do (char_remove's hook) makes it not ours, so turning
+ * the cheat off never undoes it.
+ *
+ * The cheat on only lets him change (the user 2026-12-01): B (bat_key) or the
+ * Back + Y chord (chord_bat) toggles what he should be, Conker first. The bat
+ * stays through deaths, loads and scenes until toggled back; the cheat off is
+ * Conker again at once. Sounds and lip sync: section "Bat mode's sounds". */
+#define BAT_TYPE 0x9Au                  /* ConkerBat */
+#define BAT_KIND 0x15u                  /* its movement kind */
+extern void sub_002CC720(void);
+static int asset_status(const char *path);
+
+static struct {
+    int ours;                           /* he is the bat because of us */
+    int swapping;                       /* our respawn is running */
+    uint32_t type, kind;                /* the record's own, to put back */
+    int said_kit;                       /* the level the missing kit was logged in, + 1 */
+    ULONGLONG calm;                     /* since when he could turn into the bat (0 = not) */
+} s_bat;
+/* How long it must stay safe first: chained scenes (the field's opening two)
+ * leave a frame or two between them. Not after a press: he changes as soon as
+ * it is safe. */
+#define BAT_SETTLE_MS 1000u
+/* The toggle (any thread: the window's key, the game thread's chord). */
+static volatile LONG s_bat_want;        /* the player asked for the bat */
+static volatile LONG s_bat_press;       /* a press not acted on yet: no settle wait */
+
+/* B (bat_key) or chord_bat while the cheat is on: the bat <-> Conker. */
+void conker_BatToggle(void)
+{
+    LONG want;
+    if (!(cheats_active() & CHEAT_BIT(CHEAT_BAT)))
+        return;
+    want = !s_bat_want;
+    InterlockedExchange(&s_bat_want, want);
+    InterlockedExchange(&s_bat_press, 1);
+    fprintf(stderr, "[BATMODE] toggled: %s\n", want ? "the bat" : "Conker");
+}
+
+/* Below aid\: what the bat needs that halts the game when missing (model, xml),
+ * then what only looks wrong (the texture: grey; an animation: his pose kept). */
+static const char *const s_bat_kit[] = {
+    "bfdmodel\\characters\\ConkerBat\\default.rbm",
+    "xmldata\\mpControl\\singleplayer\\bat\\default.xmldata.bin",
+    "xmldata\\mpCamera\\singleplayer\\bat\\default.xmldata.bin",
+    "texture\\shared_background\\ConkerBat\\default.rba",  /* the name asked outside the mansion */
+    "anim\\characters\\bat\\batflying\\default.rba",
+};
+#define BAT_KIT_MUST 3
+
+/* The level's asset table or the carved cache holds every file the bat must
+ * have. Logged once per level when not. */
+static int bat_kit_ready(uint32_t lvl)
+{
+    char path[160];
+    for (size_t i = 0; i < sizeof s_bat_kit / sizeof s_bat_kit[0]; i++) {
+        snprintf(path, sizeof path, "aid\\%s", s_bat_kit[i]);
+        if (asset_status(path) != -1 || caff_assets_has(s_bat_kit[i]))
+            continue;
+        if (s_bat.said_kit != (int)lvl + 1) {
+            fprintf(stderr, "[BATMODE] %s: neither level %02X nor the carved cache has %s\n",
+                    i < BAT_KIT_MUST ? "no bat" : "the bat will look wrong", lvl, path);
+            if (i < BAT_KIT_MUST)
+                s_bat.said_kit = (int)lvl + 1;
+        }
+        if (i < BAT_KIT_MUST)
+            return 0;
+    }
+    return 1;
+}
+
+/* char_remove's hook: the player removed by someone else (a death's reload,
+ * Count Batula's own swap, a level change) = no longer our bat. */
+static void bat_char_removed(uint32_t c)
+{
+    if (s_bat.ours && !s_bat.swapping && c == MEM32(0x0084A5F8u)) {
+        s_bat.ours = 0;
+        fprintf(stderr, "[BATMODE] the game replaced the player (type %X): not our bat any more\n",
+                MEM32(c + 0x68u));
+    }
+}
+
+/* The river current (0x002E9990, esi = the character; from the character
+ * step 0x002E9550 while +0x1B5, "in water", is set): in levels 4, 6 (Windy),
+ * 0x29 (Hungover), 0x2B and 0x41 it pushes him along the level's river path
+ * (0x002F5AD0 -> 0x002E9920: the push +0x280 / +0x284, blended toward the
+ * current, up to 200 units a step where the path says so). The flying bat sets
+ * +0x1B5 = 10 too, so outside the mansion (which has no current) the river
+ * carried it: "invisible walls" flying against the flow, and after landing the
+ * push stayed (nothing clears it on the ground) and the bat slid (the user's
+ * bugs 2026-12-01, seen: hovering bat drifted 2000 units in Hungover, push
+ * 3.5 / 1.9 kept after landing). The bat never gets it. */
+extern void sub_002E9990_gen(void);
+void sub_002E9990(void)
+{
+    static uint32_t said;               /* level + 1 */
+    uint32_t c = g_esi, lvl = MEM32(0x007FA1F8u);
+    if (xact_va_ok(c) && MEM32(c + 0x68u) == BAT_TYPE) {
+        if (said != lvl + 1u) {
+            said = lvl + 1u;
+            fprintf(stderr, "[BATMODE] the river current leaves the bat alone (level %02X)\n", lvl);
+        }
+        g_esp += 4;                     /* skipped: pop the return address, as its ret would */
+        return;
+    }
+    sub_002E9990_gen();
+}
+
+/* A puff of smoke round him as he changes (the user 2026-12-01): the fire
+ * imp's own when the pee puts him out (0x001318F0, Pub Crawl): 40 calls of
+ * the smoke spawn 0x00141FC0 (ecx = &position, eax = &velocity, 13 cdecl
+ * arguments: smoke type 0x10, 0, life 8-12, alpha 60-80, size 160-220, 0, 0,
+ * 0, 1, 0, 0, 0, 0xFF; returns the puff), each puff then grey (70-250),
+ * +0x3C = 4, +0x2C = life + 9, +0x5C = 9, +0x5E = 0x1C as the imp's. The
+ * centre 50 above his feet; the imp's puffs drift away from the attacker, ours
+ * only spread (x / z +-6.5, y +-3.5 a step). Its white sparks (0x001316F0)
+ * are left out. Spawned at the frame's start, like the swap. The imp's own
+ * sizes hid behind Conker and were gone in ~0.3 s: half again as big and
+ * spread, a little longer. */
+extern void sub_00141FC0(void);
+#define BAT_PUFFS 40
+#define BAT_PUFF_SCALE 1.5f
+#define BAT_PUFF_LONGER 4u
+
+static float bat_rand(void)
+{
+    return (float)rand() / ((float)RAND_MAX + 1.0f);
+}
+
+static void bat_puff(uint32_t c)
+{
+    const float cx = MEMF(c + 0x78u), cy = MEMF(c + 0x7Cu) + 50.0f, cz = MEMF(c + 0x80u);
+    uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+    int made = 0;
+
+    for (int i = 0; i < BAT_PUFFS; i++) {
+        const uint32_t life = (uint32_t)(rand() % 5) + 8u + BAT_PUFF_LONGER;
+        const float size = (bat_rand() * 60.0f + 160.0f) * BAT_PUFF_SCALE;
+        uint32_t args[13] = { 0x10u, 0u, life, (uint32_t)(rand() % 21) + 0x3Cu, 0u,
+                              0u, 0u, 0u, 1u, 0u, 0u, 0u, 0xFFu };
+        uint32_t pos, vel, obj;
+        memcpy(&args[4], &size, 4);
+        g_esp = r_esp - 0x20u;          /* the two vectors, as the imp's stack locals */
+        pos = g_esp;
+        vel = g_esp + 12u;
+        MEMF(pos) = cx;
+        MEMF(pos + 4u) = cy;
+        MEMF(pos + 8u) = cz;
+        MEMF(vel) = (bat_rand() - 0.5f) * 13.0f * BAT_PUFF_SCALE;
+        MEMF(vel + 4u) = (bat_rand() - 0.5f) * 7.0f * BAT_PUFF_SCALE;
+        MEMF(vel + 8u) = (bat_rand() - 0.5f) * 13.0f * BAT_PUFF_SCALE;
+        for (int a = 12; a >= 0; a--) {
+            g_esp -= 4;
+            MEM32(g_esp) = args[a];
+        }
+        g_esp -= 4;
+        MEM32(g_esp) = 0;               /* return address (the callee pops it) */
+        g_eax = vel;
+        g_ecx = pos;
+        sub_00141FC0();
+        obj = g_eax;
+        if (xact_va_ok(obj)) {
+            const uint8_t grey = (uint8_t)(0x46 + (int)(bat_rand() * 180.0f));
+            MEM32(obj + 0x3Cu) = 4u;
+            MEM8(obj + 0x38u) = MEM8(obj + 0x39u) = MEM8(obj + 0x3Au) = grey;
+            MEM16(obj + 0x2Cu) = (uint16_t)(life + 9u);
+            MEM16(obj + 0x5Cu) = 9u;
+            MEM16(obj + 0x5Eu) = 0x1Cu;
+            made++;
+        }
+    }
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+    if (made < BAT_PUFFS)
+        fprintf(stderr, "[BATMODE] puff: %d of %d smoke puffs made\n", made, BAT_PUFFS);
+}
+
+/* Safe to swap: alive, not driving, not swimming, nothing in his hands. On
+ * the ground or in the air, both ways (the user 2026-12-01: back in mid-air,
+ * Conker drops from there; into the bat mid-jump, it flies on). */
+static int bat_swap_safe(uint32_t c, uint32_t ctl, int is_bat)
+{
+    if (!MEM16(c + CHAR_ENERGY) || MEM32(ctl + 0x204u) || MEM8(c + 0x250u) || driven_vehicle(c)
+        || conker_Noclip())
+        return 0;
+    if (is_bat)
+        return 1;
+    return MEM32(c + 0x64u) == 1u && MEM8(c + 0x1B5u) == 0 && !MEM32(ctl + 0xA0u)
+        && !MEM32(ctl + 0x1F8u);
+}
+
+/* The change's sounds: wacky30 now, the line BAT_VOICE_AFTER_MS later
+ * (bat_sounds_frame). */
+static struct { ULONGLONG at; int into; } s_bat_voice;
+
+static void bat_sounds_start(int into)
+{
+    snd_part_play(&s_bat_wacky, 0);
+    s_bat_voice.at = GetTickCount64() + BAT_VOICE_AFTER_MS;
+    s_bat_voice.into = into;
+}
+
+/* Each frame, at its start (before batmode_frame's early returns). */
+static void bat_sounds_frame(void)
+{
+    if (s_bat_voice.at && GetTickCount64() >= s_bat_voice.at && !MEM8(0x007FA275u)) {
+        const SndPart *p = s_bat_voice.into
+            ? snd_pick(s_bat_into, (int)(sizeof s_bat_into / sizeof s_bat_into[0]))
+            : snd_pick(s_bat_back, (int)(sizeof s_bat_back / sizeof s_bat_back[0]));
+        s_bat_voice.at = 0;
+        snd_part_play(p, p->voice ? MEM32(0x0084A5F8u) : 0);
+        fprintf(stderr, "[BATSND] %s: %s\n", s_bat_voice.into ? "into the bat" : "back to Conker",
+                p->name);
+    }
+    snd_armed_frame();
+    lip_frame();
+}
+
+/* Turned back in mid-air (the user 2026-12-01): Conker drops from where the
+ * bat was. The fall counts from there (+0x3B8, the height a landing measures
+ * from; the respawn doesn't set it). Seen (Training field, Windy, ~1020 above
+ * the floor): his animation +0xA4 goes 15 -> 207 (a long fall) -> 39 at the
+ * landing (the hard one, where the level's falls hurt: Windy took 2 wedges at
+ * it; the tutorial field none) -> 240 about 1.7 s later (getting up) -> 15. A
+ * short drop (~210) lands with 54. As 240 starts, after a 39, one time in
+ * four: conkmisc3 (with his mouth). Not when the get-up never comes (a hit
+ * knocked him over first: 1579.., a deadly fall). RECOMP_BAT_FALL_LINE=always
+ * plays it every time (tests). */
+#define BAT_ANIM_HARD_LANDING 39u
+#define BAT_ANIM_GET_UP       240u
+#define BAT_FALL_WATCH_MS     15000u
+static struct {
+    uint32_t c;                         /* the faller; 0 = no watch */
+    uint16_t energy;                    /* at the drop */
+    uint32_t anim;                      /* +0xA4 last seen */
+    ULONGLONG t0;
+} s_bat_fall;
+
+static int bat_fall_line_always(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_BAT_FALL_LINE");
+        on = e && !_stricmp(e, "always");
+    }
+    return on;
+}
+
+static void bat_fall_start(uint32_t c, float above)
+{
+    MEMF(c + CHAR_FALL_FROM) = MEMF(c + 0x7Cu);
+    s_bat_fall.c = c;
+    s_bat_fall.energy = MEM16(c + CHAR_ENERGY);
+    s_bat_fall.anim = MEM32(c + 0xA4u);
+    s_bat_fall.t0 = GetTickCount64();
+    fprintf(stderr, "[BATFALL] Conker dropped at y %.1f, %.1f above the floor\n",
+            MEMF(c + 0x7Cu), above);
+}
+
+static void bat_fall_frame(uint32_t c)
+{
+    uint32_t anim, was;
+    if (!s_bat_fall.c)
+        return;
+    if (c != s_bat_fall.c || !xact_va_ok(c) || MEM32(c + 0x68u) == BAT_TYPE
+        || GetTickCount64() - s_bat_fall.t0 > BAT_FALL_WATCH_MS) {
+        s_bat_fall.c = 0;
+        return;
+    }
+    anim = MEM32(c + 0xA4u);
+    was = s_bat_fall.anim;
+    if (anim == was)
+        return;
+    s_bat_fall.anim = anim;
+    if (anim == BAT_ANIM_HARD_LANDING) {
+        fprintf(stderr, "[BATFALL] a hard landing (energy %u -> %u)\n", s_bat_fall.energy,
+                MEM16(c + CHAR_ENERGY));
+    } else if (was == BAT_ANIM_HARD_LANDING) {
+        s_bat_fall.c = 0;               /* one landing per drop */
+        if (anim == BAT_ANIM_GET_UP && MEM16(c + CHAR_ENERGY)) {
+            const int say = bat_fall_line_always() || snd_rand() % 4u == 0;
+            fprintf(stderr, "[BATFALL] getting up: %s\n", say ? s_bat_land.name : "no line (3 in 4)");
+            if (say)
+                snd_part_play(&s_bat_land, c);
+        } else {
+            fprintf(stderr, "[BATFALL] no get-up after the landing (anim %u, energy %u)\n", anim,
+                    MEM16(c + CHAR_ENERGY));
+        }
+    } else if (MEMF(c + 0xDCu) == 0.0f && anim != 207u) {
+        s_bat_fall.c = 0;               /* landed softly, or in water */
+    }
+}
+
+/* Once a frame, at its start (sub_002A7B60_enter). */
+static void batmode_frame(void)
+{
+    uint32_t c = MEM32(0x0084A5F8u), ctl, recs, rec, type, lvl = MEM32(0x007FA1F8u);
+    int want, is_bat, scene, press, flying;
+    float above;
+    uint16_t energy, fresh;
+
+    bat_sounds_frame();
+    bat_fall_frame(c);
+    if (!(cheats_active() & CHEAT_BIT(CHEAT_BAT)) && s_bat_want) {
+        InterlockedExchange(&s_bat_want, 0);   /* the cheat off: Conker, and Conker first next time */
+        InterlockedExchange(&s_bat_press, 0);
+    }
+    if (MEM8(0x007819D5u) || lvl == 0x1Du || lvl == 0x46u || conker_LevelLoading()
+        || !xact_va_ok(c) || !MEM32(c + 0x64u) || !xact_va_ok(ctl = MEM32(c + 0x568u))) {
+        s_bat.calm = 0;
+        return;
+    }
+    type = MEM32(c + 0x68u);
+    is_bat = type == BAT_TYPE;
+    if (s_bat.ours && !is_bat)
+        s_bat.ours = 0;
+    scene = conker_SceneBusy();
+    if (scene)
+        InterlockedExchange(&s_bat_press, 0);  /* after a scene: the settle wait again */
+    press = s_bat_press != 0;
+    want = (cheats_active() & CHEAT_BIT(CHEAT_BAT)) && s_bat_want && !scene;
+    if (want == is_bat || (!want && !s_bat.ours) || MEM8(0x007FA275u)) {
+        s_bat.calm = 0;
+        if (want == is_bat)
+            InterlockedExchange(&s_bat_press, 0);
+        return;
+    }
+    /* A scene takes him back wherever he is; otherwise only when it is safe,
+     * and into the bat only once it has been for BAT_SETTLE_MS (after a
+     * press: at once). */
+    if (!(scene && is_bat) && !bat_swap_safe(c, ctl, is_bat)) {
+        s_bat.calm = 0;
+        return;
+    }
+    if (want && !press) {
+        ULONGLONG now = GetTickCount64();
+        if (!s_bat.calm)
+            s_bat.calm = now;
+        if (now - s_bat.calm < BAT_SETTLE_MS)
+            return;
+    }
+    s_bat.calm = 0;
+    InterlockedExchange(&s_bat_press, 0);
+    recs = MEM32(0x0084A1ACu);
+    rec = recs + MEM16(c + 0x60u) * 0x54u;
+    if (!xact_va_ok(recs) || MEM32(rec + 0x10u) != type)
+        return;                         /* the record isn't his any more: leave it */
+    if (want) {
+        if (!bat_kit_ready(lvl))
+            return;
+        s_bat.type = MEM32(rec + 0x10u);
+        s_bat.kind = MEM32(rec + 0x0Cu);
+        MEM32(rec + 0x10u) = BAT_TYPE;
+        MEM32(rec + 0x0Cu) = BAT_KIND;
+    } else {
+        MEM32(rec + 0x10u) = s_bat.type;
+        MEM32(rec + 0x0Cu) = s_bat.kind;
+    }
+    flying = is_bat && (MEM8(c + 0x20Au) || MEMF(c + 0xDCu) != 0.0f);
+    above = MEMF(c + 0xDCu);
+    energy = MEM16(c + CHAR_ENERGY);
+    {
+        /* (char, keep place, no fade, 0, 1, 0): a 0 third argument fades the
+         * screen in from black over 30 frames (camera fade [0x00771C50 + cam *
+         * 0x20], +0xC = 0x1E), which a death wants and a swap doesn't: it hid
+         * the puff. */
+        const uint32_t args[6] = { c, 1u, 1u, 0u, 1u, 0u };
+        s_bat.swapping = 1;
+        guest_call(sub_002CC720, 0, args, 6);
+        s_bat.swapping = 0;
+    }
+    /* The respawn spawns him with full energy: his own back (the user
+     * 2026-12-01: health stays through changes). */
+    fresh = MEM16(c + CHAR_ENERGY);
+    if (energy && energy < fresh)
+        MEM16(c + CHAR_ENERGY) = energy;
+    s_bat.ours = want && MEM32(c + 0x68u) == BAT_TYPE;
+    if (!want && flying && !scene)
+        bat_fall_start(c, above);       /* Conker drops from where the bat flew */
+    if (!scene) {                       /* a scene's own start shows no puff, plays no sound */
+        bat_puff(c);
+        bat_sounds_start(want);
+    }
+    fprintf(stderr, "[BATMODE] %s (level %02X%s%s): type %X -> %X, kind %u -> %u, energy %u "
+            "(spawned with %u)\n", want ? "Conker -> the bat" : "the bat -> Conker", lvl,
+            scene ? ", a scene" : "", flying || (!is_bat && above != 0.0f) ? ", in mid-air" : "",
+            type, MEM32(c + 0x68u), want ? s_bat.kind : BAT_KIND, MEM32(c + 0x64u),
+            MEM16(c + CHAR_ENERGY), fresh);
 }
 
 /* ---- Conker the Mouse / Conker the Bear (to-do 212) ---- */

@@ -122,8 +122,17 @@ public sealed partial class KeyItem(ControlsViewModel owner, MenuEntry entry, st
 
     public string? Section { get; } = entry.Section;
 
-    /// <summary>Photo mode's two keys that work anywhere: they clash with every row of the tab.</summary>
+    /// <summary>Photo mode's keys that work anywhere: they clash with every row of the tab (and its clash group's).</summary>
     public bool ClashesAll { get; } = entry.ClashesAll;
+
+    /// <summary>Rows of one key table shown on several tabs ("photo": Photo mode and Shortcuts) clash across them.</summary>
+    public string? ClashGroup { get; } = entry.ClashGroup;
+
+    /// <summary>Works only in photo mode (its rows below Mark); with a NotInPhoto row's key no clash.</summary>
+    public bool PhotoOnly { get; } = entry.PhotoOnly;
+
+    /// <summary>Does nothing in photo mode (Bullet time, Bat mode): sharing a photo-mode-only key is no clash (F3's keys_table).</summary>
+    public bool NotInPhoto { get; } = entry.NotInPhoto;
 
     public string AutomationName => T("{0} key", Label);
 

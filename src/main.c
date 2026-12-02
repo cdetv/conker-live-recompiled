@@ -211,7 +211,7 @@ static int s_own_log;
 static int cache_feature_on(const char *feature)
 {
     if (!strcmp(feature, "pan") || !strcmp(feature, "milk") || !strcmp(feature, "pee")
-        || !strcmp(feature, "sharp"))
+        || !strcmp(feature, "sharp") || !strcmp(feature, "bat"))
         return 1;
     if (!strcmp(feature, "voice"))
         return cheat_unlocked_saved(CHEAT_MOUSE) || cheat_unlocked_saved(CHEAT_BEAR)
@@ -1497,6 +1497,13 @@ void conker_dashboard_notice(void)
         L"close now.",
         APP_TITLE, MB_OK | MB_ICONINFORMATION | MB_TOPMOST
         | MB_SETFOREGROUND);
+}
+
+/* The game folder (the one holding dvddata\), for code that reads a game file
+ * itself: Bat mode's lip sync reads a voice line's wave (recomp_manual.c). */
+const char *conker_GameDir(void)
+{
+    return s_game_dir;
 }
 
 /* ── The package reader's no-game commands (src/caff_tool.c) ── */

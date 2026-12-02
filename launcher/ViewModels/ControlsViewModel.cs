@@ -1074,15 +1074,22 @@ public sealed partial class ControlsViewModel : ObservableObject, ISettingsOwner
             var keys = tab.Items.OfType<KeyItem>().ToList();
 
             // Any of a row's keys (to-do 38) on another row clashes, and so do a combo's side
-            // effects (CombosNotes; F3's combo_notes).
+            // effects (CombosNotes; F3's combo_notes). A row of a clash group (Photo mode's and
+            // the Shortcuts tab's: one key table in F3) is checked against the group's rows on
+            // the other tabs too.
             foreach (KeyItem k in keys)
             {
                 List<string> mine = SettingsSchema.SplitKeys(k.Value);
                 var notes = new List<string>();
+                IEnumerable<KeyItem> pool = k.ClashGroup is null
+                    ? keys
+                    : keys.Concat(Tabs.Where(t => t != tab).SelectMany(t => t.Items.OfType<KeyItem>())
+                                      .Where(j => j.ClashGroup == k.ClashGroup));
                 if (k.IsShown && mine.Count > 0)
                 {
-                    foreach (KeyItem j in keys.Where(j => j != k && j.IsShown
+                    foreach (KeyItem j in pool.Where(j => j != k && j.IsShown
                                                           && (j.Section == k.Section || j.ClashesAll || k.ClashesAll)
+                                                          && !(j.NotInPhoto && k.PhotoOnly) && !(k.NotInPhoto && j.PhotoOnly)
                                                           && j.Button != k.Button))
                     {
                         List<string> other = SettingsSchema.SplitKeys(j.Value);

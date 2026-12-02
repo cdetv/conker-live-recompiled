@@ -245,6 +245,7 @@ void conker_SetCutscene43(int on);
 void conker_SetIdleDemo(int on);
 void conker_SetUnlockedCamera(int on);
 void conker_BulletToggle(void);
+void conker_BatToggle(void);            /* to-do 60 */
 void conker_InputDisplayState(unsigned short *buttons, unsigned char analog[8],
                               short sticks[4]);
 void conker_SetHideHud(int on);
@@ -798,15 +799,25 @@ static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
             InterlockedExchange(&s_mark_hit, 1);
         return 1;
     }
-    /* Bullet time's key (to-do 161; F3's photo table, default B since to-do 184,
-     * F7 before): only while the cheat is on, else the key is the game's. Not in
-     * photo mode, whose cutscene blur key is B too. */
+    /* Bullet time's key (to-do 161; F3's photo table, default T since 0.8.1, B
+     * from to-do 184, F7 before): only while the cheat is on, else the key is the
+     * game's. Not in photo mode. */
     if (hot_press(m, w, l, controls_hotkeys(PHOTO_BULLET)) && !photo_active()
         && (cheats_active() & CHEAT_BIT(CHEAT_BULLET))
         && !(s_want_open && s_capture_idx >= 0) && s_want_open != MENU_REPORT
         && !menu_typing()) {
         if (!(l & (1L << 30)))
             conker_BulletToggle();
+        return 1;
+    }
+    /* Bat mode's key (to-do 60; F3's photo table, default B): the same rules.
+     * Not in photo mode, whose cutscene blur key is B too. */
+    if (hot_press(m, w, l, controls_hotkeys(PHOTO_BAT)) && !photo_active()
+        && (cheats_active() & CHEAT_BIT(CHEAT_BAT))
+        && !(s_want_open && s_capture_idx >= 0) && s_want_open != MENU_REPORT
+        && !menu_typing()) {
+        if (!(l & (1L << 30)))
+            conker_BatToggle();
         return 1;
     }
     /* A key bound to a console command (to-do 157, --debug). */
@@ -6625,10 +6636,32 @@ static void ask_key(void)
     ImGui::EndPopup();
 }
 
+/* F3's Shortcuts tab (the user 2026-12-01): the photo table's rows that work
+ * anywhere and aren't photo mode's own (Report Bug, the Debug / cheat menu,
+ * Noclip, Bullet time, Bat mode, Mark) have a tab of their own instead of the
+ * Photo mode tab's "Toggle" list. settings.ini keeps them in [controls_photo]
+ * and photo_mode.c / the message hook read them as before; only the menu (and
+ * the dump the launcher reads) shows them apart. A key still clashes across
+ * both tabs (keys_table looks at the whole table; the dump's clash_group). */
+#define SET_SHORTCUTS (CONTROLS_PHOTO + 1)  /* the menu's own number: names, resets */
+static int s_photo_part;                     /* the photo table's rows shown: 0 photo mode's, 1 the shortcuts */
+
+static bool shortcut_row(int set, int i)
+{
+    return set == CONTROLS_PHOTO && i >= PHOTO_REPORT && i <= PHOTO_MARK;
+}
+
+/* The row belongs to the tab being drawn (the photo table is two tabs). */
+static bool row_on_tab(int set, int i)
+{
+    return set != CONTROLS_PHOTO || shortcut_row(set, i) == (s_photo_part == 1);
+}
+
 static const char *set_name(int set)
 {
     return set == CONTROLS_MP ? N_("multiplayer")
-         : set == CONTROLS_PHOTO ? N_("photo mode") : N_("single player");
+         : set == CONTROLS_PHOTO ? N_("photo mode")
+         : set == SET_SHORTCUTS ? N_("shortcut") : N_("single player");
 }
 
 /* What "Reset all ... controls" puts back: every key of a set's table
@@ -6638,12 +6671,17 @@ static int reset_keys(int set, char (*out)[48], int max)
 {
     static const char *const prefix[] = { "story", "mp" };
     static const char *const mouse[] = { "_mouse_x", "_mouse_y", "_invert_y" };
+    const bool shortcuts = set == SET_SHORTCUTS;
     const ControlAction *a;
     int n = 0, scheme;
 
+    if (shortcuts)
+        set = CONTROLS_PHOTO;
     for (int i = 0; (a = controls_table_row(set, i, &scheme)) && n < max;
          i++) {
         bool seen = false;
+        if (set == CONTROLS_PHOTO && shortcut_row(set, i) != shortcuts)
+            continue;                   /* the other tab's */
         for (int j = 0; j < n && !seen; j++)
             seen = !strcmp(out[j], a->key);
         if (!seen)
@@ -6667,7 +6705,7 @@ static void ask_reset(void)
                                 | ImGuiWindowFlags_NoSavedSettings))
         return;
     s_popup_open = true;
-    ImGui::Text(T(s_ask_reset == CONTROLS_PHOTO
+    ImGui::Text(T(s_ask_reset >= CONTROLS_PHOTO
                   ? N_("Put every %s key back to the defaults?")
                   : N_("Put every %s key and the mouse back to the defaults?")),
                 T(set_name(s_ask_reset)));
@@ -6893,7 +6931,8 @@ static bool row_hidden(int set, int i)
            && ((i == PHOTO_MENU && !cheats_menu_ok())
                || ((i == PHOTO_NOCLIP || i == PHOTO_MARK || i == PHOTO_FREECAM_SWAP)
                    && !settings_debug())
-               || (i == PHOTO_BULLET && !cheat_unlocked(CHEAT_BULLET)));
+               || (i == PHOTO_BULLET && !cheat_unlocked(CHEAT_BULLET))
+               || (i == PHOTO_BAT && !cheat_unlocked(CHEAT_BAT)));
 }
 
 static const char *row_label(int set, int i, const ControlAction *a)
@@ -6915,13 +6954,23 @@ static void dump_keys(int set)
     int scheme;
 
     for (int i = 0; (a = controls_table_row(set, i, &scheme)); i++) {
-        if (row_hidden(set, i))
+        if (row_hidden(set, i) || !row_on_tab(set, i))
             continue;
         if (!same_section(a->section, cur)) {
             cur = a->section;
             section(cur);
         }
         dump_item("key", a->label, a->key);
+        /* Photo mode's and the Shortcuts tab's rows are one table: their
+         * keys clash across the two tabs. */
+        if (set == CONTROLS_PHOTO)
+            fputs(", \"clash_group\": \"photo\"", s_dump);
+        /* keys_table's exception: Bullet time and Bat mode do nothing in
+         * photo mode, so a photo-mode-only key shared with them is no clash. */
+        if (set == CONTROLS_PHOTO && i > PHOTO_ANYWHERE_LAST)
+            fputs(", \"photo_only\": true", s_dump);
+        if (set == CONTROLS_PHOTO && (i == PHOTO_BULLET || i == PHOTO_BAT))
+            fputs(", \"not_in_photo\": true", s_dump);
         fputs(", \"button\": ", s_dump);
         settings_json_string(s_dump, set == CONTROLS_PHOTO ? controls_button(set, i)
                                                            : a->button);
@@ -7003,7 +7052,7 @@ static void keys_table(int set)
         bool open = begin_keys("##keys", pad);
         for (int i = 0; i < n; i++) {
             const ControlAction *a = controls_action(set, i);
-            if (row_hidden(set, i))
+            if (row_hidden(set, i) || !row_on_tab(set, i))
                 continue;
             if (!same_section(a->section, section)) {
                 if (open)
@@ -7028,11 +7077,13 @@ static void keys_table(int set)
                                      a->section)
                         || (set == CONTROLS_PHOTO
                             && (i <= PHOTO_ANYWHERE_LAST || j <= PHOTO_ANYWHERE_LAST)
-                            /* Bullet time (B) does nothing in photo mode:
-                             * sharing a photo mode key (its blur) is no clash
-                             * (to-do 184). */
-                            && !(i == PHOTO_BULLET && j > PHOTO_ANYWHERE_LAST)
-                            && !(j == PHOTO_BULLET && i > PHOTO_ANYWHERE_LAST)))
+                            /* Bullet time and Bat mode do nothing in photo
+                             * mode: sharing a photo mode key (the blur's B) is
+                             * no clash (to-dos 184, 60). */
+                            && !((i == PHOTO_BULLET || i == PHOTO_BAT)
+                                 && j > PHOTO_ANYWHERE_LAST)
+                            && !((j == PHOTO_BULLET || j == PHOTO_BAT)
+                                 && i > PHOTO_ANYWHERE_LAST)))
                     && (strcmp(game_button(set, j), game_button(set, i))
                         || !strcmp(game_button(set, i), "none"))) {
                     ControlKeys other = controls_keys(set, j);
@@ -7208,7 +7259,7 @@ static void reset_button(int set)
         int n = reset_keys(set, keys, 64);
         for (int i = 0; i < n; i++)
             list[i] = keys[i];
-        snprintf(q, sizeof(q), T(set == CONTROLS_PHOTO
+        snprintf(q, sizeof(q), T(set >= CONTROLS_PHOTO
                  ? N_("Put every %s key back to the defaults?")
                  : N_("Put every %s key and the mouse back to the defaults?")),
                  T(set_name(set)));
@@ -7263,8 +7314,21 @@ static void photo_tab(void)
 {
     info(N_("Click an action's keys to add or remove one (up to 3). In brackets: "
             "the controller button that does the same."));
+    s_photo_part = 0;
     keys_table(CONTROLS_PHOTO);
     reset_button(CONTROLS_PHOTO);
+}
+
+/* The Shortcuts tab: the photo table's other "anywhere" rows (see
+ * SET_SHORTCUTS). */
+static void shortcuts_tab(void)
+{
+    info(N_("Click an action's keys to add or remove one (up to 3). In brackets: "
+            "the controller button that does the same."));
+    s_photo_part = 1;
+    keys_table(CONTROLS_PHOTO);
+    s_photo_part = 0;
+    reset_button(SET_SHORTCUTS);
 }
 
 /* Is input one of the four in t? */
@@ -8093,6 +8157,7 @@ static const ControlsTab s_controls_tabs[] = {
     { N_("Single player"), story_tab },
     { N_("Multiplayer"), mp_tab },
     { N_("Photo mode"), photo_tab },
+    { N_("Shortcuts"), shortcuts_tab },   /* the user 2026-12-01 */
     { N_("Menus"), menus_tab },
     { N_("Slots"), ports_tab },
 };

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wt
+import os
 import struct
 import subprocess
 import sys
@@ -30,6 +31,10 @@ k32.WriteProcessMemory.argtypes = k32.ReadProcessMemory.argtypes
 
 
 def game_pid() -> int:
+    # GMEM_PID: that game (a test game while the user plays their own; without it the first
+    # conker.exe Windows lists is taken, which may be theirs).
+    if os.environ.get("GMEM_PID"):
+        return int(os.environ["GMEM_PID"])
     out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq conker.exe",
                           "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
     for line in out.splitlines():

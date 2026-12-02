@@ -63,6 +63,12 @@ fr: Bullet Time
 en: Bullet time on and off, while its cheat is on
 fr: Active ou coupe le bullet time, quand sa triche est activée
 
+en: Vampire Rat
+fr: Rat vampire
+
+en: Conker into the bat and back, while its cheat is on
+fr: Conker en chauve-souris et retour, quand sa triche est activée
+
 en: Free Camera
 fr: Caméra libre
 
@@ -346,6 +352,9 @@ fr: Bullet time (triche)
 
 en: LS + RS click
 fr: Clic LS + RS
+
+en: Vampire Rat (cheat)
+fr: Rat vampire (triche)
 
 en: Mark (log line + shot)
 fr: Repère (ligne de log + capture)
@@ -1508,11 +1517,15 @@ fr: Aucune touche
 en: Cancel
 fr: Annuler
 
+## row_on_tab
 en: multiplayer
 fr: du multijoueur
 
 en: photo mode
 fr: du mode photo
+
+en: shortcut
+fr: des raccourcis
 
 en: single player
 fr: du mode solo
@@ -1904,6 +1917,9 @@ fr: Multijoueur
 
 en: Photo mode
 fr: Mode photo
+
+en: Shortcuts
+fr: Raccourcis
 
 en: Slots
 fr: Emplacements

@@ -63,6 +63,12 @@ de: Bullet Time
 en: Bullet time on and off, while its cheat is on
 de: Bullet Time ein/aus, solange der Cheat aktiv ist
 
+en: Vampire Rat
+de: Vampirratte
+
+en: Conker into the bat and back, while its cheat is on
+de: Conker wird zur Fledermaus und zurück, solange der Cheat aktiv ist
+
 en: Free Camera
 de: Freie Kamera
 
@@ -346,6 +352,9 @@ de: Bullet Time (Cheat)
 
 en: LS + RS click
 de: LS + RS gedrückt
+
+en: Vampire Rat (cheat)
+de: Vampirratte (Cheat)
 
 en: Mark (log line + shot)
 de: Markieren (Logzeile + Foto)
@@ -1508,11 +1517,15 @@ de: Keine Taste
 en: Cancel
 de: Abbrechen
 
+## row_on_tab
 en: multiplayer
 de: Multiplayer
 
 en: photo mode
 de: Fotomodus
+
+en: shortcut
+de: Kurzbefehl
 
 en: single player
 de: Einzelspieler
@@ -1904,6 +1917,9 @@ de: Multiplayer
 
 en: Photo mode
 de: Fotomodus
+
+en: Shortcuts
+de: Kurzbefehle
 
 en: Slots
 de: Slots

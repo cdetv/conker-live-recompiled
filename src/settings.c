@@ -924,8 +924,8 @@ static const Option s_options[] = {
       "Menu, Back + Start's list; can't be none), chord_settings (F2),\n"
       "chord_photo (photo mode on / off) work anywhere and share a chord\n"
       "with nothing; chord_photo_pause and chord_freecam_swap only in photo\n"
-      "mode; chord_noclip, chord_bullet and chord_freecam only in gameplay\n"
-      "(those two lists may share chords)." },
+      "mode; chord_noclip, chord_bullet, chord_bat and chord_freecam only in\n"
+      "gameplay (those two lists may share chords)." },
     { "chords", "chord_settings", OPT_CHOICE, "back+lb", "back+lb", NULL,
       CHORDS_CHOICES, NULL },
     { "chords", "chord_photo", OPT_CHOICE, "back+rb", "back+rb", NULL,
@@ -937,6 +937,9 @@ static const Option s_options[] = {
     { "chords", "chord_noclip", OPT_CHOICE, "rb+a", "rb+a", NULL,
       CHORDS_CHOICES, NULL },
     { "chords", "chord_bullet", OPT_CHOICE, "ls+rs", "ls+rs", NULL,
+      CHORDS_CHOICES, NULL },
+    /* To-do 60: Bat mode's toggle (the user's pick 2026-12-01). */
+    { "chords", "chord_bat", OPT_CHOICE, "back+y", "back+y", NULL,
       CHORDS_CHOICES, NULL },
     { "chords", "chord_freecam", OPT_CHOICE, "back+x", "back+x", NULL,
       CHORDS_CHOICES, NULL },
@@ -1122,16 +1125,20 @@ static const Option s_options[] = {
     { "controls_multiplayer", "mp_look_left", OPT_KEY, "none", "none", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_look_right", OPT_KEY, "none", "none", NULL, NULL, NULL },
     { "controls_photo", "photo_toggle", OPT_KEY, "f4", "f4", NULL, NULL,
-      "Photo mode (F3 > Photo mode): photo_toggle, pause_key, report_key and\n"
-      "cheats_key work everywhere (pause_key freezes the game, report_key\n"
-      "opens Report Bug, cheats_key opens the Debug menu with --debug); the\n"
-      "rest only in photo mode. Key names as for single player; the\n"
-      "controller's photo buttons are fixed, its chords in [chords] above." },
+      "Photo mode (F3 > Photo mode) and F3 > Shortcuts (report_key,\n"
+      "cheats_key, bullet_key, bat_key, noclip_key, mark_key): photo_toggle,\n"
+      "pause_key, report_key and cheats_key work everywhere (pause_key\n"
+      "freezes the game, report_key opens Report Bug, cheats_key opens the\n"
+      "Debug menu with --debug); the rest of Photo mode's only in photo\n"
+      "mode. Key names as for single player; the controller's photo\n"
+      "buttons are fixed, its chords in [chords] above." },
     { "controls_photo", "pause_key", OPT_KEY, "p", "p", NULL, NULL, NULL },
     { "controls_photo", "report_key", OPT_KEY, "f10", "f10", NULL, NULL, NULL },
     { "controls_photo", "cheats_key", OPT_KEY, "f8", "f8", NULL, NULL, NULL },
     { "controls_photo", "noclip_key", OPT_KEY, "z", "z", NULL, NULL, NULL },
-    { "controls_photo", "bullet_key", OPT_KEY, "b", "b", NULL, NULL, NULL },
+    /* T since 0.8.1 (to-do 60, the user 2026-12-01): B became Bat mode's. */
+    { "controls_photo", "bullet_key", OPT_KEY, "t", "t", NULL, NULL, NULL },
+    { "controls_photo", "bat_key", OPT_KEY, "b", "b", NULL, NULL, NULL },
     { "controls_photo", "mark_key", OPT_KEY, "f7", "f7", NULL, NULL, NULL },
     { "controls_photo", "photo_forward", OPT_KEY, "w", "w", NULL, NULL, NULL },
     { "controls_photo", "photo_back", OPT_KEY, "s", "s", NULL, NULL, NULL },
@@ -2149,6 +2156,20 @@ void settings_load(const char *save_dir)
                 strcpy_s(s_value[o], MAX_PATH, "1");
                 fprintf(stderr, "[SETTINGS] %s: written before 0.3.4, Fast Load "
                         "switched on (the new default; F2 Fixes turns it off)\n",
+                        s_path);
+            }
+        }
+        /* Bullet time's key T from 0.8.1, B before (to-do 60, the user
+         * 2026-12-01: once for every player). A file without bat_key (new in
+         * 0.8.1) was written before: its bullet_key = b was the old default,
+         * read as t, or B would do both cheats. Saved once anything writes
+         * the file. */
+        {
+            int ob = find("bat_key"), ou = find("bullet_key");
+            if (ob >= 0 && ou >= 0 && !seen[ob] && seen[ou] && !_stricmp(s_value[ou], "b")) {
+                strcpy_s(s_value[ou], MAX_PATH, "t");
+                fprintf(stderr, "[SETTINGS] %s: written before 0.8.1, Bullet time's key "
+                        "B moved to T (B is Vampire Rat's now; F3 > Shortcuts sets both)\n",
                         s_path);
             }
         }

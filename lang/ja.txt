@@ -63,6 +63,12 @@ ja: バレットタイム
 en: Bullet time on and off, while its cheat is on
 ja: チートが入のとき、バレットタイムの入/切
 
+en: Vampire Rat
+ja: ヴァンパイアラット
+
+en: Conker into the bat and back, while its cheat is on
+ja: チートが入のとき、コンカーをコウモリに変身/元に戻す
+
 en: Free Camera
 ja: フリーカメラ
 
@@ -346,6 +352,9 @@ ja: バレットタイム(チート)
 
 en: LS + RS click
 ja: LS + RS 押し込み
+
+en: Vampire Rat (cheat)
+ja: ヴァンパイアラット(チート)
 
 en: Mark (log line + shot)
 ja: マーク(ログ行 + スクリーンショット)
@@ -1508,11 +1517,15 @@ ja: キーなし
 en: Cancel
 ja: キャンセル
 
+## row_on_tab
 en: multiplayer
 ja: マルチプレイヤー
 
 en: photo mode
 ja: フォトモード
+
+en: shortcut
+ja: ショートカット
 
 en: single player
 ja: シングルプレイヤー
@@ -1904,6 +1917,9 @@ ja: マルチプレイヤー
 
 en: Photo mode
 ja: フォトモード
+
+en: Shortcuts
+ja: ショートカット
 
 en: Slots
 ja: スロット

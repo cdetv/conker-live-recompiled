@@ -63,6 +63,12 @@ es: Tiempo bala
 en: Bullet time on and off, while its cheat is on
 es: Activa y desactiva el tiempo bala, mientras su truco esté activado
 
+en: Vampire Rat
+es: Rata vampiro
+
+en: Conker into the bat and back, while its cheat is on
+es: Conker se convierte en murciélago y vuelve, mientras su truco esté activado
+
 en: Free Camera
 es: Cámara libre
 
@@ -346,6 +352,9 @@ es: Tiempo bala (truco)
 
 en: LS + RS click
 es: Pulsar LS + RS
+
+en: Vampire Rat (cheat)
+es: Rata vampiro (truco)
 
 en: Mark (log line + shot)
 es: Marca (línea de registro + captura)
@@ -1508,11 +1517,15 @@ es: Sin tecla
 en: Cancel
 es: Cancelar
 
+## row_on_tab
 en: multiplayer
 es: de multijugador
 
 en: photo mode
 es: del modo foto
+
+en: shortcut
+es: de los atajos
 
 en: single player
 es: de un jugador
@@ -1904,6 +1917,9 @@ es: Multijugador
 
 en: Photo mode
 es: Modo foto
+
+en: Shortcuts
+es: Atajos
 
 en: Slots
 es: Puestos

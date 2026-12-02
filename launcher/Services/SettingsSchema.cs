@@ -19,7 +19,9 @@ public sealed record SettingOption(
 /// while it is on), or a choice with ParentValue (shown only while it has that value: the Pop-in
 /// Fix's parts under Character & foliage detail "extended", to-do 219). A key row's Button is the controller button it presses (shown
 /// unless ButtonShown is false), Section the heading it is under, Scheme the single player scheme
-/// it belongs to (null: both), ClashesAll that its key clashes with every row of its tab. A reset
+/// it belongs to (null: both), ClashesAll that its key clashes with every row of its tab (and of the
+/// tabs in its ClashGroup: F3's Photo mode and Shortcuts tabs are one key table), except a
+/// NotInPhoto row (Bullet time, Bat mode: nothing in photo mode) with a PhotoOnly one. A reset
 /// button's Keys are what it puts back; a fixed row's FixedKeys its keys as text. Slot: the F3
 /// slot (1-4) whose Options window the entry is in (rumble, sticks, gyro); 0 = none.
 /// </summary>
@@ -33,7 +35,8 @@ public sealed record MenuEntry(
     string? Parent = null, string? Mute = null, int Slot = 0, ChordsInfo? Chords = null,
     string? Pad = null, PadBindsInfo? PadBinds = null, string? ParentValue = null,
     IReadOnlyList<string>? GroupKeys = null, IReadOnlyList<string>? GroupOn = null, IReadOnlyList<string>? GroupOff = null,
-    IReadOnlyList<string>? NeedsOn = null);
+    IReadOnlyList<string>? NeedsOn = null, string? ClashGroup = null,
+    bool PhotoOnly = false, bool NotInPhoto = false);
 
 /// <summary>A controller button an action can have (to-do 39): its settings.ini name ("rt") and label ("Right trigger").</summary>
 public sealed record PadChoice(string Name, string Label);
@@ -256,7 +259,8 @@ public sealed class SettingsSchema
         Pad: Str(m, "pad"), PadBinds: Str(m, "type") == "pad_binds" ? ParsePadBinds(m) : null,
         ParentValue: Str(m, "parent_value"),
         GroupKeys: List(m, "group_keys"), GroupOn: List(m, "group_on"), GroupOff: List(m, "group_off"),
-        NeedsOn: List(m, "needs_on"));
+        NeedsOn: List(m, "needs_on"), ClashGroup: Str(m, "clash_group"),
+        PhotoOnly: Bool(m, "photo_only") ?? false, NotInPhoto: Bool(m, "not_in_photo") ?? false);
 
     private static PadBindsInfo ParsePadBinds(JsonElement m)
     {

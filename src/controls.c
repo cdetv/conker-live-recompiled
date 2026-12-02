@@ -687,16 +687,21 @@ static const int s_cutscene_keys[] = { VK_SPACE, 'E', VK_LBUTTON, VK_ESCAPE };
 static const Action s_photo[] = {
     { { "photo_toggle", N_("Photo mode on / off"), "Back + RB", PHOTO_ANYWHERE } },
     { { "pause_key", N_("Pause (hold the picture)"), "none", PHOTO_ANYWHERE } },
+    /* Report Bug to Mark work anywhere too but are no photo mode keys: F3
+     * shows them on its Shortcuts tab (the user 2026-12-01; overlay.cpp
+     * SET_SHORTCUTS), as one list without a heading. */
     /* To-do 12 (SPEC 9.2): the pad reaches it through F2's button. */
-    { { "report_key", N_("Report Bug"), "none", PHOTO_ANYWHERE } },
+    { { "report_key", N_("Report Bug"), "none" } },
     /* To-do 14 (SPEC 10.3): the pad reaches it through Back + Start. */
-    { { "cheats_key", N_("Debug menu"), "none", PHOTO_ANYWHERE } },
+    { { "cheats_key", N_("Debug menu"), "none" } },
     /* To-do 24 (SPEC 10.3): --debug only; the pad has RB + A. */
-    { { "noclip_key", N_("Noclip"), "RB + A", PHOTO_ANYWHERE } },
+    { { "noclip_key", N_("Noclip"), "RB + A" } },
     /* To-do 161: shown once the cheat is unlocked; the pad has both sticks clicked. */
-    { { "bullet_key", N_("Bullet time (cheat)"), N_("LS + RS click"), PHOTO_ANYWHERE } },
+    { { "bullet_key", N_("Bullet time (cheat)"), N_("LS + RS click") } },
+    /* To-do 60: shown once the cheat is unlocked; the pad has Back + Y. */
+    { { "bat_key", N_("Vampire Rat (cheat)"), "Back + Y" } },
     /* To-do 168: --debug only; a [MARK] line and a shot (the console's mark). */
-    { { "mark_key", N_("Mark (log line + shot)"), "none", PHOTO_ANYWHERE } },
+    { { "mark_key", N_("Mark (log line + shot)"), "none" } },
     { { "photo_forward", N_("Fly forward"), N_("Left stick up"), PHOTO_IN } },
     { { "photo_back", N_("Fly back"), N_("Left stick down"), PHOTO_IN } },
     { { "photo_left", N_("Fly left"), N_("Left stick left"), PHOTO_IN } },
@@ -812,6 +817,7 @@ const char *controls_button(int set, int i)
         int fn = i == PHOTO_TOGGLE || i == PHOTO_LEAVE ? CHORD_PHOTO
                : i == PHOTO_NOCLIP ? CHORD_NOCLIP
                : i == PHOTO_BULLET ? CHORD_BULLET
+               : i == PHOTO_BAT ? CHORD_BAT
                : i == PHOTO_RESUME ? CHORD_PHOTO_PAUSE
                : i == PHOTO_FREECAM_SWAP ? CHORD_FREECAM_SWAP : -1;
         if (fn >= 0)

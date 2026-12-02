@@ -38,6 +38,7 @@ enum {
     CHEAT_DIVE,             /* to-do 195 */
     CHEAT_MOUSE,            /* to-do 212: Conker the Mouse */
     CHEAT_BEAR,             /* to-do 212: Conker the Bear */
+    CHEAT_BAT,              /* to-do 60: Bat mode anywhere */
     CHEAT_COUNT
 };
 

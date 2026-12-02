@@ -1428,7 +1428,7 @@ static struct {
     uint32_t level;
     ULONGLONG primed_at;
 } s_sb[SOUND_BANK_N] = { { "sfx_X", -2 }, { "sfx_lv_itswar", -2 }, { "hd_sfx", -2 },
-                         { "hd_sfx_looped", -2 } };
+                         { "hd_sfx_looped", -2 }, { "cut_spooky", -2 } };
 
 int conker_SoundBank(int which, int want)
 {

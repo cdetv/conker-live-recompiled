@@ -63,6 +63,12 @@ it: Bullet Time
 en: Bullet time on and off, while its cheat is on
 it: Bullet time attivato/disattivato, finché il trucco è attivo
 
+en: Vampire Rat
+it: Ratto vampiro
+
+en: Conker into the bat and back, while its cheat is on
+it: Conker diventa il pipistrello e torna, finché il trucco è attivo
+
 en: Free Camera
 it: Camera libera
 
@@ -346,6 +352,9 @@ it: Bullet time (trucco)
 
 en: LS + RS click
 it: Pressione LS + RS
+
+en: Vampire Rat (cheat)
+it: Ratto vampiro (trucco)
 
 en: Mark (log line + shot)
 it: Segna (riga di log + foto)
@@ -1508,11 +1517,15 @@ it: Nessun tasto
 en: Cancel
 it: Annulla
 
+## row_on_tab
 en: multiplayer
 it: del multiplayer
 
 en: photo mode
 it: della modalità foto
+
+en: shortcut
+it: delle scorciatoie
 
 en: single player
 it: del giocatore singolo
@@ -1904,6 +1917,9 @@ it: Multiplayer
 
 en: Photo mode
 it: Modalità foto
+
+en: Shortcuts
+it: Scorciatoie
 
 en: Slots
 it: Slot

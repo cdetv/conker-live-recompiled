@@ -192,6 +192,9 @@ static const struct {
     { "chord_bullet", N_("Bullet Time"),
       N_("Bullet time on and off, while its cheat is on"),
       CHORD_GROUP_CHEATS, 0 },
+    { "chord_bat", N_("Vampire Rat"),
+      N_("Conker into the bat and back, while its cheat is on"),
+      CHORD_GROUP_CHEATS, 0 },
     { "chord_freecam", N_("Free Camera"),
       N_("Freecam on from gameplay (debug mode): photo mode's camera with the "
          "world running. The Photo Mode chord leaves it"),
@@ -243,6 +246,8 @@ int chords_fn_shown(int fn)
         return settings_debug();
     case CHORD_BULLET:
         return cheat_unlocked(CHEAT_BULLET);
+    case CHORD_BAT:
+        return cheat_unlocked(CHEAT_BAT);
     default:
         return fn >= 0 && fn < CHORD_FNS;
     }
@@ -252,6 +257,8 @@ int chords_fn_available(int fn)
 {
     if (fn == CHORD_BULLET)
         return (cheats_active() & CHEAT_BIT(CHEAT_BULLET)) != 0;
+    if (fn == CHORD_BAT)
+        return (cheats_active() & CHEAT_BIT(CHEAT_BAT)) != 0;
     return chords_fn_shown(fn);
 }
 
@@ -267,7 +274,7 @@ const char *chords_group_tip(int g)
 
 /* ---- what each has ------------------------------------------------------- */
 
-static volatile LONG s_fn_chord[CHORD_FNS] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+static volatile LONG s_fn_chord[CHORD_FNS] = { -1, -1, -1, -1, -1, -1, -1, -1, -1 };
 
 int chords_fn_chord(int fn)
 {

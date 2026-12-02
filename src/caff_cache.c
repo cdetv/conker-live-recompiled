@@ -19,17 +19,19 @@
  *   assets\stamp.json   what the cache was made from and what it holds
  *
  * Recipes say what to carve, one per line:
- *   "<feature> loose <package> <resource>", e.g. "pan loose
+ *   "<feature> loose <package> <resource> [<name>]", e.g. "pan loose
  *     Level\TrainingLevel aid\bfdmodel\attach\FryingPanBound\default.rbm":
  *     that resource with all it needs (caff_write_loose) goes to
- *     assets\<resource>;
+ *     assets\<resource>, or assets\<name> when one is given (an aid\ path:
+ *     where the game asks for it outside its own level);
  *   "<feature> lips <package> <prefix>": every <prefix><track>\default.cut.bin
  *     of the package goes into assets\lipsync.bin (one file for all such
  *     recipes; outside aid\, so the game is never served it);
  *   "<feature> milk <package> <resource>": as "loose", then made a glass of
  *     milk (src/milk_glass.c) and written as MILK_GLASS_OUT (to-do 45).
  * Built in: the frying pan (feature "pan", to-do 44), the Pub Menu's peeing
- * (feature "pee", to-do 296: seven RockSolid / Singleplayer files) and the lip timelines of
+ * (feature "pee", to-do 296: seven RockSolid / Singleplayer files), the Bat mode cheat's
+ * bat (feature "bat", to-do 60: 31 HauntedHouse files) and the lip timelines of
  * the 43 packages that hold them (feature "voice", to-do 216). Developer
  * switch RECOMP_CARVE_RECIPES=<file> adds
  * lines (feature "dev" there or not, they always count as wanted).
@@ -80,6 +82,7 @@ typedef struct {
     char feature[32];
     char package[256];
     char resource[256];         /* lips: the prefix before <track>\ */
+    char out[256];              /* loose: written under this name instead ("" = resource) */
     int  dev;
     int  lips;                  /* kind "lips" (else "loose") */
     int  milk;                  /* kind "milk": "loose", then milk_glass_make, to MILK_GLASS_OUT */
@@ -89,6 +92,8 @@ typedef struct {
  * timelines (aid\mpegspeech\<track>\default.cut.bin; 239 tracks, 37 of them
  * in two packages): every level with a speaking scene, and General\Singleplayer. */
 #define LIPS(pkg) "voice lips " pkg " aid\\mpegspeech\\\n"
+#define BAT(res) "bat loose Level\\HauntedHouse aid\\" res "\n"
+#define BATANIM(name) BAT("anim\\characters\\bat\\" name "\\default.rba")
 static const char s_builtin[] =
     "# <feature> loose <package> <resource>  |  <feature> lips <package> <prefix>\n"
     /* Extras' Frying Pan (to-do 44, src/addons.c): the model held as the bat.
@@ -110,6 +115,24 @@ static const char s_builtin[] =
     "pee loose Level\\RockSolid aid\\anim\\characters\\conker\\Single\\whizzturn\\default.rba\n"
     "pee loose Level\\RockSolid aid\\texture\\globaleffects\\we_stream\\default.rba\n"
     "pee loose General\\Singleplayer aid\\particle\\character\\fluid\\piss\\default.bin\n"
+    /* The Bat mode cheat (to-do 60): ConkerBat (character 0x9A) is only in the
+     * mansion's package. Its model, texture, the two xml (a missing one halts)
+     * and the 27 animations of its list that exist (characters\bat\...). */
+    BAT("bfdmodel\\characters\\ConkerBat\\default.rbm")
+    /* Only the mansion's table finds the texture by its name; anywhere else the
+     * model's texture is asked for as a loose shared_background file (seen). */
+    "bat loose Level\\HauntedHouse aid\\texture\\shared_character\\ConkerBat\\default.rba "
+    "aid\\texture\\shared_background\\ConkerBat\\default.rba\n"
+    BAT("xmldata\\mpControl\\singleplayer\\bat\\default.xmldata.bin")
+    BAT("xmldata\\mpCamera\\singleplayer\\bat\\default.xmldata.bin")
+    BATANIM("batattack") BATANIM("batdead") BATANIM("batfirefly") BATANIM("batflying")
+    BATANIM("bathang") BATANIM("batpoint") BATANIM("batrelease") BATANIM("batrelease1")
+    BATANIM("batshrug") BATANIM("batswoop") BATANIM("Fall") BATANIM("Hit")
+    BATANIM("pointcycle") BATANIM("returnhang") BATANIM("vampireattackcycle")
+    BATANIM("vampireattackpt1") BATANIM("vampirecarry") BATANIM("vampirecrawl")
+    BATANIM("vampirecrawlstance") BATANIM("vampirefall") BATANIM("vampirefly")
+    BATANIM("vampirehitreact") BATANIM("vampirehover") BATANIM("vampireliesdead")
+    BATANIM("vampirestakereact") BATANIM("vampireswoop") BATANIM("vampireversefly")
     LIPS("General\\Singleplayer")
     LIPS("Level\\BankEnd") LIPS("Level\\BankEntranceAtNight") LIPS("Level\\BankEntrance")
     LIPS("Level\\BarnArena") LIPS("Level\\BarnInside") LIPS("Level\\BarnOutside")
@@ -130,7 +153,7 @@ static const char s_builtin[] =
 /* Where a recipe's output goes, below assets\. */
 static const char *recipe_out(const Recipe *r)
 {
-    return r->lips ? CAFF_LIPS_FILE : r->milk ? MILK_GLASS_OUT : r->resource;
+    return r->lips ? CAFF_LIPS_FILE : r->milk ? MILK_GLASS_OUT : r->out[0] ? r->out : r->resource;
 }
 
 /* ── Small helpers ─────────────────────────────────────────────────────── */
@@ -219,6 +242,7 @@ static int parse_recipes(const char *text, int dev, Recipe **list, int *n, int *
         char line[CAP], kind[16];
         const char *e = strchr(p, '\n');
         size_t len = e ? (size_t)(e - p) : strlen(p);
+        int fields;
         Recipe r;
 
         if (len >= sizeof line)
@@ -229,9 +253,11 @@ static int parse_recipes(const char *text, int dev, Recipe **list, int *n, int *
         if (line[0] == '#' || strspn(line, " \t\r") == strlen(line))
             continue;
         memset(&r, 0, sizeof r);
-        if (sscanf(line, "%31s %15s %255s %255s", r.feature, kind, r.package, r.resource) != 4
-            || (strcmp(kind, "loose") && strcmp(kind, "lips") && strcmp(kind, "milk"))
-            || _strnicmp(r.resource, "aid\\", 4)) {
+        fields = sscanf(line, "%31s %15s %255s %255s %255s", r.feature, kind, r.package, r.resource,
+                        r.out);
+        if (fields < 4 || (strcmp(kind, "loose") && strcmp(kind, "lips") && strcmp(kind, "milk"))
+            || _strnicmp(r.resource, "aid\\", 4)
+            || (fields == 5 && (strcmp(kind, "loose") || _strnicmp(r.out, "aid\\", 4)))) {
             fprintf(stderr, "[CAFF] recipe not understood, skipped: %s\n", line);
             continue;
         }
@@ -297,6 +323,8 @@ static uint64_t recipes_hash(const Recipe *r, int n)
             h = fnv(h, "lips", 5);
         if (r[i].milk)
             h = fnv(h, "milk", 5);
+        if (r[i].out[0])
+            h = fnv(h, r[i].out, strlen(r[i].out) + 1);
     }
     return h;
 }

@@ -45,6 +45,7 @@ enum {
     CHORD_FREECAM_SWAP,  /* freecam: the pad to the camera or Conker (--debug) */
     CHORD_NOCLIP,        /* --debug */
     CHORD_BULLET,        /* the Bullet time cheat, once unlocked */
+    CHORD_BAT,           /* the Bat mode cheat's toggle, once unlocked (to-do 60) */
     CHORD_FREECAM,       /* freecam on from gameplay (--debug) */
     CHORD_FNS
 };
