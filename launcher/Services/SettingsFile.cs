@@ -38,7 +38,9 @@ public static class SettingsFile
     {
         try
         {
-            if (Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Nls\CodePage", "ACP", null) is string acp
+            // Native Linux (N3.12): no code page (the game reads UTF-8 there, src/legacy_cp.h): Latin-1.
+            if (OperatingSystem.IsWindows()
+                && Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Nls\CodePage", "ACP", null) is string acp
                 && int.TryParse(acp, NumberStyles.None, CultureInfo.InvariantCulture, out int cp)
                 && CodePagesEncodingProvider.Instance.GetEncoding(cp) is { } encoding)
             {
@@ -304,7 +306,8 @@ public static class SettingsFile
             foreach (Line line in lines)
             {
                 file.Write(line.Raw ?? Utf8.GetBytes(line.Text));
-                file.Write("\r\n"u8);
+                // The game's line ends (a text-mode fopen): CR LF on Windows, LF on native Linux (N3.12).
+                file.Write(OperatingSystem.IsWindows() ? "\r\n"u8 : "\n"u8);
             }
         }
 

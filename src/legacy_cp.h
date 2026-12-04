@@ -19,6 +19,11 @@
  * (Nls\CodePage\ACP), else the system locale's, else 1252. */
 static inline UINT conker_legacy_cp(void)
 {
+#ifndef _WIN32
+    /* Linux has no registry and no ANSI code page: names and typed text are
+     * UTF-8, and the SDL3 window sends WM_CHAR as Unicode code points. */
+    return CP_UTF8;
+#else
     static UINT cp;
     if (!cp) {
         WCHAR v[16];
@@ -35,12 +40,16 @@ static inline UINT conker_legacy_cp(void)
             cp = 1252;
     }
     return cp;
+#endif
 }
 
 /* A typed character from WM_CHAR (an ANSI window: past ASCII, a byte in the
  * PC's code page) as a Unicode character, as before the manifest. */
 static inline unsigned conker_wm_char(unsigned c)
 {
+#ifndef _WIN32
+    return c;               /* the SDL3 window sends code points already */
+#endif
     if (c >= 0x80 && c < 0x100) {
         char b = (char)c;
         wchar_t wc;

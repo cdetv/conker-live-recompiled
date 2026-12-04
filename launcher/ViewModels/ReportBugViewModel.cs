@@ -7,7 +7,8 @@ using ConkerLauncher.Services;
 namespace ConkerLauncher.ViewModels;
 
 /// <summary>
-/// The Files tab's Report Bug pop-up (to-do 12d, SPEC 9.2 "Launcher"): for a crash noticed later.
+/// The Files tab's Report Bug pop-up (to-do 12d, SPEC 9.2 "Launcher"): for a crash noticed later; on native
+/// Linux also the window of a crash that just happened (<see cref="OpenAfterCrash"/>).
 /// The zip is the game's own: <c>conker.exe --bug-report --desc-file</c>, run hidden, prints its
 /// path, the prefilled GitHub page and the issue's text.
 /// </summary>
@@ -52,6 +53,46 @@ public sealed partial class ReportBugViewModel(GameFolder folder, IFilePicker wi
     /// <summary>What the last button did.</summary>
     [ObservableProperty]
     public partial string? Note { get; set; }
+
+    /// <summary>
+    /// What the zip holds (English, as the whole pop-up). Native Linux (user 2026-12-01): the game's report
+    /// names the Linux distribution, the desktop session, the graphics card's ids and driver and the processor
+    /// (src/bug_report.c), and hides the login name and the home folder's name in every text file.
+    /// </summary>
+    public static string ZipNote => OperatingSystem.IsWindows()
+        ? "Makes a .zip to attach to a GitHub issue: the game's last logs, its settings, the saves when ticked and the PC's details (Windows, graphics card, processor). The Windows user name is left out."
+        : "Makes a .zip to attach to a GitHub issue: the game's last logs, its settings, the saves when ticked and the PC's details (Linux distribution and desktop, graphics card, processor). Your Linux user name is left out.";
+
+    /// <summary>
+    /// Started by the crashed game (native Linux, N3.11 step 2: <c>--report-crash</c>): the pop-up asks as Windows'
+    /// crash window does (src/bug_report_win.c), and the zip's report.txt says "after a crash".
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Prompt))]
+    public partial bool AfterCrash { get; private set; }
+
+    /// <summary>
+    /// Started by the frozen game (native Linux, session 13: <c>--report-freeze</c>): as <see cref="AfterCrash"/>,
+    /// in the words of Windows' freeze window, and report.txt says "in a freeze".
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Prompt))]
+    public partial bool AfterFreeze { get; private set; }
+
+    /// <summary>The line above the description (English, as the whole pop-up).</summary>
+    public string Prompt => AfterFreeze
+        ? "Conker stopped drawing new pictures. What were you doing when it happened? (optional)"
+        : AfterCrash
+        ? "Conker crashed. What were you doing when it happened? (optional)"
+        : "What went wrong, and what were you doing? (optional)";
+
+    /// <summary>The pop-up for a crash (or, <paramref name="freeze"/>, a freeze) that just happened.</summary>
+    public void OpenAfterCrash(bool freeze = false)
+    {
+        AfterFreeze = freeze;
+        AfterCrash = !freeze;
+        Open();
+    }
 
     [RelayCommand]
     private void Open()
@@ -113,7 +154,7 @@ public sealed partial class ReportBugViewModel(GameFolder folder, IFilePicker wi
     {
         if (!File.Exists(folder.GameExe))
         {
-            throw new IOException("conker.exe is missing from the launcher's folder.");
+            throw new IOException($"{GameFolder.ExeName} is missing from the launcher's folder.");
         }
 
         var start = new ProcessStartInfo(folder.GameExe)
@@ -135,7 +176,16 @@ public sealed partial class ReportBugViewModel(GameFolder folder, IFilePicker wi
             start.ArgumentList.Add("--no-saves");
         }
 
-        using Process process = OwnProcesses.Start(start) ?? throw new IOException("conker.exe didn't start.");
+        if (AfterCrash)
+        {
+            start.ArgumentList.Add("--after-crash");
+        }
+        else if (AfterFreeze)
+        {
+            start.ArgumentList.Add("--after-freeze");
+        }
+
+        using Process process = OwnProcesses.Start(start) ?? throw new IOException($"{GameFolder.ExeName} didn't start.");
         string output, errors;
         try
         {
@@ -154,15 +204,21 @@ public sealed partial class ReportBugViewModel(GameFolder folder, IFilePicker wi
         if (process.ExitCode != 0)
         {
             string why = errors.Split('\n').FirstOrDefault(l => l.StartsWith("Report Bug: ", StringComparison.Ordinal))
-                ?.Replace("Report Bug: ", "", StringComparison.Ordinal).Trim() ?? $"conker.exe ended with {process.ExitCode}.";
+                ?.Replace("Report Bug: ", "", StringComparison.Ordinal).Trim() ?? $"{GameFolder.ExeName} ended with {process.ExitCode}.";
             throw new IOException(why);
         }
 
         string[] parts = output.Split('\n', 3);
         string zip = parts[0].TrimEnd('\r');
+        // Native Linux (N3.12): the game joins its folders with a backslash ("userdata\reports\..."); a folder here.
+        if (!OperatingSystem.IsWindows())
+        {
+            zip = zip.Replace('\\', '/');
+        }
+
         if (zip.Length == 0)
         {
-            throw new IOException("conker.exe gave no report.");
+            throw new IOException($"{GameFolder.ExeName} gave no report.");
         }
 
         return (zip, parts.Length > 1 ? parts[1].TrimEnd('\r') : null, parts.Length > 2 ? parts[2] : null);
@@ -179,6 +235,13 @@ public sealed partial class ReportBugViewModel(GameFolder folder, IFilePicker wi
 
         try
         {
+            if (!OperatingSystem.IsWindows())
+            {
+                // Native Linux (N3.12): xdg-open has no "select"; the zip's folder opens.
+                LinuxDesktop.Open(Path.GetDirectoryName(zipPath) ?? zipPath);
+                return;
+            }
+
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{zipPath}\"") { UseShellExecute = false })?.Dispose();
         }
         catch (System.ComponentModel.Win32Exception e)
@@ -204,8 +267,20 @@ public sealed partial class ReportBugViewModel(GameFolder folder, IFilePicker wi
 
         try
         {
-            Process.Start(new ProcessStartInfo(issueUrl) { UseShellExecute = true })?.Dispose();
-            Note = "Opening the issue page in your browser; its text is on the clipboard too.";
+            if (!OperatingSystem.IsWindows())
+            {
+                LinuxDesktop.Open(issueUrl);   // native Linux (N3.12): the desktop's browser
+            }
+            else
+            {
+                Process.Start(new ProcessStartInfo(issueUrl) { UseShellExecute = true })?.Dispose();
+            }
+
+            // Linux: the clipboard's text lives only as long as the program that put it there, unless a clipboard
+            // manager keeps it (Game Mode has none); the user, 2026-12-01: say so.
+            Note = OperatingSystem.IsWindows()
+                ? "Opening the issue page in your browser; its text is on the clipboard too."
+                : "Opening the issue page in your browser; its text is on the clipboard too. Keep this window open until the text is pasted.";
         }
         catch (System.ComponentModel.Win32Exception)
         {

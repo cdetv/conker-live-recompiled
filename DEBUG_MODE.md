@@ -43,6 +43,9 @@ A small window over the game, which keeps running under it. It remembers where y
 - **Cheats**: the cheat menu with every cheat. **Unlock cheats** unlocks the cheat menu for
   the normal game too, as finding its code would; once unlocked the button becomes **Reset
   cheats** (locked and hidden again, every cheat off).
+- **Boss rush**: **Boss Rush unlocked (this run)** unlocks the Boss Rush board (Menu Layout
+  Updated, F2 > Extras) without finishing the story, until the game is closed (off at every
+  start).
 - **Level warp**: pick a level, then its first checkpoint, any checkpoint, or **Soak**
   (the level as the game's soak test loads it). Nothing is saved until you go back to the
   main menu; a small note on screen says so (it can be turned off under Options).
@@ -181,6 +184,10 @@ only, except Multiplayer unlocks.
 | `soak` | Starts the game's soak test (from the main menu; close the game to stop it). |
 | `debugpage [<number>\|next\|prev\|off]` | Rare's debug pages over the picture; no value lists them. |
 | `metrics [0\|1\|2\|3]` | The F1 counter: off, fps, fps with frame times and memory, or also what limits the frame rate. |
+| `gamepage demo` / `gamepage close` | A test page drawn in the game's menu style (for testing; work in progress); B / Esc closes it. |
+| `saves list` / `saves play <n>` / `saves new` / `saves delete <n>` | Story saves: lists them, plays one, starts a New Game, or deletes one (a copy goes to `backups\` first). On the main menu only. |
+| `bossrush start [<1-8>]` / `bossrush stop` / `bossrush` | The boss rush: the eight bosses back to back with Conker's health carried over, from boss 1 (or the one you name); nothing is saved, and a death ends it. `stop` goes back to the main menu; no word says where it stands. |
+| `setup` / `setup again` | The first-time setup: `setup` opens its page now; `setup again` runs it at the next start (as the launcher's Set Up Wizard box). `setup apply updated\|original` sets a preset's settings, `setup state` says where it stands. |
 
 ### Sounds
 

@@ -1213,17 +1213,19 @@ int controls_start_key(int vk)
  * keyboard and mouse go to keyboard_slot's. */
 #define PORT_NONE (-1)    /* XBOX_INPUT_NONE */
 #define PORT_ANY  (-2)    /* XBOX_INPUT_ANY */
-void xbox_InputAssign(unsigned long port, int source);
-int  xbox_InputAssigned(unsigned long port);
+/* DWORD, not unsigned long: the same type on Windows, and the toolkit's
+ * (32-bit) on Linux, where unsigned long is 64-bit. */
+void xbox_InputAssign(DWORD port, int source);
+int  xbox_InputAssigned(DWORD port);
 int  xbox_InputAssignActive(void);
 void xbox_InputSetKeyboardPort(int port);
-int  xbox_InputHostPadConnected(unsigned long slot);
-int  xbox_InputHostPadOfPort(unsigned long port);
+int  xbox_InputHostPadConnected(DWORD slot);
+int  xbox_InputHostPadOfPort(DWORD port);
 void xbox_SetRumbleStrength(int port, int percent);
 void xbox_SetStickDeadZone(int port, float title_left, float title_right,
                            float wanted);
-int  xbox_InputGyroRate(unsigned long port, float *yaw, float *pitch);
-void xbox_InputGyroCalibrate(unsigned long port);
+int  xbox_InputGyroRate(DWORD port, float *yaw, float *pitch);
+void xbox_InputGyroCalibrate(DWORD port);
 void xbox_InputGyroSetAuto(int on);
 
 int controls_gyro_rate(int port, float *yaw, float *pitch)
@@ -1264,7 +1266,7 @@ int controls_keyboard_port(void)
     return (int)s_kb_port;
 }
 
-int  xbox_InputHostPadName(unsigned long slot, char *out, int size);
+int  xbox_InputHostPadName(DWORD slot, char *out, int size);
 
 int controls_pad_connected(int pad) { return xbox_InputHostPadConnected(pad); }
 int controls_pad_name(int pad, char *out, int size)

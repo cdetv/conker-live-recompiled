@@ -4,8 +4,8 @@ Conker: Live & Recompiled
 A native Windows PC version of the original Xbox game Conker: Live &
 Reloaded. The game's own code was translated ("recompiled") to run directly
 on Windows, with sharper pictures, up to 120 fps, keyboard and mouse,
-an unlocked camera, photo mode and more. It also runs on Linux and the
-Steam Deck through Steam's Proton (see LINUX AND STEAM DECK below).
+an unlocked camera, photo mode and more. For Linux and the Steam Deck there
+is a native version too (see LINUX AND STEAM DECK below).
 
 No game files are included: you need your own copy of the game.
 
@@ -62,9 +62,14 @@ Settings tab or in the game's F2 menu.
 LINUX AND STEAM DECK
 --------------------
 
-The same files run on Linux and the Steam Deck through Steam's Proton 11
-(tested on a Steam Deck LCD; other Linux PCs with Steam should work the
-same way). On a Steam Deck, set it up in Desktop Mode:
+There is a native Linux version, no Wine or Proton needed: download
+conker-lr-recomp-linux-x64.AppImage (one file) or the
+conker-lr-recomp-linux-x64-<version>.tar.gz from the project page's
+Releases; the README there says how to set it up.
+
+These Windows files also run on Linux and the Steam Deck through Steam's
+Proton 11 (tested on a Steam Deck LCD; other Linux PCs with Steam should
+work the same way). On a Steam Deck, set it up in Desktop Mode:
 
 1. Unzip this folder into a folder of its own, for example ~/Games/Conker,
    and copy your disc image onto the computer.
@@ -122,21 +127,47 @@ Every setting is also in the launcher's Settings and Controls tabs, so you
 can set things up before playing.
 
 
+MENUS
+-----
+
+- First-time setup: at the first start the game asks how to set it up:
+  Updated (this version's upgrades, the Extras and the modern controls),
+  Original (as on the Xbox) or Custom (every choice in a list), then the
+  look (fog, water, cutscene blur, CRT, ...). "Bug off" changes nothing.
+  The launcher's Set Up Wizard box (Settings tab) runs it again.
+- Advanced: the F2 settings in the game's own menus: the main menu's
+  Options > Advanced, or X Advanced on the pause menu's Options page.
+  LT / RT change tabs. X Cheats is on the pause screen itself.
+- Menu Layout (F2 > Extras > Main menu): Updated turns the main menu's
+  Game 1-3 boards into Exit, Boss Rush and Play (every save in a list, any
+  number of them, New Game at the bottom; Y or Delete deletes one, after a
+  question).
+- Boss Rush: once any save has finished the story, the eight bosses back
+  to back with Conker's health carried over. Its start page has a name,
+  the difficulty (Easy, Medium, Hard, One Shot), cutscenes on or off and a
+  leaderboard of full clears. A death ends the rush; saves are never
+  touched.
+
+
 EXTRAS
 ------
 
 F2 > Extras holds options that change the game itself (single player).
 All are off by default, as the original, and none is kept in your saves:
 
+- Main menu: Pub Crawl (walk drunk Conker round the main menu's pub
+  instead of choosing from its boards) and Menu Layout (see MENUS).
 - Melee: Quick Swing (hold attack to keep swinging), Forgiving Combo,
-  Fast Weapon Draw, Camera Switch (the camera button switches to over the
-  shoulder) and Swing While Jumping.
+  Swing While Jumping and Fast Weapon Draw.
 - Unload Reloaded (its checkbox turns all of these on or off at once):
   - Weapon: the bat from the start, or the frying pan all game long
-    (Update Cutscene makes the training's weapon scenes match).
+    (Update Cutscene makes the training's weapon scenes match, and with
+    the frying pan Gregg leaves out his line about the baseball bat).
   - Milk Fix: King Conker holds a glass of milk in the opening scene, as
     on the N64.
   - No Key Goblings: the training cave's key hops out without the goblins.
+  - No Slingshot Crosshair: the slingshot's view without its crosshair, as
+    on the N64.
   - Free Swing: Reload (X) or the Attack key takes the bat or frying pan
     out, swings at once and puts it away again.
 

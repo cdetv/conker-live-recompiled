@@ -19,6 +19,24 @@ public sealed partial class MainWindow : Window, IFilePicker
     {
         InitializeComponent();
         Opened += (_, _) => WindowFrame.Apply(this, Color.FromRgb(0x24, 0x34, 0x1F));
+        // Native Linux draws the same frame (Program: X11 drawn decorations). Under gamescope (Deck Game
+        // Mode) there is no window manager to minimise to: the button is turned off, and App.axaml makes a
+        // turned-off minimise button see-through (close keeps its place). Windows never turns it off.
+        if (LinuxDesktop.UnderGamescope)
+        {
+            CanMinimize = false;
+        }
+        else if (!OperatingSystem.IsWindows())
+        {
+            LinuxOutline.IsVisible = true;
+            PropertyChanged += (_, e) =>
+            {
+                if (e.Property == WindowStateProperty)
+                {
+                    LinuxOutline.IsVisible = WindowState == WindowState.Normal;
+                }
+            };
+        }
         // Files may have been imported or removed while the launcher was in the background.
         Activated += (_, _) =>
         {
@@ -98,6 +116,16 @@ public sealed partial class MainWindow : Window, IFilePicker
         };
         AddHandler(DragDrop.DragLeaveEvent, (_, _) => dragLeft.Start());
         AddHandler(DragDrop.DropEvent, OnDrop);
+    }
+
+    /// <summary>
+    /// Native Linux crash report (<c>--report-crash</c>, N3.11 step 2): the window holds only the Report Bug
+    /// pop-up, named as Windows' crash window (src/bug_report_win.c); the page under it is not shown.
+    /// </summary>
+    public void ShowCrashReportOnly()
+    {
+        Page.IsVisible = false;
+        Title = "Report Bug - Conker: Live & Recompiled";
     }
 
     // ---- drag and drop (to-do 122 part 2d) ----------------------------------------------------
@@ -225,7 +253,9 @@ public sealed partial class MainWindow : Window, IFilePicker
             return await WindowsDialog();
         }
 
-        FileBrowserViewModel browser = new(title, filterName, patterns, vm.LauncherFolder, WindowsDialog);
+        // Native Linux (N3.12): no "Windows dialog..." (a desktop's dialog needs a portal; SPEC 9.3).
+        FileBrowserViewModel browser = new(title, filterName, patterns, vm.LauncherFolder,
+                                           OperatingSystem.IsWindows() ? WindowsDialog : null);
         vm.Browser = browser;
         try
         {

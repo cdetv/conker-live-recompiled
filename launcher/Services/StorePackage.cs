@@ -26,7 +26,11 @@ public static class StorePackage
     /// headers; a drive or folder that can't be read is skipped. Slow drives may wake up: run it
     /// off the UI thread.
     /// </summary>
-    public static List<string> FindInstalled() => FindInstalled(FixedDrives());
+    /// <remarks>
+    /// Native Linux (N3.12): no search (no Xbox app; the mount list holds every system mount),
+    /// so the button never shows; picking the package by hand still imports it.
+    /// </remarks>
+    public static List<string> FindInstalled() => OperatingSystem.IsWindows() ? FindInstalled(FixedDrives()) : [];
 
     /// <summary>
     /// As <see cref="FindInstalled()"/> on these drive tops. Each drive's Xbox app library folders:

@@ -65,6 +65,7 @@
 
 #include "caff.h"
 #include "caff_cache.h"
+#include "host_path.h"
 #include "milk_glass.h"
 #include "sharp_gui.h"
 #include "texkit.h"
@@ -172,23 +173,23 @@ static uint64_t fnv(uint64_t h, const void *p, size_t n)
 
 #define FNV_START 0xCBF29CE484222325ull
 
-static int to_wide(const char *u, WCHAR *w, int cap)
+static int to_wide(const char *u, HOST_CHAR *w, int cap)
 {
-    return MultiByteToWideChar(CP_UTF8, 0, u, -1, w, cap) > 0;
+    return host_from_narrow(CP_UTF8, 0, u, -1, w, cap) > 0;
 }
 
-static void to_utf8(const WCHAR *w, char *u, int cap)
+static void to_utf8(const HOST_CHAR *w, char *u, int cap)
 {
-    if (!WideCharToMultiByte(CP_UTF8, 0, w, -1, u, cap, NULL, NULL))
+    if (!host_to_narrow(CP_UTF8, 0, w, -1, u, cap, NULL, NULL))
         u[0] = 0;
 }
 
 static int file_size_u(const char *path, uint64_t *size)
 {
-    WCHAR w[CAP];
+    HOST_CHAR w[CAP];
     WIN32_FILE_ATTRIBUTE_DATA a;
 
-    if (!to_wide(path, w, CAP) || !GetFileAttributesExW(w, GetFileExInfoStandard, &a)
+    if (!to_wide(path, w, CAP) || !host_attributes_ex(w, GetFileExInfoStandard, &a)
         || (a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
         return 0;
     *size = ((uint64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow;
@@ -203,9 +204,9 @@ static int exists_u(const char *path)
 
 static void delete_u(const char *path)
 {
-    WCHAR w[CAP];
+    HOST_CHAR w[CAP];
     if (to_wide(path, w, CAP))
-        DeleteFileW(w);
+        host_delete_file(w);
 }
 
 int caff_resolve_package(const char *game, const char *name, char *out, size_t cap)
@@ -859,23 +860,23 @@ char *caff_cache_names(const char *save, size_t *n)
 /* Every file under assets\aid that the new stamp doesn't list goes (an old
  * recipe's output, a test's leftover, a .tmp of a stopped carve), so the
  * redirect never serves anything the stamp doesn't vouch for. */
-static void sweep(const char *save, const WCHAR *root, const WCHAR *rel, const Stamp *s, int depth)
+static void sweep(const char *save, const HOST_CHAR *root, const HOST_CHAR *rel, const Stamp *s, int depth)
 {
-    WCHAR pat[CAP], sub[CAP], full[CAP];
-    WIN32_FIND_DATAW fd;
+    HOST_CHAR pat[CAP], sub[CAP], full[CAP];
+    HOST_FIND_DATA fd;
     HANDLE h;
 
     if (depth > 16)
         return;
-    swprintf_s(pat, CAP, rel[0] ? L"%s\\%s\\*" : L"%s\\*", root, rel);
-    if ((h = FindFirstFileW(pat, &fd)) == INVALID_HANDLE_VALUE)
+    host_snprintf(pat, CAP, rel[0] ? HOST_T("%s\\%s\\*") : HOST_T("%s\\*"), root, rel);
+    if ((h = host_find_first(pat, &fd)) == INVALID_HANDLE_VALUE)
         return;
     do {
         char u[CAP];
 
-        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L".."))
+        if (!host_strcmp(fd.cFileName, HOST_T(".")) || !host_strcmp(fd.cFileName, HOST_T("..")))
             continue;
-        swprintf_s(sub, CAP, rel[0] ? L"%s\\%s" : L"%s%s", rel, fd.cFileName);
+        host_snprintf(sub, CAP, rel[0] ? HOST_T("%s\\%s") : HOST_T("%s%s"), rel, fd.cFileName);
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
             continue;               /* a link (tests): never walked into */
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
@@ -890,12 +891,12 @@ static void sweep(const char *save, const WCHAR *root, const WCHAR *rel, const S
             snprintf(key, sizeof key, "aid\\%s", u);
             o = stamp_find(s, key);
             if (!o || o->failed) {
-                swprintf_s(full, CAP, L"%s\\%s", root, sub);
-                DeleteFileW(full);
+                host_snprintf(full, CAP, HOST_T("%s\\%s"), root, sub);
+                host_delete_file(full);
                 fprintf(stderr, "[CAFF] removed %s (not in the new stamp)\n", key);
             }
         }
-    } while (FindNextFileW(h, &fd));
+    } while (host_find_next(h, &fd));
     FindClose(h);
 }
 
@@ -976,23 +977,23 @@ static void sharp_file(const char *rel, uint64_t size, int failed, void *vctx)
 static void sharp_clear(const char *save)
 {
     char pat8[CAP];
-    WCHAR pat[CAP], dir[CAP], full[CAP];
-    WIN32_FIND_DATAW fd;
+    HOST_CHAR pat[CAP], dir[CAP], full[CAP];
+    HOST_FIND_DATA fd;
     HANDLE f;
 
     snprintf(pat8, sizeof pat8, "%s\\assets\\" SHARP_DIR, save);
     if (!to_wide(pat8, dir, CAP))
         return;
-    swprintf_s(pat, CAP, L"%s\\*", dir);
-    f = FindFirstFileW(pat, &fd);
+    host_snprintf(pat, CAP, HOST_T("%s\\*"), dir);
+    f = host_find_first(pat, &fd);
     if (f == INVALID_HANDLE_VALUE)
         return;
     do {
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
             continue;
-        swprintf_s(full, CAP, L"%s\\%s", dir, fd.cFileName);
-        DeleteFileW(full);
-    } while (FindNextFileW(f, &fd));
+        host_snprintf(full, CAP, HOST_T("%s\\%s"), dir, fd.cFileName);
+        host_delete_file(full);
+    } while (host_find_next(f, &fd));
     FindClose(f);
 }
 
@@ -1031,7 +1032,7 @@ int caff_cache_carve(const char *game, const char *save, int inventory, int shar
     Recipe *r;
     Stamp s, sharp_keep;
     char path[CAP], pkg[CAP], inv[CAP], names[CAP];
-    WCHAR wroot[CAP];
+    HOST_CHAR wroot[CAP];
     int n = load_recipes(&r), i, j, done = 0, total = 0, bad = 0, rc, inv_failed = 0;
     int nlips = 0, lips_bad = 0, inv_keep = 0, all, nsharp = 0;
     uint8_t *seen = n ? calloc((size_t)n, 1) : NULL;
@@ -1207,7 +1208,7 @@ int caff_cache_carve(const char *game, const char *save, int inventory, int shar
             fprintf(stderr, "[CAFF] inventory: %d packages, %d resources, %d error(s), %zu bytes; "
                     "texture names: %d pictures (%d a pack can replace), %d package(s) unread, %llu bytes; "
                     "in %lu ms\n", ir.packages, ir.resources, ir.errors, ir.bytes, pics, hashed, nfail, nb,
-                    GetTickCount() - t1);
+                    (unsigned long)(GetTickCount() - t1));
         }
         texkit_names_free(cv.names);
         for (j = 0; j < n; j++)
@@ -1259,7 +1260,8 @@ int caff_cache_carve(const char *game, const char *save, int inventory, int shar
         s.sharp = SHARP_FORMAT;
         nsharp = sv.files;
         fprintf(stderr, "[SHARP] sharper text and buttons: %d picture(s) made, %d failed, %llu bytes, "
-                "in %lu ms\n", sr.made, sr.failed, sr.bytes, GetTickCount() - t2);
+                "in %lu ms\n", sr.made, sr.failed, sr.bytes,
+                (unsigned long)(GetTickCount() - t2));
     } else if (sharp_keep.sharp) {
         for (i = 0; i < sharp_keep.nout; i++)
             stamp_add(&s, sharp_keep.out[i].path, sharp_keep.out[i].size, sharp_keep.out[i].failed);
@@ -1269,22 +1271,22 @@ int caff_cache_carve(const char *game, const char *save, int inventory, int shar
     stamp_free(&sharp_keep);
 
     if (to_wide(save, wroot, CAP)) {
-        WCHAR aid[CAP];
+        HOST_CHAR aid[CAP];
         DWORD a;
 
         /* assets\aid itself a link (a test pointing it at a folder of
          * unpacked packages): that folder is never swept. */
-        swprintf_s(aid, CAP, L"%s\\assets\\aid", wroot);
-        a = GetFileAttributesW(aid);
+        host_snprintf(aid, CAP, HOST_T("%s\\assets\\aid"), wroot);
+        a = host_attributes(aid);
         if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_REPARSE_POINT))
-            sweep(save, aid, L"", &s, 0);
+            sweep(save, aid, HOST_T(""), &s, 0);
     }
     /* Written even when the inventory failed: the carved files are good, and
      * the missing inventory leaves the stamp stale for the launcher. */
     rc = stamp_write(save, &s);
     fprintf(stderr, "[CAFF] carved %d file(s) from %d package(s), %d failed, in %lu ms%s\n",
-            s.nout - bad - (s.inventory ? 2 : 0) - nsharp, total, bad, GetTickCount() - t0,
-            rc ? "; the stamp can't be written" : "");
+            s.nout - bad - (s.inventory ? 2 : 0) - nsharp, total, bad,
+            (unsigned long)(GetTickCount() - t0), rc ? "; the stamp can't be written" : "");
     if (rc || inv_failed)               /* the launcher shows the last line */
         fprintf(stderr, "[CAFF] can't write %s in %s\\assets (no write rights there, or the disk is full)\n",
                 rc ? "stamp.json" : INVENTORY_FILE " / " NAMES_FILE, save);

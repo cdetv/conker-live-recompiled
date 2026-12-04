@@ -21,8 +21,11 @@ public static partial class TextureExport
 {
     public static string Folder(GameFolder folder) => Path.Combine(TexturesFolder(folder), "dump");
 
-    /// <summary>Where the game reads replacement PNGs from (RECOMP_TEX_REPLACE's default).</summary>
-    public static string TexturesFolder(GameFolder folder) => Path.Combine(folder.Root, "textures");
+    /// <summary>
+    /// Where the game reads replacement PNGs from (RECOMP_TEX_REPLACE's default). In the AppImage the packs and
+    /// the export are in the data folder's <c>textures/</c>; our title logo stays inside (the game: tex_packs.c).
+    /// </summary>
+    public static string TexturesFolder(GameFolder folder) => Path.Combine(folder.Data, "textures");
 
     /// <summary>The list an export writes last (one row per picture).</summary>
     public static string ListFile(GameFolder folder) => Path.Combine(Folder(folder), "textures.tsv");

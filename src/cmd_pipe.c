@@ -72,20 +72,34 @@ void cmd_pipe_done(const char *reply, int errors)
     SetEvent(s_done_ev);
 }
 
-static int write_all(HANDLE h, const char *p, size_t n)
+/* One client connection: a named pipe instance on Windows, a Unix socket's
+ * accepted fd on POSIX (native Linux). */
+#ifdef _WIN32
+typedef HANDLE cmd_conn;
+#else
+typedef int cmd_conn;
+#endif
+
+static int write_all(cmd_conn h, const char *p, size_t n)
 {
     while (n) {
+#ifdef _WIN32
         DWORD put = 0;
         if (!WriteFile(h, p, (DWORD)(n > 65536 ? 65536 : n), &put, NULL) || !put)
             return 0;
+#else
+        ssize_t put = write(h, p, n > 65536 ? 65536 : n);
+        if (put <= 0)
+            return 0;
+#endif
         p += put;
-        n -= put;
+        n -= (size_t)put;
     }
     return 1;
 }
 
 /* One line from the client: run it, send the answer. 0 = the client is gone. */
-static int serve_line(HANDLE h, const char *line)
+static int serve_line(cmd_conn h, const char *line)
 {
     char *reply = NULL;
     int errors = 0, ok = 1;
@@ -120,6 +134,41 @@ static int serve_line(HANDLE h, const char *line)
     return ok;
 }
 
+/* Lines from one connected client until it goes. */
+static void serve_conn(cmd_conn h)
+{
+    char line[LINE_MAX_], buf[4096];
+    size_t n = 0;
+
+    for (;;) {
+        int alive = 1;
+#ifdef _WIN32
+        DWORD got = 0;
+        if (!ReadFile(h, buf, sizeof(buf), &got, NULL) || !got)
+            break;
+#else
+        ssize_t got = read(h, buf, sizeof(buf));
+        if (got <= 0)
+            break;
+#endif
+        for (size_t i = 0; i < (size_t)got && alive; i++) {
+            char c = buf[i];
+            if (c == '\n') {
+                while (n && (line[n - 1] == '\r' || line[n - 1] == ' '))
+                    n--;
+                line[n] = '\0';
+                alive = serve_line(h, line);
+                n = 0;
+            } else if (n < sizeof(line) - 1) {
+                line[n++] = c;
+            }
+        }
+        if (!alive)
+            break;
+    }
+}
+
+#ifdef _WIN32
 static HANDLE make_pipe(const char *name, int first)
 {
     char path[256];
@@ -136,8 +185,7 @@ static HANDLE make_pipe(const char *name, int first)
 static DWORD WINAPI pipe_thread(void *arg)
 {
     const char *env = getenv("RECOMP_CMD_PIPE");
-    char name[128], line[LINE_MAX_], buf[4096];
-    size_t n = 0;
+    char name[128];
     HANDLE h;
 
     (void)arg;
@@ -163,31 +211,82 @@ static DWORD WINAPI pipe_thread(void *arg)
             Sleep(100);
             continue;
         }
-        n = 0;
-        for (;;) {
-            DWORD got = 0;
-            int alive = 1;
-            if (!ReadFile(h, buf, sizeof(buf), &got, NULL) || !got)
-                break;
-            for (DWORD i = 0; i < got && alive; i++) {
-                char c = buf[i];
-                if (c == '\n') {
-                    while (n && (line[n - 1] == '\r' || line[n - 1] == ' '))
-                        n--;
-                    line[n] = '\0';
-                    alive = serve_line(h, line);
-                    n = 0;
-                } else if (n < sizeof(line) - 1) {
-                    line[n++] = c;
-                }
-            }
-            if (!alive)
-                break;
-        }
+        serve_conn(h);
         FlushFileBuffers(h);
         DisconnectNamedPipe(h);
     }
 }
+#else /* POSIX: a Unix socket in $XDG_RUNTIME_DIR (else /tmp), same protocol */
+
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+static int make_socket(const char *name, char *path, size_t size)
+{
+    const char *dir = getenv("XDG_RUNTIME_DIR");
+    struct sockaddr_un a;
+    int fd;
+
+    snprintf(path, size, "%s/%s", dir && *dir ? dir : "/tmp", name);
+    memset(&a, 0, sizeof a);
+    a.sun_family = AF_UNIX;
+    snprintf(a.sun_path, sizeof a.sun_path, "%s", path);
+    fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0)
+        return -1;
+    if (bind(fd, (struct sockaddr *)&a, sizeof a) != 0) {
+        /* Left by a run that ended without removing it, or another game's? */
+        int probe = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        int alive = probe >= 0 && connect(probe, (struct sockaddr *)&a, sizeof a) == 0;
+        if (probe >= 0)
+            close(probe);
+        if (alive || unlink(path) != 0 || bind(fd, (struct sockaddr *)&a, sizeof a) != 0) {
+            close(fd);
+            return -1;
+        }
+    }
+    if (listen(fd, 1) != 0) {
+        close(fd);
+        unlink(path);
+        return -1;
+    }
+    return fd;
+}
+
+static DWORD WINAPI pipe_thread(void *arg)
+{
+    const char *env = getenv("RECOMP_CMD_PIPE");
+    char name[128], path[256];
+    int fd;
+
+    (void)arg;
+    snprintf(name, sizeof(name), "%s", env && *env ? env : "conker-console");
+    fd = make_socket(name, path, sizeof path);
+    if (fd < 0) {
+        char base[96];
+        snprintf(base, sizeof(base), "%s", name);
+        snprintf(name, sizeof(name), "%s-%lu", base, (unsigned long)getpid());
+        fprintf(stderr, "[PIPE] %s is taken (another game with --debug?)\n", path);
+        fd = make_socket(name, path, sizeof path);
+    }
+    if (fd < 0) {
+        fprintf(stderr, "[PIPE] no command socket\n");
+        return 0;
+    }
+    fprintf(stderr, "[PIPE] commands on %s\n", path);
+    fflush(stderr);
+    for (;;) {
+        int c = accept(fd, NULL, NULL);
+        if (c < 0) {
+            Sleep(100);
+            continue;
+        }
+        serve_conn(c);
+        close(c);
+    }
+}
+#endif
 
 void cmd_pipe_start(void)
 {

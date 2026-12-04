@@ -44,6 +44,14 @@ typedef struct {
 int edit_save_file(const char *save_dir, int slot, int chapter, int part,
                    EsRead rd, void *ctx, EsResult *res, char *err, size_t errn);
 
+/* The file's reader, shared with save_list.c (to-do 322). check: a conker.bin
+ * this game wrote (size and layout; not the signature), *count = its entries.
+ * value: the entry whose key is key (edit_save_key of its name); 0 = none. */
+#define ES_SAVE_SIZE 0x1600u
+uint32_t edit_save_key(const char *name);
+int edit_save_check(const uint8_t *d, size_t got, uint32_t *count);
+int edit_save_value(const uint8_t *d, uint32_t count, uint32_t key, uint32_t *value);
+
 /* A reader over a loaded default.xbe (its sections at their addresses). */
 typedef struct {
     const uint8_t *data;

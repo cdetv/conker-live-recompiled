@@ -156,7 +156,7 @@ public sealed partial class DebugViewModel : ObservableObject
         }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or OperationCanceledException)
         {
-            StatusText = e is OperationCanceledException ? "conker.exe didn't answer." : e.Message;
+            StatusText = e is OperationCanceledException ? $"{GameFolder.ExeName} didn't answer." : e.Message;
             StatusIsError = true;
         }
         finally
@@ -170,7 +170,7 @@ public sealed partial class DebugViewModel : ObservableObject
     {
         if (!File.Exists(folder.GameExe))
         {
-            throw new IOException("conker.exe is missing from the launcher's folder.");
+            throw new IOException($"{GameFolder.ExeName} is missing from the launcher's folder.");
         }
 
         var start = new ProcessStartInfo(folder.GameExe)
@@ -190,7 +190,7 @@ public sealed partial class DebugViewModel : ObservableObject
         start.ArgumentList.Add("--game-dir");
         start.ArgumentList.Add(folder.GameDir);
 
-        using Process process = OwnProcesses.Start(start) ?? throw new IOException("conker.exe didn't start.");
+        using Process process = OwnProcesses.Start(start) ?? throw new IOException($"{GameFolder.ExeName} didn't start.");
         string output, errors;
         try
         {
@@ -209,7 +209,7 @@ public sealed partial class DebugViewModel : ObservableObject
         if (process.ExitCode != 0)
         {
             string why = errors.Split('\n').FirstOrDefault(l => l.StartsWith("Edit Save: ", StringComparison.Ordinal))
-                ?.Replace("Edit Save: ", "", StringComparison.Ordinal).Trim() ?? $"conker.exe ended with {process.ExitCode}.";
+                ?.Replace("Edit Save: ", "", StringComparison.Ordinal).Trim() ?? $"{GameFolder.ExeName} ended with {process.ExitCode}.";
             throw new IOException(why);
         }
 

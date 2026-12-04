@@ -51,8 +51,9 @@ public static class ImportTools
         long free = FreeSpace(full);
         if (free < bytes + SpaceMargin)
         {
+            // Native Linux (N3.12): no drive letters; the folder itself names the place.
             throw new ImportException(S("Not enough free space on {0}: this needs {1:0.00} GB, {2:0.00} GB is free.",
-                Path.GetPathRoot(full)!.TrimEnd('\\'), (bytes + SpaceMargin) / 1e9, free / 1e9));
+                OperatingSystem.IsWindows() ? Path.GetPathRoot(full)!.TrimEnd('\\') : full, (bytes + SpaceMargin) / 1e9, free / 1e9));
         }
     }
 
@@ -73,6 +74,13 @@ public static class ImportTools
         if (OperatingSystem.IsWindows() && GetDiskFreeSpaceExW(path, out ulong available, out _, out _))
         {
             return (long)Math.Min(available, long.MaxValue);
+        }
+
+        // Native Linux (N3.12): DriveInfo asks statvfs of the folder itself (/home is often a
+        // partition of its own, as on the Steam Deck), not of "/".
+        if (OperatingSystem.IsLinux())
+        {
+            return new DriveInfo(path).AvailableFreeSpace;
         }
 
         return new DriveInfo(Path.GetPathRoot(path)!).AvailableFreeSpace;
@@ -134,9 +142,42 @@ public static class ImportTools
     /// <summary>A path inside <paramref name="root"/> for an archive entry; null if it would land outside.</summary>
     public static string? SafePath(string root, string relative)
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            return SafePathPosix(root, relative);
+        }
+
         string full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', '\\').TrimStart('\\')));
         string rootFull = Path.GetFullPath(root).TrimEnd('\\') + "\\";
         return full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase) ? full : null;
+    }
+
+    /// <summary>
+    /// <see cref="SafePath"/> on native Linux (N3.12): archive and disc names may use either slash
+    /// (a disc's are <c>Audio\dsp</c>), both mean a folder here; names are case-sensitive.
+    /// </summary>
+    private static string? SafePathPosix(string root, string relative)
+    {
+        string full = Path.GetFullPath(Path.Combine(root, relative.Replace('\\', '/').TrimStart('/')));
+        string rootFull = Path.GetFullPath(root).TrimEnd('/') + "/";
+        return full.StartsWith(rootFull, StringComparison.Ordinal) ? full : null;
+    }
+
+    /// <summary>
+    /// <paramref name="name"/> in <paramref name="folder"/>. On native Linux (N3.12), where names are
+    /// case-sensitive, also one spelled otherwise (<c>DEFAULT.XBE</c>), as Windows finds it; the
+    /// name as asked when there is none.
+    /// </summary>
+    public static string FileIn(string folder, string name)
+    {
+        string path = Path.Combine(folder, name);
+        if (OperatingSystem.IsWindows() || File.Exists(path) || !Directory.Exists(folder))
+        {
+            return path;
+        }
+
+        return Directory.EnumerateFiles(folder, name, new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive })
+            .FirstOrDefault() ?? path;
     }
 
     public static IArchive OpenArchive(string path)

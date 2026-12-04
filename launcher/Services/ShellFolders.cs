@@ -18,7 +18,8 @@ public static class ShellFolders
         {
             if (!OperatingSystem.IsWindows())
             {
-                return null;
+                // Native Linux (N3.12): the desktop's Downloads folder (XDG).
+                return OperatingSystem.IsLinux() ? LinuxDesktop.UserDir("DOWNLOAD", "Downloads") : null;
             }
 
             Guid id = DownloadsId;
@@ -41,7 +42,53 @@ public static class ShellFolders
 
     /// <summary>Explorer's order: numbers inside names compare as numbers, case ignored.</summary>
     public static int CompareNames(string a, string b) =>
-        OperatingSystem.IsWindows() ? StrCmpLogicalW(a, b) : string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+        OperatingSystem.IsWindows() ? StrCmpLogicalW(a, b) : CompareNatural(a, b);
+
+    /// <summary>
+    /// Explorer's order without Windows (native Linux, N3.12; Linux file managers sort so too): runs of
+    /// digits compare as numbers ("disc 2" before "disc 10"), the rest by letter, case ignored.
+    /// </summary>
+    private static int CompareNatural(string a, string b)
+    {
+        int i = 0, j = 0;
+        while (i < a.Length && j < b.Length)
+        {
+            if (char.IsAsciiDigit(a[i]) && char.IsAsciiDigit(b[j]))
+            {
+                int si = i, sj = j;
+                while (i < a.Length && char.IsAsciiDigit(a[i]))
+                {
+                    i++;
+                }
+
+                while (j < b.Length && char.IsAsciiDigit(b[j]))
+                {
+                    j++;
+                }
+
+                ReadOnlySpan<char> x = a.AsSpan(si, i - si).TrimStart('0'), y = b.AsSpan(sj, j - sj).TrimStart('0');
+                int byNumber = x.Length != y.Length ? x.Length.CompareTo(y.Length) : x.SequenceCompareTo(y);
+                if (byNumber != 0)
+                {
+                    return byNumber;
+                }
+
+                continue;
+            }
+
+            int byLetter = char.ToUpperInvariant(a[i]).CompareTo(char.ToUpperInvariant(b[j]));
+            if (byLetter != 0)
+            {
+                return byLetter;
+            }
+
+            i++;
+            j++;
+        }
+
+        int byLength = (a.Length - i).CompareTo(b.Length - j);
+        return byLength != 0 ? byLength : string.CompareOrdinal(a, b);
+    }
 
     [DllImport("shell32.dll")]
     private static extern int SHGetKnownFolderPath(ref Guid id, uint flags, nint token, out nint path);

@@ -30,7 +30,11 @@
 
 #define COBJMACROS
 #include <windows.h>
+#ifdef _WIN32
 #include <dxgi1_6.h>     /* IDXGIFactory6: the weak-PC check's fast chip */
+#else
+#include <sched.h>       /* sched_getaffinity: the weak-PC check's threads */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -674,6 +678,13 @@ static const Option s_options[] = {
       "Pub Crawl: drunk Conker walks round the main menu's pub and opens the\n"
       "menu's pages at its doors and spots: 1 = on, 0 = off (default; the\n"
       "original menu). From the next start." },
+    /* Menu Layout (to-do 322, user 2026-12-02: "Call it Menu Layout, Make the
+     * options Original and Updated"; docs/menus-1.0.0.md): F2 shows it while
+     * settings_preview says so (since 0.9.0: always). */
+    { "extras", "menu_layout", OPT_CHOICE, "original", "original", "RECOMP_MENU_LAYOUT",
+      "original updated",
+      "Menu Layout: original (default; the game's main menu) or updated (Game 1\n"
+      "is Exit, Game 2 the Boss Rush, Game 3 Play: a list of all your saves)." },
     { "extras", "weapon", OPT_CHOICE, "both", "both", "RECOMP_WEAPON",
       "both bat pan",
       "Extras, the weapon Conker uses: both (default; as the game: the\n"
@@ -685,11 +696,12 @@ static const Option s_options[] = {
      * cutscene_edits.c): only with a weapon other than both. */
     { "extras", "update_cutscenes", OPT_BOOL, "0", "0",
       "RECOMP_UPDATE_CUTSCENES", NULL,
-      "Extras, Update Cutscene: 1 = the training's weapon scenes match the\n"
-      "weapon (with bat: the weapon rack scene without the frying-pan line,\n"
-      "the gargoyle scene from the uppercut; with pan: the gargoyle scene\n"
-      "from his first line straight to the uppercut); 0 = off (default; as\n"
-      "the game). Only with weapon = bat or pan. Applies from the next cutscene." },
+      "Extras, Update Cutscene: 1 = the cutscenes match the weapon (with\n"
+      "bat: the weapon rack scene without the frying-pan line, the gargoyle\n"
+      "scene from the uppercut; with pan: the gargoyle scene from his first\n"
+      "line straight to the uppercut, and Gregg's shotgun scene in Spooky\n"
+      "without his baseball-bat line); 0 = off (default; as the game). Only\n"
+      "with weapon = bat or pan. Applies from the next cutscene." },
     /* "Milk Fix" (to-do 45, "Intro Fix" in the plans; the name: user
      * 2026-11-23; off by default, user 2026-11-16; addons.c, milk_glass.c). */
     { "extras", "milk_fix", OPT_BOOL, "0", "0",
@@ -704,6 +716,13 @@ static const Option s_options[] = {
       "after the frying-pan tutorial, without the goblins (as the original\n"
       "N64 game); 0 = off (default; as the game). Applies at once, until the\n"
       "goblins have come out." },
+    /* "No Slingshot Crosshair" (to-do 336, UR-14 in docs/unload-reloaded.md;
+     * user 2026-12-03: "F2 options on main"; addons.c, recomp_manual.c). */
+    { "extras", "no_sling_crosshair", OPT_BOOL, "0", "0",
+      "RECOMP_NO_SLING_CROSSHAIR", NULL,
+      "Extras, No Slingshot Crosshair: 1 = the slingshot's view has no\n"
+      "crosshair, as on the N64 (single player; other weapons keep theirs);\n"
+      "0 = off (default; as the game). Applies at once." },
     /* Free Swing (to-do 42, under "Unload Reloaded"; user 2026-11-23:
      * Reload's controller button and Attack's key; swing.c). */
     { "extras", "free_swing", OPT_BOOL, "0", "0", "RECOMP_FREE_SWING", NULL,
@@ -1187,6 +1206,25 @@ static const Option s_options[] = {
     { "game", "cheat_cash_3", OPT_NUM, "-1", "-1", NULL, NULL, NULL,
       -1.0f, 2000000000.0f },
     { "game", "cheats_window", OPT_RECT, "", "", NULL, NULL, NULL },
+    /* The first-time setup (to-do 320; docs/menus-1.0.0.md, report c section 4):
+     * new = never run (what a new file gets, from the game or the launcher),
+     * again = run it at the next start (the launcher's Set Up Wizard box; a file
+     * written before this line existed, see settings_load), done = ran. */
+    { "game", "first_setup", OPT_CHOICE, "new", "new", NULL, "new again done",
+      "First-time setup: new (runs at the next start), again (runs again at the\n"
+      "next start: the launcher's Set Up Wizard box) or done." },
+    /* The boss rush's "Cutscenes" toggle on its start page (to-do 243; the user
+     * 2026-11-22: off by default, remembered): 0 = every scene skipped during the
+     * rush, 1 = played (skippable). Not an F2 row. */
+    { "game", "boss_rush_cutscenes", OPT_BOOL, "0", "0", NULL, NULL,
+      "Boss rush: 1 = its cutscenes play (skippable), 0 = skipped (default)." },
+    /* The boss rush's difficulty and the name its leaderboard puts with a time (to-dos 340, 342; the
+     * user 2026-12-03). Start page rows, not F2 rows. */
+    { "game", "boss_rush_difficulty", OPT_CHOICE, "easy", "easy", NULL, "easy medium hard oneshot",
+      "Boss rush difficulty: easy (default; picked chocolate comes back after 30 s),\n"
+      "medium (it doesn't), hard (no chocolate) or oneshot (no chocolate, one hit ends the run)." },
+    { "game", "boss_rush_name", OPT_PATH, "", "", NULL, NULL,
+      "Boss rush: the name the leaderboard puts with a run's time." },
 };
 #define NUM_OPTIONS (sizeof(s_options) / sizeof(s_options[0]))
 
@@ -1275,6 +1313,13 @@ const char *settings_started(const char *key)
     return i < 0 ? NULL : s_started[i];
 }
 
+void settings_mark_started(const char *key)
+{
+    int i = find(key);
+    if (i >= 0)
+        strcpy_s(s_started[i], MAX_PATH, s_value[i]);
+}
+
 const char *settings_env_override(const char *key)
 {
     int i = find(key);
@@ -1286,9 +1331,27 @@ void settings_set_debug(int on)
     s_debug = on;
 }
 
+/* settings_hide_debug: --debug reads as off on this thread only (options_rows
+ * collects F2's rows without the debug ones while the game runs with them). */
+#ifdef _MSC_VER
+static __declspec(thread) int s_hide_debug;
+#else
+static _Thread_local int s_hide_debug;
+#endif
+
+void settings_hide_debug(int on)
+{
+    s_hide_debug = on;
+}
+
 int settings_debug(void)
 {
-    return s_debug;
+    return s_debug && !s_hide_debug;
+}
+
+int settings_preview(void)
+{
+    return 1;                           /* 0.9.0: the new menus for everyone (user 2026-12-03) */
 }
 
 static char *trim(char *s)
@@ -1482,8 +1545,19 @@ static int normalize(const Option *o, const char *value, char *out,
  * 4K screen as 2560x1440. */
 #define AUTO_MAX_H 1440
 
+#ifndef _WIN32
+int xbox_DisplayPixels(unsigned *w, unsigned *h);   /* fb_present_sdl3.c */
+#endif
+
 static int monitor_size(unsigned *mw, unsigned *mh)
 {
+#ifndef _WIN32
+    /* Native Linux: SDL's primary display, in pixels (the toolkit asks SDL
+     * itself when the window is not open yet, as at start-up). Before
+     * session 13 this was always "unknown": auto was 640x480 (4:3 on the
+     * Steam Deck) and F2 could not go back to auto or native. */
+    return xbox_DisplayPixels(mw, mh);
+#else
     DEVMODEA dm;
 
     memset(&dm, 0, sizeof(dm));
@@ -1494,6 +1568,7 @@ static int monitor_size(unsigned *mw, unsigned *mh)
     *mw = dm.dmPelsWidth;
     *mh = dm.dmPelsHeight;
     return 1;
+#endif
 }
 
 static int auto_resolution(int four_three, char *out, size_t n)
@@ -1870,6 +1945,41 @@ int settings_preset_apply(int p)
  * was Low since 2026-11-11), named in the line; that rule wins over the others.
  * Returns the preset's index (0 Low, 1 Medium). RECOMP_WEAK_PC=1 / 0 forces
  * Low / the defaults (tests). */
+#ifndef _WIN32
+/* Native Linux: the same rules from what Linux tells. Threads: the process's
+ * CPU affinity (so a test can hold the game to fewer, as on Windows). The
+ * Steam Deck: its DMI product name (Jupiter = LCD, Galileo = OLED), which
+ * also holds over SSH or from a terminal, where SteamDeck=1 is not set.
+ * The graphics card's own video memory is not read yet (it comes with the
+ * DXVK renderer, piece N3.9): until then only the threads decide Low. */
+int settings_first_start_preset(char *why, size_t n)
+{
+    const char *force = getenv("RECOMP_WEAK_PC");
+    char prod[64] = "";
+    int threads = 0, deck = 0;
+    cpu_set_t set;
+    FILE *f;
+
+    if (force && *force) {
+        snprintf(why, n, "RECOMP_WEAK_PC=%s", force);
+        return strcmp(force, "0") ? 0 : -1;
+    }
+    if (sched_getaffinity(0, sizeof set, &set) == 0)
+        threads = CPU_COUNT(&set);
+    if (threads <= 0)
+        threads = (int)sysconf(_SC_NPROCESSORS_ONLN);
+    f = fopen("/sys/devices/virtual/dmi/id/product_name", "r");
+    if (f) {
+        if (fgets(prod, sizeof prod, f))
+            prod[strcspn(prod, "\r\n")] = 0;
+        fclose(f);
+    }
+    deck = !strcmp(prod, "Jupiter") || !strcmp(prod, "Galileo");
+    snprintf(why, n, "%d threads, %s", threads,
+             deck ? "Steam Deck" : "graphics card not checked on Linux yet");
+    return deck ? 1 : threads <= 4 ? 0 : -1;
+}
+#else
 int settings_first_start_preset(char *why, size_t n)
 {
     typedef HRESULT (WINAPI *CreateFactoryFn)(REFIID, void **);
@@ -1936,6 +2046,7 @@ int settings_first_start_preset(char *why, size_t n)
     snprintf(why, n, "%d threads, %s", threads, gpu);
     return deck ? 1 : low ? 0 : -1;
 }
+#endif /* _WIN32 */
 
 /* The "presets" member of --dump-settings: each preset's name and the
  * values it sets, for the launcher's preset buttons; then "first_start":
@@ -2171,6 +2282,18 @@ void settings_load(const char *save_dir)
                 fprintf(stderr, "[SETTINGS] %s: written before 0.8.1, Bullet time's key "
                         "B moved to T (B is Vampire Rat's now; F3 > Shortcuts sets both)\n",
                         s_path);
+            }
+        }
+        /* The first-time setup (to-do 320, F1: a returning player sees it once
+         * after updating): a file without first_setup was written before the
+         * line existed, so its player has played: again. Saved once anything
+         * writes the file. */
+        {
+            int fs = find("first_setup");
+            if (fs >= 0 && !seen[fs]) {
+                strcpy_s(s_value[fs], MAX_PATH, "again");
+                fprintf(stderr, "[SETTINGS] %s: no first_setup line (written before it "
+                        "existed): first_setup = again\n", s_path);
             }
         }
     }

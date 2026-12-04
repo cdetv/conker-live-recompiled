@@ -691,6 +691,12 @@ public sealed partial class FilesViewModel : ObservableObject
         try
         {
             Directory.CreateDirectory(path);
+            if (!OperatingSystem.IsWindows())
+            {
+                LinuxDesktop.Open(path);    // native Linux (N3.12): the desktop's file manager
+                return;
+            }
+
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = false })?.Dispose();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)

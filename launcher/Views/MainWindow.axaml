@@ -413,13 +413,22 @@
                           ToolTip.Tip="{l:T 'Makes a .zip to attach to a GitHub issue, for a crash noticed later'}" />
                 </StackPanel>
 
-                <!-- Steam (to-do 285): Add to Steam on real Windows; under Wine the release's add-to-steam.sh does it. -->
+                <!-- Steam (to-do 285): Add to Steam on real Windows and native Linux; under Wine the release's add-to-steam.sh does it. -->
                 <StackPanel Spacing="10" DataContext="{Binding Steam}" x:DataType="vm:SteamViewModel" IsVisible="{Binding Available}">
                   <TextBlock Classes="section" Text="Steam" Margin="0,8,0,0" />
                   <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
-                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !IsAsking}">
+                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowButton}">
                     <Button Content="{l:T 'Add to Steam'}" Command="{Binding AskAddCommand}"
                             ToolTip.Tip="{l:T 'Adds the launcher to your Steam library with its artwork; Steam closes for a moment and starts again'}" />
+                  </StackPanel>
+                  <!-- Native Linux: a shortcut to the Windows version (Proton) is already there (the user, 2026-12-01). -->
+                  <StackPanel Spacing="8" IsVisible="{Binding IsAskingProton}">
+                    <TextBlock Text="{Binding ProtonQuestion}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Content="{l:T 'Replace'}" Command="{Binding ReplaceProtonCommand}" />
+                      <Button Content="{l:T 'Keep both'}" Command="{Binding KeepProtonCommand}" />
+                      <Button Classes="safe" Content="{l:T 'Cancel'}" Command="{Binding CancelProtonCommand}" />
+                    </StackPanel>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAsking}">
                     <TextBlock Text="{l:T 'Steam is open: it closes while the game is added, then starts again. Go ahead?'}"
@@ -453,6 +462,13 @@
                   <Button Content="{l:T 'Reset'}" Command="{Binding ResetCommand}" />
                   <Button Classes="safe" Content="{l:T 'Cancel'}" Command="{Binding CancelResetCommand}" />
                 </StackPanel>
+                <!-- To-do 320 (docs/menus-1.0.0.md): the first-time setup at the next start; ticked and locked until it
+                     has run once. Shown to everyone since 0.9.0 (Debug Mode only before). -->
+                <Border Classes="row">
+                  <CheckBox Content="{l:T 'Set Up Wizard'}" IsChecked="{Binding SetupWizard}" IsEnabled="{Binding SetupWizardEditable}"
+                            ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="{l:T 'Runs the first-time setup again at the next start. Ticked and locked until the setup has run once'}" />
+                </Border>
                 <ItemsControl ItemsSource="{Binding TopItems}" IsEnabled="{Binding IsEditable}" />
               </StackPanel>
               <!-- F2's tabs (to-do 11). -->
@@ -660,11 +676,11 @@
         <StackPanel Spacing="12">
           <TextBlock Classes="section" Text="Report Bug" FontSize="22" />
           <StackPanel Spacing="10" IsVisible="{Binding IsEdit}">
-            <TextBlock Text="What went wrong, and what were you doing? (optional)" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Prompt}" TextWrapping="Wrap" />
             <TextBox x:Name="ReportText" Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" Height="150" />
             <CheckBox Content="Include save files" IsChecked="{Binding IncludeSaves}" />
             <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DimTextBrush}"
-                       Text="Makes a .zip to attach to a GitHub issue: the game's last logs, its settings, the saves when ticked and the PC's details (Windows, graphics card, processor). The Windows user name is left out." />
+                       Text="{x:Static vm:ReportBugViewModel.ZipNote}" />
             <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
               <Button Classes="secondary safe" Content="Cancel" Command="{Binding CloseCommand}" />
               <Button x:Name="ReportCreate" Classes="play" Content="Create Report" FontSize="16" Command="{Binding CreateCommand}" />
@@ -949,5 +965,9 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+
+    <!-- Native Linux (user 2026-12-01): the 1 px outline Windows draws round the window (WindowFrame's
+         colour), drawn here; MainWindow shows it off Windows in a normal window (not full screen, not maximised). -->
+    <Border x:Name="LinuxOutline" BorderThickness="1" BorderBrush="#FF24341F" IsHitTestVisible="False" IsVisible="False" />
   </Panel>
 </Window>

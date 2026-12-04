@@ -987,7 +987,8 @@ public sealed partial class ControlsViewModel : ObservableObject, ISettingsOwner
             Holding = null;
             if (schema?.NormalizeBind(combo) is null)
             {
-                CaptureMessage = T("Alt+Tab and Alt+F4 are Windows' own");
+                // Native Linux (N3.12): the desktop's (KDE, GNOME, the Steam Deck's).
+                CaptureMessage = OperatingSystem.IsWindows() ? T("Alt+Tab and Alt+F4 are Windows' own") : T("Alt+Tab and Alt+F4 are the desktop's own");
                 return;
             }
 

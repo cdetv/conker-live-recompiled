@@ -79,8 +79,11 @@
 
 #include "voice_pitch.h"
 #include "caff_cache.h"
+#include "host_path.h"
 
-extern void (*g_xbox_file_opened)(const wchar_t *host_path, HANDLE h);
+/* The toolkit's file hooks (kernel_file.c, both back ends): host paths are
+ * WCHAR on Windows, UTF-8 on Linux. */
+extern void (*g_xbox_file_opened)(const HOST_CHAR *host_path, HANDLE h);
 extern void (*g_xbox_file_read)(HANDLE h, unsigned long long offset, void *buf,
                                 unsigned long bytes);
 extern void (*g_xbox_file_closed)(HANDLE h);
@@ -104,7 +107,7 @@ typedef struct {
 
 typedef struct {
     char name[17];                      /* wave bank name, e.g. sfx_speech_eng */
-    wchar_t path[MAX_PATH];             /* its file, once the game opened it */
+    HOST_CHAR path[MAX_PATH];           /* its file, once the game opened it */
     int nwant;                          /* his waves (numbers) before the file is read */
     uint16_t *want;
     int nwaves;
@@ -129,6 +132,15 @@ static int s_on = -1;
 /* size bytes at off of the game's own open file h (it may hold it unshared and
  * unbuffered, so: sector-aligned reads into an aligned buffer), its file
  * pointer put back after. 1 when all of it was read. */
+#ifndef _WIN32
+/* POSIX: pread on the handle's fd (the toolkit's file handles are fds): no
+ * alignment needed, and the file position stays where the game left it. */
+static int read_at(HANDLE h, unsigned long long off, void *out, DWORD size)
+{
+    int fd = w32_handle_fd(h);
+    return fd >= 0 && pread(fd, out, size, (off_t)off) == (ssize_t)size;
+}
+#else
 static int read_at(HANDLE h, unsigned long long off, void *out, DWORD size)
 {
     const unsigned long long a = off & ~4095ull;
@@ -156,6 +168,7 @@ static int read_at(HANDLE h, unsigned long long off, void *out, DWORD size)
     VirtualFree(buf, 0, MEM_RELEASE);
     return ok;
 }
+#endif
 
 static int on(void)
 {
@@ -363,7 +376,8 @@ static void parse_sound_banks(HANDLE f)
     d = size != INVALID_FILE_SIZE ? malloc(size) : NULL;
     if (!d || !read_at(f, 0, d, size)) {
         free(d);
-        fprintf(stderr, "[VOICE] conker_sb.bin unreadable (error %lu)\n", GetLastError());
+        fprintf(stderr, "[VOICE] conker_sb.bin unreadable (error %lu)\n",
+                (unsigned long)GetLastError());
         fflush(stderr);
         return;
     }
@@ -1230,7 +1244,8 @@ static int16_t *mix_build(const MixWave *m, const int16_t *raw, float k, const c
     list[ll] = 0;
     fprintf(stderr, "[VOICEMIX] %s pitched for the %s (%s): %d stretch(es) %s s; %.1f of %.1f s, "
             "%d %% of the voiced time, in %lu ms", m->cue, who, m->src, ns, list, pitched_s,
-            (double)n / rate, voiced ? covered * 100 / voiced : 0, GetTickCount() - t0);
+            (double)n / rate, voiced ? covered * 100 / voiced : 0,
+            (unsigned long)(GetTickCount() - t0));
     if (reach_on)
         fprintf(stderr, "; reached %d, left out %d (his pitch %.0f Hz from %d frames, the others' %.0f "
                 "from %d)", kept, dropped, his, nh, oth, no);
@@ -1263,7 +1278,7 @@ static void mix_locate(Bank *b, MixWave *m)
 typedef struct {
     MixWave copy;                       /* runs, place, names; no buffers */
     int slot, which;
-    WCHAR path[MAX_PATH];
+    HOST_CHAR path[MAX_PATH];
 } MixJob;
 
 static DWORD WINAPI mix_worker(void *p)
@@ -1271,7 +1286,7 @@ static DWORD WINAPI mix_worker(void *p)
     MixJob *j = p;
     const DWORD len = j->copy.len;
     int16_t *raw = malloc(len ? len : 2), *out = NULL;
-    HANDLE f = CreateFileW(j->path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+    HANDLE f = host_create_file(j->path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                            NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     LARGE_INTEGER at;
     DWORD got = 0;
@@ -1303,7 +1318,7 @@ static DWORD WINAPI mix_worker(void *p)
     LeaveCriticalSection(&s_lock);
     if (!ok) {
         fprintf(stderr, "[VOICEMIX] %s: the worker couldn't read the wave (error %lu): made at its first read\n",
-                j->copy.cue, GetLastError());
+                j->copy.cue, (unsigned long)GetLastError());
         fflush(stderr);
     }
     free(raw);
@@ -1330,7 +1345,7 @@ static void mix_prebuild(MixWave *m, const char *bank)
     j->copy.raw = j->copy.out[0] = j->copy.out[1] = NULL;
     j->slot = (int)(m - s_mix);
     j->which = k > 1.0f;
-    wcsncpy(j->path, b->path, MAX_PATH - 1);
+    host_strncpy(j->path, b->path, MAX_PATH - 1);
     m->building = 1;
     if ((t = CreateThread(NULL, 0, mix_worker, j, 0, NULL)) != NULL) {
         CloseHandle(t);
@@ -1358,7 +1373,7 @@ static const int16_t *mix_out(Bank *b, MixWave *m, int which, HANDLE h)
         if (m->gen != gen)
             return NULL;                /* replaced meanwhile: as recorded */
         fprintf(stderr, "[VOICEMIX] %s: its first read waited %lu ms for the worker\n", m->cue,
-                GetTickCount() - t0);
+                (unsigned long)(GetTickCount() - t0));
         fflush(stderr);
     }
     if (!m->raw) {
@@ -1502,23 +1517,29 @@ static struct {
 static HANDLE edit_open(const Bank *b, const char *bank)
 {
     HANDLE f = INVALID_HANDLE_VALUE;
-    wchar_t p[MAX_PATH];
+    HOST_CHAR p[MAX_PATH];
 
     if (b && b->path[0])
-        f = CreateFileW(b->path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                        NULL, OPEN_EXISTING, 0, NULL);
+        f = host_create_file(b->path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                             NULL, OPEN_EXISTING, 0, NULL);
     for (int i = 0; f == INVALID_HANDLE_VALUE && i < s_nbank; i++) {
-        const wchar_t *slash;
+        const HOST_CHAR *slash;
         uint8_t hdr[0x60];
         uint32_t s0;
         int n;
 
-        if (!s_bank[i].path[0] || !(slash = wcsrchr(s_bank[i].path, L'\\')))
+        if (!s_bank[i].path[0] || !(slash = host_last_sep(s_bank[i].path)))
             continue;
+#ifdef _WIN32
         n = swprintf(p, MAX_PATH, L"%.*s\\%S.xwb", (int)(slash - s_bank[i].path), s_bank[i].path, bank);
+#else
+        n = snprintf(p, MAX_PATH, "%.*s/%s.xwb", (int)(slash - s_bank[i].path), s_bank[i].path, bank);
+        if (n >= MAX_PATH)
+            n = -1;                     /* cut short: swprintf's -1 */
+#endif
         if (n <= 0)
             continue;
-        f = CreateFileW(p, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        f = host_create_file(p, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                         NULL, OPEN_EXISTING, 0, NULL);
         if (f == INVALID_HANDLE_VALUE)
             break;                      /* the banks' folder has no such file */
@@ -1676,9 +1697,9 @@ static void edit_apply(Bank *b, HANDLE h, int pitch, int which, unsigned long lo
 
 /* ---- the hooks --------------------------------------------------------- */
 
-static void opened(const wchar_t *path, HANDLE h)
+static void opened(const HOST_CHAR *path, HANDLE h)
 {
-    const wchar_t *base = path;
+    const HOST_CHAR *base = path;
     char name[40];
     size_t n;
     Bank *b;
@@ -1695,10 +1716,10 @@ static void opened(const wchar_t *path, HANDLE h)
                 fprintf(stderr, "[VOICE] %p reused without a close (slot %d)\n", (void *)h, i);
         }
     LeaveCriticalSection(&s_lock);
-    for (const wchar_t *q = path; *q; q++)
-        if (*q == L'\\' || *q == L'/')
+    for (const HOST_CHAR *q = path; *q; q++)
+        if (*q == HOST_T('\\') || *q == HOST_T('/'))
             base = q + 1;
-    n = wcslen(base);
+    n = host_strlen(base);
     if (n >= sizeof name)
         return;
     for (size_t i = 0; i <= n; i++)
@@ -1756,7 +1777,7 @@ static void opened(const wchar_t *path, HANDLE h)
     if (b) {
         int i;
         if (!b->path[0])
-            wcsncpy(b->path, path, MAX_PATH - 1);
+            host_strncpy(b->path, path, MAX_PATH - 1);
         for (i = 0; i < MAX_OPEN && s_open[i].h; i++)
             ;
         if (i < MAX_OPEN) {
@@ -1764,7 +1785,7 @@ static void opened(const wchar_t *path, HANDLE h)
             s_open[i].bank = (int)(b - s_bank);
         }
         if (voice_log())
-            fprintf(stderr, "[VOICE] open %p = %s (slot %d) %S\n", (void *)h, b->name, i, path);
+            fprintf(stderr, "[VOICE] open %p = %s (slot %d) %" HOST_PRIs "\n", (void *)h, b->name, i, path);
     }
     LeaveCriticalSection(&s_lock);
 }

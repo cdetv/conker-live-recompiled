@@ -54,7 +54,7 @@ public sealed class UserFiles(GameFolder folder)
     // Kept side by side under another name when both places have one (photos, logs, backups).
     private static readonly string[] KeepBothFolders = ["logs", "Photos", BackupsName];
 
-    public string GameFolderPath => Path.Combine(folder.Root, "userdata");
+    public string GameFolderPath => Path.Combine(folder.Data, "userdata");
 
     /// <summary><c>CONKER_LAUNCHER_APPDATA</c> (development only) stands in for the AppData folder.</summary>
     public static string AppDataPath =>
@@ -62,7 +62,7 @@ public sealed class UserFiles(GameFolder folder)
             ? Path.GetFullPath(dir)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "conker-lr-recomp");
 
-    private string Marker => Path.Combine(folder.Root, MarkerName);
+    private string Marker => Path.Combine(folder.Data, MarkerName);
 
     /// <summary>False when <c>userdata\</c> can't be written (Program Files): AppData is used.</summary>
     public bool GameFolderWritable { get; private set; } = true;
@@ -90,6 +90,14 @@ public sealed class UserFiles(GameFolder folder)
     /// <summary>Tries writing a file in <c>userdata\</c> (a folder's read-only flag says nothing).</summary>
     public void CheckWritable()
     {
+        if (folder.DataIsHome)
+        {
+            // The AppImage's data folder fell back to the home folder (the folder beside it can't be written): the
+            // user files go right in it, as the tarball's "Home folder" place, never in a userdata/ inside it.
+            GameFolderWritable = false;
+            return;
+        }
+
         bool existed = Directory.Exists(GameFolderPath);
         try
         {
@@ -112,7 +120,16 @@ public sealed class UserFiles(GameFolder folder)
     /// <summary>Records the player's choice; the caller then moves the files.</summary>
     public void Choose(UserFilesPlace place)
     {
-        if (place == UserFilesPlace.AppData)
+        if (place == UserFilesPlace.AppData && !OperatingSystem.IsWindows())
+        {
+            // Native Linux (N3.12): the "AppData" place is $XDG_DATA_HOME/conker-lr-recomp (AppDataPath),
+            // called the home folder there (user 2026-12-01).
+            File.WriteAllText(Marker,
+                "conker-launcher: this game keeps its saves, settings, photos and logs in the home\n" +
+                "folder, " + AppDataPath + ". Delete this file (or choose the game folder in the\n" +
+                "launcher's Files tab) to keep them in the userdata folder here instead.\n");
+        }
+        else if (place == UserFilesPlace.AppData)
         {
             File.WriteAllText(Marker,
                 "conker-launcher: this game keeps its saves, settings, photos and logs in\r\n" +
@@ -260,7 +277,8 @@ public sealed class UserFiles(GameFolder folder)
 
         long total = moves.Sum(m => new FileInfo(m.From).Length);
         ByteProgress? bytes = progress is null ? null : new ByteProgress(progress,
-            from == UserFilesPlace.GameFolder ? S("Moving user files from the game folder") : S("Moving user files from AppData"), total);
+            from == UserFilesPlace.GameFolder ? S("Moving user files from the game folder")
+            : OperatingSystem.IsWindows() ? S("Moving user files from AppData") : S("Moving user files from the home folder"), total);
         int moved = 0, failed = 0;
         foreach ((string fromFile, string toFile) in moves)
         {
@@ -330,7 +348,9 @@ public sealed class UserFiles(GameFolder folder)
         return Path.Combine(dir, SlotsPath, conflict.Slot);
     }
 
-    private static string Label(UserFilesPlace place) => place == UserFilesPlace.GameFolder ? "game folder" : "AppData";
+    // backups\<time> from <place>: a folder name, English as on Windows; native Linux calls the place the home folder.
+    private static string Label(UserFilesPlace place) =>
+        place == UserFilesPlace.GameFolder ? "game folder" : OperatingSystem.IsWindows() ? "AppData" : "home folder";
 
     /// <summary>The slot's name from its <c>SaveMeta.xbx</c> (UTF-16, <c>Name=Game 1</c>), else its folder name.</summary>
     private static string SlotName(params string[] dirs) =>

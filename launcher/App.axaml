@@ -38,6 +38,10 @@
     <Style Selector=":is(Control)#PART_MaximizeButton">
       <Setter Property="IsVisible" Value="False" />
     </Style>
+    <!-- Minimise turned off (native Linux under gamescope, MainWindow): see-through, so close keeps its place. -->
+    <Style Selector=":is(Control)#PART_MinimizeButton:disabled">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
 
     <!-- Focus outlines (to-do 121; looks chosen by the user 2026-11-07). A FocusAdorner's root needs
          AdornerLayer.IsClipEnabled="False", or it is clipped to the control and a ring outside draws nothing. -->

@@ -13,7 +13,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly Updater updater;
     private readonly DispatcherTimer gameWatch;
 
-    public MainWindowViewModel(GameFolder folder, IFilePicker picker)
+    /// <param name="folder">The launcher's folder.</param>
+    /// <param name="picker">The window's file picker and clipboard.</param>
+    /// <param name="afterCrash">
+    /// Native Linux crash or freeze report (<c>--report-crash</c>, N3.11 step 2; <c>--report-freeze</c>, session
+    /// 13): only the Report Bug pop-up is used, so no
+    /// game watch (the game's report child, which started the launcher, runs the game's own file and would lock
+    /// the tabs and the pad) and no Welcome pop-up.
+    /// </param>
+    public MainWindowViewModel(GameFolder folder, IFilePicker picker, bool afterCrash = false)
     {
         this.folder = folder;
         updater = new Updater(folder);
@@ -66,14 +74,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
             OpenUpdatePromptCommand.NotifyCanExecuteChanged();
         };
         // First launch (and every start until the files are in): offer the import.
-        ShowImportPrompt = !Files.GameFilesImported;
+        ShowImportPrompt = !afterCrash && !Files.GameFilesImported;
         LoadPrefs();
 
         // While the game runs, its F2/F3 menus rewrite settings.ini: Settings and Controls are locked.
         gameWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
         gameWatch.Tick += (_, _) => WatchGame();
-        gameWatch.Start();
-        WatchGame();
+        if (!afterCrash)
+        {
+            gameWatch.Start();
+            WatchGame();
+        }
+
         UpdatePadAccepting();
     }
 
@@ -156,7 +168,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     /// <summary>The launcher's own folder: where the file browser opens (to-do 122).</summary>
-    public string LauncherFolder => folder.Root;
+    // The file browser's first folder: the data folder (the AppImage's programs are at a new place each start).
+    public string LauncherFolder => folder.Data;
 
     /// <summary>The file browser showing (to-do 122), or null; <c>MainWindow.PickFileAsync</c> opens and closes it.</summary>
     [ObservableProperty]
@@ -193,10 +206,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     /// <summary>
     /// The pad drives the launcher only while its window is in front (any window with the test
-    /// file) and no game, precompile run or update is going.
+    /// file) and no game, precompile run or update is going. Under gamescope (the Deck's Game Mode)
+    /// the window is always in front: there is no window manager, so once another window had the
+    /// focus (the game's, a precompile run's) the launcher never heard it was active again and
+    /// dropped every press (native Linux, the Deck, session 12); Steam sends the controls only to
+    /// the app it shows.
     /// </summary>
     private void UpdatePadAccepting() =>
-        Pad.Accepting = (WindowActive || Pad.FromFile) && !Settings.IsLocked && !Files.IsPrecompiling && !IsUpdating;
+        Pad.Accepting = (WindowActive || Pad.FromFile || LinuxDesktop.UnderGamescope)
+                        && !Settings.IsLocked && !Files.IsPrecompiling && !IsUpdating;
 
     partial void OnIsUpdatingChanged(bool value) => UpdatePadAccepting();
 
@@ -251,6 +269,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (schema is not null)
         {
             await Controls.RefreshPadsAsync();
+        }
+    }
+
+    /// <summary>
+    /// Native Linux (N3.14): a graphics driver the game's GPU renderer can't use (too old, no Vulkan, no graphics
+    /// card) is said above Play when the launcher opens, instead of the game drawing on the processor in silence.
+    /// </summary>
+    public async Task CheckGraphicsAsync()
+    {
+        if (await GpuCheck.RunAsync(folder) is { } said && MessageSaid is null)
+        {
+            MessageSaid = said;
         }
     }
 
@@ -428,7 +458,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private bool IsGameRunning()
     {
-        string exe = Path.GetFullPath(folder.GameExe);
         bool found = false;
         foreach (Process p in Process.GetProcessesByName("conker"))
         {
@@ -441,7 +470,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
                 try
                 {
-                    found |= string.Equals(p.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase);
+                    found |= folder.IsOurGame(p);
                 }
                 catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
                 {

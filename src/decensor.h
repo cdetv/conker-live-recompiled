@@ -20,6 +20,10 @@ int decensor_available(int text);
 /* Turn a switch on or off; the game's next open of a file follows it. */
 void decensor_set(int text, int on);
 
+/* The switch as it is now (the first-time setup, to-do 320: it opens the
+ * voice banks again only when the audio switch changes). */
+int decensor_on(int text);
+
 #ifdef __cplusplus
 }
 #endif

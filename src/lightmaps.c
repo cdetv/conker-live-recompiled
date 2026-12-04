@@ -246,14 +246,38 @@ static int lm_walk(uint32_t sg, uint32_t count, uint32_t table)
     return 1;
 }
 
+#ifndef _WIN32
+/* POSIX has no __try: the same guarded calls through the toolkit's
+ * xbox_seh_try (platform/veh_posix.c). */
+typedef struct { uint32_t sg, count, table; } lm_walk_args;
+static int lm_walk_tramp(void *a)
+{
+    lm_walk_args *w = (lm_walk_args *)a;
+    return lm_walk(w->sg, w->count, w->table);
+}
+static int lm_add_record_tramp(void *a)
+{
+    lm_add_record(*(uint32_t *)a);
+    return 0;
+}
+#endif
+
 static void lm_rebuild(uint32_t sg, uint32_t count, uint32_t table)
 {
     int ok = 0;
+#ifdef _WIN32
     __try {
         ok = lm_walk(sg, count, table);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         ok = 0;
     }
+#else
+    {
+        lm_walk_args w = { sg, count, table };
+        if (xbox_seh_try(lm_walk_tramp, &w, &ok))
+            ok = 0;
+    }
+#endif
     if (!ok) {
         s_lm_n = 0;
         if (lm_logging())
@@ -277,11 +301,16 @@ static void lm_character(uint32_t ch)
             return;
     if (s_ch_n < (int)(sizeof s_ch_seen / sizeof s_ch_seen[0]))
         s_ch_seen[s_ch_n++] = ch;
+#ifdef _WIN32
     __try {
         lm_add_record(ch);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return;
     }
+#else
+    if (xbox_seh_try(lm_add_record_tramp, &ch, NULL))
+        return;
+#endif
     if (lm_logging())
         fprintf(stderr, "[LIGHTMAP] characters' light map 0x%08X: fmt %02X"
                 " %ux%u, %d pictures now\n", ch, MEM32(ch) & 0xFFu,

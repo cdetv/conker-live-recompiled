@@ -26,13 +26,14 @@
 #include <string.h>
 
 #include "caff_cache.h"
+#include "host_path.h"
 
-extern int (*g_xbox_path_redirect)(const char *xbox_path, WCHAR *host_path, DWORD buf_size);
-static int (*s_prev)(const char *, WCHAR *, DWORD);
+extern int (*g_xbox_path_redirect)(const char *xbox_path, HOST_CHAR *host_path, DWORD buf_size);
+static int (*s_prev)(const char *, HOST_CHAR *, DWORD);
 
 typedef struct {
     char  *rel;         /* below aid\, as found in the cache */
-    WCHAR *host;        /* <save dir>\assets\aid\<rel> */
+    HOST_CHAR *host;        /* <save dir>\assets\aid\<rel> */
     int    on_disc;     /* the disc has this path too */
     unsigned long long size;
 } Asset;
@@ -46,13 +47,13 @@ static int cmp_asset(const void *a, const void *b)
     return _stricmp(((const Asset *)a)->rel, ((const Asset *)b)->rel);
 }
 
-static void add(const WCHAR *root, const WCHAR *rel, unsigned long long size)
+static void add(const HOST_CHAR *root, const HOST_CHAR *rel, unsigned long long size)
 {
     char u[MAX_PATH * 3];
-    WCHAR host[MAX_PATH * 2];
+    HOST_CHAR host[MAX_PATH * 2];
     size_t hl;
 
-    if (!WideCharToMultiByte(CP_UTF8, 0, rel, -1, u, sizeof u, NULL, NULL))
+    if (!host_to_narrow(CP_UTF8, 0, rel, -1, u, sizeof u, NULL, NULL))
         return;
     if (s_count == s_cap) {
         int cap = s_cap ? s_cap * 2 : 64;
@@ -62,16 +63,16 @@ static void add(const WCHAR *root, const WCHAR *rel, unsigned long long size)
         s_assets = na;
         s_cap = cap;
     }
-    swprintf_s(host, MAX_PATH * 2, L"%s\\%s", root, rel);
-    hl = wcslen(host) + 1;
+    host_snprintf(host, MAX_PATH * 2, HOST_T("%s\\%s"), root, rel);
+    hl = host_strlen(host) + 1;
     s_assets[s_count].rel = _strdup(u);
-    s_assets[s_count].host = malloc(hl * sizeof(WCHAR));
+    s_assets[s_count].host = malloc(hl * sizeof(HOST_CHAR));
     if (!s_assets[s_count].rel || !s_assets[s_count].host) {
         free(s_assets[s_count].rel);
         free(s_assets[s_count].host);
         return;
     }
-    memcpy(s_assets[s_count].host, host, hl * sizeof(WCHAR));
+    memcpy(s_assets[s_count].host, host, hl * sizeof(HOST_CHAR));
     s_assets[s_count].on_disc = 0;
     s_assets[s_count].size = size;
     s_count++;
@@ -79,28 +80,28 @@ static void add(const WCHAR *root, const WCHAR *rel, unsigned long long size)
 
 /* Every file below root\rel, rel growing as it goes down. A half-written
  * "<name>.tmp" (a carve stopped midway) is not an asset. */
-static void scan(const WCHAR *root, const WCHAR *rel, int depth)
+static void scan(const HOST_CHAR *root, const HOST_CHAR *rel, int depth)
 {
-    WCHAR pat[MAX_PATH * 2], sub[MAX_PATH * 2];
-    WIN32_FIND_DATAW fd;
+    HOST_CHAR pat[MAX_PATH * 2], sub[MAX_PATH * 2];
+    HOST_FIND_DATA fd;
     HANDLE h;
 
     if (depth > 16)
         return;
-    swprintf_s(pat, MAX_PATH * 2, rel[0] ? L"%s\\%s\\*" : L"%s\\*", root, rel);
-    if ((h = FindFirstFileW(pat, &fd)) == INVALID_HANDLE_VALUE)
+    host_snprintf(pat, MAX_PATH * 2, rel[0] ? HOST_T("%s\\%s\\*") : HOST_T("%s\\*"), root, rel);
+    if ((h = host_find_first(pat, &fd)) == INVALID_HANDLE_VALUE)
         return;
     do {
-        size_t n = wcslen(fd.cFileName);
+        size_t n = host_strlen(fd.cFileName);
 
-        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L".."))
+        if (!host_strcmp(fd.cFileName, HOST_T(".")) || !host_strcmp(fd.cFileName, HOST_T("..")))
             continue;
-        swprintf_s(sub, MAX_PATH * 2, rel[0] ? L"%s\\%s" : L"%s%s", rel, fd.cFileName);
+        host_snprintf(sub, MAX_PATH * 2, rel[0] ? HOST_T("%s\\%s") : HOST_T("%s%s"), rel, fd.cFileName);
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
             scan(root, sub, depth + 1);
-        else if (!(n > 4 && !_wcsicmp(fd.cFileName + n - 4, L".tmp")))
+        else if (!(n > 4 && !host_stricmp(fd.cFileName + n - 4, HOST_T(".tmp"))))
             add(root, sub, ((unsigned long long)fd.nFileSizeHigh << 32) | fd.nFileSizeLow);
-    } while (FindNextFileW(h, &fd));
+    } while (host_find_next(h, &fd));
     FindClose(h);
 }
 
@@ -119,7 +120,7 @@ static const char *aid_rel(const char *p)
     return _strnicmp(p, "dvddata\\aid\\", 12) ? NULL : p + 12;
 }
 
-static int redirect(const char *xbox_path, WCHAR *host, DWORD n)
+static int redirect(const char *xbox_path, HOST_CHAR *host, DWORD n)
 {
     const char *rel = aid_rel(xbox_path);
 
@@ -128,8 +129,8 @@ static int redirect(const char *xbox_path, WCHAR *host, DWORD n)
 
         key.rel = (char *)rel;
         a = bsearch(&key, s_assets, (size_t)s_count, sizeof *s_assets, cmp_asset);
-        if (a && (!a->on_disc || s_replace) && wcslen(a->host) < n) {
-            wcscpy_s(host, n, a->host);
+        if (a && (!a->on_disc || s_replace) && host_strlen(a->host) < n) {
+            host_strcpy(host, n, a->host);
             if (InterlockedIncrement(&s_logged) <= 20 || s_log_all)
                 fprintf(stderr, "[CAFF] %s -> assets\\aid\\%s\n", xbox_path, a->rel);
             return 1;
@@ -215,38 +216,38 @@ static void vouch(const char *save_dir, int linked)
 /* Call after the other redirects are in place, before the game runs. */
 void caff_redirect_init(const char *game_dir, const char *save_dir)
 {
-    WCHAR root[MAX_PATH], game[MAX_PATH], disc[MAX_PATH * 2];
+    HOST_CHAR root[MAX_PATH], game[MAX_PATH], disc[MAX_PATH * 2];
     DWORD at;
     int i, replaced = 0;
 
     s_replace = flag_on("RECOMP_ASSETS_REPLACE");
     s_log_all = flag_on("RECOMP_CAFF_LOG");
-    if (!MultiByteToWideChar(CP_UTF8, 0, save_dir, -1, game, MAX_PATH))
+    if (!host_from_narrow(CP_UTF8, 0, save_dir, -1, game, MAX_PATH))
         return;
-    swprintf_s(root, MAX_PATH, L"%s\\assets\\aid", game);
-    if (!MultiByteToWideChar(CP_UTF8, 0, game_dir, -1, game, MAX_PATH))
+    host_snprintf(root, MAX_PATH, HOST_T("%s\\assets\\aid"), game);
+    if (!host_from_narrow(CP_UTF8, 0, game_dir, -1, game, MAX_PATH))
         return;
-    scan(root, L"", 0);
+    scan(root, HOST_T(""), 0);
     if (!s_count)
         return;
-    at = GetFileAttributesW(root);
+    at = host_attributes(root);
     vouch(save_dir, at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_REPARSE_POINT));
     if (!s_count)
         return;
     qsort(s_assets, (size_t)s_count, sizeof *s_assets, cmp_asset);
     for (i = 0; i < s_count; i++) {
-        WCHAR rel[MAX_PATH * 2];
+        HOST_CHAR rel[MAX_PATH * 2];
 
-        MultiByteToWideChar(CP_UTF8, 0, s_assets[i].rel, -1, rel, MAX_PATH * 2);
-        swprintf_s(disc, MAX_PATH * 2, L"%s\\dvddata\\aid\\%s", game, rel);
-        if (GetFileAttributesW(disc) != INVALID_FILE_ATTRIBUTES) {
+        host_from_narrow(CP_UTF8, 0, s_assets[i].rel, -1, rel, MAX_PATH * 2);
+        host_snprintf(disc, MAX_PATH * 2, HOST_T("%s\\dvddata\\aid\\%s"), game, rel);
+        if (host_attributes(disc) != INVALID_FILE_ATTRIBUTES) {
             s_assets[i].on_disc = 1;
             replaced++;
         }
     }
     s_prev = g_xbox_path_redirect;
     g_xbox_path_redirect = redirect;
-    fprintf(stderr, "[CAFF] assets: %d files in %S", s_count, root);
+    fprintf(stderr, "[CAFF] assets: %d files in %" HOST_PRIs, s_count, root);
     if (replaced)
         fprintf(stderr, "; %d of them the disc has too: %s", replaced,
                 s_replace ? "served from the cache (RECOMP_ASSETS_REPLACE)"

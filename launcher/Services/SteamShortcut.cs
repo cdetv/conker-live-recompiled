@@ -6,11 +6,40 @@ using Microsoft.Win32;
 
 namespace ConkerLauncher.Services;
 
-/// <summary>Steam's folder and <c>steam.exe</c>, from the registry.</summary>
-public sealed record SteamInstall(string Root, string Exe);
+/// <summary>
+/// Steam's folder and <c>steam.exe</c>, from the registry. Native Linux: the command that runs Steam
+/// (<c>steam</c>, <c>steam.sh</c>, or <c>flatpak</c> with <see cref="Args"/> <c>run com.valvesoftware.Steam</c>).
+/// </summary>
+public sealed record SteamInstall(string Root, string Exe, string[]? Args = null);
+
+/// <summary>Why Add to Steam can't run here (native Linux only; Windows is never blocked).</summary>
+public enum SteamBlock
+{
+    None,
+
+    /// <summary>The Steam Deck's Game Mode (a gamescope session): Steam is its shell, closing it ends the session.</summary>
+    GameMode,
+
+    /// <summary>Steam started the launcher: closing Steam would take the launcher with it (Steam's reaper).</summary>
+    StartedBySteam,
+}
 
 /// <summary>What Add to Steam did: a shortcut updated (or added), how many pictures, for which account.</summary>
-public sealed record SteamResult(bool Updated, int Pictures, int PicturesWanted, string Account);
+public sealed record SteamResult(bool Updated, int Pictures, int PicturesWanted, string Account, int ProtonShortcuts = 0,
+                                 int OtherCopies = 0);
+
+/// <summary>
+/// Native Linux: what Add to Steam does with a shortcut to the Windows version run through Proton in the same
+/// account (the user, 2026-12-01: ask, replace or keep both; kept ones get " (Proton)" at the end of their name),
+/// and with one to another native copy (the user, 2026-12-03: the tarball's and the AppImage's; " (tarball)" or
+/// " (AppImage)").
+/// </summary>
+public enum ProtonShortcut
+{
+    None,
+    Replace,
+    KeepBoth,
+}
 
 /// <summary>Add to Steam stopped; the message says why (for the Files tab, in the language shown).</summary>
 public sealed class SteamException(Said text) : Exception
@@ -24,9 +53,10 @@ public sealed class SteamException(Said text) : Exception
 /// Add to Steam on Windows (to-do 285, SPEC 9.3): the launcher as a non-Steam game in the
 /// player's Steam library, with the SteamGridDB artwork. Steam is closed meanwhile (it
 /// rewrites its shortcut list when it exits) and started again. A shortcut to the same
-/// launcher is updated, never doubled. Linux and the Steam Deck use <c>add-to-steam.sh</c>
-/// from the release zip instead (the same file formats, plus Proton 11), so this is hidden
-/// under Wine.
+/// launcher is updated, never doubled. Under Wine (Proton) this is hidden: the release zip's
+/// <c>add-to-steam.sh</c> does it (the same file formats, plus Proton 11). Native Linux (SPEC
+/// 9.8, user 2026-12-01): the same shortcut to the native <c>conker-launcher</c>, found and
+/// written as <c>add-to-steam.sh</c> does, with no compatibility tool for it.
 /// </summary>
 public static class SteamShortcut
 {
@@ -51,8 +81,18 @@ public static class SteamShortcut
 
     private static readonly HttpClient Http = CreateClient();
 
-    /// <summary>Real Windows: under Wine (Proton) the button is hidden and the Linux script does this.</summary>
-    public static bool Supported => OperatingSystem.IsWindows() && !Program.OnWine();
+    /// <summary>Real Windows and native Linux: under Wine (Proton) the button is hidden and the Linux script does this.</summary>
+    public static bool Supported => (OperatingSystem.IsWindows() && !Program.OnWine()) || OperatingSystem.IsLinux();
+
+    /// <summary>
+    /// Native Linux: in Game Mode (gamescope's session) Steam can't be closed for this, nor when Steam
+    /// started the launcher (its reaper ends a game's processes as Steam exits). Windows: never.
+    /// </summary>
+    public static SteamBlock Blocked() =>
+        !OperatingSystem.IsLinux() ? SteamBlock.None
+        : LinuxDesktop.InGamescopeSession ? SteamBlock.GameMode
+        : SteamLinux.StartedBySteam() ? SteamBlock.StartedBySteam
+        : SteamBlock.None;
 
     /// <summary>
     /// Steam on this PC (the registry's <c>SteamPath</c>, with <c>steam.exe</c> there), or null.
@@ -64,6 +104,11 @@ public static class SteamShortcut
         if (Environment.GetEnvironmentVariable("CONKER_LAUNCHER_STEAM_DIR") is { Length: > 0 } testDir)
         {
             return new SteamInstall(Path.GetFullPath(testDir), Path.Combine(Path.GetFullPath(testDir), "no-steam.exe"));
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            return SteamLinux.Find();
         }
 
         if (!OperatingSystem.IsWindows())
@@ -91,6 +136,11 @@ public static class SteamShortcut
 
     public static bool IsRunning()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            return SteamLinux.Running();
+        }
+
         Process[] steam = Process.GetProcessesByName("steam");
         foreach (Process p in steam)
         {
@@ -100,8 +150,115 @@ public static class SteamShortcut
         return steam.Length > 0;
     }
 
+    /// <summary>What a kept shortcut to the Windows version gets at the end of its name (native Linux).</summary>
+    public const string ProtonSuffix = " (Proton)";
+
+    /// <summary>
+    /// Native Linux: the names of the shortcuts to the Windows version (<c>conker-launcher.exe</c>, or
+    /// <c>conker.exe</c> as older instructions added it; run through Proton) in the account that gets the new
+    /// one, before Steam is closed. Empty when there are none or the list can't be read (Add to Steam then says
+    /// why itself).
+    /// </summary>
+    public static List<string> FindProton(SteamInstall steam)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return [];
+        }
+
+        try
+        {
+            (string account, _) = PickAccount(steam.Root);
+            string file = Path.Combine(steam.Root, "userdata", account, "config", "shortcuts.vdf");
+            if (!File.Exists(file) || new FileInfo(file).Length == 0)
+            {
+                return [];
+            }
+
+            List<BinaryVdf.Field> top = BinaryVdf.Read(File.ReadAllBytes(file));
+            return [.. ProtonEntries(top).Select(e => BinaryVdf.Get(e.Children, "AppName") is { Kind: BinaryVdf.Text } n ? n.Text : "")];
+        }
+        catch (Exception e) when (e is SteamException or IOException or UnauthorizedAccessException or FormatException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>The shortcut list's entries that start the Windows version (see <see cref="FindProton"/>).</summary>
+    private static List<BinaryVdf.Field> ProtonEntries(List<BinaryVdf.Field> top) =>
+        [.. (top.Find(f => f.Kind == BinaryVdf.Block && f.Key.Equals("shortcuts", StringComparison.OrdinalIgnoreCase))?.Children ?? [])
+            .Where(e => e.Kind == BinaryVdf.Block && BinaryVdf.Get(e.Children, "exe") is { Kind: BinaryVdf.Text } f && IsWindowsVersion(f.Text))];
+
+    private static bool IsWindowsVersion(string stored)
+    {
+        string name = Path.GetFileName(stored.Trim().Trim('"').Replace('\\', '/'));
+        return name.Equals("conker-launcher.exe", StringComparison.OrdinalIgnoreCase) || name.Equals("conker.exe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>What a kept shortcut to another native copy gets at the end of its name, by what it starts.</summary>
+    public const string AppImageSuffix = " (AppImage)";
+
+    /// <inheritdoc cref="AppImageSuffix"/>
+    public const string TarballSuffix = " (tarball)";
+
+    /// <summary>A shortcut to another native copy: its name, what it starts, the name it gets when kept.</summary>
+    public sealed record OtherCopy(string Name, string Exe)
+    {
+        public string KeptName => Name.EndsWith(CopySuffix(Exe), StringComparison.OrdinalIgnoreCase) ? Name : Name + CopySuffix(Exe);
+    }
+
+    /// <summary>
+    /// Native Linux (the user, 2026-12-03, to-do 346): the shortcuts to another copy of the native version in the
+    /// account that gets the new one: a <c>conker-launcher</c> or <c>conker</c> (the tarball's) or a Conker
+    /// <c>.AppImage</c> other than <paramref name="launcherExe"/> (that one is updated). Empty when there are none or
+    /// the list can't be read.
+    /// </summary>
+    public static List<OtherCopy> FindOtherCopies(SteamInstall steam, string launcherExe)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return [];
+        }
+
+        try
+        {
+            (string account, _) = PickAccount(steam.Root);
+            string file = Path.Combine(steam.Root, "userdata", account, "config", "shortcuts.vdf");
+            if (!File.Exists(file) || new FileInfo(file).Length == 0)
+            {
+                return [];
+            }
+
+            List<BinaryVdf.Field> top = BinaryVdf.Read(File.ReadAllBytes(file));
+            return [.. CopyEntries(top, launcherExe).Select(e => new OtherCopy(
+                BinaryVdf.Get(e.Children, "AppName") is { Kind: BinaryVdf.Text } n ? n.Text : "",
+                BinaryVdf.Get(e.Children, "exe") is { Kind: BinaryVdf.Text } x ? x.Text.Trim().Trim('"') : ""))];
+        }
+        catch (Exception e) when (e is SteamException or IOException or UnauthorizedAccessException or FormatException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>The shortcut list's entries that start another native copy (see <see cref="FindOtherCopies"/>).</summary>
+    private static List<BinaryVdf.Field> CopyEntries(List<BinaryVdf.Field> top, string launcherExe) =>
+        [.. (top.Find(f => f.Kind == BinaryVdf.Block && f.Key.Equals("shortcuts", StringComparison.OrdinalIgnoreCase))?.Children ?? [])
+            .Where(e => e.Kind == BinaryVdf.Block && BinaryVdf.Get(e.Children, "exe") is { Kind: BinaryVdf.Text } f
+                        && IsNativeCopy(f.Text) && !SameFile(f.Text, launcherExe))];
+
+    private static bool IsNativeCopy(string stored)
+    {
+        string name = Path.GetFileName(stored.Trim().Trim('"'));
+        return name is "conker-launcher" or "conker"
+            || (name.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase) && name.Contains("conker", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string CopySuffix(string exe) =>
+        exe.Trim().Trim('"').EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase) ? AppImageSuffix : TarballSuffix;
+
     /// <summary>Adds or updates the shortcut to <paramref name="launcherExe"/>; Steam is closed meanwhile and started again.</summary>
-    public static async Task<SteamResult> AddAsync(SteamInstall steam, string launcherExe, IProgress<Said> progress)
+    public static async Task<SteamResult> AddAsync(SteamInstall steam, string launcherExe, IProgress<Said> progress,
+                                                   ProtonShortcut proton = ProtonShortcut.None, ProtonShortcut copy = ProtonShortcut.None)
     {
         (string account, string accountName) = PickAccount(steam.Root);
 
@@ -113,12 +270,18 @@ public static class SteamShortcut
             progress.Report(S("Closing Steam ..."));
             await CloseSteamAsync(steam);
         }
+        else if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("CONKER_LAUNCHER_STEAM_DIR") is not { Length: > 0 }
+                 && IsRunning())
+        {
+            // No command to close it with: Steam would write its own list over ours as it exits.
+            throw new SteamException(S("Steam didn't close, so nothing was changed: close it yourself (Steam menu > Exit), then try again."));
+        }
 
         try
         {
             progress.Report(S("Adding the shortcut ..."));
-            bool updated = await Task.Run(() => Write(steam.Root, account, launcherExe, pictures));
-            return new SteamResult(updated, pictures.Count(p => p is not null), Art.Length, accountName);
+            (bool updated, int protonDone, int copiesDone) = await Task.Run(() => Write(steam.Root, account, launcherExe, pictures, proton, copy));
+            return new SteamResult(updated, pictures.Count(p => p is not null), Art.Length, accountName, protonDone, copiesDone);
         }
         finally
         {
@@ -156,6 +319,12 @@ public static class SteamShortcut
         {
             string id = ((uint)active).ToString(CultureInfo.InvariantCulture);
             return (id, Name(id));
+        }
+
+        // Native Linux: the same value in Steam's registry.vdf, when this Steam writes it (newer ones don't).
+        if (OperatingSystem.IsLinux() && SteamLinux.ActiveUser(root) is { } linuxActive && folders.Contains(linuxActive))
+        {
+            return (linuxActive, Name(linuxActive));
         }
 
         string best = folders.MaxBy(id =>
@@ -197,7 +366,14 @@ public static class SteamShortcut
     {
         try
         {
-            Process.Start(new ProcessStartInfo(steam.Exe, "-shutdown") { UseShellExecute = false, WorkingDirectory = steam.Root })?.Dispose();
+            if (OperatingSystem.IsLinux())
+            {
+                SteamLinux.Run(steam, "-shutdown");
+            }
+            else
+            {
+                Process.Start(new ProcessStartInfo(steam.Exe, "-shutdown") { UseShellExecute = false, WorkingDirectory = steam.Root })?.Dispose();
+            }
         }
         catch (System.ComponentModel.Win32Exception e)
         {
@@ -227,7 +403,14 @@ public static class SteamShortcut
 
         try
         {
-            Process.Start(new ProcessStartInfo(steam.Exe) { UseShellExecute = true, WorkingDirectory = steam.Root })?.Dispose();
+            if (OperatingSystem.IsLinux())
+            {
+                SteamLinux.Run(steam, null);
+            }
+            else
+            {
+                Process.Start(new ProcessStartInfo(steam.Exe) { UseShellExecute = true, WorkingDirectory = steam.Root })?.Dispose();
+            }
         }
         catch (System.ComponentModel.Win32Exception)
         {
@@ -258,8 +441,13 @@ public static class SteamShortcut
 
     // ── The shortcut ────────────────────────────────────────────────────────────────────────
 
-    /// <summary>Writes the shortcut (Steam closed) and the pictures; true when one to this launcher was there already.</summary>
-    private static bool Write(string root, string account, string launcherExe, byte[]?[] pictures)
+    /// <summary>
+    /// Writes the shortcut (Steam closed) and the pictures; true when one to this launcher was there already, and
+    /// how many shortcuts to the Windows version (<paramref name="proton"/>) and to another native copy
+    /// (<paramref name="copy"/>) were taken out or renamed.
+    /// </summary>
+    private static (bool Updated, int Proton, int Copies) Write(string root, string account, string launcherExe, byte[]?[] pictures,
+                                                                ProtonShortcut proton, ProtonShortcut copy)
     {
         string config = Path.Combine(root, "userdata", account, "config");
         string file = Path.Combine(config, "shortcuts.vdf");
@@ -286,6 +474,53 @@ public static class SteamShortcut
         }
 
         List<BinaryVdf.Field> entries = list.Children;
+
+        // Native Linux (the user, 2026-12-01): the Windows version's shortcuts, as the player picked: taken out
+        // (and the rest numbered 0, 1, ... again, as Steam writes them), or kept with " (Proton)" at the end of
+        // their name. Their app ids stay, so their artwork and Proton setting stay theirs. The same for a shortcut
+        // to another native copy (the user, 2026-12-03, to-do 346: the tarball's beside the AppImage's), kept with
+        // " (AppImage)" or " (tarball)", by what it starts.
+        List<uint> removedIds = [];
+        bool removed = false;
+        int Apply(List<BinaryVdf.Field> found, ProtonShortcut what, Func<BinaryVdf.Field, string> suffix)
+        {
+            if (what == ProtonShortcut.None)
+            {
+                return 0;
+            }
+
+            foreach (BinaryVdf.Field e in found)
+            {
+                if (what == ProtonShortcut.Replace)
+                {
+                    if (BinaryVdf.Get(e.Children, "appid") is { Kind: BinaryVdf.Int } pid && pid.Int != 0)
+                    {
+                        removedIds.Add(unchecked((uint)pid.Int));
+                    }
+
+                    removed |= entries.Remove(e);
+                }
+                else if (BinaryVdf.Get(e.Children, "AppName") is { Kind: BinaryVdf.Text } name
+                         && !name.Text.EndsWith(suffix(e), StringComparison.OrdinalIgnoreCase))
+                {
+                    name.Value = name.Text + suffix(e);
+                }
+            }
+
+            return found.Count;
+        }
+
+        int protonDone = Apply(ProtonEntries(top), proton, _ => ProtonSuffix);
+        int copiesDone = Apply(CopyEntries(top, launcherExe), copy,
+            e => BinaryVdf.Get(e.Children, "exe") is { Kind: BinaryVdf.Text } f ? CopySuffix(f.Text) : TarballSuffix);
+        if (removed)
+        {
+            for (int i = 0; i < entries.Count; i++)
+            {
+                entries[i] = new BinaryVdf.Field(entries[i].Kind, i.ToString(CultureInfo.InvariantCulture), entries[i].Value);
+            }
+        }
+
         string exe = $"\"{launcherExe}\"";
         string startDir = $"\"{Path.GetDirectoryName(launcherExe)}{Path.DirectorySeparatorChar}\"";
         List<BinaryVdf.Field>? entry = entries
@@ -327,6 +562,27 @@ public static class SteamShortcut
             }
         }
 
+        // Native Linux: no compatibility tool (Proton) may be forced for this app id (config.vdf's
+        // CompatToolMapping, where add-to-steam.sh puts Proton 11 for the .exe): an entry is cut out.
+        string configFile = Path.Combine(root, "config", "config.vdf");
+        byte[]? configBefore = null, configAfter = null;
+        if (OperatingSystem.IsLinux() && File.Exists(configFile))
+        {
+            configBefore = File.ReadAllBytes(configFile);
+            try
+            {
+                configAfter = SteamLinux.WithoutCompatTool(configBefore, appId);
+                foreach (uint gone in removedIds)
+                {
+                    configAfter = SteamLinux.WithoutCompatTool(configAfter, gone);   // a taken-out shortcut's Proton setting
+                }
+            }
+            catch (FormatException e)
+            {
+                throw new SteamException(S("Steam's settings file (config.vdf) couldn't be read ({0}), so nothing was changed.", e.Message));
+            }
+        }
+
         Directory.CreateDirectory(grid);
         if (old is not null)
         {
@@ -334,6 +590,11 @@ public static class SteamShortcut
         }
 
         WriteFile(file, BinaryVdf.Write(top));
+        if (configBefore is not null && configAfter is not null && !configAfter.AsSpan().SequenceEqual(configBefore))
+        {
+            File.Copy(configFile, configFile + ".conker-backup", overwrite: true);
+            WriteFile(configFile, configAfter);
+        }
         for (int i = 0; i < Art.Length; i++)
         {
             if (pictures[i] is { } data)
@@ -342,7 +603,7 @@ public static class SteamShortcut
             }
         }
 
-        return updated;
+        return (updated, protonDone, copiesDone);
     }
 
     private static bool SameFile(string stored, string launcherExe)
@@ -350,6 +611,12 @@ public static class SteamShortcut
         string path = stored.Trim().Trim('"');
         try
         {
+            // Native Linux: case counts, and links are followed (as add-to-steam.sh's realpath).
+            if (OperatingSystem.IsLinux())
+            {
+                return path.Length > 0 && string.Equals(SteamLinux.RealPath(SteamLinux.ExpandHome(path)), SteamLinux.RealPath(launcherExe), StringComparison.Ordinal);
+            }
+
             return path.Length > 0 && string.Equals(Path.GetFullPath(path), Path.GetFullPath(launcherExe), StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)

@@ -25,6 +25,9 @@
 #include <string.h>
 #include <ctype.h>
 #include <io.h>
+#ifndef _WIN32
+#include <sys/stat.h>   /* open_log: is stderr a plain file */
+#endif
 
 #include "cheats.h"
 #include "console.h"
@@ -43,6 +46,10 @@
 #include "speaker_test.h"
 #include "room_reverb.h"
 #include "tex_packs.h"
+#include "game_page.h"
+#include "menu_layout.h"
+#include "boss_rush.h"          /* bossrush (to-do 243) */
+#include "first_setup.h"       /* the first-time setup (to-do 320): setup */
 
 int xbox_PadLiveLine(const char *line);
 long overlay_dev_shot(const char *path, char *why, size_t why_size);
@@ -272,6 +279,24 @@ static int s_log_skip;                  /* in a line cut by the backlog limit */
 
 static void open_log(void)
 {
+#ifndef _WIN32
+    /* POSIX: stderr's file by its /proc link, when it is a plain file
+     * (main.c's own log), opened again for reading. */
+    char path[1024];
+    ssize_t n;
+    struct stat st;
+
+    s_log_tried = 1;
+    n = readlink("/proc/self/fd/2", path, sizeof path - 1);
+    if (n <= 0)
+        return;
+    path[n] = '\0';
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode))
+        return;
+    s_log = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                        NULL, OPEN_EXISTING, 0, NULL);
+}
+#else
     wchar_t path[MAX_PATH * 2];
     HANDLE out;
 
@@ -287,6 +312,7 @@ static void open_log(void)
                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                         NULL, OPEN_EXISTING, 0, NULL);
 }
+#endif
 
 static void log_line(const char *text, size_t len)
 {
@@ -3015,8 +3041,92 @@ static void cmd_watch(int argc, char **argv)
         complain("0x%08X can't be watched", a);
 }
 
+/* The 1.0.0 menus' game-style page kit (game_page.h; to-dos 320-322). */
+static void cmd_gamepage(int argc, char **argv)
+{
+    if (argc >= 2 && strcmp(argv[1], "demo") == 0) {
+        if (game_page_demo())
+            reply("The kit's demo page: B / Esc closes it");
+        else
+            complain("another menu is up");
+    } else if (argc >= 2 && strcmp(argv[1], "close") == 0) {
+        game_page_close();
+        reply("closed");
+    } else
+        complain("usage: gamepage demo | close");
+}
+
+/* The first-time setup (first_setup.h; to-do 320). */
+static void cmd_setup(int argc, char **argv)
+{
+    if (argc < 2) {
+        if (first_setup_open_now())
+            reply("The first-time setup's page (no restart; Skip Intro, Skip Walk In, Pub "
+                  "Crawl and Uncensored Audio from the next start, as in F2)");
+        else
+            complain("the setup is up already, or another menu is");
+    } else if (!_stricmp(argv[1], "again")) {
+        if (first_setup_again())
+            reply("first_setup = again: the setup runs at the next start (with --debug)");
+        else
+            complain("settings.ini could not be written (see the log)");
+    } else if (!_stricmp(argv[1], "apply") && argc >= 3
+               && (!_stricmp(argv[2], "updated") || !_stricmp(argv[2], "original"))) {
+        const int p = !_stricmp(argv[2], "updated") ? FIRST_SETUP_UPDATED : FIRST_SETUP_ORIGINAL;
+        if (first_setup_apply(p))
+            reply("Preset %s set%s", argv[2], first_setup_holding()
+                  ? " (the boot is held: for this start too)" : "");
+        else
+            complain("not every key was saved (see the log)");
+    } else if (!_stricmp(argv[1], "state")) {
+        reply("%s", first_setup_state());
+    } else
+        complain("usage: setup [again | apply updated|original | state]");
+}
+
+/* Any number of story saves and Menu Layout Updated (menu_layout.h; to-do 322). */
+static void cmd_saves(int argc, char **argv)
+{
+    char line[64] = "", msg[512];
+    for (int i = 1; i < argc; i++) {
+        strcat_s(line, sizeof line, argv[i]);
+        strcat_s(line, sizeof line, " ");
+    }
+    if (menu_layout_command(line, msg, sizeof msg))
+        complain("%s", msg);
+    else
+        reply("%s", msg);
+}
+
+/* The boss rush (boss_rush.h; to-do 243). */
+static void cmd_bossrush(int argc, char **argv)
+{
+    char line[64] = "", msg[512];
+    for (int i = 1; i < argc; i++) {
+        strcat_s(line, sizeof line, argv[i]);
+        strcat_s(line, sizeof line, " ");
+    }
+    if (boss_rush_command(line, msg, sizeof msg))
+        complain("%s", msg);
+    else
+        reply("%s", msg);
+}
+
 static const Command s_commands[] = {
     { "help", "[command]", "what the commands do", cmd_help },
+    { "setup", "[again | apply updated|original | state]",
+      "the first-time setup: no word opens it now; again runs it at the next start (the "
+      "launcher's Set Up Wizard); apply sets a preset's keys as its pages will; state says "
+      "where it stands", cmd_setup },
+    { "gamepage", "demo | close", "the 1.0.0 menus' game-style page kit: demo shows every "
+      "widget on one page (look tests, shots); close closes the page that is up", cmd_gamepage },
+    { "saves", "list | play <n> | new | delete <n> | frame <n> | finished",
+      "story saves (to-do 322): list, play, new game, delete (backup first), show in the Play "
+      "frame (0 = off), Boss Rush unlocked?", cmd_saves },
+    { "bossrush", "[start [<1-8>] | stop | state]",
+      "the boss rush (to-do 243): start = the eight bosses back to back (from boss n), "
+      "nothing saved; stop = back to the main menu; state (or no word) = where it stands",
+      cmd_bossrush },
     { "warp", "list | <level> | soak <level> | cp list [level] | cp <number> | scene <level> <scene>",
       "goes to a level, checkpoint or cutscene; nothing is saved until the main menu", cmd_warp },
     { "cutscene", "list [level] | <level> <scene> | seek <seconds>|+<s>|-<s>",

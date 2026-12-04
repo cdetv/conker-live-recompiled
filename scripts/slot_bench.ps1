@@ -65,6 +65,8 @@ $Pad = Join-Path $Repo '_work\pad_live.txt'
 Set-Content -Path $Pad -Value $null
 $envs = @("RECOMP_PB_REPORT_MS=2000", "RECOMP_PAD_LIVE=$($Pad -replace '\\', '/')")
 if ($Env) { $envs = @($Env -split ',') + $envs }
+# The first-time setup (to-do 320) would stop a save copy from before it at the boot; first, so -Env can say 1.
+$envs = @('RECOMP_FIRST_SETUP=0') + $envs
 $timeout = ($MenuWaits | Measure-Object -Sum).Sum + $StartSec + $HoldSec + 25
 
 $before = Get-ChildItem "$Repo\_work\logs" -Filter 'run_*.log' | ForEach-Object FullName

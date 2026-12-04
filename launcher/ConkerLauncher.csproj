@@ -31,6 +31,15 @@
     <ApplicationIcon>$(ArtDir)launcher.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <!-- Native Linux (N3.12, branch native-linux): dotnet publish launcher -c Release -r linux-x64 -o <dir>
+       makes one self-contained conker-launcher, as the Windows publish makes one .exe (players need no
+       .NET install; SteamOS has none). Only these change; the Windows publish (no -r) is as above. -->
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('linux'))">
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ApplicationIcon></ApplicationIcon>
+  </PropertyGroup>
+
   <!-- T("...") and S("...") everywhere: the launcher's text in the game's languages (to-do 289, Services/Lang.cs). -->
   <ItemGroup>
     <Using Include="ConkerLauncher.Services.Lang" Static="true" />

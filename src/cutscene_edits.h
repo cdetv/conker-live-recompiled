@@ -1,6 +1,7 @@
 /**
  * "Update Cutscene" (Extras, to-do 47; SPEC 10.4): the training's weapon
- * scenes edited to match the weapon (cutscene_edits.c). The calls come from
+ * scenes edited to match the weapon, and Gregg's bat line left out with the
+ * Frying Pan (to-do 334) (cutscene_edits.c). The calls come from
  * the cutscene hooks in recomp_manual.c, all on the game thread.
  */
 #ifndef CONKER_CUTSCENE_EDITS_H
@@ -23,6 +24,10 @@ void cutedits_skip(void);
 int  cutedits_drop(uint32_t slot, uint32_t rec, int time);
 /* The same, after the event ran. */
 void cutedits_ran(uint32_t slot, uint32_t rec, int time);
+/* A text box lays out a paragraph (the wrap 0x000DFD90's entry; text = the
+ * paragraph, bubble = the box + 4): a subtitle line with pages to leave out
+ * loses them here, before the wrap (to-do 334). */
+void cutedits_text(uint32_t text, uint32_t bubble);
 /* The dispatcher's entry (0x00056050; mode 0 = this frame's events). */
 void cutedits_dispatch(uint32_t mode, uint32_t slot);
 /* The scene clock step's entry (0x000501F0; esi = slot). */

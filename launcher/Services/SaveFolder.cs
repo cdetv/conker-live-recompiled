@@ -15,9 +15,16 @@ public static class SaveFolder
     /// <summary>
     /// <c>CONKER_LAUNCHER_SAVE_DIR</c> (development only): another save folder, so trying the
     /// Settings tab never touches the real settings.ini. Nothing is moved while it is set.
+    /// The crashed game's folder (<see cref="Given"/>) works the same way.
     /// </summary>
-    public static string? Override =>
-        Environment.GetEnvironmentVariable("CONKER_LAUNCHER_SAVE_DIR") is { Length: > 0 } dir ? Path.GetFullPath(dir) : null;
+    public static string? Override => Given ??
+        (Environment.GetEnvironmentVariable("CONKER_LAUNCHER_SAVE_DIR") is { Length: > 0 } dir ? Path.GetFullPath(dir) : null);
+
+    /// <summary>
+    /// The save folder of a game that crashed (native Linux, N3.11 step 2): <c>--report-crash --save-dir
+    /// &lt;folder&gt;</c> from the game's report child. The report is made from that folder's logs.
+    /// </summary>
+    public static string? Given { get; set; }
 
     public static string Logs => Path.Combine(Root, "logs");
 

@@ -96,6 +96,10 @@ if ($Click) {
     $x, $y = $Click -split ',' | ForEach-Object { [int]$_ }
     $l = [IntPtr](($y -shl 16) -bor ($x -band 0xFFFF))
     [void][GW]::PostMessageA($h, 0x200, [IntPtr]0, $l)   # WM_MOUSEMOVE
+    # a few frames between, as a hand's move before its click: the menus' pointer is hidden
+    # after a key press until the mouse moves, and a click in that same frame was lost
+    # (advanced_shots.ps1, 2026-12-02)
+    Start-Sleep -Milliseconds 150
     [void][GW]::PostMessageA($h, 0x201, [IntPtr]1, $l)   # WM_LBUTTONDOWN (MK_LBUTTON)
     Start-Sleep -Milliseconds 60
     [void][GW]::PostMessageA($h, 0x202, [IntPtr]0, $l)   # WM_LBUTTONUP

@@ -110,6 +110,27 @@ void addons_set_update_cutscenes(int on)
     g_update_cut = on != 0;
 }
 
+/* No Slingshot Crosshair (to-do 336, UR-14): the setting, and whether it
+ * holds now. Single player only: in a multiplayer match ([0x007819D5] != 0)
+ * every crosshair stays. */
+static volatile int g_no_sling_cross = -1;
+
+int addons_no_sling_crosshair(void)
+{
+    if (g_no_sling_cross < 0) {
+        const char *e = getenv("RECOMP_NO_SLING_CROSSHAIR");
+        g_no_sling_cross = e && *e && *e != '0';
+    }
+    return g_no_sling_cross && !MEM8(0x007819D5u);
+}
+
+void addons_set_no_sling_crosshair(int on)
+{
+    if ((on != 0) != (g_no_sling_cross > 0))
+        fprintf(stderr, "[SLINGX] no slingshot crosshair %s\n", on ? "on" : "off");
+    g_no_sling_cross = on != 0;
+}
+
 /* ── Bat mode's log ───────────────────────────────────────────────────── */
 
 static uint32_t s_bat_level = ~0u;

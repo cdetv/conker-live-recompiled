@@ -47,6 +47,14 @@ void addons_level_load(void);
 int addons_key_goblin(void);
 void addons_set_key_goblin(int on);
 
+/* settings.ini no_sling_crosshair (RECOMP_NO_SLING_CROSSHAIR), F2 "No
+ * Slingshot Crosshair" (to-do 336, UR-14): 1 = the slingshot's crosshair is
+ * left out now (the option on and not in a multiplayer match; the draw
+ * wrapper sub_0015CAF0 in recomp_manual.c tells the crosshair apart). The one
+ * "is UR-14 on?" check: a Bad Fur Day save (to-do 332) forces it on here. */
+int addons_no_sling_crosshair(void);
+void addons_set_no_sling_crosshair(int on);
+
 /* settings.ini update_cutscenes (RECOMP_UPDATE_CUTSCENES), F2 "Update
  * Cutscene": the training's weapon scenes match the weapon (cutscene_edits.c;
  * read at each scene start). */

@@ -37,6 +37,26 @@
  *      ([312, 2600) x 1,470 bytes) and the lip base moves 38.13 s. The pan's
  *      sounds (hit, out, in) are the Frying Pan's sound-table swaps
  *      (addons.c). Scene 9 ends after the boulder, as E3's.
+ *   E4 Gregg's shotgun (Spooky, HorrorIntro 0x41, scene 5; to-do 334, user
+ *      2026-12-03): his "It's better than that pissing baseball bat, that's
+ *      for sure!" is left out. It is pages 7-8 of his 9-page subtitle line 6
+ *      (shown at tick 2702, page turns 3403 / 3503 / 3542 "Take it!") and
+ *      11.28-13.60 s of his voice death2nd3 (0x831, started at 2710; no lip
+ *      timeline). At clock 3376 (voice 11.10 s, silence) the clock jumps to
+ *      3542 (voice 13.87 s, before "Take it!") as E2's jump; the voice wave
+ *      is served without [666, 832) x 1,470 bytes. Nothing else runs in the
+ *      stretch (one camera shot, 2998-3592). The subtitle is one scrolling
+ *      block: a page turn flags the box (0x000E36B0: +4 |= 0x500) and it
+ *      scrolls on to its next page, counting down the pages left (+0x200D,
+ *      set from the PMARKERs 0xFE by 0x000E22B0). The box lays the line out
+ *      (wrap 0x000DFD90 into its drawn copy at +0xC) from its own copy at
+ *      +0x2060 when it is shown: at that wrap the copy loses pages 7-8 and
+ *      the count goes 9 -> 7, so the game wraps the shorter line itself; the
+ *      catch-up drops the turns at 3403 / 3503 and the one at 3542 lands on
+ *      "Take it!". Every language has the same 9 pages. The user's pick
+ *      (2026-12-03, from clips of both: "Jump cut is better") over a silent
+ *      pause (no jump, the stretch of the voice muted, the subtitle held:
+ *      Gregg mouthed ~2.5 s with no sound).
  *
  * An early end: at the dispatcher's entry the clock goes to the scene's end
  * [0x0076F0E8 + slot] (last kept), the batch runs (last, end] as a catch-up
@@ -94,6 +114,14 @@
 #define LIP_LINE     0x00847054u   /* the lip timeline, 0 = none */
 #define LIP_BASE     0x00847060u   /* float s; -1.0 until its first step */
 #define LIP_TIME     0x007F9F4Cu   /* float s */
+/* Subtitle boxes (0x00054700): three of 0x3000 bytes; +4 the bubble (flags)
+ * the layouts get, +8 the shown text (u16 chars, a pointer into the box's own
+ * copy at +0x2060), +0x200D the pages left to show (bubble + 0x2009). */
+#define TEXT_BOX     0x00765860u
+#define TEXT_BOXES   3
+#define TEXT_BOX_SZ  0x3000u
+#define TEXT_PMARK   0x00FEu       /* PMARKER: a page turn's stop */
+#define TEXT_PARA    0x00BDu       /* PARAGRAPH */
 /* Held-object names (table 0x006A6108): entry 0x281 = the pan prop's model. */
 #define NAME_PAN     0x006A6B0Cu
 #define STR_PAN      0x005EA534u   /* "FryingPanBound" */
@@ -111,6 +139,14 @@ typedef struct {
     uint8_t cat;
     uint16_t from, to;          /* the record's code (u16 at +2) for this run */
 } EvSwap;
+
+/* Pages left out of a subtitle line, as its box lays it out (its show event). */
+typedef struct {
+    int time;                   /* the line's show event (cat 7, sub 0) */
+    uint16_t line;
+    int pages;                  /* the line's page count, as expected */
+    int first, count;           /* the pages left out (0-based) */
+} PageCut;
 
 typedef struct {
     const char *name;
@@ -132,6 +168,7 @@ typedef struct {
     int follow;                 /* the next part that keeps the edit (-1: none) */
     int follow_end_at;          /* the next part ends here (-1: at its own end) */
     int jump_at, jump_to;       /* at clock jump_at the scene goes on at jump_to (0: none) */
+    const PageCut *pages;       /* subtitle pages left out (NULL: none) */
 } Edit;
 
 /* Rack scene line 2 ("A frying pan!"): its show and hide (cat 7 = text). */
@@ -163,13 +200,27 @@ static const VoiceKeep s_e3_keep[] = { { E3_START * 1470u, 4500414u } };
 #define E2_TO   2600
 static const VoiceKeep s_e2_keep[] = { { 0u, E2_CUT * 1470u }, { E2_TO * 1470u, 4500414u } };
 
+/* E4 (Pan): Gregg's bat line. death2nd3 (cut_spooky wave 6, 1,441,524 bytes,
+ * 16-bit mono 44.1 kHz) starts at tick 2710; the clock jumps from 3376 to
+ * 3542, the voice without [666, 832) x 1,470 bytes (11.10-13.87 s: both
+ * ends in its pauses); subtitle line 6 without its pages 7-8. */
+#define E4_VOICE 2710
+#define E4_CUT   3376
+#define E4_TO    3542
+static const VoiceKeep s_e4_keep[] = {
+    { 0u, (E4_CUT - E4_VOICE) * 1470u }, { (E4_TO - E4_VOICE) * 1470u, 1441524u } };
+static const PageCut s_e4_pages = { 2702, 6, 9, 6, 2 };
+
 static const Edit s_edits[] = {
     { "E1 weapon rack", 0x2Eu, 2u, ADDON_WEAPON_BAT, 0xC58u, 1110, 0, 0.0f,
-      s_e1_drop, 2, s_e1_swap, 2, 1, NULL, 0, NULL, 0, -1, -1, 0, 0 },
+      s_e1_drop, 2, s_e1_swap, 2, 1, NULL, 0, NULL, 0, -1, -1, 0, 0, NULL },
     { "E3 gargoyle", 0x29u, 11u, ADDON_WEAPON_BAT, 0xC5Bu, -1, E3_START, E3_START / 60.0f,
-      s_e3_drop, 1, NULL, 0, 0, "hung_new04", 4500414u, s_e3_keep, 1, 9, 294, 0, 0 },
+      s_e3_drop, 1, NULL, 0, 0, "hung_new04", 4500414u, s_e3_keep, 1, 9, 294, 0, 0, NULL },
     { "E2 gargoyle (pan)", 0x29u, 11u, ADDON_WEAPON_PAN, 0xC5Bu, -1, 0, (E2_TO - E2_CUT) / 60.0f,
-      NULL, 0, NULL, 0, 0, "hung_new04", 4500414u, s_e2_keep, 2, 9, 294, E2_CUT, E2_TO },
+      NULL, 0, NULL, 0, 0, "hung_new04", 4500414u, s_e2_keep, 2, 9, 294, E2_CUT, E2_TO, NULL },
+    { "E4 Gregg's shotgun (pan)", 0x41u, 5u, ADDON_WEAPON_PAN, 0x831u, -1, 0, 0.0f,
+      NULL, 0, NULL, 0, 0, "death2nd3", 1441524u, s_e4_keep, 2, -1, -1, E4_CUT, E4_TO,
+      &s_e4_pages },
 };
 #define EDITS ((int)(sizeof(s_edits) / sizeof(s_edits[0])))
 
@@ -194,6 +245,10 @@ static Latch s_latch[2] = { { -1 }, { -1 } };
 /* The event changed for its run (put back in cutedits_ran). */
 static uint32_t s_swap_rec;
 static uint16_t s_swap_code;
+
+/* The subtitle line whose pages are cut, armed while its show event runs
+ * (cutedits_drop .. cutedits_ran): its box lays it out in that run. */
+static const Edit *s_text_edit;
 
 static int va_ok(uint32_t va)
 {
@@ -391,6 +446,9 @@ int cutedits_drop(uint32_t slot, uint32_t rec, int time)
     }
     if (L->phase != 0 || L->ending)     /* past a jump: the rest as in the original */
         return 0;
+    if (e->pages && cat == 0x07 && time == e->pages->time && MEM16(rec + 2) == e->pages->line
+        && MEM8(rec + 4) == 0)
+        s_text_edit = e;                /* its layout cuts the pages (cutedits_text) */
     /* The catch-up of a moved start: its sounds and subtitles (as a skip). */
     if (L->started > 0 && time < e->start_at && (is_sound(cat) || is_text(cat))) {
         L->dropped++;
@@ -419,6 +477,49 @@ int cutedits_drop(uint32_t slot, uint32_t rec, int time)
     return 0;
 }
 
+void cutedits_text(uint32_t text, uint32_t bubble)
+{
+    const Edit *e = s_text_edit;
+    const PageCut *c;
+    uint32_t box = bubble - 4u, lim, p, from = 0, to = 0;
+    int pages = 1, ok = 0;
+
+    if (!e)
+        return;
+    s_text_edit = NULL;
+    c = e->pages;
+    for (uint32_t i = 0; i < TEXT_BOXES; i++)
+        ok |= box == TEXT_BOX + i * TEXT_BOX_SZ;
+    lim = box + TEXT_BOX_SZ;
+    if (!ok || text < box + 0x2060u || text >= lim) {
+        fprintf(stderr, "[CUTEDIT] %s: subtitle laid out outside a cutscene box (%08X, %08X): "
+                "left as it is\n", e->name, text, bubble);
+        return;
+    }
+    /* Page k starts after the k-th PMARKER of the paragraph (0x000E22B0). */
+    for (p = text; p < lim && MEM16(p) && MEM16(p) != TEXT_PARA; p += 2) {
+        if (MEM16(p) != TEXT_PMARK)
+            continue;
+        if (pages == c->first)
+            from = p + 2;
+        if (pages == c->first + c->count)
+            to = p + 2;
+        pages++;
+    }
+    while (p < lim && MEM16(p))         /* the whole line's end */
+        p += 2;
+    if (p >= lim || pages != c->pages || MEM8(bubble + 0x2009u) != c->pages || !from || !to) {
+        fprintf(stderr, "[CUTEDIT] %s: subtitle line %u has %d pages (box says %u), not %d: "
+                "left as it is\n", e->name, c->line, pages, MEM8(bubble + 0x2009u), c->pages);
+        return;
+    }
+    for (uint32_t q = to; q <= p; q += 2)       /* the rest and its end, down */
+        MEM16(from + (q - to)) = MEM16(q);
+    MEM8(bubble + 0x2009u) = (uint8_t)(c->pages - c->count);
+    fprintf(stderr, "[CUTEDIT] %s: subtitle line %u without its pages %d-%d (%d -> %d pages)\n",
+            e->name, c->line, c->first + 1, c->first + c->count, c->pages, c->pages - c->count);
+}
+
 void cutedits_ran(uint32_t slot, uint32_t rec, int time)
 {
     Latch *L;
@@ -428,6 +529,11 @@ void cutedits_ran(uint32_t slot, uint32_t rec, int time)
     if (s_swap_rec && s_swap_rec == rec) {
         MEM16(rec + 2) = s_swap_code;
         s_swap_rec = 0;
+    }
+    if (s_text_edit) {
+        fprintf(stderr, "[CUTEDIT] %s: no subtitle laid out for line %u (subtitles off?)\n",
+                s_text_edit->name, s_text_edit->pages->line);
+        s_text_edit = NULL;
     }
     if (slot > 1 || (L = &s_latch[slot])->row < 0 || L->phase != 0 || L->started <= 0
         || !va_ok(rec))

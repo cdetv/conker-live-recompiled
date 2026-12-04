@@ -56,6 +56,10 @@
 #include "cutscene_edits.h"    /* Extras: Update Cutscene (to-do 47) */
 #include "swing.h"             /* Extras: the swing piece (to-dos 42, 233, 234) */
 #include "ui_text.h"           /* the quit question's words in the game's language (to-do 298) */
+#include "first_setup.h"       /* the first-time setup holds the boot (to-do 320) */
+#include "menu_layout.h"       /* Menu Layout Updated, any number of saves (to-do 322) */
+#include "advanced_menu.h"     /* the Advanced menu's two ways in (to-do 321) */
+#include "boss_rush.h"         /* the boss rush (to-do 243) */
 
 int overlay_cheat_keys_free(void);
 int conker_CheatScreen(void);
@@ -67,6 +71,13 @@ static void options_row_press(void);
 static int options_row_hidden(void);
 static uint32_t options_row_text(void);
 static void pause_cheats_frame(void);
+static void adv_row_press(void);        /* to-do 321: the Advanced menu's two ways in */
+static void adv_pause_frame(void);
+static uint32_t pause_top_picture(void);
+static uint32_t adv_text(void);
+static int adv_build(uint32_t model);
+static int s_adv_row;                   /* the front end's page has the Advanced row (row 2) */
+static int s_adv_in;                    /* a page build running with the Advanced menu's table */
 static void cheat_mpunlocks_frame(uint32_t on);
 static void mpu_load(void);
 static void mpu_save(void);
@@ -98,6 +109,11 @@ static void noclip_level_load(void);
 static void game1_title(void);
 static void game2_title(void);
 static void game3_title(void);
+static void ml_frame_part(void);        /* to-do 322: the Play board's frame (menu_layout.c) */
+static void ml_frame_tails(void);
+static void ml_frame_money(void);
+static void ml_frame_choc(void);
+static void ml_frame_time(void);
 
 /* ── Manual function overrides ─────────────────────────────── */
 
@@ -161,6 +177,18 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
         return game2_title;
     if (xbox_va == 0x00204F40u)
         return game3_title;
+    /* To-do 322: the slot page's frame callbacks (picture, tails, money,
+     * chocolate, play time), for any save on the Play board (ml_frame_cb). */
+    if (xbox_va == 0x00204DE0u)
+        return ml_frame_part;
+    if (xbox_va == 0x00204FA0u)
+        return ml_frame_tails;
+    if (xbox_va == 0x00205010u)
+        return ml_frame_money;
+    if (xbox_va == 0x00205070u)
+        return ml_frame_choc;
+    if (xbox_va == 0x002050D0u)
+        return ml_frame_time;
     return (recomp_func_t)0;
 }
 
@@ -429,7 +457,8 @@ static int scene43_wanted(void)
         const char *e = getenv("RECOMP_CUTSCENE_43");
         g_scene43 = e && *e == '1';
     }
-    return g_scene43 && MEM8(0x0076F0E0u) == 1 && !MEM8(0x007819D5u);
+    return g_scene43 && MEM8(0x0076F0E0u) == 1 && !MEM8(0x007819D5u)
+        && !first_setup_backdrop_on();  /* to-do 320: the setup's backdrop fills the picture */
 }
 
 static float display_widen43(void)
@@ -1193,9 +1222,17 @@ static uint32_t emit_container(void)
 
 void sub_00022D90_enter(void)
 {
+    static int cue_log = -1;            /* RECOMP_CUE_LOG=1: every sound by number (the
+                                           game pages' sounds, game_page.cpp, found so) */
     uint32_t ret = MEM32(g_esp);
     s_emit_pending = (ret == 0x000BF39Du || ret == 0x000BF9C9u)
                    ? MEM32(g_esp + 0x10u) - 0x60u : 0u;
+    if (cue_log < 0) {
+        const char *e = getenv("RECOMP_CUE_LOG");
+        cue_log = e && *e == '1';
+    }
+    if (cue_log)
+        fprintf(stderr, "[CUE] 0x%03X from %08X\n", g_ecx, ret);
 }
 
 extern void sub_0002E4F0_gen(void);
@@ -1397,16 +1434,16 @@ static int xact_short_wave_fix_on(void)
 void sub_0042E6BB_enter(void)
 {
     uint32_t p = MEM32(g_esp + 4);
-    wchar_t name[64];
+    WCHAR name[64];
     int i;
 
     if (p < 0x00010000u || p >= 0x84000000u)
         return;
     for (i = 0; i < 63 && MEM16(p + 2 * i); i++)
-        name[i] = (wchar_t)MEM16(p + 2 * i);
+        name[i] = (WCHAR)MEM16(p + 2 * i);
     if (MEM16(p + 2 * i))
         return;
-    name[i] = L'\0';
+    name[i] = 0;
     save_names_seen(name);
 }
 
@@ -1861,7 +1898,8 @@ static void snd_update(void)
         done_gen = gen;
         snd_resend();
     }
-    cut = MEM8(0x0076F0E0u) == 1;
+    /* (to-do 320: the setup's backdrop scene is music at the Music volume only) */
+    cut = MEM8(0x0076F0E0u) == 1 && !first_setup_backdrop_on();
     if (cut != was_cut && dev_log(DLOG_VOLUME) > 0)
         fprintf(stderr, "[VOLUME] cutscene %s (level %02X)\n", cut ? "on" : "off",
                 MEM32(0x007FA1F8u));
@@ -2022,7 +2060,11 @@ static int level_music_wait_on(void)
     return on;
 }
 
+#ifdef _WIN32
 __declspec(dllimport) void __stdcall Sleep(unsigned long ms);
+#else
+void Sleep(uint32_t ms);   /* the toolkit's POSIX Sleep (win32_compat.h) */
+#endif
 
 static void level_music_wait_for_banks(void)
 {
@@ -2987,6 +3029,7 @@ void sub_002AADC0(void)
     sub_002AADC0_gen();
     fl_close();
     speedrun_skip();                    /* the load's time is not game time */
+    boss_rush_level_loaded(to);         /* to-do 243: its warps and reloads */
     t1 = skip_ms();
     s_ld.active = 0;
     if (mode == LS_OFF)
@@ -6676,6 +6719,70 @@ static void menu_title_alphas(void)
     }
 }
 
+/* ── The 1.0.0 menus' game-style pages (game_page.cpp): the game's page beneath ──
+ * While a kit page is up (its alpha, set each overlay frame: conker_GamePageShade)
+ * the game's own page under it gives way, as the boards' titles do to the 298 box
+ * (qp_board): every fade of every group times 1 - alpha just before the page draws
+ * (the page's update eases them back each frame, so nothing stays changed). On the
+ * boards (sub_00205340), the Pub Menu walk's room titles (pub_titles_frame), the
+ * pause screen (sub_00204060); the idle demo waits meanwhile. A value not set again
+ * within GP_SHADE_MS counts as 0 (a page that closed without saying so). */
+#define GP_SHADE_MS 300u
+static int qp_is_fade(uint32_t o);      /* to-do 298's (below) */
+static uint32_t qp_next(uint32_t o);
+static volatile LONG s_gp_shade_bits;  /* the alpha's float bits (overlay thread) */
+static volatile LONG s_gp_shade_at;    /* GetTickCount of the last set */
+
+void conker_GamePageShade(float a)
+{
+    LONG bits;
+    memcpy(&bits, &a, sizeof bits);
+    InterlockedExchange(&s_gp_shade_bits, bits);
+    InterlockedExchange(&s_gp_shade_at, (LONG)GetTickCount());
+}
+
+static float gp_shade(void)
+{
+    const LONG bits = s_gp_shade_bits;
+    float a;
+    if (GetTickCount() - (DWORD)s_gp_shade_at > GP_SHADE_MS)
+        return 0.0f;
+    memcpy(&a, &bits, sizeof a);
+    return a > 0.0f ? (a < 1.0f ? a : 1.0f) : 0.0f;
+}
+
+static void gp_shade_page(uint32_t page)
+{
+    const float a = gp_shade();
+    uint32_t ids, ide, els;
+    int n;
+
+    if (a <= 0.0f || !xact_va_ok(page))
+        return;
+    ids = MEM32(page + 0x14u);
+    ide = MEM32(page + 0x18u);
+    els = MEM32(page + 4u);
+    n = ide > ids && ide - ids < 0x400u && xact_va_ok(els) ? (int)((ide - ids) / 4u) : 0;
+    for (int i = 0; i < n; i++) {
+        const uint32_t el = MEM32(els + 4u * (uint32_t)i);
+        if (!xact_va_ok(el))
+            continue;
+        for (uint32_t c = MEM32(el + 8u); c < MEM32(el + 12u) && c - MEM32(el + 8u) < 0x100u;
+             c += 4u)
+            for (uint32_t o = MEM32(c), d = 0; d < 6 && xact_va_ok(o); d++, o = qp_next(o))
+                if (qp_is_fade(o))
+                    MEMF(o + 0x20u) *= 1.0f - a;
+    }
+}
+
+/* The pause screen's page (its holder [0x0085E554], as the front end's [0x0085E550]). */
+static void gp_shade_pause(void)
+{
+    const uint32_t h = MEM32(0x0085E554u);
+    if (gp_shade() > 0.0f && xact_va_ok(h))
+        gp_shade_page(MEM32(h));
+}
+
 /* The front end's page draw (0x00205490) calls this just before it draws the page: the
  * board titles' alphas, then the quit question over the boards (to-do 298). */
 void sub_00205340(void)
@@ -6684,6 +6791,8 @@ void sub_00205340(void)
     menu_title_alphas();
     page = MEM32(0x0085E550u) ? MEM32(MEM32(0x0085E550u)) : 0;
     qp_board(page);
+    gp_shade_page(page);                /* a game-style page of ours over it */
+    menu_layout_page_draw(page);        /* to-do 322: the Play page's frame and counts */
 }
 
 /* ── Mouse in menus: the boards' pages (to-do 40 step 3; menu_page.h) ─────
@@ -7418,15 +7527,16 @@ static int mp_pictures(uint32_t gid, uint32_t *out, int cap)
  * holds the three button pictures along the frame's bottom, left to right A,
  * B, Y, with "Quit?" and "Resume"; the Y line's text is group 1's "Options"
  * on the pause page and group 2's "Back" on its Options page; group 2's one
- * picture is our X ("Cheats", to-do 196). Each picture's text is the one
- * drawn lit just right of it on the page (x 5..60 units further, y within
- * 12); the prompt is the two together. Dimmed (behind the Quit? box) or
- * not drawn: no prompt. */
+ * picture is our X ("Cheats", to-do 196; "Advanced" with the Advanced menu
+ * on, to-do 321). Each picture's text is the one drawn lit just right of it
+ * on the page (x 5..60 units further, y within 12); the prompt is the two
+ * together. Dimmed (behind the Quit? box) or not drawn: no prompt. Group 1's
+ * X is our "Cheats" when the Advanced menu took group 2's (to-do 321). */
 static void mp_pause_prompts(MenuPageSnap *s)
 {
     static const int btn0[3] = { MENU_BTN_A, MENU_BTN_B, MENU_BTN_Y };
-    uint32_t pic[4], g0[4], g2[2];
-    int but[4], np = 0, i, k;
+    uint32_t pic[5], g0[4], g2[2], ax;
+    int but[5], np = 0, i, k;
     if (mp_pictures(0, g0, 4) == 3)
         for (i = 0; i < 3; i++) {
             pic[np] = g0[i];
@@ -7434,6 +7544,10 @@ static void mp_pause_prompts(MenuPageSnap *s)
         }
     if (mp_pictures(2, g2, 2) == 1) {
         pic[np] = g2[0];
+        but[np++] = MENU_BTN_X;
+    }
+    if ((ax = pause_top_picture()) != 0) {
+        pic[np] = ax;
         but[np++] = MENU_BTN_X;
     }
     for (i = 0; i < np; i++) {
@@ -7870,9 +7984,13 @@ static void pl_text(void);
  * third at the right edge (the lives number, the bomb-run clock's digits),
  * the middle round the middle. An x off the 640-wide screen is no screen
  * place (a match's ammo count beside the sight: x 682-685, drawn near the
- * middle, 2026-11-27): round the middle, with the sight. While the pause
- * screen is up (pause flag, not a photo-mode freeze) its texts go with it.
- * 1 = a bracket begun. */
+ * middle, 2026-11-27): round the middle, with the sight. A match's centred
+ * texts (the weapon and item wheels' names, the ammo count) all belong to
+ * the middle widgets, and their [0x008076A4] is 320 more than where they
+ * show (to-do 323, 2026-12-03: "Widowmaker" x 527 shows at 207, so its
+ * third said right and its name went off its picture): round the middle
+ * too, not by thirds. While the pause screen is up (pause flag, not a
+ * photo-mode freeze) its texts go with it. 1 = a bracket begun. */
 static int hud_text_item(uint32_t text)
 {
     uint32_t item = text - 0x28u;
@@ -7884,14 +8002,18 @@ static int hud_text_item(uint32_t text)
         b = pause_at_middle();
     else if (MEM32(item))
         b = hud_at_x(x);
-    else if (!(x >= 0.0f && x <= 640.0f))
+    else if (!(x >= 0.0f && x <= 640.0f) || (centred && MEM8(0x007819D5u)))
         b = hud_at_share(0.5f);
     else
         b = hud_at_place(x);
     if (b && hud_log()) {
         static uint32_t seen[64];
         static unsigned n, told;
-        uint32_t key = item ^ ((uint32_t)(int)x << 12) ^ ((uint32_t)MEM16(text) << 20), i;
+        /* by the words and the place, not the item: the pass reuses its items, so
+         * a clock's digits used up the 400 lines before a later text came */
+        uint32_t key = 2166136261u ^ (uint32_t)(int)x ^ ((uint32_t)centred << 31), i;
+        for (i = 0; i < 16 && MEM16(text + 2u * i) && MEM16(text + 2u * i) != 0xBDu; i++)
+            key = (key ^ MEM16(text + 2u * i)) * 16777619u;
         for (i = 0; i < 64 && seen[i] != key; i++)
             ;
         if (i == 64 && told < 400) {
@@ -9041,6 +9163,7 @@ void sub_001FD0F0(void)
     float v, z, k = 1.0f, vk, zk;
     int ticks = (int)MEM32(0x00776214u);
     mb_camera_mouse();
+    menu_layout_boards();               /* to-do 322: A on Exit / a locked Boss Rush */
     v = MEMF(0x0077621Cu);
     z = MEMF(0x00776224u);
     if (g_menu_speed < 0) {
@@ -9112,10 +9235,12 @@ static int pub_page_call(void);         /* to-do 296: a page over the pub walk (
 extern void sub_001FA7D0_gen(void);
 void sub_001FA7D0(void)
 {
+    adv_row_press();                    /* to-do 321: A on Options' Advanced row */
     options_row_press();                /* to-do 196: A on Options' Cheats row */
-    if (pub_page_call())
-        return;
-    submenu_call(sub_001FA7D0_gen);
+    menu_layout_menu_update(0);         /* to-do 322: saves played / made / deleted */
+    if (!pub_page_call())
+        submenu_call(sub_001FA7D0_gen);
+    menu_layout_menu_update(1);         /* to-do 322: Chapters follows the best of all saves */
 }
 extern void sub_001FAF70_gen(void);
 void sub_001FAF70(void) { submenu_call(sub_001FAF70_gen); }
@@ -10586,7 +10711,7 @@ int conker_CutsceneBlurOn(void)
 static int dof_mode_now(void)
 {
     int m = dof_mode(), t = photo_cut_blur();
-    if (t == 0)
+    if (t == 0 || first_setup_backdrop_on())   /* to-do 320: the backdrop is sharp */
         return DOF_OFF;
     if (t == 1 && m == DOF_OFF)
         return DOF_UPDATED;
@@ -11118,7 +11243,8 @@ void sub_0005E240(void)
 {
     uint32_t slot = g_esi, rec = MEM32(g_esp + 4), t = MEM32(g_esp + 0x10);
     cutevent_try_log();
-    if (cutedits_drop(slot, rec, (int)t)) {
+    if (cutedits_drop(slot, rec, (int)t)
+        || first_setup_backdrop_drop(slot, rec)) {   /* to-do 320: the backdrop's words */
         g_esp += 4;
         return;
     }
@@ -11139,6 +11265,8 @@ void sub_0012B1D0_enter(void)
     uint32_t cam = MEM32(0x008470DCu);
     char name[40] = "?";
     int i;
+    if (MEM32(g_esp) == 0x002A9FC3u)    /* the level start's (0x002A96E0), its last steps */
+        boss_rush_level_started();      /* to-do 243: the Grim Reaper's hand */
     if (!cutevent_log_on())
         return;
     if (xact_va_ok(g_esi))
@@ -11386,6 +11514,7 @@ void sub_000501F0_enter(void)
 {
     uint32_t s = g_esi, start, now;
     cutedits_clock(s);                 /* Update Cutscene: a moved start (to-do 47) */
+    first_setup_backdrop_clock(s);     /* to-do 320: Berri's dance loops */
     if (s > 1 || !s_cut_owed[s] || !cutscene_start_fix_on())
         return;
     start = MEM16(0x007655F4u);
@@ -11575,6 +11704,19 @@ static void skip_cover_start(uint32_t key)
     s_cover_ready = 0;
 }
 
+/* The first-time setup's end (to-do 320, first_setup.c; game thread): black
+ * from its vignette until what follows draws. Its key names no level (0xFF):
+ * with no load it lets go once no scene or another one plays (the menu, the
+ * movie, the walk-in); a load (Pub Crawl's walk) is waited out until a scene
+ * plays there or 2.5 s have passed. */
+void conker_SetupCover(double min_ms, double out_ms)
+{
+    skip_cover_start(0xFF00u | 3u);
+    s_cover_load = 0;
+    s_cover_min_ms = min_ms;
+    g_cover_out_ms = out_ms;
+}
+
 /* Every frame (controls_poll). The skipped scene ends ([0x0076F0E0] 0
  * none, 1 playing, 2 the next part starting). With a load ([0x0076F0B6] or
  * state 2 seen), let go once another level plays a scene, or has had none
@@ -11729,7 +11871,11 @@ void sub_0004FF00(void)
     double now;
 
     sub_0004FF00_gen();
-    if (cutview_sweep_skip()) {
+    if (first_setup_backdrop_on()) {    /* to-do 320: Berri's dance is no scene to skip */
+        g_eax = 0;
+        return;
+    }
+    if (cutview_sweep_skip() || boss_rush_skip_scene()) {  /* to-do 243: Cutscenes off */
         g_eax = 1;
         return;
     }
@@ -15139,6 +15285,7 @@ void sub_002A7B60_enter(void)
     precompile_poll();                  /* --precompile-shaders only */
     controls_poll();
     batmode_frame();                    /* to-do 60: before world_update, after the last draw */
+    boss_rush_frame_start();            /* to-do 338: a fight's unwanted characters removed */
     photo_frame_begin();
     if (g_asked_interval) {
         int rate = clock_rate();
@@ -15243,13 +15390,31 @@ static void ft_dt_from_vblanks(float vb)
 
 /* The game thread, as frame_timer_update runs on it every frame: the F1
  * counter's "what's limiting me" view (to-do 204) reads its CPU time. */
+#ifdef _WIN32
 __declspec(dllimport) unsigned long __stdcall GetCurrentThreadId(void);
+#else
+uint32_t GetCurrentThreadId(void);     /* the toolkit's POSIX one (DWORD) */
+#endif
 static volatile unsigned long s_game_tid;
 
 unsigned long conker_GameThreadId(void)
 {
     return s_game_tid;
 }
+
+#ifndef _WIN32
+/* Linux: the toolkit's thread ids are its own count, so the menu's
+ * OpenThread (src/compat/winui_posix.cpp) also needs the kernel's id of the
+ * game thread for its CPU clock (native Linux N3.10). */
+#include <sys/syscall.h>
+#include <unistd.h>
+static volatile long s_game_ktid;
+
+long conker_GameThreadKernelId(void)
+{
+    return s_game_ktid;
+}
+#endif
 
 void sub_00378620_enter(void)
 {
@@ -15259,6 +15424,9 @@ void sub_00378620_enter(void)
     int i, dt_even = s_ft.dt_even;
 
     s_game_tid = GetCurrentThreadId();
+#ifndef _WIN32
+    s_game_ktid = (long)syscall(SYS_gettid);
+#endif
 
     s_ft.dt_even = 0;
     if (!s_ft.armed) {
@@ -15350,6 +15518,7 @@ void sub_002A3FD0_enter(void)
     size_frame();
     photo_render_begin();
     size_view_frame();
+    first_setup_backdrop_view(0);       /* to-do 320: Berri's dance, our camera (fallback) */
     wire_frame_top();
     s_frame43_drawn = 1;
 }
@@ -15372,6 +15541,8 @@ void sub_00204060(void)
         return;
     }
     pause_cheats_frame();               /* to-do 196: X Cheats */
+    adv_pause_frame();                  /* to-do 321: X Advanced */
+    gp_shade_pause();                   /* a game-style page of ours over it (game_page.cpp) */
     mp_begin();                         /* mouse in menus (to-do 40): the texts' boxes */
     {
         /* Widescreen HUD (to-do 237): stretched as before (its pictures and
@@ -16641,9 +16812,26 @@ void sub_000780E0(void)
     {
         int big = bh_att_begin(rec);    /* Big Head's face pieces */
         int crate = crate_fall_att_begin(rec);
+        /* To-do 328 (the user 2026-12-02: "her headphones have broken/see through textures
+         * (probably because this side of her headphones are nor normally seen..."): Berri's
+         * attachments (id 0x0F: headphones model 0x63 on her head, the cassette player 0x62)
+         * are one-sided (the right cup's inside as she bends forward: her hair through it).
+         * Drawn two-sided, as the characters' opaque passes are (to-do 80): in every scene
+         * (to-do 347, the user 2026-12-03: "still happening in the in-game cutscene"; it was
+         * the setup's backdrop only before). */
+        int two = rec && !s_two_sided && two_sided_on() && MEM8(rec) == 0x0Fu;
+        if (two) {
+            s_cull_wanted = MEM32(0x00549C44u);
+            set_cull_mode(0);
+            s_two_sided = 1;
+        }
         wire_enter();
         sub_000780E0_gen();
         wire_leave();
+        if (two) {
+            s_two_sided = 0;
+            set_cull_mode(s_cull_wanted);
+        }
         if (crate)
             crate_fall_att_end();
         if (big)
@@ -17160,7 +17348,9 @@ static MpWidget s_mp_widgets[] = {
     { 0x0037A9F0u, 0x0037AE6Du, MPA_NONE, "0x0037A9F0" },
     { 0x001E6F30u, 0x001E7248u, MPA_NONE, "type 0x75" },
     { 0x001C9DF0u, 0x001C9FC5u, MPA_NONE, "0x001C9DF0" },
-    { 0x001CA190u, 0x001CA7E3u, MPA_NONE, "0x001CA190" },
+    /* the weapon (Y) and item (X) wheels' pictures: round the view's middle with
+     * their names (to-do 323; by their own thirds the side ones went to the edges) */
+    { 0x001CA190u, 0x001CA7E3u, MPA_MID, "0x001CA190" },
     { 0x001CB0E0u, 0x001CB194u, MPA_NONE, "0x001CB0E0" },
     { 0x001CB1A0u, 0x001CB256u, MPA_NONE, "0x001CB1A0" },
     { 0x001CC770u, 0x001CC85Au, MPA_NONE, "0x001CC770" },
@@ -17586,6 +17776,7 @@ void sub_000DFD90(void)
     float t;
     uint16_t c;
 
+    cutedits_text(text, b);     /* Update Cutscene: Gregg's bat line (to-do 334) */
     if (!bubbles_wide()) {
         sub_000DFD90_gen();
         return;
@@ -17805,6 +17996,40 @@ void conker_SetVignette(int on)
     g_vignette = on != 0;
 }
 
+/* No Slingshot Crosshair (to-do 336, UR-14; addons_no_sling_crosshair). The
+ * slingshot's sight is a type-0x7A screen sprite made once as the aim starts:
+ * cam_aim_update's call at 0x0003A09D (while [aim +0x6DC] = 0, which it then
+ * sets) to 0x001CE630 (eax = the weapon kind), whose kinds 0x02 (the
+ * slingshot), 0x0A (the throwing knives) and 0x13 (the flaming slingshot)
+ * call 0x001D0AE0 with picture 0x2C0; that copies a sprite description into
+ * an object of 0x000D9C60's list. Drawn here every frame, it is left out here,
+ * so a switch in F2 shows at once. The object: +0 type, +0x6C the picture,
+ * +0x180 its owner (the aim struct 0x001D0AE0 was called for; its +0x2AC =
+ * the weapon kind): the knives share the picture and keep their sight. */
+static int sling_cross_hidden(uint32_t obj)
+{
+    static uint32_t s_seen_obj = ~0u, s_seen_kind = ~0u;
+    static int s_seen_hide = -1;
+    uint32_t owner, kind;
+    int hide;
+
+    if (MEM8(obj) != 0x7Au || MEM32(obj + 0x6Cu) != 0x2C0u)
+        return 0;
+    owner = MEM32(obj + 0x180u);
+    if (owner < 0x00010000u || owner >= 0x84000000u)
+        return 0;
+    kind = MEM32(owner + 0x2ACu);
+    hide = (kind == 0x02u || kind == 0x13u) && addons_no_sling_crosshair();
+    if (obj != s_seen_obj || kind != s_seen_kind || hide != s_seen_hide) {
+        s_seen_obj = obj;
+        s_seen_kind = kind;
+        s_seen_hide = hide;
+        fprintf(stderr, "[SLINGX] sight 0x2C0 (object %08X, owner %08X, weapon kind %02X): %s\n",
+                obj, owner, kind, hide ? "left out" : "drawn");
+    }
+    return hide;
+}
+
 extern void sub_0015CAF0_gen(void);
 void sub_0015CAF0(void)
 {
@@ -17814,7 +18039,8 @@ void sub_0015CAF0(void)
     }
     if (photo_hud_hidden()
         || (play_hud_hidden() && MEM8(MEM32(g_esp + 4)) != 0x72)
-        || (!g_vignette && MEM8(MEM32(g_esp + 4)) == 0x72)) {
+        || (!g_vignette && MEM8(MEM32(g_esp + 4)) == 0x72)
+        || sling_cross_hidden(MEM32(g_esp + 4))) {
         g_esp += 4;                     /* ret (cdecl) */
         return;
     }
@@ -17913,8 +18139,9 @@ void sub_001F9EB0_enter(void)
         const char *e = getenv("RECOMP_IDLE_DEMO");
         g_idle_demo = !(e && *e == '0');
     }
-    /* To-do 298: nor while the quit question is up (the game sees no press meanwhile). */
-    if (!g_idle_demo || qp_shown())
+    /* To-do 298: nor while the quit question is up (the game sees no press meanwhile),
+     * nor under a game-style page of ours (game_page.cpp). */
+    if (!g_idle_demo || qp_shown() || gp_shade() > 0.0f)
         MEM32(0x008756A8u) = 0u;            /* 0.0f */
 }
 
@@ -17928,19 +18155,33 @@ void sub_001F9EB0_enter(void)
  * to 0x002A714B, the first such call) is left out too (user 2026-11-09): a
  * texture argument of 0 draws nothing. RECOMP_SKIP_INTRO=1 (or skip_intro =
  * 1); read at start, as it acts only then. */
+/* -1 = not read yet. The first-time setup (to-do 320, first_setup.c) sets it
+ * while it holds the boot, so its answer counts for this start. */
+static int s_skip_intro = -1;
+
 static int skip_intro_on(void)
 {
-    static int on = -1;
-    if (on < 0) {
+    if (s_skip_intro < 0) {
         const char *e = getenv("RECOMP_SKIP_INTRO");
-        on = e && *e == '1';
+        s_skip_intro = e && *e == '1';
     }
-    return on;
+    return s_skip_intro;
+}
+
+void conker_SetSkipIntroNow(int on)
+{
+    s_skip_intro = on != 0;
+    fprintf(stderr, "[INTRO] skip_intro = %d for this start (first-time setup)\n", s_skip_intro);
 }
 
 extern void sub_001F6D10_gen(void);
 void sub_001F6D10(void)
 {
+    if (first_setup_boot_movie())       /* to-do 320: the setup in the movie's place */
+    {
+        g_esp += 8;                     /* ret 4 */
+        return;
+    }
     if (skip_intro_on()) {
         fprintf(stderr, "[INTRO] boot movie skipped (skip_intro)\n");
         fflush(stderr);
@@ -17961,14 +18202,21 @@ void sub_001F6D10(void)
  * shows 1 for that call: input and the background update still run) until the
  * front end has loaded, then does the press's part. skip_walk_in = 0: the
  * walk-in plays (Skip Intro as built first). [INTRO] lines. */
+static int s_skip_walk_in = -1;         /* settable as s_skip_intro (to-do 320) */
+
 static int skip_walk_in_on(void)
 {
-    static int on = -1;
-    if (on < 0) {
+    if (s_skip_walk_in < 0) {
         const char *e = getenv("RECOMP_SKIP_WALK_IN");
-        on = !(e && *e == '0');
+        s_skip_walk_in = !(e && *e == '0');
     }
-    return on && skip_intro_on();
+    return s_skip_walk_in && skip_intro_on();
+}
+
+void conker_SetSkipWalkInNow(int on)
+{
+    s_skip_walk_in = on != 0;
+    fprintf(stderr, "[INTRO] skip_walk_in = %d for this start (first-time setup)\n", s_skip_walk_in);
 }
 
 extern void sub_0005F5F0(void);
@@ -17980,6 +18228,31 @@ void sub_001F6C50(void)
     static int done;
     const uint32_t rec = g_eax;
 
+    /* To-do 320 (first_setup.c): the first-time setup holds the boot in the movie's
+     * place; when it ends, the start goes on by the settings: the movie unless Skip
+     * Intro (started here, as the boot's first call would have), else on below.
+     * Without the generated body this call must pop its return address itself (the
+     * body's ret): left on, the boot's caller ran 4 bytes off each held frame and the
+     * game crashed at the Pub Crawl walk's load. */
+    switch (first_setup_boot_frame(rec)) {
+    case FIRST_SETUP_HELD:
+        g_esp += 4;                     /* ret */
+        return;
+    case FIRST_SETUP_RELEASED:
+        if (!skip_intro_on()) {
+            const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_esp = g_esp;
+            g_esp -= 4; MEM32(g_esp) = rec;
+            g_esp -= 4; MEM32(g_esp) = 0;   /* return address; ret 4 */
+            sub_001F6D10_gen();
+            g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_esp = r_esp;
+            fprintf(stderr, "[INTRO] the intro movie after the first-time setup\n");
+            g_esp += 4;                 /* ret */
+            return;
+        }
+        break;
+    default:
+        break;
+    }
     if (pub_walkin_boot(rec))           /* the Pub Menu's walk-in (to-do 296) */
         return;
     if (!done && skip_walk_in_on() && MEM32(0x00849C60u) == 0 && MEM32(rec) == 1u) {
@@ -18527,9 +18800,67 @@ static void game_title(uint32_t slot)
     MEM16(dst + 2u * i) = 0;
 }
 
-static void game1_title(void) { game_title(0); }
-static void game2_title(void) { game_title(1); }
-static void game3_title(void) { game_title(2); }
+/* To-do 322: Menu Layout Updated's words (Exit / Boss Rush / Play) and the locked
+ * Boss Rush's grey, after the game's text (menu_layout.c). The buffer and colour
+ * pointers are read first: the callback pops its return address. */
+static void game_title_ml(uint32_t slot)
+{
+    const uint32_t pbuf = MEM32(g_esp + 8u), rgb = MEM32(g_esp + 12u);
+    const uint32_t dst = xact_va_ok(pbuf) ? MEM32(pbuf) : 0;
+
+    game_title(slot);
+    menu_layout_title(slot, dst, rgb);
+}
+
+static void game1_title(void) { game_title_ml(0); }
+static void game2_title(void) { game_title_ml(1); }
+static void game3_title(void) { game_title_ml(2); }
+
+/* To-do 322: the slot page's frame callbacks (0x00204DE0 the picture's part,
+ * 0x00204FA0 tails, 0x00205010 money, 0x00205070 chocolate, 0x002050D0 play
+ * time) read the Play board's record [0x0084B128]; menu_layout.c may hand them
+ * another save's for the call. menu_layout.c calls sub_0046DAB2, sub_003531C0,
+ * sub_001FB700, sub_0034FC90, sub_003530C0, sub_0034FB60 and sub_00353400: named
+ * here so the pipeline keeps those names (manual_scan.py). */
+extern void sub_00204DE0(void);
+extern void sub_00204FA0(void);
+extern void sub_00205010(void);
+extern void sub_00205070(void);
+extern void sub_002050D0(void);
+
+static void ml_frame_cb(void (*gen)(void))
+{
+    const uint32_t fr = menu_layout_frame_record();
+    uint32_t keep;
+
+    if (!fr) {
+        gen();
+        return;
+    }
+    keep = MEM32(0x0084B128u);
+    MEM32(0x0084B128u) = fr;
+    gen();
+    MEM32(0x0084B128u) = keep;
+}
+
+static int s_ml_money_meas;             /* the money's callback ran: the next measure is its width */
+static void ml_frame_part(void) { ml_frame_cb(sub_00204DE0); }
+static void ml_frame_tails(void) { s_ml_money_meas = 0; ml_frame_cb(sub_00204FA0); }
+static void ml_frame_money(void) { ml_frame_cb(sub_00205010); s_ml_money_meas = 1; }
+static void ml_frame_choc(void) { s_ml_money_meas = 0; ml_frame_cb(sub_00205070); }
+/* The Play page's empty frame (New Game highlighted): no play time on the plaque
+ * (the callback's text left empty; cdecl: element, &buffer, &RGB; its ret popped). */
+static void ml_frame_time(void)
+{
+    if (menu_layout_frame_blank()) {
+        const uint32_t pbuf = MEM32(g_esp + 8u), dst = xact_va_ok(pbuf) ? MEM32(pbuf) : 0;
+        if (xact_va_ok(dst))
+            MEM16(dst) = 0;
+        g_esp += 4;
+        return;
+    }
+    ml_frame_cb(sub_002050D0);
+}
 
 static uint32_t s_pubp_buf, s_pubp_key; /* the Pub Menu's prompt (round 4, pubp_build): our
                                            guest block; the key's wide string in it */
@@ -18575,6 +18906,15 @@ void sub_003F9CB0(void)
         && (guest_wstr_is(key, "PLAY_JADE_EMPIRE_DEMO")
             || guest_wstr_is(key, "RECOMP_CHEATS"))) {
         uint32_t t = options_row_text();
+        if (t) {
+            MEM32(out) = t;
+            if ((int)g_eax == -1)
+                g_eax = 0;
+        }
+    }
+    /* To-do 321: the Options page's Advanced row and the pause page's X prompt. */
+    if (ret == 0x001F4F5Du && advanced_menu_ok() && guest_wstr_is(key, "RECOMP_ADVANCED")) {
+        uint32_t t = adv_text();
         if (t) {
             MEM32(out) = t;
             if ((int)g_eax == -1)
@@ -19087,6 +19427,32 @@ static int cheat_cue(uint32_t cue)
     return emitter;
 }
 
+/* The 1.0.0 menus' game-style pages (game_page.cpp, to-dos 320-322): their sounds from the
+ * overlay thread. conker_PlayCue keeps one, so a move and a choose a frame apart could lose
+ * one (the overlay may run several frames between two of the game's); this keeps up to
+ * CUE_QUEUE_N until the game's next frame plays them (cheats_frame, game thread). A full
+ * queue drops the sound. */
+#define CUE_QUEUE_N 8
+static volatile LONG s_cue_queue[CUE_QUEUE_N];
+
+void conker_PlayCueQueued(int cue)
+{
+    if (cue <= 0)
+        return;
+    for (int i = 0; i < CUE_QUEUE_N; i++)
+        if (InterlockedCompareExchange(&s_cue_queue[i], (LONG)cue, 0) == 0)
+            return;
+}
+
+static void cue_queue_play(void)
+{
+    for (int i = 0; i < CUE_QUEUE_N; i++) {
+        const LONG c = InterlockedExchange(&s_cue_queue[i], 0);
+        if (c > 0)
+            cheat_cue((uint32_t)c);
+    }
+}
+
 /* A sound started by cheat_cue stopped by its emitter (as the jukebox's stop,
  * debug_tools.c): only while that slot still holds the same emitter. */
 extern void sub_0002E660(void);
@@ -19138,24 +19504,37 @@ static struct {
     { CUE_CHEAT_MICE, 1073, 0x1000u, "sfx",            "mice" },
 };
 #define UNPITCH_N ((int)(sizeof(s_unpitch) / sizeof(s_unpitch[0])))
+/* The sound-bank scan of unpitch_find, inside a guard: a read past what is
+ * mapped ends it (__try on Windows, xbox_seh_try on POSIX). */
+static int unpitch_scan(void *unused)
+{
+    (void)unused;
+    for (uint32_t va = 0x00010000u; va < 0x04000000u - 0x3000u; va += 4u) {
+        if (MEM32(va) != 0x4B424453u)                       /* "SDBK" */
+            continue;
+        for (int i = 0; i < UNPITCH_N; i++)
+            if (!s_unpitch[i].rec
+                && !memcmp((const void *)XBOX_PTR(va + 0x28u), s_unpitch[i].bank,
+                           strlen(s_unpitch[i].bank) + 1))
+                s_unpitch[i].rec = va + 0x38u + (MEM16(va + 0x1Au) + s_unpitch[i].sound) * 20u;
+    }
+    return 0;
+}
+
 static void unpitch_find(void)
 {
     static int tried;
     if (tried)
         return;
     tried = 1;
+#ifdef _WIN32
     __try {
-        for (uint32_t va = 0x00010000u; va < 0x04000000u - 0x3000u; va += 4u) {
-            if (MEM32(va) != 0x4B424453u)                       /* "SDBK" */
-                continue;
-            for (int i = 0; i < UNPITCH_N; i++)
-                if (!s_unpitch[i].rec
-                    && !memcmp((const void *)XBOX_PTR(va + 0x28u), s_unpitch[i].bank,
-                               strlen(s_unpitch[i].bank) + 1))
-                    s_unpitch[i].rec = va + 0x38u + (MEM16(va + 0x1Au) + s_unpitch[i].sound) * 20u;
-        }
+        unpitch_scan(NULL);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
+#else
+    xbox_seh_try(unpitch_scan, NULL, NULL);
+#endif
     for (int i = 0; i < UNPITCH_N; i++) {
         if (s_unpitch[i].rec && MEM16(s_unpitch[i].rec + 6u) != s_unpitch[i].was)
             s_unpitch[i].rec = 0;       /* not the record we know */
@@ -19720,6 +20099,7 @@ extern void sub_00252A80(void);
 extern void sub_0032D1E0(void);
 static volatile int g_warp_cp = -1, g_warp_level = -1, g_warp_soak = -1, g_warped;
 static int g_warp_quiet;                /* the viewer's: no note, it comes back */
+static int g_warp_nospot;               /* the boss rush's: no warp spot (the hand puts him down) */
 static int s_menu_walk;                 /* a warp into the menu's own level (to-do 165) */
 static int s_menu_walked;               /* ... and not yet in another level since */
 static int s_pub_page;                  /* board + 1 while a menu page is up over the walk (to-do 296) */
@@ -19850,6 +20230,13 @@ const char *conker_WarpRefused(void)
 
 void conker_WarpToCheckpoint(int cp)
 {
+    g_warp_cp = cp;
+}
+
+void conker_WarpToCheckpointQuiet(int cp)  /* to-do 243: the boss rush's, no "Warped" note, no warp */
+{                                       /* spot: the Grim Reaper's hand puts him down (boss_rush.c) */
+    g_warp_quiet = 1;
+    g_warp_nospot = 1;
     g_warp_cp = cp;
 }
 
@@ -20615,14 +21002,21 @@ static int pub_door_is_open(int board)  /* (the spots are in board order) */
 static uint8_t s_pub_out[6], s_pub_door_out[6];
 
 /* Off by default (the F2 toggle comes with step 3.1; RECOMP_PUB_MENU=1 for tests). */
+static int s_pub_menu_on = -1;         /* the first-time setup sets it while the boot is held (to-do 320) */
+
 static int pub_menu_on(void)
 {
-    static int on = -1;
-    if (on < 0) {
+    if (s_pub_menu_on < 0) {
         const char *e = getenv("RECOMP_PUB_MENU");
-        on = e && *e == '1';
+        s_pub_menu_on = e && *e == '1';
     }
-    return on;
+    return s_pub_menu_on;
+}
+
+void conker_SetPubCrawlNow(int on)
+{
+    s_pub_menu_on = on != 0;
+    fprintf(stderr, "[PUBMENU] pub_crawl = %d for this start (first-time setup)\n", s_pub_menu_on);
 }
 
 /* The real main menu is up with the Pub Menu on and the walk not entered yet (the
@@ -20756,6 +21150,8 @@ static void pub_pee(uint32_t ctl, int on)
  * the board's own speed (table 0x006BD080) as after its A. */
 static void pub_page_open(int board)
 {
+    if (menu_layout_pub_door(board))    /* to-do 322: the street door = Exit, the window = */
+        return;                         /* Boss Rush with Menu Layout Updated */
     pub_pee(0, 0);                      /* a page may start a game or Multiplayer */
     s_pub_page = board + 1;
     s_pub_silent = 0;
@@ -21128,7 +21524,8 @@ static void pub_titles_frame(void)
         dt = 1.0f / 60.0f;
     if (pub_menu_on() && menu_walk() && !s_pub_page && xact_va_ok(c) && MEM8(0x0076F0E0u) != 1
         && !MEM8(0x007819D6u) && !(g_cover_t0 > 0.0 && g_cover_t1 <= 0.0)
-        && !qp_shown()) {               /* to-do 298: they give way to the quit question */
+        && !qp_shown()                  /* to-do 298: they give way to the quit question */
+        && gp_shade() <= 0.0f) {        /* and to a game-style page of ours */
         const float x = MEMF(c + 0x78u), z = MEMF(c + 0x80u);
         /* Near the board's animation spot itself, not the door's whole reach (that runs
          * on into the closet, the bathroom, down the stairs: from in there the title over
@@ -21426,6 +21823,11 @@ void sub_003D4F60(void)
     const uint32_t pw = MEM32(g_esp + 8u), ph = MEM32(g_esp + 12u);
 
     sub_003D4F60_gen();
+    if (s_ml_money_meas) {              /* to-do 322: the Play page's money, drawn centred */
+        s_ml_money_meas = 0;
+        if (xact_va_ok(pw))
+            menu_layout_money_width(MEMF(pw));
+    }
     if (s_pub_measure < 0)
         return;
     if (xact_va_ok(pw) && MEMF(pw) > s_pub_meas_w && MEMF(pw) < 5000.0f)
@@ -21763,7 +22165,7 @@ static void qp_words(int lang)
     for (int k = 0; k < 2; k++) {
         const char *from = k == 0 ? s : nl ? nl + 1 : "";
         const int len = k == 0 && nl ? (int)(nl - s) : (int)strlen(from);
-        wchar_t w[QP_LINE / 2];
+        WCHAR w[QP_LINE / 2];           /* UTF-16 (16-bit on Linux too) */
         int n = len > 0 ? MultiByteToWideChar(CP_UTF8, 0, from, len, w, QP_LINE / 2 - 1) : 0;
         for (int i = 0; i < n; i++)
             MEM16(s_qp_buf + QP_LINE * (uint32_t)k + 2u * (uint32_t)i) = (uint16_t)w[i];
@@ -22294,9 +22696,54 @@ static void pub_walkin_scene_end(void)
     fprintf(stderr, "[PUBMENU] walk-in ended: black, he is put at his spot\n");
 }
 
+/* To-do 327: the options (Invert Aim [0x0084B140], Vibration [0x0084B141]) come
+ * from TitleData\4d530051\preferences.bin only when the main menu lists the saves
+ * or a save loads. Before that the options object ([0x0084B11C], vtable 0x0063BC50)
+ * holds its built-in defaults (0x00352410: Invert Aim on, Vibration off), and a
+ * warp from the Pub Crawl walk before the menu page took the player into a level
+ * with them; the next write (leaving Options, the save at the main menu) then put
+ * them over the player's file (the user's Deck runs, 2026-12-02). Before every warp
+ * the game reads the file again with its own load (vtable +4 = 0x00352560,
+ * thiscall, no arguments: the defaults, then the file). A warp happens with the
+ * pause menu closed and leaving Options writes the file, so this only brings back
+ * what the file holds. Its result 2 (no file yet) leaves the defaults, as a new
+ * player has them. */
+/* To-do 343 (the user 2026-12-03: "Make vibrate on and invert off default"): the options' built-in
+ * defaults (0x00352410: the options block from 0x0084B130 zeroed, Vibration [0x0084B141] = 0, Invert
+ * Aim [0x0084B140] = 1) give Vibration on and Invert Aim off. A new player has them until
+ * preferences.bin exists; the options load (0x00352560: the defaults, then the file) still puts
+ * a player's own choice over them. */
+extern void sub_00352410_gen(void);
+void sub_00352410(void)
+{
+    sub_00352410_gen();
+    MEM8(0x0084B141u) = 1;              /* Vibration on */
+    MEM8(0x0084B140u) = 0;              /* Invert Aim off */
+}
+
+extern void sub_00352560(void);
+static void warp_options_reload(void)
+{
+    uint32_t o = MEM32(0x0084B11Cu), r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp, got;
+    uint8_t inv = MEM8(0x0084B140u), vib = MEM8(0x0084B141u);
+
+    if (!xact_va_ok(o) || MEM32(o) != 0x0063BC50u)
+        return;
+    g_esp -= 4;
+    MEM32(g_esp) = 0;                   /* return address, popped by the callee */
+    g_ecx = o;
+    sub_00352560();
+    got = g_eax;
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+    fprintf(stderr, "[WARP] options read from preferences.bin (load %u): Invert Aim %u -> %u, "
+            "Vibration %u -> %u\n", got, inv, MEM8(0x0084B140u), vib, MEM8(0x0084B141u));
+}
+
 static void warp_frame(void)
 {
-    int cp = g_warp_cp, level = g_warp_level, soak = g_warp_soak;
+    int cp = g_warp_cp, level = g_warp_level, soak = g_warp_soak, nospot;
     uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
     uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
     const char *no;
@@ -22320,12 +22767,15 @@ static void warp_frame(void)
     if (cp < 0 && level < 0 && soak < 0)
         return;
     g_warp_cp = g_warp_level = g_warp_soak = -1;
+    nospot = g_warp_nospot;
+    g_warp_nospot = 0;
     no = warp_refused_now();
     if (no || !xact_va_ok(MEM32(MEM32(0x0084A5F8u) + 0x568u))) {
         fprintf(stderr, "[WARP] refused: %s\n", no ? no : "no player yet");
         return;
     }
     pub_pee(0, 0);                      /* to-do 296: no level starts with the pub's pee */
+    warp_options_reload();              /* to-do 327: the player's options, not the defaults */
     s_soak_level = soak;
     s_soak_arrived = 0;
     if (soak >= 0) {
@@ -22369,7 +22819,7 @@ static void warp_frame(void)
     }
     /* Not for a warp to a scene: it plays where the scene says. */
     s_wspot = -1;
-    if (cp >= 0 && s_cv_pend_scene < 0)
+    if (cp >= 0 && s_cv_pend_scene < 0 && !nospot)
         for (size_t i = 0; i < sizeof(s_cp_spots) / sizeof(s_cp_spots[0]); i++)
             if (s_cp_spots[i].cp == cp) {
                 s_wspot = (int)i;
@@ -22443,6 +22893,13 @@ static const struct { uint8_t level; uint64_t scenes; } s_cut_scenes[] = {
 enum { CV_OFF, CV_WATCH, CV_BACK_LEVEL, CV_BACK_MENU };
 static volatile int g_cv_level, g_cv_scene = -1, g_cv_warp;
 static int s_cv_state, s_cv_ended, s_cv_menu, s_cv_asked;
+/* From the main menu: whether the menu had put the best save into the live game
+ * when the scene started (its start block, menu_layout.c MENU_STARTED). Pub
+ * Crawl's walk runs that block only when a page opens, so before any door the
+ * live game is empty; giving that back after the scene wiped the progress the
+ * menu loads on the way back (the Chapters list "Not Available"; user's Deck,
+ * 2026-12-03). */
+static int s_cv_menu_live;
 static int s_cv_pend_level = -1, s_cv_pend_scene = -1;
 static int s_cv_level, s_cv_scene;      /* what is being watched */
 static double s_cv_t, s_cv_put;
@@ -22462,7 +22919,7 @@ static int cutview_active(void)
     return s_cv_state != CV_OFF;
 }
 
-uint64_t conker_CutsceneScenes(int level)
+unsigned long long conker_CutsceneScenes(int level)   /* warp.h's type (uint64_t is unsigned long on Linux) */
 {
     for (size_t i = 0; i < sizeof(s_cut_scenes) / sizeof(s_cut_scenes[0]); i++)
         if (s_cut_scenes[i].level == level)
@@ -22629,6 +23086,12 @@ void sub_0001AF70(void)
 
     if (MEM8(g_esp + 12) && number < 0x1CEu)
         sound = number + 0x6E3u;
+    /* To-do 320: the setup's backdrop (Berri's room, scene 3) plays our music, not its
+     * speech (left out as below: the scene never waits for it). */
+    if (first_setup_backdrop_on() && MEM32(0x007FA1F8u) == 0x1Du) {
+        g_esp += 4;                     /* ret */
+        return;
+    }
     /* FrontendTable (0x21), the N64 intro (to-do 128): its lines (AD_MPEG_LOGO11-13 ..., in
      * cut_speech.xsb) have no waves on the Xbox disc, so they never start either. */
     if (sound && sound < 0xDDAu && MEM32(0x007FA1F8u) == 0x21u) {
@@ -22901,6 +23364,7 @@ static void cv_begin(int level, int scene, int warp)
          * starts clean now, at its level's first checkpoint like a warp, and the menu gets
          * its progress back after, as a level does. */
         uint32_t r_esp = g_esp;
+        s_cv_menu_live = MEM8(0x0084980Fu) != 0;    /* the menu's start block ran */
         cv_keep_game();
         g_esp -= 4;
         MEM32(g_esp) = 0;               /* return address, popped by the callee */
@@ -23066,8 +23530,12 @@ static void cutview_frame(void)
     case CV_BACK_MENU:
         if (cur == 0x1Du && !busy) {
             fprintf(stderr, "[CUTVIEW] back on the main menu\n");
-            if (s_cv_level != 0x1D)
+            if (s_cv_level != 0x1D && s_cv_menu_live)
                 cv_give_back_game();
+            else if (s_cv_level != 0x1D)    /* nothing of the menu's to give back */
+                fprintf(stderr, "[CUTVIEW] the menu had no game loaded before the scene: "
+                        "its own load of the best save stays (start block %s)\n",
+                        MEM8(0x0084980Fu) ? "ran" : "not yet: at the first page");
             s_cv_state = CV_OFF;
         } else if (now - s_cv_t > 120000.0) {
             fprintf(stderr, "[CUTVIEW] not back on the main menu after 2 min: stopped\n");
@@ -23242,11 +23710,11 @@ static uint32_t options_row_text(void)
 }
 
 /* Before frontend_menu_update: A on the row opens the cheat menu, and the game
- * doesn't see that A (no demo). */
+ * doesn't see that A (no demo). Under the Advanced row (to-do 321) it is row 3. */
 static void options_row_press(void)
 {
     if (!(MEM32(0x00776238u) & 0x10u) || !options_open()
-        || frontend_group_cursor(OPTIONS_GROUP) != (int)OPTIONS_ROW_CHEATS)
+        || frontend_group_cursor(OPTIONS_GROUP) != (int)OPTIONS_ROW_CHEATS + s_adv_row)
         return;
     MEM32(0x00776238u) &= ~0x10u;       /* there is no demo: never its start */
     if (!cheats_menu_ok())
@@ -23281,7 +23749,15 @@ static int options_row_hidden(void)
  * buttons of [[0x008470FC + 4 x port [0x00776558]] + 8] + 8 (A 0x100, B 0x200,
  * Y 0x800) in the state [0x00849AF8] (0 pause, 1 Options, 2 Quit?); X there
  * opens our cheat menu, with the pause menu's button sound 0xD15. A pause page
- * made before an unlock (or a Reset cheats) is made again at once. */
+ * made before an unlock (or a Reset cheats) is made again at once.
+ * With the Advanced menu on (to-do 321, the user 2026-12-02: "on the main pause
+ * screen it shows the "X Cheats" prompt, but when the pause menu options is open
+ * it become "X Advanced""), the build runs inside the Advanced menu's (s_adv_in),
+ * which gives the Options page's X to Advanced: X Cheats goes on the pause page
+ * itself (group W1: Options by Y, cash, health) at its top left, where it stands
+ * on the Options page without the Advanced menu (the user: "cheats on the top left
+ * of the pause screen, and advanced on the top right of options"), and its X is
+ * read in state 0. */
 #define PAUSE_BUILD_RET 0x002042D5u
 #define PAUSE_CHEATS_KEY "RECOMP_CHEATS"
 #define PAUSE_X_BIT 0x400u
@@ -23295,12 +23771,15 @@ static int options_row_hidden(void)
 #define PAUSE_TEXT_DX 25.3f             /* half the X-to-text gap of "Quit?" right of A (29.29;
                                          * ~3.1 px a unit at 1280x720, user 2026-11-10) */
 #define PAUSE_TEXT_DY (-4.44f)
+#define PAUSE_TOP_Y 92.0f               /* X Advanced, top right of the Options page, at Y's x (to-do 321) */
 extern void sub_0024EDF0(void);
 extern void sub_00227990(void);
 static uint32_t s_pause_buf;            /* our guest block (the game's malloc) */
 static uint32_t s_pause_holder;         /* the pause page last built, */
 static int s_pause_asked;               /* whether it was to have the prompt */
-static int s_pause_with;                /* and whether it got it */
+static int s_pause_with;                /* and whether it got it, */
+static int s_pause_top;                 /* on the pause page itself (to-do 321), */
+static float s_pause_px, s_pause_py;    /* where its X went (the frame model's units) */
 
 /* The game's malloc.cpp allocator (cdecl size), once. */
 static uint32_t pause_block(void)
@@ -23442,8 +23921,11 @@ void sub_0024B8F0(void)
 {
     uint32_t model = MEM32(g_esp + 8u), table = 0, buf, n, i, a, q, tab, names, nodes;
     int want = cheats_menu_ok() && CHEAT_STORY();
+    const int top = s_adv_in;           /* to-do 321: Advanced has the Options page's X */
     float x, y;
 
+    if (adv_build(model))               /* to-do 321: built again with the Advanced row / prompt */
+        return;
     if (MEM32(g_esp) == 0x00205854u && dev_log(DLOG_MENU) > 0 && xact_va_ok(model)
         && xact_va_ok(table = MEM32(model + 0x10u))) {
         /* RECOMP_MENU_LOG (round 4 research): the main menu page's node names, once. */
@@ -23473,6 +23955,7 @@ void sub_0024B8F0(void)
     s_pause_holder = MEM32(0x0085E554u);
     s_pause_asked = want;
     s_pause_with = 0;
+    s_pause_top = top;
     if (want && xact_va_ok(model) && xact_va_ok(table = MEM32(model + 0x10u))
         && !MEM32(table + 8u) && !MEM32(table + 0xCu)
         && (n = MEM32(table)) + 2u <= PAUSE_TABLE_MAX
@@ -23485,13 +23968,19 @@ void sub_0024B8F0(void)
             MEM32(nodes + i) = MEM32(a + i);            /* the X like A */
             MEM32(nodes + 0x30u + i) = MEM32(q + i);    /* the text like "Quit?" */
         }
-        pause_pos(&x, &y);
+        pause_pos(&x, &y);              /* the top left, on either page (the user 2026-12-02) */
+        if (top && !getenv("RECOMP_PAUSE_CHEATS_POS"))
+            y = PAUSE_TOP_Y;            /* the pause page: above the money picture's eyes */
         MEMF(nodes + 0x0u) = MEMF(nodes + 0xCu) = x;
         MEMF(nodes + 0x4u) = MEMF(nodes + 0x10u) = y;
         MEMF(nodes + 0x30u) = MEMF(nodes + 0x3Cu) = x + PAUSE_TEXT_DX;
         MEMF(nodes + 0x34u) = MEMF(nodes + 0x40u) = y + PAUSE_TEXT_DY;
-        guest_cstr(names, "|Settings|recomp196|UI_W2_Spr_X_BUTT");
-        guest_cstr(names + 64u, "|Settings|recomp196|UI_W2_Txt_" PAUSE_CHEATS_KEY);
+        s_pause_px = x;
+        s_pause_py = y;
+        guest_cstr(names, top ? "|MenuBar|recomp196|UI_W1_Spr_X_BUTT"
+                              : "|Settings|recomp196|UI_W2_Spr_X_BUTT");
+        guest_cstr(names + 64u, top ? "|MenuBar|recomp196|UI_W1_Txt_" PAUSE_CHEATS_KEY
+                                    : "|Settings|recomp196|UI_W2_Txt_" PAUSE_CHEATS_KEY);
         MEM32(tab) = n + 2u;
         MEM32(tab + 4u) = tab + 16u;
         MEM32(tab + 8u) = MEM32(tab + 0xCu) = 0;
@@ -23507,15 +23996,53 @@ void sub_0024B8F0(void)
         s_pause_with = 1;
         sub_0024B8F0_gen();
         MEM32(model + 0x10u) = table;
-        fprintf(stderr, "[CHEATS] pause menu: X Cheats added at %.1f, %.1f\n", x, y);
+        fprintf(stderr, "[CHEATS] pause menu: X Cheats added at %.1f, %.1f (%s)\n", x, y,
+                top ? "the pause page" : "its Options page");
         fflush(stderr);
         return;
     }
     sub_0024B8F0_gen();
 }
 
-/* Before pause_screen_draw: X on its Options page opens the cheat menu; a page
- * built before the cheat menu came or went is made again. */
+/* The mouse (mp_pause_prompts): our X picture on the pause page itself (group 1,
+ * X Cheats with the Advanced menu on), 0 none. The page keeps a picture's place
+ * scaled from its node's (x 0.8 on the pause page, 2026-12-02: node 31.5, 92 ->
+ * 25.2, 73.6), so it is found by that: the one picture of group 1 whose place is
+ * the node's times one factor. */
+static uint32_t pause_top_picture(void)
+{
+    static int said;
+    uint32_t k;
+
+    if (!s_pause_with || !s_pause_top || MEM32(0x0085E554u) != s_pause_holder
+        || s_pause_py == 0.0f)
+        return 0;
+    for (k = 0; k < 32u; k++) {
+        const uint32_t o = mp_child(0x0085E554u, 1u, k);
+        float f;
+        if (!o || MEM32(o) != 0x005FBCF0u)
+            continue;
+        f = MEMF(o + 0x18u) / s_pause_py;
+        if (f > 0.5f && f < 1.5f && fabsf(MEMF(o + 0x14u) - f * s_pause_px) < 1.5f)
+            return o;
+    }
+    if (!said++) {
+        fprintf(stderr, "[CHEATS] pause menu: our X picture not found in group 1 (at %.1f, %.1f):",
+                s_pause_px, s_pause_py);
+        for (k = 0; k < 32u; k++) {
+            const uint32_t o = mp_child(0x0085E554u, 1u, k);
+            if (o)
+                fprintf(stderr, " [%u] vt %08X %.1f %.1f", k, MEM32(o), MEMF(o + 0x14u),
+                        MEMF(o + 0x18u));
+        }
+        fputc('\n', stderr);
+    }
+    return 0;
+}
+
+/* Before pause_screen_draw: X on its Options page (on the pause page itself with
+ * the Advanced menu on) opens the cheat menu; a page built before the cheat menu
+ * came or went is made again. */
 static void pause_cheats_frame(void)
 {
     uint32_t h = MEM32(0x0085E554u), port, pad, rec;
@@ -23539,7 +24066,8 @@ static void pause_cheats_frame(void)
         fflush(stderr);
         return;
     }
-    if (!s_pause_with || MEM32(0x00849AF8u) != 1)
+    if (!s_pause_with || MEM32(0x00849AF8u) != (s_pause_top ? 0u : 1u)
+        || (s_pause_top && MEM8(0x00849B20u)))
         return;
     port = MEM8(0x00776558u);
     pad = port < 2 ? MEM32(0x008470FCu + 4u * port) : 0;
@@ -23549,6 +24077,262 @@ static void pause_cheats_frame(void)
     cheat_cue(CUE_PAUSE_BUTTON);
     overlay_open_cheats();
     fprintf(stderr, "[CHEATS] pause menu: X Cheats chosen\n");
+    fflush(stderr);
+}
+
+/* ── The Advanced menu's two ways in (to-do 321, advanced_menu.cpp; settings_preview) ──
+ * Main menu: the Options page (group L, 0x15) gets a row of its own, as the pause
+ * page gets its X Cheats: a copy of the "Play Demos" row's node (our Cheats row,
+ * Men_N_PLAY_JADE_EMPIRE_DEMO) named Men_N_RECOMP_ADVANCED, put just before that
+ * row's entry in a copy of the model's table. The list takes its rows in the
+ * table's order, so Advanced is row 2, under Invert Aim, where Cheats was, and
+ * Cheats (built only once unlocked) row 3, its node copied and moved a step
+ * (ADV_ROW_STEP, Invert Aim to the demo row) down. A on row 2 would start the
+ * game's demo (0x001FAE40): adv_row_press takes that A first and opens the menu.
+ * Pause: the pause menu's Options page (group W2) gets an X picture and our
+ * words at its top right, above Y Back (PAUSE_TOP_Y); X there (state 1; the X key
+ * in the pause key set) opens the menu, and X Cheats moves to the pause page
+ * itself, top left (the user 2026-12-02, swapped from the first build: "on the main
+ * pause screen it shows the "X Cheats" prompt, but when the pause menu options is
+ * open it become "X Advanced""; then "cheats on the top left of the pause screen,
+ * and advanced on the top right of options"). Both builds are
+ * run again with our copy of the table in the model's place (sub_0024B8F0 called
+ * with it, so the Pub Menu's prompt and X Cheats are added on top: s_adv_in tells
+ * X Cheats where), the model's own put back after. The
+ * words: key RECOMP_ADVANCED, answered in sub_003F9CB0 with "Advanced" in the
+ * game's language (lang\*.txt; the game draws it in its own font: the
+ * translations use characters it has). RECOMP_ADV_ROW_STEP=<units> and
+ * RECOMP_PAUSE_ADV_POS=<x>,<y> move them (tests). */
+#define ADV_ROW_STEP 136.6f             /* Invert Aim (-186.7) to the demo row (-323.3) */
+#define ADV_TABLE_MAX 200u              /* entries room in each of our two copies */
+#define ADV_TABLE_BYTES (16u + ADV_TABLE_MAX * 12u)
+#define ADV_OFF_NAMES (2u * ADV_TABLE_BYTES)
+#define ADV_OFF_NODES (ADV_OFF_NAMES + 4u * 64u)
+#define ADV_OFF_WORD (ADV_OFF_NODES + 4u * 0x30u)
+#define ADV_WORD_MAX 48
+#define ADV_BLOCK (ADV_OFF_WORD + 2u * (ADV_WORD_MAX + 1u))
+static uint32_t s_adv_buf;              /* our guest block (the game's malloc), once */
+static int s_adv_lang = -1;             /* the language its word is in */
+static uint32_t s_adv_pause_holder;     /* the pause page built with our prompt */
+
+static uint32_t adv_block(void)
+{
+    uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+
+    if (s_adv_buf)
+        return s_adv_buf;
+    g_esp -= 4; MEM32(g_esp) = ADV_BLOCK;
+    g_esp -= 4; MEM32(g_esp) = 0;      /* return address */
+    sub_0024EDF0();
+    s_adv_buf = xact_va_ok(g_eax) ? g_eax : 0;
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+    fprintf(stderr, "[ADVANCED] our block %08X (%u bytes)\n", s_adv_buf, ADV_BLOCK);
+    return s_adv_buf;
+}
+
+/* "Advanced" in the game's language, as the game's wide string; 0 = none yet. */
+static uint32_t adv_text(void)
+{
+    const int lang = (int)MEM32(GAME_LANGUAGE);
+    uint16_t w[ADV_WORD_MAX];
+    int n, i;
+
+    if (!s_adv_buf)
+        return 0;                       /* (made by the builds, before any look-up) */
+    if (lang != s_adv_lang) {
+        n = advanced_menu_word16(lang, w, ADV_WORD_MAX);
+        for (i = 0; i < n; i++)
+            MEM16(s_adv_buf + ADV_OFF_WORD + 2u * (uint32_t)i) = w[i];
+        MEM16(s_adv_buf + ADV_OFF_WORD + 2u * (uint32_t)n) = 0;
+        s_adv_lang = lang;
+    }
+    return s_adv_buf + ADV_OFF_WORD;
+}
+
+/* The index of the table's entry whose name ends with tail; -1 none. */
+static int adv_entry(uint32_t table, const char *tail)
+{
+    uint32_t n = MEM32(table), e = MEM32(table + 4u), i;
+    size_t tl = strlen(tail);
+
+    for (i = 0; i < n && i < 1024; i++) {
+        uint32_t nm = MEM32(e + 12u * i), len = 0;
+        size_t k;
+        if (!xact_va_ok(nm))
+            continue;
+        while (len < 200 && MEM8(nm + len))
+            len++;
+        if (len < tl)
+            continue;
+        for (k = 0; k < tl && MEM8(nm + len - tl + k) == (uint8_t)tail[k]; k++)
+            ;
+        if (k == tl)
+            return (int)i;
+    }
+    return -1;
+}
+
+static float adv_env_f(const char *name, float def)
+{
+    const char *e = getenv(name);
+    return e && *e ? (float)atof(e) : def;
+}
+
+/* The model's table copied to `tab` with the entry `ins` (name, node) put before
+ * entry `at` (-1: at the end) and entry `swap` (-1 none) given node `swap_node`. */
+static void adv_copy(uint32_t tab, uint32_t table, int at, uint32_t ins_name, uint32_t ins_node,
+                     int swap, uint32_t swap_node)
+{
+    const uint32_t n = MEM32(table), ents = MEM32(table + 4u);
+    uint32_t i, o = 0;
+
+    for (i = 0; i <= n; i++) {
+        uint32_t e = tab + 16u + 12u * o;
+        if ((int)i == at || (at < 0 && i == n)) {
+            MEM32(e) = ins_name;
+            MEM32(e + 4u) = 0;
+            MEM32(e + 8u) = ins_node;
+            o++;
+            e += 12u;
+        }
+        if (i == n)
+            break;
+        MEM32(e) = MEM32(ents + 12u * i);
+        MEM32(e + 4u) = MEM32(ents + 12u * i + 4u);
+        MEM32(e + 8u) = (int)i == swap ? swap_node : MEM32(ents + 12u * i + 8u);
+        o++;
+    }
+    MEM32(tab) = o;
+    MEM32(tab + 4u) = tab + 16u;
+    MEM32(tab + 8u) = MEM32(tab + 0xCu) = 0;
+}
+
+/* The main menu page's build (return PUBP_BUILD_RET): with the Advanced row. */
+static int adv_menu_build(uint32_t model)
+{
+    uint32_t table = MEM32(model + 0x10u), b, nm, nd, jade, k;
+    const float step = adv_env_f("RECOMP_ADV_ROW_STEP", ADV_ROW_STEP);
+    int at;
+
+    s_adv_row = 0;
+    if (!xact_va_ok(table) || MEM32(table + 8u) || MEM32(table + 0xCu)
+        || MEM32(table) + 1u > ADV_TABLE_MAX || !xact_va_ok(MEM32(table + 4u))
+        || (at = adv_entry(table, "UI_WL_Men_N_PLAY_JADE_EMPIRE_DEMO")) < 0
+        || !xact_va_ok(jade = MEM32(MEM32(table + 4u) + 12u * (uint32_t)at + 8u))
+        || !(b = adv_block()))
+        return 0;
+    nm = b + ADV_OFF_NAMES;
+    nd = b + ADV_OFF_NODES;
+    for (k = 0; k < 0x30u; k += 4) {    /* ours at the demo row's place, it a step down */
+        MEM32(nd + k) = MEM32(jade + k);
+        MEM32(nd + 0x30u + k) = MEM32(jade + k);
+    }
+    MEMF(nd + 0x30u + 0x4u) -= step;
+    MEMF(nd + 0x30u + 0x10u) -= step;
+    guest_cstr(nm, "|Options_Page|recomp321|UI_WL_Men_N_RECOMP_ADVANCED");
+    adv_copy(b, table, at, nm, nd, at, nd + 0x30u);
+    MEM32(model + 0x10u) = b;
+    s_adv_in = 1;
+    sub_0024B8F0();                     /* the build (+ the Pub Menu's prompt) with ours */
+    s_adv_in = 0;
+    MEM32(model + 0x10u) = table;
+    s_adv_row = 1;
+    fprintf(stderr, "[ADVANCED] main menu: Options page built with the Advanced row "
+            "(at %.1f, Cheats' row at %.1f)\n", MEMF(nd + 4u), MEMF(nd + 0x34u));
+    fflush(stderr);
+    return 1;
+}
+
+/* The pause page's build (return PAUSE_BUILD_RET): its Options page with X Advanced. */
+static int adv_pause_build(uint32_t model)
+{
+    uint32_t table = MEM32(model + 0x10u), b, tab, nm, nd, a, q, y, k;
+    const char *e = getenv("RECOMP_PAUSE_ADV_POS");
+    float x, yy;
+
+    s_adv_pause_holder = 0;
+    if (!xact_va_ok(table) || MEM32(table + 8u) || MEM32(table + 0xCu)
+        || MEM32(table) + 2u > ADV_TABLE_MAX || !xact_va_ok(MEM32(table + 4u))
+        || !(a = pause_node(table, "UI_W0_Spr_A_BUTT")) || !(q = pause_node(table, "UI_W0_Txt_QUIT"))
+        || !(y = pause_node(table, "UI_W0_Spr_Y_BUTT")) || !(b = adv_block()))
+        return 0;
+    x = MEMF(y);                        /* the Options page's top right, above Y Back */
+    yy = PAUSE_TOP_Y;
+    if (e)
+        sscanf(e, "%f,%f", &x, &yy);
+    tab = b + ADV_TABLE_BYTES;
+    nm = b + ADV_OFF_NAMES + 2u * 64u;
+    nd = b + ADV_OFF_NODES + 2u * 0x30u;
+    for (k = 0; k < 0x30u; k += 4) {
+        MEM32(nd + k) = MEM32(a + k);           /* the X like A */
+        MEM32(nd + 0x30u + k) = MEM32(q + k);   /* the words like "Quit?" */
+    }
+    MEMF(nd + 0x0u) = MEMF(nd + 0xCu) = x;
+    MEMF(nd + 0x4u) = MEMF(nd + 0x10u) = yy;
+    MEMF(nd + 0x30u) = MEMF(nd + 0x3Cu) = x + PAUSE_TEXT_DX;
+    MEMF(nd + 0x34u) = MEMF(nd + 0x40u) = yy + PAUSE_TEXT_DY;
+    guest_cstr(nm, "|Settings|recomp321|UI_W2_Spr_X_BUTT");
+    guest_cstr(nm + 64u, "|Settings|recomp321|UI_W2_Txt_RECOMP_ADVANCED");
+    adv_copy(tab, table, -1, nm, nd, -1, 0);
+    adv_copy(tab, tab, -1, nm + 64u, nd + 0x30u, -1, 0);    /* (in place: appends) */
+    MEM32(model + 0x10u) = tab;
+    s_adv_in = 1;
+    sub_0024B8F0();                     /* the build (+ X Cheats on the pause page) with ours */
+    s_adv_in = 0;
+    MEM32(model + 0x10u) = table;
+    s_adv_pause_holder = MEM32(0x0085E554u);
+    fprintf(stderr, "[ADVANCED] pause menu: X Advanced added to its Options page at %.1f, %.1f\n",
+            x, yy);
+    fflush(stderr);
+    return 1;
+}
+
+/* First in sub_0024B8F0 (the page builder): the two pages built again with ours. */
+static int adv_build(uint32_t model)
+{
+    const uint32_t ret = MEM32(g_esp);
+
+    if (s_adv_in || !advanced_menu_ok() || !xact_va_ok(model))
+        return 0;
+    if (ret == PUBP_BUILD_RET)
+        return adv_menu_build(model);
+    if (ret == PAUSE_BUILD_RET)
+        return adv_pause_build(model);
+    return 0;
+}
+
+/* Before frontend_menu_update: A on the Advanced row opens the menu; the game
+ * never sees it (row 2 is the demo row's place). */
+static void adv_row_press(void)
+{
+    if (!s_adv_row || !(MEM32(0x00776238u) & 0x10u) || !options_open()
+        || frontend_group_cursor(OPTIONS_GROUP) != (int)OPTIONS_ROW_CHEATS)
+        return;
+    MEM32(0x00776238u) &= ~0x10u;       /* never the demo's start */
+    if (!advanced_menu_open("the main menu's Options page"))
+        return;                         /* (another menu of ours is up) */
+    cheat_cue(CUE_MENU_SELECT);
+    fflush(stderr);
+}
+
+/* Before pause_screen_draw: X on the pause menu's Options page opens the menu. */
+static void adv_pause_frame(void)
+{
+    uint32_t h = MEM32(0x0085E554u), port, pad, rec;
+
+    if (!h || h != s_adv_pause_holder || !MEM8(0x007FA275u) || MEM8(0x007FA270u)
+        || MEM8(0x007FA271u) || MEM8(0x00849B20u) || MEM32(0x00849AF8u) != 1)
+        return;
+    port = MEM8(0x00776558u);
+    pad = port < 2 ? MEM32(0x008470FCu + 4u * port) : 0;
+    rec = pad ? MEM32(pad + 8u) : 0x0075A0B4u;
+    if (!xact_va_ok(rec) || !(MEM32(rec + 8u) & PAUSE_X_BIT) || overlay_cheats_up())
+        return;
+    if (!advanced_menu_open("the pause screen"))
+        return;
+    cheat_cue(CUE_PAUSE_BUTTON);
     fflush(stderr);
 }
 
@@ -23713,8 +24497,10 @@ static void cheats_frame(void)
     uint32_t on, c, ctl;
 
     addons_frame();            /* Recomp Addons (0.6.0): Key Goblin */
+    menu_layout_frame();       /* to-do 322: the saves' requests, the story-finished marker */
     cutedits_frame();          /* Update Cutscene's lip base / weapon steps (to-do 47) */
     cutview_frame();
+    boss_rush_frame();         /* to-do 243: asks its warps before warp_frame */
     warp_frame();
     speech_wait_frame();
     debug_tools_frame();       /* tp, set, kill, the jukebox (--debug) */
@@ -23726,6 +24512,7 @@ static void cheats_frame(void)
         g_play_cue = 0;
         cheat_cue((uint32_t)cue);
     }
+    cue_queue_play();          /* the game-style pages' sounds (game_page.cpp) */
     if (g_imp_anim >= 0) {
         cheat_imp_react((uint32_t)g_imp_anim);
         g_imp_anim = -1;
@@ -24552,6 +25339,7 @@ void sub_00064B00_enter(void)
         memcpy((void *)XBOX_PTR(c), s_size_mtx, sizeof s_size_mtx);
     s_size_cam_hid = 0;
     size_view_frame_at(1);
+    first_setup_backdrop_view(1);       /* to-do 320: Berri's dance, our camera */
 }
 
 /* 0x0003C500 (the cameras' update): his world matrix at his normal size. */
@@ -24603,8 +25391,9 @@ void sub_002CCD90(void)
     uint8_t flag = MEM8(0x00849818u);
     int keep = on && CHEAT_STORY() && g_eax == 0;
 
-    /* Flying he can't die: below a level's kill height, a pit, a scripted kill. */
-    if (conker_Noclip() && CHEAT_STORY() && g_eax == 0) {
+    /* Flying he can't die: below a level's kill height, a pit, a scripted kill.
+     * To-do 243: in a boss rush a death ends the rush (no life lost, no reload). */
+    if ((conker_Noclip() && CHEAT_STORY() && g_eax == 0) || (g_eax == 0 && boss_rush_player_died())) {
         g_esp += 4;                     /* ret */
         return;
     }

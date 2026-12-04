@@ -17,9 +17,9 @@ public sealed class DecensorPatch(GameFolder folder)
 
     public static readonly string[] Extensions = [".7z", ".zip"];
 
-    private string Dir => Path.Combine(folder.Root, "decensor");
+    private string Dir => Path.Combine(folder.Data, "decensor");
 
-    private string Staging => Path.Combine(folder.Root, "decensor.import");
+    private string Staging => Path.Combine(folder.Data, "decensor.import");
 
     private string VersionFile => Path.Combine(Dir, "version.txt");
 
@@ -68,7 +68,7 @@ public sealed class DecensorPatch(GameFolder folder)
 
             List<(string Key, long Size)> wanted = [.. files.Where(f => f.Key.StartsWith(prefix + "dvddata/", StringComparison.OrdinalIgnoreCase))];
             long total = wanted.Sum(f => f.Size);
-            ImportTools.RequireSpace(folder.Root, total);
+            ImportTools.RequireSpace(folder.Data, total);
             ImportTools.Extract(archive, Staging,
                 key => key.StartsWith(prefix + "dvddata/", StringComparison.OrdinalIgnoreCase) ? key[prefix.Length..] : null,
                 new ByteProgress(progress, S("Unpacking the decensor patch"), total), cancel);
@@ -90,8 +90,8 @@ public sealed class DecensorPatch(GameFolder folder)
             throw new ImportException(S("The latest decensor release ({0}) has no .7z or .zip to download.", release.Tag));
         }
 
-        ImportTools.RequireSpace(folder.Root, release.AssetSize * 3);
-        string download = Path.Combine(folder.Root, "decensor.download");
+        ImportTools.RequireSpace(folder.Data, release.AssetSize * 3);
+        string download = Path.Combine(folder.Data, "decensor.download");
         try
         {
             await GitHubReleases.DownloadAsync(release.AssetUrl, download,

@@ -22,7 +22,11 @@
  * (Sloprano 2, conker-notes 2026-11-09).
  */
 #include <windows.h>
+#ifdef _WIN32
 #include <bcrypt.h>
+#else
+#include "compat/sha1_posix.h"
+#endif
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -286,6 +290,10 @@ static void progress_for(Reader *r, int checkpoint, uint8_t *bits)
 static int hmac_sha1(const uint8_t *data, size_t n, uint8_t out[20])
 {
     static const uint8_t key[16];
+#ifndef _WIN32
+    compat_hmac_sha1(key, sizeof key, data, n, out);
+    return 1;
+#else
     BCRYPT_ALG_HANDLE alg = NULL;
     BCRYPT_HASH_HANDLE h = NULL;
     int ok = 0;
@@ -301,6 +309,7 @@ static int hmac_sha1(const uint8_t *data, size_t n, uint8_t out[20])
         BCryptDestroyHash(h);
     BCryptCloseAlgorithmProvider(alg, 0);
     return ok;
+#endif
 }
 
 static int signed_ok(const uint8_t *d, uint32_t total)
@@ -337,6 +346,49 @@ static uint32_t *entry(Entries *e, const char *name)
             hi = mid;
     }
     return NULL;
+}
+
+/* ---- the reader, shared with save_list.c (to-do 322) --------------------- */
+
+uint32_t edit_save_key(const char *name)
+{
+    return elf_hash(name);
+}
+
+int edit_save_check(const uint8_t *d, size_t got, uint32_t *count)
+{
+    uint32_t total, size, n;
+
+    if (got != SAVE_SIZE)
+        return 0;
+    total = *(const uint32_t *)d;
+    size = *(const uint32_t *)(d + 4);
+    if (total != SAVE_SIZE || size < 8 || 0x20u + size > total - 20)
+        return 0;
+    n = *(const uint32_t *)(d + 0x24);
+    if (0x28u + n * 12u > 0x20u + size)
+        return 0;
+    *count = n;
+    return 1;
+}
+
+int edit_save_value(const uint8_t *d, uint32_t count, uint32_t key, uint32_t *value)
+{
+    uint32_t lo = 0, hi = count;
+
+    while (lo < hi) {               /* sorted by key, as entry() reads them */
+        uint32_t mid = (lo + hi) / 2;
+        uint32_t k = *(const uint32_t *)(d + 0x28 + mid * 12u);
+        if (k == key) {
+            *value = *(const uint32_t *)(d + 0x28 + mid * 12u + 8u);
+            return 1;
+        }
+        if (k < key)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return 0;
 }
 
 static void copy_folder(const char *from, const char *to)

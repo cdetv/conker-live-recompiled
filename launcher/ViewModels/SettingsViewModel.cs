@@ -60,14 +60,66 @@ public sealed partial class SettingsViewModel : ObservableObject, ISettingsOwner
 
     /// <summary>The game is running: its F2 menu rewrites settings.ini, so the tab is locked.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditable))]
+    [NotifyPropertyChangedFor(nameof(IsEditable), nameof(SetupWizardEditable))]
     public partial bool IsLocked { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditable))]
+    [NotifyPropertyChangedFor(nameof(IsEditable), nameof(SetupWizardEditable))]
     public partial bool IsLoaded { get; set; }
 
     public bool IsEditable => IsLoaded && !IsLocked;
+
+    // ---- The Set Up Wizard box (to-do 320, docs/menus-1.0.0.md section 7 answer 5) ----------------
+    // settings.ini's first_setup: new (never run; what a new file gets), again (run it at the next
+    // start), done. A file without the line was written before the line existed, and the game reads it
+    // as again (settings_load in src/settings.c). The box is ticked while the setup will run, ticking
+    // writes again, unticking done; while the setup has never run (new, or that older file) it stays
+    // ticked and can't be unticked (the user: "can't be toggled off if it hasn't been ran at least
+    // once"). The game itself writes done when the setup ends, so the box unticks itself at the next
+    // Reload. Shown to everyone since 0.9.0 (was Debug Mode only while the game ran the setup only with
+    // --debug; the release switch, user 2026-12-03).
+
+    private bool showingSetup;
+
+    /// <summary>The first-time setup runs at the next start.</summary>
+    [ObservableProperty]
+    public partial bool SetupWizard { get; set; }
+
+    /// <summary>The setup has never run: the box stays ticked.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SetupWizardEditable))]
+    public partial bool SetupWizardLocked { get; set; }
+
+    public bool SetupWizardEditable => IsEditable && !SetupWizardLocked;
+
+    partial void OnSetupWizardChanged(bool value)
+    {
+        if (showingSetup || schema is null)
+        {
+            return;
+        }
+
+        if (!value && SetupWizardLocked)
+        {
+            showingSetup = true;
+            SetupWizard = true;
+            showingSetup = false;
+            return;
+        }
+
+        Changed("first_setup", value ? "again" : "done");
+    }
+
+    /// <summary>The box as settings.ini says (<paramref name="file"/>; <paramref name="fresh"/>: there is no file yet).</summary>
+    private void ShowSetup(Dictionary<string, string> file, bool fresh)
+    {
+        string state = file.TryGetValue("first_setup", out string? v) ? v.Trim().ToLowerInvariant()
+            : fresh ? "new" : "again";
+        showingSetup = true;
+        SetupWizard = state != "done";
+        SetupWizardLocked = state == "new" || (!fresh && !file.ContainsKey("first_setup"));
+        showingSetup = false;
+    }
 
     /// <summary>Why the settings can't be shown, or a write that failed.</summary>
     [ObservableProperty]
@@ -255,6 +307,7 @@ public sealed partial class SettingsViewModel : ObservableObject, ISettingsOwner
 
         ShowChildren();
         FollowLanguage();
+        ShowSetup(file, fresh);
     }
 
     /// <summary>

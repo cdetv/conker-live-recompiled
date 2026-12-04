@@ -23,9 +23,20 @@
 #endif
 #define COBJMACROS
 #include <windows.h>
+#ifdef _WIN32
 #include <shellapi.h>
 #include <shlobj.h>
 #include <dxgi.h>
+#else
+#include <dirent.h>
+#include <pthread.h>
+#include <pwd.h>
+#include <spawn.h>
+#include <sys/utsname.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char **environ;
+#endif
 #include <intrin.h>
 #include <share.h>
 #include <stdarg.h>
@@ -280,6 +291,7 @@ out:
 
 static char s_hide[2][128];                 /* user name, profile folder name */
 
+#ifdef _WIN32
 static void hide_init(void)
 {
     DWORD n = sizeof s_hide[0];
@@ -294,12 +306,37 @@ static void hide_init(void)
             strcpy_s(s_hide[1], sizeof s_hide[1], slash + 1);
     }
 }
+#else
+/* Linux: the login name, and the home folder's name when it differs. */
+static void hide_init(void)
+{
+    const struct passwd *pw = getpwuid(getuid());
+    const char *user = pw && pw->pw_name ? pw->pw_name : getenv("USER");
+    const char *home = getenv("HOME"), *slash;
+
+    snprintf(s_hide[0], sizeof s_hide[0], "%s", user ? user : "");
+    s_hide[1][0] = '\0';
+    if (home && (slash = strrchr(home, '/')) != NULL && slash[1]
+        && strcasecmp(slash + 1, s_hide[0]) != 0)
+        snprintf(s_hide[1], sizeof s_hide[1], "%s", slash + 1);
+}
+#endif
 
 static int word_ch(uint8_t c)
 {
     return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')
         || (c >= 'a' && c <= 'z') || c == '_' || c >= 0x80;
 }
+
+/* Windows' user names have no case. Linux login names do, and are often a
+ * plain word: in any case "deck" (every Steam Deck's login) took "Steam Deck"
+ * with it, "conker" the game's own name; only the name as it is spelt
+ * (/home/deck/...) is the player's. */
+#ifdef _WIN32
+#define HIDE_CMP _strnicmp
+#else
+#define HIDE_CMP strncmp
+#endif
 
 /* Every whole-word match of a hidden name -> "<user>", into a new buffer.
  * Names under 2 characters are left alone (they would hit everywhere). */
@@ -314,7 +351,7 @@ static uint8_t *hide_names(uint8_t *p, size_t *n)
         if (len < 2 || *n < len)
             continue;
         for (i = 0; i + len <= *n; i++) {
-            if (_strnicmp((const char *)p + i, s_hide[k], len) == 0
+            if (HIDE_CMP((const char *)p + i, s_hide[k], len) == 0
                 && (i == 0 || !word_ch(p[i - 1]))
                 && (i + len == *n || !word_ch(p[i + len]))) {
                 hits++;
@@ -326,7 +363,7 @@ static uint8_t *hide_names(uint8_t *p, size_t *n)
         buf_reserve(&out, *n + 64);
         for (i = 0; i < *n;) {
             if (i + len <= *n
-                && _strnicmp((const char *)p + i, s_hide[k], len) == 0
+                && HIDE_CMP((const char *)p + i, s_hide[k], len) == 0
                 && (i == 0 || !word_ch(p[i - 1]))
                 && (i + len == *n || !word_ch(p[i + len]))) {
                 buf_add(&out, "<user>", 6);
@@ -349,6 +386,7 @@ static uint8_t *hide_names(uint8_t *p, size_t *n)
 
 /* ── report.txt ───────────────────────────────────────────── */
 
+#ifdef _WIN32
 static void pc_windows(Buf *b)
 {
     typedef LONG (WINAPI *RtlGetVersionFn)(OSVERSIONINFOW *);
@@ -496,6 +534,123 @@ static void pc_info(Buf *b)
                  (double)ms.ullTotalPhys / (1024.0 * 1024 * 1024));
     EnumDisplayMonitors(NULL, NULL, monitor_line, (LPARAM)b);
 }
+#else
+/* Linux. One line of a small file, its end trimmed; 0 when there is none. */
+static int read_line(const char *path, char *out, size_t n)
+{
+    FILE *f = fopen(path, "r");
+    size_t len;
+
+    out[0] = '\0';
+    if (!f)
+        return 0;
+    if (!fgets(out, (int)n, f))
+        out[0] = '\0';
+    fclose(f);
+    len = strlen(out);
+    while (len && (out[len - 1] == '\n' || out[len - 1] == '\r' || out[len - 1] == ' '))
+        out[--len] = '\0';
+    return out[0] != '\0';
+}
+
+/* The system (the name is the Windows build's: the callers are shared):
+ * "Linux: Kubuntu 26.04 LTS (kernel 6.17.0-5-generic, x86_64)", the machine
+ * from DMI ("Valve Jupiter" = Steam Deck LCD, "Valve Galileo" = OLED) and the
+ * desktop session ("KDE, wayland"). */
+static void pc_windows(Buf *b)
+{
+    char line[256], os[160] = "", vendor[96], product[96];
+    const char *sess = getenv("XDG_SESSION_TYPE"), *desk = getenv("XDG_CURRENT_DESKTOP");
+    struct utsname u;
+    FILE *f = fopen("/etc/os-release", "r");
+
+    if (f) {
+        while (fgets(line, sizeof line, f))
+            if (!strncmp(line, "PRETTY_NAME=", 12)) {
+                char *v = line + 12;
+                if (*v == '"')
+                    v++;
+                v[strcspn(v, "\"\r\n")] = '\0';
+                snprintf(os, sizeof os, "%s", v);
+                break;
+            }
+        fclose(f);
+    }
+    if (uname(&u) != 0)
+        memset(&u, 0, sizeof u);
+    buf_addf(b, "Linux: %s (kernel %s, %s)\r\n", os[0] ? os : "(unknown)", u.release, u.machine);
+    read_line("/sys/class/dmi/id/sys_vendor", vendor, sizeof vendor);
+    read_line("/sys/class/dmi/id/product_name", product, sizeof product);
+    if (vendor[0] || product[0])
+        buf_addf(b, "Machine: %s%s%s\r\n", vendor, vendor[0] && product[0] ? " " : "", product);
+    if ((desk && desk[0]) || (sess && sess[0]))
+        buf_addf(b, "Session: %s%s%s\r\n", desk ? desk : "",
+                 desk && desk[0] && sess && sess[0] ? ", " : "", sess ? sess : "");
+}
+
+/* The graphics cards in /sys/class/drm: PCI ids and the kernel driver (the
+ * card's name and the Vulkan driver come later, from DXVK). */
+static void pc_graphics(Buf *b)
+{
+    DIR *d = opendir("/sys/class/drm");
+    struct dirent *e;
+    int n = 0;
+
+    while (d && (e = readdir(d)) != NULL) {
+        char p[512], ven[32], dev[32], link[512], drv[128] = "";
+        const char *slash;
+        ssize_t k;
+
+        if (strncmp(e->d_name, "card", 4) || strchr(e->d_name, '-'))
+            continue;                   /* card0, not its outputs (card0-DP-1) */
+        snprintf(p, sizeof p, "/sys/class/drm/%s/device/vendor", e->d_name);
+        if (!read_line(p, ven, sizeof ven))
+            continue;
+        snprintf(p, sizeof p, "/sys/class/drm/%s/device/device", e->d_name);
+        read_line(p, dev, sizeof dev);
+        snprintf(p, sizeof p, "/sys/class/drm/%s/device/driver", e->d_name);
+        if ((k = readlink(p, link, sizeof link - 1)) > 0) {
+            link[k] = '\0';
+            slash = strrchr(link, '/');
+            snprintf(drv, sizeof drv, "%s", slash ? slash + 1 : link);
+        }
+        buf_addf(b, "Graphics: id %04lX:%04lX%s%s\r\n", strtoul(ven, NULL, 16),
+                 strtoul(dev, NULL, 16), drv[0] ? ", driver " : "", drv);
+        n++;
+    }
+    if (d)
+        closedir(d);
+    if (!n)
+        buf_addf(b, "Graphics: (unknown)\r\n");
+}
+
+/* The monitors come with the SDL3 window (later). */
+static void pc_info(Buf *b)
+{
+    char line[512], cpu[160] = "";
+    long threads = sysconf(_SC_NPROCESSORS_ONLN);
+    long pages = sysconf(_SC_PHYS_PAGES), psize = sysconf(_SC_PAGESIZE);
+    FILE *f;
+
+    pc_windows(b);
+    pc_graphics(b);
+    if ((f = fopen("/proc/cpuinfo", "r")) != NULL) {
+        while (fgets(line, sizeof line, f))
+            if (!strncmp(line, "model name", 10) && strchr(line, ':')) {
+                char *v = strchr(line, ':') + 1;
+                while (*v == ' ' || *v == '\t')
+                    v++;
+                v[strcspn(v, "\r\n")] = '\0';
+                snprintf(cpu, sizeof cpu, "%s", v);
+                break;
+            }
+        fclose(f);
+    }
+    buf_addf(b, "CPU: %s (%ld threads)\r\n", cpu[0] ? cpu : "(unknown)", threads);
+    if (pages > 0 && psize > 0)
+        buf_addf(b, "RAM: %.1f GB\r\n", (double)pages * (double)psize / (1024.0 * 1024 * 1024));
+}
+#endif
 
 /* The release from the newest log's "default.xbe SHA-1 <hex>" line (main.c
  * prints it at every start), when the game didn't say. */
@@ -861,7 +1016,8 @@ int bug_report_write(const BugReport *r, char *zip_out, size_t zn)
     f = CreateFileA(part, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
                     FILE_ATTRIBUTE_NORMAL, NULL);
     if (f == INVALID_HANDLE_VALUE) {
-        sprintf_s(zip_out, zn, "can't write %s (error %lu)", part, GetLastError());
+        sprintf_s(zip_out, zn, "can't write %s (error %lu)", part,
+                  (unsigned long)GetLastError());
         free(txt.p);
         return -1;
     }
@@ -913,6 +1069,7 @@ int bug_report_write(const BugReport *r, char *zip_out, size_t zn)
 
 /* ── Open Folder, Open GitHub Issue ───────────────────────── */
 
+#ifdef _WIN32
 /* Text in a code page as a malloc'd wide string, or NULL. */
 static wchar_t *to_wide(const char *s, UINT cp)
 {
@@ -1032,3 +1189,66 @@ int bug_report_open_issue(const char *url, const char *text, void *owner)
     free(j);
     return -1;
 }
+#else
+/* Linux: xdg-open on a thread of its own, which waits for it (no zombie). */
+static void *xdg_job(void *arg)
+{
+    char *what = (char *)arg, *argv[] = { (char *)"xdg-open", what, NULL };
+    pid_t pid;
+    int rc = posix_spawnp(&pid, "xdg-open", NULL, NULL, argv, environ), st = 0;
+
+    if (rc == 0)
+        waitpid(pid, &st, 0);
+    fprintf(stderr, "[REPORT] xdg-open %s: %s\n", what,
+            rc ? "not started" : WIFEXITED(st) && !WEXITSTATUS(st) ? "ok" : "failed");
+    free(what);
+    return NULL;
+}
+
+static int xdg_open(const char *what)
+{
+    char *w = strdup(what);
+    pthread_t t;
+
+    if (!w || pthread_create(&t, NULL, xdg_job, w)) {
+        free(w);
+        return -1;
+    }
+    pthread_detach(t);
+    return 0;
+}
+
+/* The folder the zip is in (a file manager can't be told to select it). */
+void bug_report_open_folder(const char *zip_path)
+{
+    char dir[MAX_PATH * 2], *c, *cut = NULL;
+
+    snprintf(dir, sizeof dir, "%s", zip_path ? zip_path : "");
+    for (c = dir; *c; c++)
+        if (*c == '\\' || *c == '/') {
+            *c = '/';
+            cut = c;
+        }
+    if (cut && cut != dir)
+        *cut = '\0';
+    xdg_open(dir);
+}
+
+/* The page, the issue's text copied first through the game window's
+ * clipboard (the toolkit's SDL3 window; N3.10). Without a window (the crash
+ * report's own process) it isn't: that one copies with SDL itself
+ * (src/compat/bug_report_posix.c). */
+int xbox_FramebufferWindowSetClipboard(const char *utf8);
+
+int bug_report_open_issue(const char *url, const char *text, void *owner)
+{
+    (void)owner;
+    if (!url)
+        return -1;
+    if (text && xbox_FramebufferWindowSetClipboard(text))
+        fprintf(stderr, "[REPORT] issue page; its text copied\n");
+    else
+        fprintf(stderr, "[REPORT] issue page; text not copied (no game window)\n");
+    return xdg_open(url);
+}
+#endif

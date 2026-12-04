@@ -12,19 +12,34 @@ Script runs give the game a pipe name of their own (RECOMP_CMD_PIPE) so
 commands never reach the user's game; the default is conker-console.
 """
 import argparse
+import os
+import socket
 import sys
 import time
 
 DEFAULT_PIPE = 'conker-console'
 
 
+def pipe_path(name):
+    """Windows: the named pipe. Native Linux: the game's Unix socket in
+    $XDG_RUNTIME_DIR (else /tmp), src/cmd_pipe.c."""
+    if os.name == 'nt':
+        return r'\\.\pipe\%s' % name
+    return os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', name)
+
+
 class Pipe:
     def __init__(self, name=DEFAULT_PIPE, connect_s=3.0):
-        path = r'\\.\pipe\%s' % name
+        path = pipe_path(name)
         deadline = time.time() + connect_s
         while True:
             try:
-                self.f = open(path, 'r+b', buffering=0)
+                if os.name == 'nt':
+                    self.f = open(path, 'r+b', buffering=0)
+                else:
+                    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    s.connect(path)
+                    self.f = s.makefile('rwb', buffering=0)
                 break
             except OSError:
                 if time.time() > deadline:
@@ -73,7 +88,7 @@ def main():
     try:
         p = Pipe(a.pipe)
     except OSError:
-        print(r'No game on \\.\pipe\%s (is conker.exe running with --debug?)' % a.pipe)
+        print('No game on %s (is conker running with --debug?)' % pipe_path(a.pipe))
         return 2
     code = 0
     try:

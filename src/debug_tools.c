@@ -140,7 +140,7 @@ static void set_frame(void)
         case DBG_SET_CASH:   MEM32(STAT_CASH) = (uint32_t)v; MEM32(SAVE_CASH) = (uint32_t)v; break;
         case DBG_SET_OXYGEN: MEM16(c + C_AIR) = (uint16_t)((72 - v) * 60); break;
         }
-        fprintf(stderr, "[SET] %ld = %d\n", what, v);
+        fprintf(stderr, "[SET] %ld = %d\n", (long)what, v);
     }
     if (InterlockedExchange(&s_kill_ask, 0) && c) {
         /* As the game's own instant kills do: player_died (eax = the
@@ -408,7 +408,8 @@ static void jukebox_frame(void)
         s_jb_index = (int32_t)g_eax;
         slot = s_jb_index >= 0 ? jb_slot(man, s_jb_index) : 0;
         s_jb_emitter = slot ? MEM32(slot) : 0;
-        fprintf(stderr, "[JUKEBOX] sound 0x%lX started (emitter %d)\n", play, s_jb_index);
+        fprintf(stderr, "[JUKEBOX] sound 0x%lX started (emitter %d)\n", (unsigned long)play,
+                s_jb_index);
         g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_esp = r_esp;
     }
 }
@@ -905,7 +906,8 @@ static void scan_frame(void)
             return;
         }
         fprintf(stderr, "[TUNESCAN] bank %d %s: primed in %llu ms, %d tunes play with it\n",
-                s_sc_bank, bank_name(b, nm, sizeof nm), s_sc_settle_at - s_sc_t, s_sc_n1);
+                s_sc_bank, bank_name(b, nm, sizeof nm),
+                (unsigned long long)(s_sc_settle_at - s_sc_t), s_sc_n1);
         bank_release(m, b);
         s_sc_t = now;
         s_sc = SC_FREE;
@@ -1272,7 +1274,7 @@ static int tune_load_frame(uint32_t m, uint32_t mus, uint32_t level)
         if (!s_load_primed) {
             s_load_primed = now;
             fprintf(stderr, "[JUKEBOX] bank %s loaded in %llu ms\n", bank_name(b, nm, sizeof nm),
-                    now - s_load_at);
+                    (unsigned long long)(now - s_load_at));
         }
         if (now - s_load_primed < TUNE_SETTLE_MS)
             return 0;
@@ -1325,7 +1327,7 @@ static void tune_frame(void)
                 s_load_primed = primed ? s_load_at - TUNE_SETTLE_MS : 0;
                 s_tune_level = level;
                 InterlockedExchange(&s_tune_loading, play);
-                fprintf(stderr, "[JUKEBOX] tune %ld %s: loading bank %s\n", play,
+                fprintf(stderr, "[JUKEBOX] tune %ld %s: loading bank %s\n", (long)play,
                         conker_TuneName((int)play), bank_name(b, nm, sizeof nm));
                 return;
             }
@@ -1335,7 +1337,8 @@ static void tune_frame(void)
         return;
     }
     if (stop && s_tune_loading) {       /* Stop while loading: no tune, no bank */
-        fprintf(stderr, "[JUKEBOX] tune %ld stopped while its bank loaded\n", s_tune_loading);
+        fprintf(stderr, "[JUKEBOX] tune %ld stopped while its bank loaded\n",
+                (long)s_tune_loading);
         tune_let_go(m, s_load_bank, 0);
         s_load_bank = -1;
         InterlockedExchange(&s_tune_loading, 0);
@@ -1351,7 +1354,8 @@ static void tune_frame(void)
             s_bank_prev = -1;
             ours = s_tune_prev;         /* the one before keeps playing */
             if (!ours) {
-                fprintf(stderr, "[JUKEBOX] tune %ld stopped before it played\n", s_tune_ours);
+                fprintf(stderr, "[JUKEBOX] tune %ld stopped before it played\n",
+                        (long)s_tune_ours);
                 InterlockedExchange(&s_tune_ours, 0);
                 InterlockedExchange(&s_tune_state, TUNE_NONE);
                 s_tune_was = s_tune_prev = 0;

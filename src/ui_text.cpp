@@ -61,9 +61,16 @@ static const char *skip_spaces(const char *s)
  * (scripts\check_lang.py writes and checks them), into table. */
 static int load_into(std::unordered_map<std::string, std::string> &table, const char *code)
 {
+#ifndef _WIN32
+    /* Native Linux (N3.10): lang/ next to the binary, UTF-8 paths. */
+    char path[MAX_PATH * 4 + 32];
+    DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH * 4);
+    char *slash;
+#else
     wchar_t path[MAX_PATH + 32];
     DWORD n = GetModuleFileNameW(NULL, path, MAX_PATH);
     wchar_t *slash;
+#endif
     FILE *f;
     long size;
     char *buf;
@@ -72,11 +79,19 @@ static int load_into(std::unordered_map<std::string, std::string> &table, const 
     table.clear();
     if (!*code)
         return 0;
+#ifndef _WIN32
+    if (n == 0 || n >= MAX_PATH * 4 || !(slash = strrchr(path, '/')))
+        return -1;
+    snprintf(slash + 1, sizeof path - (size_t)(slash + 1 - path), "lang/%s.txt", code);
+    if (fopen_s(&f, path, "rb") || !f)
+        return -1;
+#else
     if (n == 0 || n >= MAX_PATH || !(slash = wcsrchr(path, L'\\')))
         return -1;
     swprintf(slash + 1, MAX_PATH + 31 - (slash + 1 - path), L"lang\\%hs.txt", code);
     if (_wfopen_s(&f, path, L"rb") || !f)
         return -1;
+#endif
     fseek(f, 0, SEEK_END);
     size = ftell(f);
     fseek(f, 0, SEEK_SET);
@@ -132,13 +147,27 @@ static int load(const char *code)
 }
 
 /* To-do 298: a text in a given language's file, not the menu's (the game's own pages in
- * the game's language). Each file read once, kept to the end; the game thread only. */
+ * the game's language). Each file read once, kept to the end. Any thread (the 1.0.0
+ * menus' game-style pages call it from the overlay, 298 from the game): a lock round
+ * the look-up; what it hands out stays put (map nodes are never erased). */
+static SRWLOCK s_in_lock = SRWLOCK_INIT;
+
+static const char *text_in_locked(const char *code, const char *en);
+
 extern "C" const char *ui_text_in(const char *code, const char *en)
+{
+    if (!code || !*code || !en || !*en)
+        return en;
+    AcquireSRWLockExclusive(&s_in_lock);
+    const char *s = text_in_locked(code, en);
+    ReleaseSRWLockExclusive(&s_in_lock);
+    return s;
+}
+
+static const char *text_in_locked(const char *code, const char *en)
 {
     static std::unordered_map<std::string, std::unordered_map<std::string, std::string>> files;
 
-    if (!code || !*code || !en || !*en)
-        return en;
     auto f = files.find(code);
     if (f == files.end()) {
         f = files.emplace(code, std::unordered_map<std::string, std::string>()).first;

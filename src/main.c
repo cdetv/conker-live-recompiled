@@ -39,11 +39,20 @@
  *               stdout per controller change, until stdin closes
  *               (src/padfeed.c).
  *
+ *   conker --gpu-check   (native Linux only, N3.14)
+ *
+ *               for the launcher: can DXVK use a graphics card here? One
+ *               line ("ok <device>", "too-old <device, driver>",
+ *               "cpu-only <device>", "no-device", "no-vulkan"); exit 0 = ok.
+ *
  *   conker.exe --bug-report [--save-dir <folder>] [--desc-file <file>]
- *              [--shot <png>] [--no-saves]
+ *              [--shot <png>] [--no-saves] [--after-crash | --after-freeze]
  *
  *               for the launcher's Report Bug button: writes the report
  *               zip (src/bug_report.c) and prints its path, then exit.
+ *               --after-crash / --after-freeze (native Linux only): the
+ *               launcher's crash / freeze pop-up, so report.txt says
+ *               "after a crash" / "in a freeze".
  *
  *   conker.exe --edit-save <1|2|3> <word><number> [--save-dir <folder>]
  *              [--game-dir <folder>]
@@ -109,7 +118,9 @@
 
 #include <windows.h>
 #include <intrin.h>     /* __readgsqword: veh_thread_storage_ok */
+#ifdef _WIN32
 #include <dbghelp.h>
+#endif
 #include <stdio.h>
 #include <locale.h>     /* setlocale: UTF-8 text conversions (to-do 262) */
 #include <stdlib.h>
@@ -118,8 +129,21 @@
 #include <math.h>
 #include <io.h>         /* _dup2, _get_osfhandle: open_log */
 #include <fcntl.h>      /* _O_BINARY: bug_report_cmd */
+#ifndef _WIN32
+#include <dlfcn.h>      /* dladdr: a crash's nearest symbol */
+#include <execinfo.h>   /* backtrace: a crash's native frames */
+#include <sys/prctl.h>  /* PR_GET_NAME: the crashed thread's name */
+#include "gpu_check.h"  /* N3.14: --gpu-check, the GPU renderer's failure */
+int recomp_dispatch_init(void);   /* recomp_dispatch.c (generated) */
+void xbox_FramebufferWindowOnGpuFail(void (*fn)(void));   /* fb_present_sdl3.c */
+#endif
+#ifdef _WIN32
 #include <shlobj.h>     /* SHCreateDirectoryExA */
 #include <bcrypt.h>     /* the default.xbe check */
+#else
+#include "compat/sha1_posix.h"   /* the default.xbe check without BCrypt */
+#include "data_dir.h"            /* the AppImage's data folder (to-do 346) */
+#endif
 
 /* xboxrecomp runtime headers */
 #include <xbox/xboxrecomp.h>
@@ -196,6 +220,7 @@ static int s_own_log;
 #include "speaker_test.h"
 #include "room_reverb.h"
 #include "tex_packs.h"
+#include "first_setup.h"       /* to-do 320: the first-time setup */
 
 /* The asset cache's features at start (caff_cache_start): "voice" = the lip
  * timelines for the Mouse / Bear voice in conversations (to-do 216), wanted
@@ -340,10 +365,19 @@ static void open_log(void)
      * a terminal), so it always looks valid: write our own log there anyway,
      * or a Linux player has no log to send (r-linux-proton.md R9). A script
      * that reads stdout itself sets RECOMP_LOG_STDOUT=1. */
+#ifdef _WIN32
     if (out && out != INVALID_HANDLE_VALUE
         && GetFileType(out) != FILE_TYPE_UNKNOWN
         && (!xbox_HostIsWine() || getenv("RECOMP_LOG_STDOUT")))
         return;
+#else
+    /* Native Linux: as under Wine, for the same reason (started by Steam,
+     * stdout is its pipe; N3.11: a crash names this log's folder). */
+    if (out && out != INVALID_HANDLE_VALUE
+        && GetFileType(out) != FILE_TYPE_UNKNOWN
+        && getenv("RECOMP_LOG_STDOUT"))
+        return;
+#endif
     s_own_log = 1;
     sprintf_s(dir, MAX_PATH, "%s\\logs", s_save_dir);
     SHCreateDirectoryExA(NULL, dir, NULL);
@@ -377,8 +411,30 @@ static void open_log(void)
         strcpy_s(kpath, MAX_PATH, path);
         kpath[strlen(kpath) - 4] = '\0';                   /* ".log" */
         strcat_s(kpath, MAX_PATH, "_kernel.log");
+#ifndef _WIN32
+        /* The toolkit opens it with plain fopen: '/' only (a '\' made a
+         * file named "<save>\logs\..._kernel.log" in the working folder). */
+        for (char *c = kpath; *c; c++)
+            if (*c == '\\')
+                *c = '/';
+#endif
         _putenv_s("XBOX_KERNEL_LOG", kpath);
     }
+#ifndef _WIN32
+    /* DXVK writes conker_d3d11.log and conker_dxgi.log into the working
+     * folder unless DXVK_LOG_PATH says where: the program's folder when the
+     * launcher starts the game (session 12). In logs/dxvk/, not logs/: there
+     * they would pass for run logs (conker_*.log: prune_logs, Report Bug). */
+    if (!getenv("DXVK_LOG_PATH")) {
+        char d[MAX_PATH];
+        snprintf(d, sizeof d, "%s/dxvk", dir);
+        for (char *c = d; *c; c++)
+            if (*c == '\\')
+                *c = '/';
+        SHCreateDirectoryExA(NULL, d, NULL);
+        setenv("DXVK_LOG_PATH", d, 0);
+    }
+#endif
 }
 
 /* The save folder without --save-dir (SPEC 9.1, user files): "userdata"
@@ -389,6 +445,68 @@ static void open_log(void)
  * moves those in at its next start, and until then the game keeps using
  * them. The launcher always passes --save-dir, so these rules only matter
  * for a double-clicked conker.exe. */
+#ifndef _WIN32
+/* Native Linux (N3.13; user 2026-11-22: "userdata next to the binary + XDG
+ * fallback"): the same rules with Linux's places: <binary's folder>/userdata
+ * when it can be written and user_files_in_appdata.txt is not there, else
+ * $XDG_DATA_HOME/conker-lr-recomp (~/.local/share/conker-lr-recomp), which
+ * also wins while userdata/ does not exist yet and that one holds an older
+ * version's files. '/' paths: GetModuleFileNameA gives them here.
+ * The AppImage (to-do 346): its data folder stands in for the binary's
+ * folder (data_dir.h); when that is the XDG folder itself (the folder beside
+ * the .AppImage couldn't be written), the user files go right in it, as the
+ * launcher keeps them (UserFiles.CheckWritable). */
+static void default_save_dir(char *out)
+{
+    char exe[MAX_PATH], path[MAX_PATH], xdg_dir[MAX_PATH], *slash;
+    const char *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+    const char *data = conker_data_dir();
+    int use_xdg;
+    HANDLE h;
+
+    if (xdg && xdg[0] == '/')
+        snprintf(xdg_dir, MAX_PATH, "%s/conker-lr-recomp", xdg);
+    else
+        snprintf(xdg_dir, MAX_PATH, "%s/.local/share/conker-lr-recomp",
+                 home && home[0] ? home : ".");
+    if (data && !strcmp(data, xdg_dir)) {
+        SHCreateDirectoryExA(NULL, xdg_dir, NULL);
+        strcpy_s(out, MAX_PATH, xdg_dir);
+        return;
+    }
+    if (data) {
+        snprintf(exe, MAX_PATH, "%s", data);
+    } else {
+        GetModuleFileNameA(NULL, exe, MAX_PATH);
+        slash = strrchr(exe, '/');
+        if (slash)
+            *slash = '\0';
+    }
+    snprintf(out, MAX_PATH, "%s/userdata", exe);
+
+    snprintf(path, MAX_PATH, "%s/user_files_in_appdata.txt", exe);
+    use_xdg = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+    if (!use_xdg && GetFileAttributesA(out) == INVALID_FILE_ATTRIBUTES) {
+        char ini[MAX_PATH], udata[MAX_PATH];
+        snprintf(ini, MAX_PATH, "%s/settings.ini", xdg_dir);
+        snprintf(udata, MAX_PATH, "%s/UserData", xdg_dir);
+        use_xdg = GetFileAttributesA(ini) != INVALID_FILE_ATTRIBUTES
+                  || GetFileAttributesA(udata) != INVALID_FILE_ATTRIBUTES;
+    }
+    if (!use_xdg) {
+        CreateDirectoryA(out, NULL);
+        snprintf(path, MAX_PATH, "%s/write_test.tmp", out);
+        h = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+        if (h != INVALID_HANDLE_VALUE) {
+            CloseHandle(h);
+            return;
+        }
+    }
+    SHCreateDirectoryExA(NULL, xdg_dir, NULL);
+    strcpy_s(out, MAX_PATH, xdg_dir);
+}
+#else
 static void default_save_dir(char *out)
 {
     char exe[MAX_PATH], path[MAX_PATH], appdata_dir[MAX_PATH], *slash;
@@ -430,6 +548,7 @@ static void default_save_dir(char *out)
     }
     strcpy_s(out, MAX_PATH, appdata_dir);
 }
+#endif
 
 /* conker.exe --bug-report [--save-dir <folder>] [--desc-file <file>]
  * [--shot <png>] [--no-saves] (to-do 12, SPEC 9.2): the launcher's Report
@@ -462,6 +581,15 @@ static int bug_report_cmd(int argc, char **argv)
             window = BUG_WINDOW_CRASH;
         } else if (!strcmp(argv[i], "--freeze")) {
             window = BUG_WINDOW_FREEZE;
+#ifndef _WIN32
+        } else if (!strcmp(argv[i], "--after-crash")) {
+            /* Native Linux (N3.11 step 2): the launcher's pop-up that the
+             * crash child opened (src/compat/bug_report_posix.c). */
+            r.origin = "after a crash";
+        } else if (!strcmp(argv[i], "--after-freeze")) {
+            /* The same for a freeze (session 13). */
+            r.origin = "in a freeze";
+#endif
         } else {
             fprintf(stderr, "Unknown or incomplete argument: %s\n"
                     "Usage: conker --bug-report [--save-dir <folder>] "
@@ -500,7 +628,7 @@ static int bug_report_cmd(int argc, char **argv)
     /* For the launcher, UTF-8 and as is (no CRLF for LF): the zip's path, the
      * prefilled issue page, then the rest is the issue's text. */
     {
-        wchar_t wide[MAX_PATH * 2];
+        WCHAR wide[MAX_PATH * 2];       /* UTF-16 (16-bit on Linux too) */
         char utf8[MAX_PATH * 6];
         char *url = NULL, *text = NULL;
 
@@ -649,6 +777,7 @@ static BOOL parse_args(int argc, char **argv)
          * the "Live & Recompiled" title logo. Same rules as above. */
         const char *v = getenv("RECOMP_TEX_REPLACE");
         if (!v) {
+#ifdef _WIN32
             WCHAR exe[MAX_PATH], *slash;
             char dir[MAX_PATH * 3];     /* UTF-8, as the toolkit reads it */
             GetModuleFileNameW(NULL, exe, MAX_PATH);
@@ -658,6 +787,14 @@ static BOOL parse_args(int argc, char **argv)
             wcscat_s(exe, MAX_PATH, L"\\textures");
             WideCharToMultiByte(CP_UTF8, 0, exe, -1, dir, sizeof dir, NULL,
                                 NULL);
+#else
+            char dir[MAX_PATH * 3], *slash;     /* the binary's folder, UTF-8 */
+            GetModuleFileNameA(NULL, dir, MAX_PATH * 2);
+            slash = strrchr(dir, '/');
+            if (slash)
+                *slash = '\0';
+            strcat_s(dir, sizeof dir, "/textures");
+#endif
             _putenv_s("RECOMP_TEX_REPLACE", dir);
         } else if (!strcmp(v, "0") || !_stricmp(v, "off")
                    || !_stricmp(v, "false") || !_stricmp(v, "no")) {
@@ -676,9 +813,23 @@ static BOOL parse_args(int argc, char **argv)
         char exe[MAX_PATH], *slash;
         GetModuleFileNameA(NULL, exe, MAX_PATH);
         slash = strrchr(exe, '\\');
+#ifndef _WIN32
+        if (!slash)                     /* Linux: the path has '/' (N3.12) */
+            slash = strrchr(exe, '/');
+#endif
         if (slash)
             *slash = '\0';
+#ifdef _WIN32
         sprintf_s(s_game_dir, MAX_PATH, "%s\\game", exe);
+#else
+        /* The AppImage: game/ in its data folder (data_dir.h, to-do 346). */
+        if (conker_data_dir())
+            snprintf(exe, MAX_PATH, "%s", conker_data_dir());
+        /* Linux: a '\' would be part of the folder's name, and the kernel's
+         * file paths join the guest path onto this one as it is: Play and
+         * Precompile (no --game-dir) found nothing (the Deck, session 12). */
+        sprintf_s(s_game_dir, MAX_PATH, "%s/game", exe);
+#endif
     }
 
     /* A trailing separator would double up when default.xbe is joined on. */
@@ -737,6 +888,7 @@ extern void xbe_entry_point(void);
  */
 static void print_guest_context(void *rip)
 {
+#ifdef _WIN32
     /* SYMBOL_INFO is variable-length: the name is written past the struct, so
      * it must be over-allocated with MaxNameLen set to the slack. */
     char buf[sizeof(SYMBOL_INFO) + 256];
@@ -749,6 +901,14 @@ static void print_guest_context(void *rip)
     if (SymFromAddr(GetCurrentProcess(), (DWORD64)(uintptr_t)rip, &disp, sym))
         fprintf(stderr, "  in %s+0x%llX\n",
                 sym->Name, (unsigned long long)disp);
+#else
+    /* POSIX: the dynamic symbol table names exported functions; generated
+     * code is static, so this is a hint at best (stackwalk.py has the rest). */
+    Dl_info di;
+    if (dladdr(rip, &di) && di.dli_sname)
+        fprintf(stderr, "  in %s+0x%llX\n", di.dli_sname,
+                (unsigned long long)((char *)rip - (char *)di.dli_saddr));
+#endif
 
     if (g_xbox_mem_offset && g_esp) {
         const uint32_t *sp =
@@ -848,13 +1008,81 @@ extern int  xbox_OhciHandleMmio(void *ctx, uint32_t xbox_va);
  * a stack overflow on a thread holding the process heap's lock: the whole game
  * froze). So: no register dump without TLS, and a fault inside a report ends
  * the process instead of reporting itself. */
+#ifdef _WIN32
 extern unsigned long _tls_index;            /* this module's TLS slot (CRT) */
+#endif
 static volatile LONG s_veh_reporting;       /* thread id writing a report */
+
+#ifndef _WIN32
+/* Native Linux: where a crash was, in a form another run can use. The program
+ * and its libraries load at a new address each run, so a bare RIP names
+ * nothing; module+offset does (`addr2line -fe conker 0x<offset>` or
+ * `nm -n conker` on the same build, a library's offset on that library).
+ * Then the thread's name (DXVK's, SDL's and PipeWire's threads name
+ * themselves; the game's are "conker") and the frames as the unwinder finds
+ * them through the signal frame. Below the first, frames are return
+ * addresses: the call is just before. Before session 13 this printed
+ * Windows' image range only, so nothing at all. */
+static void posix_print_where(const char *label, uintptr_t a)
+{
+    Dl_info di;
+    const char *mod = NULL;
+
+    if (!dladdr((void *)a, &di) || !di.dli_fbase) {
+        fprintf(stderr, "%s0x%llX (in no module)\n", label,
+                (unsigned long long)a);
+        return;
+    }
+    if (di.dli_fname && *di.dli_fname) {
+        mod = strrchr(di.dli_fname, '/');
+        mod = mod ? mod + 1 : di.dli_fname;
+    }
+    fprintf(stderr, "%s%s+0x%llX", label, mod && *mod ? mod : "conker",
+            (unsigned long long)(a - (uintptr_t)di.dli_fbase));
+    if (di.dli_sname && di.dli_saddr)
+        fprintf(stderr, " (%s+0x%llX)", di.dli_sname,
+                (unsigned long long)(a - (uintptr_t)di.dli_saddr));
+    fputc('\n', stderr);
+}
+
+static void posix_crash_where(uintptr_t rip)
+{
+    char name[17] = "";
+    void *f[40];
+    int n, i, from = -1;
+
+    prctl(PR_GET_NAME, name, 0, 0, 0);
+    fprintf(stderr, "  thread \"%s\"\n", name);
+    posix_print_where("  at ", rip);
+    /* backtrace() was loaded at start-up (main), so this allocates nothing. */
+    n = backtrace(f, 40);
+    /* The handler's own frames come first (this one, veh_handler, the
+     * toolkit's veh_signal, the signal return): start at the crashed one. */
+    for (i = 0; i < n; i++)
+        if ((uintptr_t)f[i] == rip) {
+            from = i;
+            break;
+        }
+    fprintf(stderr, "  native frames (innermost first%s):\n",
+            from < 0 ? "; the crash handler's own included" : "");
+    for (i = from < 0 ? 0 : from; i < n; i++) {
+        char label[24];
+        snprintf(label, sizeof label, "    [%d] ", i - (from < 0 ? 0 : from));
+        posix_print_where(label, (uintptr_t)f[i]);
+    }
+}
+#endif
 
 static bool veh_thread_storage_ok(void)
 {
+#ifdef _WIN32
     void **slots = (void **)__readgsqword(0x58);   /* TEB ThreadLocalStoragePointer */
     return slots && slots[_tls_index];
+#else
+    /* POSIX: a thread's TLS block exists before its first instruction (the
+     * executable's static TLS); the Wine thread-end case does not arise. */
+    return true;
+#endif
 }
 
 static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
@@ -941,6 +1169,7 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
          */
 
         /* Print native stack return addresses for debugging */
+#ifdef _WIN32
         {
             uintptr_t *sp = (uintptr_t *)ep->ContextRecord->Rsp;
             fprintf(stderr, "  Native stack (first 8 return addrs):\n");
@@ -950,6 +1179,9 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
                 }
             }
         }
+#else
+        posix_crash_where(ep->ContextRecord->Rip);
+#endif
         fflush(stderr);
         /* A __try may catch this one (lightmaps.c) and the thread go on. */
         InterlockedCompareExchange(&s_veh_reporting, 0, tid);
@@ -961,8 +1193,45 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
 /* ── Report Bug: crash and freeze (SPEC 9.2) ───────────────── */
 
 /* The report window as a process of its own (src/bug_report_win.c). */
+#ifndef _WIN32
+#include <spawn.h>
+#include <sys/wait.h>
+extern char **environ;
+#endif
+
 static BOOL start_report_window(const char *flag, HANDLE *proc)
 {
+#ifndef _WIN32
+    /* Native Linux (N3.11): the same child, started with posix_spawn from
+     * this program's own file; its window is message boxes
+     * (src/compat/bug_report_posix.c). A freeze waits for it here (one window
+     * at a time, as on Windows), a crash does not: the game ends, the child
+     * stays. So there is no handle to give back. */
+    char save[MAX_PATH];
+    char *args[6];
+    pid_t pid;
+    size_t n;
+
+    (void)proc;
+    snprintf(save, sizeof save, "%s", s_save_dir);
+    n = strlen(save);
+    while (n > 1 && (save[n - 1] == '\\' || save[n - 1] == '/'))
+        save[--n] = '\0';
+    args[0] = (char *)"conker";
+    args[1] = (char *)"--bug-report";
+    args[2] = (char *)flag;
+    args[3] = (char *)"--save-dir";
+    args[4] = save;
+    args[5] = NULL;
+    if (posix_spawn(&pid, "/proc/self/exe", NULL, NULL, args, environ) != 0) {
+        fprintf(stderr, "[CRASH] the report window could not start\n");
+        return FALSE;
+    }
+    fprintf(stderr, "[CRASH] report window started (process %d)\n", (int)pid);
+    if (!strcmp(flag, "--freeze"))
+        waitpid(pid, NULL, 0);
+    return FALSE;
+#else
     char exe[MAX_PATH], save[MAX_PATH], cmd[MAX_PATH * 2 + 64];
     STARTUPINFOA si;
     PROCESS_INFORMATION pi;
@@ -983,6 +1252,7 @@ static BOOL start_report_window(const char *flag, HANDLE *proc)
     CloseHandle(pi.hThread);
     *proc = pi.hProcess;
     return TRUE;
+#endif
 }
 
 /* Crash: this thread exists from the start and does nothing else, as the
@@ -1014,7 +1284,7 @@ static LONG WINAPI crash_filter(PEXCEPTION_POINTERS ep)
 
     if (!s_crash_go) {
         if (code != EXCEPTION_ACCESS_VIOLATION)
-            fprintf(stderr, "[CRASH] Exception 0x%08lX at RIP=0x%llX\n", code,
+            fprintf(stderr, "[CRASH] Exception 0x%08lX at RIP=0x%llX\n", (unsigned long)code,
                     (unsigned long long)ep->ContextRecord->Rip);
         return EXCEPTION_CONTINUE_SEARCH;
     }
@@ -1024,7 +1294,7 @@ static LONG WINAPI crash_filter(PEXCEPTION_POINTERS ep)
     }
     SetEvent(s_crash_go);
     if (code != EXCEPTION_ACCESS_VIOLATION) {
-        fprintf(stderr, "[CRASH] Exception 0x%08lX at RIP=0x%llX\n", code,
+        fprintf(stderr, "[CRASH] Exception 0x%08lX at RIP=0x%llX\n", (unsigned long)code,
                 (unsigned long long)ep->ContextRecord->Rip);
         print_guest_context((void *)ep->ContextRecord->Rip);
     }
@@ -1034,6 +1304,17 @@ static LONG WINAPI crash_filter(PEXCEPTION_POINTERS ep)
     TerminateProcess(GetCurrentProcess(), code);
     return EXCEPTION_CONTINUE_SEARCH;
 }
+
+#ifndef _WIN32
+static DWORD WINAPI crash_test_thread(LPVOID arg)
+{
+    Sleep((DWORD)(uintptr_t)arg * 1000);
+    fprintf(stderr, "[CRASH] RECOMP_CRASH_TEST: writing to address 0\n");
+    fflush(stderr);
+    *(volatile int *)(uintptr_t)0 = 1;
+    return 0;
+}
+#endif
 
 /* A player's run only: a script at a crash wants the old exit, and its log is
  * not in the folder a report reads. RECOMP_CRASH_OFFER=0 turns it off. */
@@ -1148,9 +1429,19 @@ static int edit_save_cmd(int argc, char **argv)
         char *slash;
         GetModuleFileNameA(NULL, game, MAX_PATH);
         slash = strrchr(game, '\\');
+#ifndef _WIN32
+        if (!slash)                     /* Linux: '/' and "/game", as above */
+            slash = strrchr(game, '/');
+#endif
         if (slash)
             *slash = '\0';
+#ifdef _WIN32
         strcat_s(game, MAX_PATH, "\\game");
+#else
+        if (conker_data_dir())          /* the AppImage (data_dir.h) */
+            snprintf(game, MAX_PATH, "%s", conker_data_dir());
+        strcat_s(game, MAX_PATH, "/game");
+#endif
     }
     sprintf_s(xbe, MAX_PATH, "%s\\default.xbe", game);
     if (!load_xbe(xbe, &data, &size)) {
@@ -1204,12 +1495,30 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         overlay_dump_settings(stdout);
         return 0;
     }
+    if (__argc == 2 && strcmp(__argv[1], "--dump-rows") == 0) {
+        extern void chords_apply(void);
+        extern void overlay_dump_rows(FILE *f);
+        settings_use_defaults(".");
+        chords_apply();
+        overlay_dump_rows(stdout);
+        return 0;
+    }
     if (__argc == 2 && strcmp(__argv[1], "--list-pads") == 0) {
         overlay_list_pads(stdout);
         return 0;
     }
     if (__argc == 2 && strcmp(__argv[1], "--pad-feed") == 0)
         return pad_feed_run();
+#ifndef _WIN32
+    /* Native Linux (N3.14, session 13): can DXVK use a graphics card here?
+     * One line for the launcher (src/gpu_check.c). */
+    if (__argc == 2 && strcmp(__argv[1], "--gpu-check") == 0)
+        return gpu_check_cli();
+    /* The game's own message boxes, each in a process of its own (an SDL
+     * box inside the running game broke its X connection). */
+    if (__argc >= 5 && strcmp(__argv[1], "--message-box") == 0)
+        return gpu_check_box_cli(__argc, __argv);
+#endif
     if (__argc >= 2 && strcmp(__argv[1], "--bug-report") == 0)
         return bug_report_cmd(__argc, __argv);
     if (__argc >= 2 && strcmp(__argv[1], "--edit-save") == 0)
@@ -1235,6 +1544,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     xbox_FramebufferWindowSetAppTitle(precompile_on()
                                       ? APP_TITLE L" - Precompiling Shaders"
                                       : APP_TITLE, settings_debug());
+#ifndef _WIN32
+    /* N3.14: when the GPU renderer does not start, say why (an old driver,
+     * no Vulkan, no graphics card) instead of drawing on the CPU in silence
+     * (src/gpu_check.c, on the window thread). */
+    xbox_FramebufferWindowOnGpuFail(gpu_check_on_fail);
+#endif
     sprintf_s(xbe_path, MAX_PATH, "%s\\default.xbe", s_game_dir);
     printf("Game dir: %s\n", s_game_dir);
     printf("Save dir: %s\n", s_save_dir);
@@ -1244,10 +1559,31 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* Load symbols up front rather than from inside the handler: at fault
      * time the process is already in a bad way, and SymInitialize
      * allocates. Failure is not fatal -- the handler prints no name. */
+#ifdef _WIN32
     SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME);
     SymInitialize(GetCurrentProcess(), NULL, TRUE);
+#else
+    {
+        /* The same for the crash line's frames (posix_crash_where):
+         * backtrace() loads libgcc's unwinder on its first call. */
+        void *f[2];
+        backtrace(f, 2);
+    }
+#endif
     AddVectoredExceptionHandler(1, veh_handler);
     crash_offer_init();
+#ifndef _WIN32
+    /* RECOMP_CRASH_TEST=<s> (native Linux, N3.11's check): a thread of its own
+     * writes to address 0 after s seconds, so the crash path and its report
+     * window can be seen without a real crash. */
+    if (getenv("RECOMP_CRASH_TEST") && atoi(getenv("RECOMP_CRASH_TEST")) > 0) {
+        HANDLE t = CreateThread(NULL, 0, crash_test_thread,
+                                (LPVOID)(uintptr_t)atoi(getenv("RECOMP_CRASH_TEST")),
+                                0, NULL);
+        if (t)
+            CloseHandle(t);
+    }
+#endif
 
     /* RECOMP_SAMPLE_PROFILE: which functions each thread spends its time in
      * (src/sample_profiler.c). */
@@ -1364,15 +1700,22 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
      * halves are useless apart: a trap with no model declines every access,
      * and a model nothing traps into never sees a register. The APU walks
      * Xbox physical RAM to find voice buffers, so it gets the guest RAM
-     * base. It lives in xemu_apu.dll next to the .exe (SPEC 9.5): without
-     * it the title's first sound register access would crash, so a missing
-     * or wrong DLL stops here with a message instead. */
+     * base. It lives in xemu_apu.dll next to the .exe (SPEC 9.5; Linux:
+     * libxemu_apu.so next to the program): without it the title's first
+     * sound register access would crash, so a missing or wrong DLL stops
+     * here with a message instead. */
     if (getenv("RECOMP_AC97_READY")) {
         g_apu_state = mcpx_apu_init_standalone((uint8_t *)xbox_GetMemoryBase());
         fprintf(stderr, "[BOOT] emulated APU %s\n",
                 g_apu_state ? "up" : "FAILED to initialise");
         if (!g_apu_state) {
-            MessageBoxW(NULL, L"The sound emulation (xemu_apu.dll) is missing "
+            MessageBoxW(NULL, L"The sound emulation ("
+#ifdef _WIN32
+                        L"xemu_apu.dll"
+#else
+                        L"libxemu_apu.so"
+#endif
+                        L") is missing "
                         L"from the game's folder or doesn't fit this version. "
                         L"Please install the game again from its zip.",
                         APP_TITLE, MB_OK | MB_ICONERROR);
@@ -1399,6 +1742,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     decensor_init(s_save_dir);
     voice_pitch_init(s_save_dir);   /* to-dos 212, 216: Conker the Mouse / Bear */
     speaker_test_init(s_game_dir);  /* to-do 231: the cash register's wave bank */
+    /* To-do 320 (src/first_setup.c): whether the first-time setup runs at this
+     * start and whether the player is returning (saves\ counted before any). */
+    first_setup_init(s_save_dir);
     /* Save folders named after their saves (src/save_names.c); after the
      * decensor redirect, which it passes other paths on to. */
     save_names_init(s_save_dir);
@@ -1548,17 +1894,23 @@ static const char *const s_xbe_sha1[] = {
 
 static BOOL xbe_supported(const void *xbe, size_t size, int quiet)
 {
+#ifdef _WIN32
     BCRYPT_ALG_HANDLE alg;
+#endif
     UCHAR digest[20];
     char hex[41];
     int i;
 
+#ifdef _WIN32
     if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA1_ALGORITHM, NULL, 0))
         return TRUE;                    /* can't tell: let it run */
     i = BCryptHash(alg, NULL, 0, (PUCHAR)xbe, (ULONG)size, digest, 20);
     BCryptCloseAlgorithmProvider(alg, 0);
     if (i)
         return TRUE;
+#else
+    compat_sha1(xbe, size, digest);
+#endif
     for (i = 0; i < 20; i++)
         sprintf_s(hex + i * 2, 3, "%02X", digest[i]);
     if (!quiet)
@@ -1609,6 +1961,11 @@ static BOOL load_xbe(const char *path, void **out_data, size_t *out_size)
 /* Console entry point (for debugging -- lets you see printf output) */
 int main(int argc, char **argv)
 {
+#ifndef _WIN32
+    /* MSVC's CRT fills these; the switches below WinMain read them. */
+    __argc = argc;
+    __argv = argv;
+#endif
     (void)argc;
     (void)argv;
     return WinMain(GetModuleHandle(NULL), NULL, GetCommandLineA(), SW_SHOW);

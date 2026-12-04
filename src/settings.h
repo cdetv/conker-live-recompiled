@@ -27,6 +27,10 @@ const char *settings_save_dir(void);
  * the next start. NULL for an unknown key. */
 const char *settings_get(const char *key);
 const char *settings_started(const char *key);
+/* The value now counts as the one the game started with (a start-only key
+ * set while the first-time setup holds the boot takes effect at this start,
+ * so F2 has no "applies when started again" note for it; to-do 320). */
+void settings_mark_started(const char *key);
 
 /* The value a new file gets: what "back to the default" sets. */
 const char *settings_default(const char *key);
@@ -81,6 +85,14 @@ int settings_first_start_preset(char *why, size_t n);
 /* --debug on the command line: debug-only choices are shown. */
 void settings_set_debug(int on);
 int settings_debug(void);
+/* 1: settings_debug() says 0 on the calling thread until 0 again (F2's rows
+ * for the game-style pages leave the --debug ones out). */
+void settings_hide_debug(int on);
+/* The new menus (to-dos 320-322, 243; docs/menus-1.0.0.md): their rows and pages
+ * ask this, which (unlike settings_debug) the game pages' rows don't hide. Built
+ * behind --debug; 1 for everyone since 0.9.0 (the release switch, user 2026-12-03).
+ * Kept as the one switch should they ever need hiding again. */
+int settings_preview(void);
 
 /* Key binds (the console's bind, to-do 157): settings.ini's [binds] section,
  * "<key> = <command>". Executor thread for the writes. */

@@ -321,7 +321,7 @@ static void write_result(const char *result, unsigned deleted)
         fprintf(f, "deleted = %u\n", deleted);
     /* The first run's start: a continued run keeps it, so its clean-up
      * spares what the earlier runs used. */
-    fprintf(f, "started = %llu\n", s_started);
+    fprintf(f, "started = %llu\n", (unsigned long long)s_started);
     if (r.stage == PRECOMPILE_LEVELS)
         fprintf(f, "resume = levels\nresume_map = %d\nresume_levels = %d\n",
                 r.map, r.levels);
@@ -428,7 +428,8 @@ void precompile_poll(void)
             }
             st.stage = mode == 2 ? PRECOMPILE_LEVELS : PRECOMPILE_CHAPTERS;
             fprintf(stderr, "[PRECOMPILE] t=%llu s: %s pass%s\n",
-                    (t - s_t0) / 1000u, mode == 2 ? "map" : "chapter",
+                    (unsigned long long)((t - s_t0) / 1000u),
+                    mode == 2 ? "map" : "chapter",
                     s_resume.stage ? " (continued)" : "");
         }
         break;
@@ -437,7 +438,8 @@ void precompile_poll(void)
         if (mode == 3 && st.stage == PRECOMPILE_LEVELS) {
             st.stage = PRECOMPILE_CHAPTERS;
             fprintf(stderr, "[PRECOMPILE] t=%llu s: chapter pass (%d levels"
-                    " done)\n", (t - s_t0) / 1000u, st.levels);
+                    " done)\n", (unsigned long long)((t - s_t0) / 1000u),
+                    st.levels);
         }
         if (mode >= 4 || mode == 1 || mode == 0
             || MEM32(SOAK_LOOPS) != loops) {
@@ -448,7 +450,8 @@ void precompile_poll(void)
             st.skipping = 0;
             finish_t = t;
             fprintf(stderr, "[PRECOMPILE] t=%llu s: passes done, %u "
-                    "compiled\n", (t - s_t0) / 1000u, made);
+                    "compiled\n", (unsigned long long)((t - s_t0) / 1000u),
+                    made);
             break;
         }
         if (mode == 2 && MEM8(SOAK_MAP) != last_map) {
@@ -460,7 +463,7 @@ void precompile_poll(void)
         if (mode == 3 && MEM8(SOAK_CHAPTER) < CHAPTERS_TOTAL) {
             if (st.chapter != MEM8(SOAK_CHAPTER) + 1)
                 fprintf(stderr, "[PRECOMPILE] t=%llu s: chapter %d of %d (%d"
-                        " parts)\n", (t - s_t0) / 1000u,
+                        " parts)\n", (unsigned long long)((t - s_t0) / 1000u),
                         MEM8(SOAK_CHAPTER) + 1, CHAPTERS_TOTAL,
                         MEM8(SOAK_TASKS));
             st.chapter = MEM8(SOAK_CHAPTER) + 1;
@@ -476,7 +479,8 @@ void precompile_poll(void)
                               && MEM8(SOAK_TASK) < s_resume.task;
                 if (was && !st.skipping)
                     fprintf(stderr, "[PRECOMPILE] t=%llu s: caught up at "
-                            "chapter %d, task %d\n", (t - s_t0) / 1000u,
+                            "chapter %d, task %d\n",
+                            (unsigned long long)((t - s_t0) / 1000u),
                             MEM8(SOAK_CHAPTER) + 1, MEM8(SOAK_TASK) + 1);
             }
         }

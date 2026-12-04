@@ -932,9 +932,20 @@ static FILE *open_utf8(const char *path, const wchar_t *mode)
 #define TELL64(f)  _ftelli64(f)
 #define SEEK64     _fseeki64
 #else
+/* The callers build paths with '\\' (shared with Windows): '/' here. */
+static const char *posix_path(const char *in, char *out, size_t n)
+{
+    snprintf(out, n, "%s", in);
+    for (char *p = out; *p; p++)
+        if (*p == '\\')
+            *p = '/';
+    return out;
+}
+
 static FILE *open_utf8(const char *path, const char *mode)
 {
-    return fopen(path, mode);
+    char p[1024];
+    return fopen(posix_path(path, p, sizeof p), mode);
 }
 #define TELL64(f)  ftello(f)
 #define SEEK64     fseeko
@@ -1020,7 +1031,9 @@ int caff_make_parent_dirs(const char *path)
                 || (!CreateDirectoryW(w, NULL) && GetLastError() != ERROR_ALREADY_EXISTS))
                 return CAFF_E_OPEN;
 #else
-            if (mkdir(buf, 0777) && errno != EEXIST)
+            char p[1024];
+
+            if (mkdir(posix_path(buf, p, sizeof p), 0777) && errno != EEXIST)
                 return CAFF_E_OPEN;
 #endif
         }
@@ -1055,7 +1068,9 @@ int caff_write_file(const char *path, const void *data, size_t n)
           && MultiByteToWideChar(CP_UTF8, 0, path, -1, wp, 1024)
           && MoveFileExW(wt, wp, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
 #else
-        ok = rename(tmp, path) == 0;
+        char a[1024], b[1024];
+
+        ok = rename(posix_path(tmp, a, sizeof a), posix_path(path, b, sizeof b)) == 0;
 #endif
     }
     if (!ok) {
@@ -1065,7 +1080,9 @@ int caff_write_file(const char *path, const void *data, size_t n)
         if (MultiByteToWideChar(CP_UTF8, 0, tmp, -1, wt, 1024))
             DeleteFileW(wt);
 #else
-        remove(tmp);
+        char a[1024];
+
+        remove(posix_path(tmp, a, sizeof a));
 #endif
         return CAFF_E_OPEN;
     }
@@ -1158,7 +1175,7 @@ static void list_dir(Lister *s, const char *root, const char *rel, int depth)
     if (depth > 16)
         return;
     snprintf(dir, sizeof dir, rel[0] ? "%s/%s" : "%s", root, rel);
-    for (char *p = dir + strlen(root); *p; p++)
+    for (char *p = dir; *p; p++)
         if (*p == '\\')
             *p = '/';
     if (!(d = opendir(dir)))

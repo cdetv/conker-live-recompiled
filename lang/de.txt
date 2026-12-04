@@ -3,6 +3,110 @@
 # Draft 2026-11-18: machine translation, using the game's own words where it has them. Corrections by native speakers are welcome (GitHub).
 # Launcher lines (the sections "## launcher/..."): draft 2026-11-26, the same way; a line the game also uses is shared.
 
+## advanced_menu.cpp
+en: Display
+de: Anzeige
+
+en: Graphics
+de: Grafik
+
+en: Sound
+de: Sound
+
+en: Fixes
+de: Korrekturen
+
+en: Extras
+de: Extras
+
+en: Screen
+de: Bildschirm
+
+en: User Interface
+de: Benutzeroberfläche
+
+en: Unload Reloaded
+de: Unload Reloaded
+
+## advanced_menu_word16
+en: Advanced
+de: Erweitert
+
+## boss_rush.c
+en: Easy
+de: Leicht
+
+en: Medium
+de: Mittel
+
+en: Hard
+de: Schwer
+
+en: One Shot
+de: Ein Treffer
+
+## board_view
+en: Leaderboard
+de: Bestenliste
+
+en: No times yet: beat all eight bosses on %s.
+de: Noch keine Zeiten: Besiege alle acht Bosse auf %s.
+
+en: Cutscenes
+de: Zwischensequenzen
+
+## rush_page
+en: Off: every scene in the rush is skipped and the next boss follows at once. On: they play (skippable).
+de: Aus: Jede Zwischensequenz im Boss-Rush wird übersprungen, der nächste Boss folgt sofort. Ein: Sie laufen (überspringbar).
+
+en: The eight bosses back to back, Conker's health carried over. A death ends the rush; nothing is saved.
+de: Die acht Bosse nacheinander, Conkers Gesundheit wird mitgenommen. Ein Tod beendet den Boss-Rush; nichts wird gespeichert.
+
+en: The name the leaderboard puts with your time.
+de: Der Name, der in der Bestenliste bei deiner Zeit steht.
+
+en: The best times of rushes that beat all eight bosses, a list for each difficulty.
+de: Die besten Zeiten der Boss-Rushs, in denen alle acht Bosse besiegt wurden, eine Liste pro Schwierigkeit.
+
+en: Chocolate you pick up comes back after a while, everywhere.
+de: Aufgesammelte Schokolade kommt überall nach einer Weile zurück.
+
+en: Chocolate you pick up doesn't come back.
+de: Aufgesammelte Schokolade kommt nicht zurück.
+
+en: No chocolate anywhere.
+de: Nirgends Schokolade.
+
+en: No chocolate, and one hit ends the rush.
+de: Keine Schokolade, und ein Treffer beendet den Boss-Rush.
+
+en: Your name
+de: Dein Name
+
+en: Boss Rush
+de: Boss-Rush
+
+en: Conker died at boss %d of 8: the rush is over.
+de: Conker ist bei Boss %d von 8 gestorben: Der Boss-Rush ist vorbei.
+
+en: Bosses %d to 8 beaten!
+de: Bosse %d bis 8 besiegt!
+
+en: All eight bosses beaten in %s: number %d on %s!
+de: Alle acht Bosse in %s besiegt: Platz %d auf %s!
+
+en: All eight bosses beaten in %s!
+de: Alle acht Bosse in %s besiegt!
+
+en: Name
+de: Name
+
+en: Difficulty
+de: Schwierigkeit
+
+en: Start
+de: Starten
+
 ## chords.c
 en: D-pad Up
 de: Steuerkreuz oben
@@ -416,9 +520,90 @@ de: Foto-Einstellungen
 en: Cutscene blur on / off
 de: Zwischensequenz-Unschärfe ein / aus
 
-## draw_back
+## page_question
+en: Yeah, alright
+de: Na gut
+
+en: Bug off
+de: Hau ab
+
+en: Take a second to configure\nyour game, won't ya?
+de: Nimm dir kurz Zeit und richte\ndein Spiel ein, ja?
+
+en: Welcome back
+de: Willkommen zurück
+
+en: You can run this setup again any time: tick Set Up Wizard in the launcher's Settings tab
+de: Du kannst diese Einrichtung jederzeit wiederholen: Hake im Launcher unter Einstellungen den Einrichtungsassistenten an
+
+## game_page_closed
+en: Water
+de: Wasser
+
+## demo_page
+en: Options
+de: Optionen
+
+## opt_reason
+en: Needs HDR turned on in Windows
+de: Braucht in Windows eingeschaltetes HDR
+
+en: Needs the decensor patch in a "decensor" folder next to the game (or paths.decensor_dir in settings.ini)
+de: Braucht den Decensor-Patch in einem Ordner "decensor" neben dem Spiel (oder paths.decensor_dir in settings.ini)
+
+en: Needs the milk glass, made from your game files at the start
+de: Braucht das Milchglas, das beim Start aus deinen Spieldateien gemacht wird
+
+en: Needs %s: %s
+de: Braucht %s: %s
+
+en: Needs %s on
+de: Braucht %s an
+
+## gp_keyboard
+en: abc
+de: abc
+
+en: Shift
+de: Umschalt
+
+en: Space
+de: Leertaste
+
+en: Delete
+de: Löschen
+
+en: Done
+de: Fertig
+
+en: Type
+de: Tippen
+
 en: Back
 de: Zurück
+
+## gpu_check_on_fail
+en: Your graphics driver is too old for this version of the game (%s), so it draws on the processor, far too slowly to play.\n\nUpdate the driver (Mesa 24.3 or newer for AMD, Mesa 25.1 for Intel, NVIDIA 575 or newer), or play the Windows version through Proton.
+de: Dein Grafiktreiber ist für diese Version des Spiels zu alt (%s), daher zeichnet es auf dem Prozessor, viel zu langsam zum Spielen.\n\nAktualisiere den Treiber (Mesa 24.3 oder neuer für AMD, Mesa 25.1 für Intel, NVIDIA 575 oder neuer) oder spiele die Windows-Version über Proton.
+
+en: No Vulkan graphics driver was found, so the game draws on the processor, far too slowly to play.\n\nInstall your graphics card's Vulkan driver (Mesa's, or NVIDIA's own), or play the Windows version through Proton.
+de: Es wurde kein Vulkan-Grafiktreiber gefunden, daher zeichnet das Spiel auf dem Prozessor, viel zu langsam zum Spielen.\n\nInstalliere den Vulkan-Treiber deiner Grafikkarte (den von Mesa oder NVIDIAs eigenen) oder spiele die Windows-Version über Proton.
+
+en: Vulkan found no graphics card, so the game draws on the processor, far too slowly to play.\n\nCheck that your graphics card's Vulkan driver is installed, or play the Windows version through Proton.
+de: Vulkan hat keine Grafikkarte gefunden, daher zeichnet das Spiel auf dem Prozessor, viel zu langsam zum Spielen.\n\nPrüfe, ob der Vulkan-Treiber deiner Grafikkarte installiert ist, oder spiele die Windows-Version über Proton.
+
+en: The graphics card (%s) could not be used, so the game draws on the processor, far too slowly to play.\n\nThe game's log (in the userdata/logs folder) says why.
+de: Die Grafikkarte (%s) konnte nicht verwendet werden, daher zeichnet das Spiel auf dem Prozessor, viel zu langsam zum Spielen.\n\nDas Protokoll des Spiels (im Ordner userdata/logs) nennt den Grund.
+
+en: Continue
+de: Weiter
+
+## menu_layout_title
+en: Exit
+de: Beenden
+
+en: Play
+de: Spielen
 
 ## lim_window
 en: a lower frame rate helps most; a lower resolution a little
@@ -458,6 +643,118 @@ de: gilt nach einem Neustart des Spiels
 ## save
 en: Could not save %s = %s (see the log)
 de: %s = %s konnte nicht gespeichert werden (siehe Log)
+
+## info
+en: How the game is shown: in a window, borderless (instant Alt+Tab) or exclusive full screen at the monitor's own size and refresh rate
+de: Wie das Spiel angezeigt wird: im Fenster, randlos (Alt+Tab sofort) oder exklusiver Vollbildmodus mit Auflösung und Bildwiederholrate des Monitors
+
+en: The size the game is drawn at. A wide size gives a widescreen picture. 640x480 is the original Xbox size; Auto follows your monitor (at most 1440p)
+de: Die Größe, in der das Spiel gezeichnet wird. Ein breites Format ergibt ein Breitbild. 640x480 ist das Original der Xbox; Auto folgt dem Monitor (max. 1440p)
+
+en: Frames per second the game runs at. 30 fps is the original; higher is smoother. The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
+de: Bilder pro Sekunde des Spiels. 30 fps ist das Original, mehr läuft flüssiger. Die Spielgeschwindigkeit bleibt gleich. Mit VSync nie über der Bildwiederholrate des Monitors
+
+en: On: no tearing. Off: the lowest delay, but the picture can tear. G-Sync / FreeSync: for a monitor with it turned on, in full screen
+de: An: kein Tearing. Aus: geringste Verzögerung, aber das Bild kann reißen. G-Sync / FreeSync: für einen Monitor mit aktivierter Funktion, im Vollbild
+
+en: With HDR on: how bright white is, for the HUD, text, menus and the ordinary parts of the picture. Default: the same as Windows' SDR content brightness
+de: Bei aktivem HDR: wie hell Weiß ist, für HUD, Text, Menüs und die normalen Bildteile. Standard: wie die SDR-Helligkeit in Windows
+
+en: With HDR on: the most the highlights may reach, in nits. Default: what the monitor says it can show
+de: Bei aktivem HDR: der Höchstwert der Lichter in Nits. Standard: was der Monitor laut eigener Angabe darstellen kann
+
+en: With HDR on: how far the brightest parts of the 3D picture are pushed above white towards the peak. 0 % looks like SDR
+de: Bei aktivem HDR: wie weit die hellsten Teile des 3D-Bildes über Weiß Richtung Spitzenwert gehoben werden. 0 % sieht aus wie SDR
+
+en: On a wide picture with HUD Shape at 4:3: where the HUD pieces at the sides go. 100 % is the screen's edges, 0 % the 4:3 area in the middle
+de: Bei breitem Bild und HUD-Form 4:3: wohin die seitlichen HUD-Teile kommen. 100 % ist der Bildschirmrand, 0 % der 4:3-Bereich in der Mitte
+
+en: Language of the game's text, menus and subtitles. Voices stay English. Applies when the game is started again
+de: Sprache von Text, Menüs und Untertiteln des Spiels. Die Stimmen bleiben englisch. Gilt beim nächsten Start des Spiels
+
+en: Draws the game bigger or smaller than the render resolution. Above 1x is smoother and sharper but slower; below 1x is faster but softer
+de: Zeichnet das Spiel größer oder kleiner als die Render-Auflösung. Über 1x: glatter und schärfer, aber langsamer; unter 1x: schneller, aber weicher
+
+en: How a render scale below 1x is stretched to fit the screen. Bilinear is plain and soft; AMD FSR 1 keeps edges sharper
+de: Wie eine Render-Skalierung unter 1x auf die Bildschirmgröße gedehnt wird. Bilinear ist schlicht und weich, AMD FSR 1 hält Kanten schärfer
+
+en: Smooths jagged edges. Off is the original. FXAA is quick but slightly softens the picture; SMAA smooths more cleanly and keeps text and textures sharper
+de: Glättet gezackte Kanten. Aus ist das Original. FXAA ist schnell, macht das Bild aber etwas weich; SMAA glättet sauberer und hält Text und Texturen schärfer
+
+en: Sharpens the picture (AMD FidelityFX CAS). 0 % is off; higher is crisper
+de: Schärft das Bild (AMD FidelityFX CAS). 0 % ist aus; höher wird das Bild kontrastreicher
+
+en: How textures far away or at an angle are drawn. Original is as on the Xbox: steady but soft. Anisotropic keeps them sharp at low angles; higher is sharper
+de: Wie ferne oder schräge Texturen gezeichnet werden. Original wie auf der Xbox: ruhig, aber weich. Anisotrop hält sie auch in flachen Winkeln scharf; höher ist schärfer
+
+en: With Ambient Particles on: how many extra ambient particles are added around the camera. 0 % is only the game's own; fewer the further away
+de: Bei aktivierten Umgebungspartikeln: wie viele zusätzliche Partikel um die Kamera hinzukommen. 0 % sind nur die des Spiels; weiter weg weniger
+
+en: How sharp the characters' shadows are. Original is the game's soft, blocky shadow; higher is sharper but uses more video memory and GPU time
+de: Wie scharf die Schatten der Figuren sind. Original ist der weiche, blockige Schatten des Spiels; höher ist schärfer, braucht aber mehr Grafikspeicher und GPU-Zeit
+
+en: How soft the characters' shadow edges are. 0 % is as sharp as the Shadows setting draws them; 100 % is softest. No effect at Original
+de: Wie weich die Schattenränder der Figuren sind. 0 % ist so scharf, wie die Einstellung Schatten sie zeichnet; 100 % ist am weichsten. Bei Original ohne Wirkung
+
+en: How dark ambient occlusion makes creases and corners. Higher is darker
+de: Wie dunkel die Umgebungsverdeckung Ritzen und Ecken macht. Höher ist dunkler
+
+en: How far round a corner ambient occlusion reaches, in world units (Conker is about 90 tall). Higher darkens a wider area
+de: Wie weit die Umgebungsverdeckung um eine Ecke reicht, in Welteinheiten (Conker ist etwa 90 hoch). Höher dunkelt einen breiteren Bereich ab
+
+en: The picture's brightness curve. 1.00 is the original; higher lifts the dark and middle tones, lower darkens them
+de: Die Helligkeitskurve des Bildes. 1,00 ist das Original; höher hebt dunkle und mittlere Töne an, niedriger dunkelt sie ab
+
+en: The difference between light and dark in the picture. 1.00 is the original; higher is stronger, lower is flatter
+de: Der Unterschied zwischen Hell und Dunkel im Bild. 1,00 ist das Original; höher ist stärker, niedriger flacher
+
+en: How strong the colours are. 1.00 is the original; 0 is black and white, 2.00 is twice as colourful
+de: Wie kräftig die Farben sind. 1,00 ist das Original; 0 ist Schwarzweiß, 2,00 doppelt so farbig
+
+en: Plus lifts the blacks towards grey (more detail in the shadows); minus makes them deeper. 0 % is the original
+de: Plus hebt Schwarz Richtung Grau an (mehr Details in den Schatten); Minus macht es tiefer. 0 % ist das Original
+
+en: The game's own glow: halos round lamps, glowing text and the soft haze in some levels. 100 % is the original; 0 % is off
+de: Das eigene Glühen des Spiels: Lichthöfe um Lampen, leuchtender Text und der weiche Dunst in manchen Levels. 100 % ist das Original; 0 % ist aus
+
+en: How long the smear of motion blur is. Higher is a longer blur. Needs Motion blur on
+de: Wie lang die Wischspur der Bewegungsunschärfe ist. Höher ist länger. Braucht aktivierte Bewegungsunschärfe
+
+en: The out-of-focus background or foreground in cutscenes. Updated is the original look, smooth at any resolution; Cinematic is stronger; Original is blocky at high resolutions
+de: Die unscharfe Tiefenunschärfe in Zwischensequenzen. Aktualisiert ist der Originallook, glatt bei jeder Auflösung; Filmisch ist stärker; Original wirkt bei hohen Auflösungen blockig
+
+en: An old TV look. Scanlines draws dark lines between the game's 480 lines; CRT adds a slightly curved screen and a soft glow. Needs a tall picture (960+ pixels)
+de: Ein Look wie beim alten Fernseher. Scanlines zeichnet dunkle Linien zwischen die 480 Zeilen des Spiels; CRT fügt einen leicht gewölbten Schirm und sanftes Glühen hinzu. Braucht ein hohes Bild (ab 960 Pixel)
+
+en: How strong the CRT / scanlines look is. Higher is a stronger effect. Needs CRT / scanlines on
+de: Wie stark der CRT- / Scanline-Look ist. Höher ist ein stärkerer Effekt. Braucht aktiviertes CRT / Scanlines
+
+en: The volume of all sound, movies included. 0 % is silent
+de: Die Lautstärke aller Töne, Filme eingeschlossen. 0 % ist stumm
+
+en: The volume of the music
+de: Die Lautstärke der Musik
+
+en: The volume of the sound effects
+de: Die Lautstärke der Soundeffekte
+
+en: The volume of speech, in cutscenes and in the game
+de: Die Lautstärke der Sprache, in Zwischensequenzen und im Spiel
+
+en: The volume of ambience (wind, birds, water) and the menu sounds
+de: Die Lautstärke der Umgebungsgeräusche (Wind, Vögel, Wasser) und der Menütöne
+
+en: The volume of everything heard in a cutscene (speech, music, effects). 100 % is the original; above is louder, 0 % is silent
+de: Die Lautstärke von allem, was in einer Zwischensequenz zu hören ist (Sprache, Musik, Effekte). 100 % ist das Original; mehr ist lauter, 0 % ist stumm
+
+en: How strong the room reverb is. 100 % is the presets as the game has them; lower is less echo
+de: Wie stark der Raumhall ist. 100 % sind die Voreinstellungen des Spiels; niedriger bedeutet weniger Echo
+
+en: While the game is paused with P or in photo mode, the sound stops too and carries on where it stopped. Off = the sound keeps playing
+de: Wenn das Spiel mit P oder im Fotomodus pausiert ist, hält auch der Ton an und läuft danach weiter. Aus = der Ton spielt weiter
+
+en: How much of the world the camera shows, in degrees from the top of the picture to the bottom. 50 is the original; higher is wider
+de: Wie viel von der Welt die Kamera zeigt, in Grad von der Bildoberkante zur Unterkante. 50 ist das Original; höher ist weiter
 
 ## apply_resolution
 en: Could not work out a size for %s
@@ -530,9 +827,6 @@ de: 30 fps (original)
 en: Same as Text language
 de: Wie Textsprache
 
-en: Screen
-de: Bildschirm
-
 en: Display mode
 de: Anzeigemodus
 
@@ -557,6 +851,12 @@ de: Aus
 en: On (HDR10)
 de: Ein (HDR10)
 
+en: HDR10: the brightest parts of the 3D picture (sun, lamps, gunfire, glints) shine brighter than white, while the HUD, text and menus stay at the paper white. Needs HDR on for the monitor in the desktop's display settings
+de: HDR10: Die hellsten Stellen des 3D-Bilds (Sonne, Lampen, Mündungsfeuer, Glanzlichter) leuchten heller als Weiß, während HUD, Texte und Menüs beim Papierweiß bleiben. Braucht HDR für den Monitor in den Anzeigeeinstellungen des Desktops
+
+en: HDR is off for this screen: turn it on in the desktop's display settings to use it
+de: HDR ist für diesen Bildschirm aus: Schalte es in den Anzeigeeinstellungen des Desktops ein, um es zu nutzen
+
 en: HDR10: the brightest parts of the 3D picture (sun, lamps, gunfire, glints) shine brighter than white, while the HUD, text and menus stay at the paper white. Needs Windows HDR on for the monitor
 de: HDR10: Die hellsten Stellen des 3D-Bilds (Sonne, Lampen, Mündungsfeuer, Glanzlichter) leuchten heller als Weiß, während HUD, Texte und Menüs beim Papierweiß bleiben. Braucht Windows-HDR für den Monitor
 
@@ -565,6 +865,12 @@ de: Windows-HDR ist für diesen Bildschirm aus: Schalte "HDR verwenden" in den A
 
 en: Paper White
 de: Papierweiß
+
+en: Back to the default (the desktop's SDR brightness)
+de: Zurück zum Standard (die SDR-Helligkeit des Desktops)
+
+en: %.0f nits (desktop)
+de: %.0f Nits (Desktop)
 
 en: Back to the default (the same as Windows' SDR content brightness)
 de: Zurück zum Standard (wie die SDR-Inhaltshelligkeit von Windows)
@@ -673,6 +979,9 @@ de: Menüsprache
 
 en: The language of this port's own menus: F2, F3, photo mode and the F1 line (the game's own menus follow Text language)
 de: Sprache der eigenen Menüs dieses Ports: F2, F3, Fotomodus und die F1-Zeile (die Menüs des Spiels folgen der Textsprache)
+
+en: No Japanese font found on this PC: shown in English
+de: Keine japanische Schriftart auf diesem PC gefunden: Anzeige auf Englisch
 
 en: No Japanese font found in Windows: shown in English
 de: Keine japanische Schriftart in Windows gefunden: Anzeige auf Englisch
@@ -946,9 +1255,6 @@ de: Macht das Bild bei schnellen Kameradrehungen unscharf, wie es eine Filmkamer
 en: Motion blur strength
 de: Stärke der Bewegungsunschärfe
 
-en: Water
-de: Wasser
-
 en: Clear (the bed shows where it is shallow)
 de: Klar (der Grund ist sichtbar, wo es flach ist)
 
@@ -1094,6 +1400,9 @@ de: 5.1-Surround nutzt immer Full DSP
 en: Output
 de: Ausgabe
 
+en: Stereo: speakers. Headphones: 3D sounds straight to each ear (Full DSP without its speaker crosstalk). 5.1 surround: six speakers; from the next start. Mono: both sides the same, for hearing on one side or one speaker
+de: Stereo: Lautsprecher. Kopfhörer: 3D-Klänge direkt an jedes Ohr (Full DSP ohne sein Lautsprecher-Übersprechen). 5.1-Surround: sechs Lautsprecher; ab dem nächsten Start. Mono: beide Seiten gleich, für Hören auf einer Seite oder einen Lautsprecher
+
 en: Stereo: speakers. Headphones: 3D sounds straight to each ear (Full DSP without its speaker crosstalk). 5.1 surround: six speakers, or Windows Sonic / Dolby Atmos for Headphones; from the next start. Mono: both sides the same, for hearing on one side or one speaker
 de: Stereo: Lautsprecher. Kopfhörer: 3D-Klänge direkt an jedes Ohr (Full DSP ohne sein Lautsprecher-Übersprechen). 5.1-Surround: sechs Lautsprecher oder Windows Sonic / Dolby Atmos for Headphones; ab dem nächsten Start. Mono: beide Seiten gleich, für Hören auf einer Seite oder einen Lautsprecher
 
@@ -1188,9 +1497,6 @@ de: Schulterperspektive
 en: The camera zoom button (right stick click, V) switches between the normal camera and over the shoulder, with nothing out or the bat / frying pan out; drawing them never changes the view. Over the shoulder with nothing out the camera stays behind Conker and the right stick or mouse turn him. The Unlocked Camera's reset on that button is off
 de: Die Kamera-Zoom-Taste (rechter Stick gedrückt, V) wechselt zwischen der normalen Kamera und der Schulteransicht, ohne Waffe oder mit Schläger / Bratpfanne in der Hand; das Ziehen ändert die Ansicht nie. In der Schulteransicht ohne Waffe bleibt die Kamera hinter Conker, und rechter Stick oder Maus drehen ihn. Das Zurücksetzen der Entsperrten Kamera auf dieser Taste ist aus
 
-en: Cutscenes
-de: Zwischensequenzen
-
 en: Skippable Cutscenes
 de: Überspringbare Zwischensequenzen
 
@@ -1269,9 +1575,6 @@ de: Unzensierter Text
 en: Subtitles and other text without the censoring (decensor patch). Changes from the next level that loads
 de: Untertitel und anderer Text ohne Zensur (Decensor-Patch). Gilt ab dem nächsten geladenen Level
 
-en: Needs the decensor patch in a "decensor" folder next to the game (or paths.decensor_dir in settings.ini)
-de: Braucht den Decensor-Patch in einem Ordner "decensor" neben dem Spiel (oder paths.decensor_dir in settings.ini)
-
 en: Above 30 fps tails, ragdolls and cloth move at the original speed (off: faster, 4x as fast at 120)
 de: Über 30 fps bewegen sich Schwänze, Ragdolls und Stoff mit der Originalgeschwindigkeit (aus: schneller, bei 120 viermal so schnell)
 
@@ -1307,9 +1610,6 @@ de: Bratpfanne
 en: Normal
 de: Normal
 
-en: Easy
-de: Leicht
-
 en: Options that change the game itself. All off by default, as the original; nothing here is kept in your saves
 de: Optionen, die das Spiel selbst verändern. Standardmäßig alle aus, wie im Original; nichts hiervon wird in deinen Spielständen gespeichert
 
@@ -1318,6 +1618,18 @@ de: Kneipentour
 
 en: Walk drunk Conker round the pub instead of the menu's boards: each board's page opens at its door or spot (the closet, the Xbox Live stairs, the toilet, the hall, the fireplace and the window). From the next start
 de: Statt der Menütafeln läuft der betrunkene Conker durch die Kneipe: Die Seite jeder Tafel öffnet sich an ihrer Tür oder Stelle (die Kammer, die Xbox-Live-Treppe, die Toilette, der Flur, der Kamin und das Fenster). Ab dem nächsten Start
+
+en: Original
+de: Original
+
+en: Updated
+de: Aktualisiert
+
+en: Menu Layout
+de: Menü-Layout
+
+en: Original: the game's main menu. Updated: Game 1 becomes Exit, Game 2 the Boss Rush (once a save has reached the end of the story) and Game 3 Play, a list of all your saves
+de: Original: das Hauptmenü des Spiels. Aktualisiert: Spiel 1 wird zu Beenden, Spiel 2 zum Boss-Rush (sobald ein Spielstand das Ende der Geschichte erreicht hat) und Spiel 3 zu Spielen, einer Liste all deiner Spielstände
 
 en: Melee
 de: Nahkampf
@@ -1346,11 +1658,8 @@ de: Schnelles Waffenziehen
 en: Every weapon comes out and goes away 2.5 times as fast (the bat is in hand in about half a second instead of over a second)
 de: Jede Waffe wird 2,5-mal so schnell gezogen und weggesteckt (der Schläger ist nach etwa einer halben Sekunde statt nach über einer Sekunde in der Hand)
 
-en: Unload Reloaded
-de: Unload Reloaded
-
-en: All of it at once: Weapon Frying Pan with Update Cutscene, and Milk Fix, No Key Goblings and Free Swing on. Untick to put them back to the original
-de: Alles auf einmal: Waffe Bratpfanne mit Zwischensequenz anpassen, dazu Milch-Korrektur, Keine Schlüssel-Goblings und Freier Schlag an. Abwählen setzt sie auf das Original zurück
+en: All of it at once: Weapon Frying Pan with Update Cutscene, and Milk Fix, No Key Goblings, No Slingshot Crosshair and Free Swing on. Untick to put them back to the original
+de: Alles auf einmal: Waffe Bratpfanne mit Zwischensequenz anpassen, dazu Milch-Korrektur, Keine Schlüssel-Goblings, Kein Schleuder-Fadenkreuz und Freier Schlag an. Abwählen setzt sie auf das Original zurück
 
 en: Weapon
 de: Waffe
@@ -1364,8 +1673,8 @@ de: Die Bratpfanne wird beim Start aus deinen Spieldateien erstellt; sie wurde n
 en: Update Cutscene
 de: Zwischensequenz anpassen
 
-en: The training's weapon scenes match the weapon. Bat: no frying-pan line in the weapon rack scene, and the gargoyle scene starts at the uppercut. Frying Pan: the gargoyle scene goes from his first line straight to the uppercut. From the next cutscene
-de: Die Waffenszenen im Training passen zur Waffe. Schläger: kein Bratpfannen-Satz in der Waffenständer-Szene, und die Gargoyle-Szene beginnt beim Aufwärtshaken. Bratpfanne: Die Gargoyle-Szene springt von seinem ersten Satz direkt zum Aufwärtshaken. Ab der nächsten Zwischensequenz
+en: The cutscenes match the weapon. Bat: no frying-pan line in the weapon rack scene, and the gargoyle scene starts at the uppercut. Frying Pan: the gargoyle scene goes from his first line straight to the uppercut, and Gregg no longer mentions the baseball bat when he hands over the shotgun. From the next cutscene
+de: Die Zwischensequenzen passen zur Waffe. Schläger: kein Bratpfannen-Satz in der Waffenständer-Szene, und die Gargoyle-Szene beginnt beim Aufwärtshaken. Bratpfanne: Die Gargoyle-Szene springt von seinem ersten Satz direkt zum Aufwärtshaken, und Gregg erwähnt den Baseballschläger nicht mehr, wenn er die Schrotflinte übergibt. Ab der nächsten Zwischensequenz
 
 en: Free Swing
 de: Freier Schlag
@@ -1385,6 +1694,12 @@ de: Keine Schlüssel-Goblings
 en: In the training cave the key hops out after the frying-pan tutorial: no goblins (as the original N64 game). Changes at once until the goblins have come out
 de: In der Trainingshöhle hüpft der Schlüssel nach dem Bratpfannen-Tutorial heraus: keine Goblins (wie im N64-Original). Gilt sofort, solange die Goblins noch nicht herausgekommen sind
 
+en: No Slingshot Crosshair
+de: Kein Schleuder-Fadenkreuz
+
+en: The slingshot's view has no crosshair, as on the N64. Single player; other weapons keep theirs. Changes at once
+de: Die Schleuder-Ansicht hat kein Fadenkreuz, wie auf dem N64. Einzelspieler; andere Waffen behalten ihres. Gilt sofort
+
 en: Which texture packs are on, and their order
 de: Welche Texturpakete an sind, und ihre Reihenfolge
 
@@ -1393,21 +1708,6 @@ de: An: %s
 
 en: No packs on
 de: Keine Pakete an
-
-en: Display
-de: Anzeige
-
-en: Graphics
-de: Grafik
-
-en: Sound
-de: Sound
-
-en: Fixes
-de: Korrekturen
-
-en: Extras
-de: Extras
 
 ## preset_tip
 en: Upscaler
@@ -1831,6 +2131,9 @@ en: Reset all chords
 de: Alle Chords zurücksetzen
 
 ## ports_tab
+en: Which controller is each player: slot 1 is player 1 (controller port 1 on the Xbox). The list shows the connected controllers by their names; PlayStation controllers (DualShock 4, DualSense) and Switch controllers (Pro Controller, a pair of Joy-Cons) work without other programs. A slot with no controller and no keyboard is empty, as if nothing were plugged in there; the game sees the change after a second.
+de: Welcher Controller ist welcher Spieler: Slot 1 ist Spieler 1 (Controller-Anschluss 1 auf der Xbox). Die Liste zeigt die verbundenen Controller mit ihren Namen; PlayStation-Controller (DualShock 4, DualSense) und Switch-Controller (Pro Controller, ein Paar Joy-Cons) funktionieren ohne weitere Programme. Ein Slot ohne Controller und ohne Tastatur ist leer, als wäre dort nichts eingesteckt; das Spiel bemerkt die Änderung nach einer Sekunde.
+
 en: Which controller is each player: slot 1 is player 1 (controller port 1 on the Xbox). The list shows the connected controllers by the names in Windows' game controller list; PlayStation controllers (DualShock 4, DualSense) and Switch controllers (Pro Controller, a pair of Joy-Cons) work without other programs. A slot with no controller and no keyboard is empty, as if nothing were plugged in there; the game sees the change after a second.
 de: Welcher Controller ist welcher Spieler: Slot 1 ist Spieler 1 (Controller-Anschluss 1 auf der Xbox). Die Liste zeigt die verbundenen Controller mit den Namen aus der Windows-Liste der Spielcontroller; PlayStation-Controller (DualShock 4, DualSense) und Switch-Controller (Pro Controller, ein Paar Joy-Cons) funktionieren ohne weitere Programme. Ein Slot ohne Controller und ohne Tastatur ist leer, als wäre dort nichts eingesteckt; das Spiel bemerkt die Änderung nach einer Sekunde.
 
@@ -1848,9 +2151,6 @@ de: Tastatur und Maus sind dieser Spieler
 
 en: Make the keyboard and mouse this player
 de: Tastatur und Maus zu diesem Spieler machen
-
-en: Options
-de: Optionen
 
 en: Rumble, sticks and gyro aiming for slot %d's controller
 de: Vibration, Sticks und Gyro-Zielen für den Controller von Slot %d
@@ -1977,6 +2277,10 @@ de: Foto gespeichert: %s
 en: The photo could not be saved (%s)
 de: Das Foto konnte nicht gespeichert werden (%s)
 
+## shot_path
+en: No folder dialog on this desktop (zenity or a desktop portal is needed); the folder is unchanged
+de: Kein Ordnerdialog auf diesem Desktop (zenity oder ein Desktop-Portal nötig); der Ordner bleibt unverändert
+
 ## take_shot
 en: The photo could not be taken (%s)
 de: Das Foto konnte nicht aufgenommen werden (%s)
@@ -1987,9 +2291,6 @@ de: CRT
 
 en: Low
 de: Niedrig
-
-en: Original
-de: Original
 
 en: Extended
 de: Erweitert
@@ -2074,6 +2375,9 @@ en: Start, Tab, B or Esc closes the panel.
 de: Start, Tab, B oder Esc schließt das Fenster.
 
 ## build_report
+en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Linux distribution and desktop, graphics card, processor). Your Linux user name is left out.
+de: Erzeugt eine .zip zum Anhängen an ein GitHub-Issue: dieses Bild, die letzten Logs des Spiels, seine Einstellungen, auf Wunsch die Spielstände und die Daten des PCs (Linux-Distribution und Desktop, Grafikkarte, Prozessor). Dein Linux-Benutzername wird weggelassen.
+
 en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Windows, graphics card, processor). The Windows user name is left out.
 de: Erzeugt eine .zip zum Anhängen an ein GitHub-Issue: dieses Bild, die letzten Logs des Spiels, seine Einstellungen, auf Wunsch die Spielstände und die Daten des PCs (Windows, Grafikkarte, Prozessor). Der Windows-Benutzername wird weggelassen.
 
@@ -2160,6 +2464,14 @@ de: Abtauchen
 
 en: Launch
 de: Starten
+
+## rows_read
+en: New Game
+de: Neues Spiel
+
+## delete_ask
+en: Do you want to\ndelete %s?
+de: Möchtest du\n%s löschen?
 
 ## qp_words
 en: Do you want to\nclose the game?
@@ -2307,14 +2619,40 @@ de: Tasten und Maus im Multiplayer (die Emily-Belegung des Spiels); F3 ändert s
 en: How the zoom key zooms on foot: toggle (default; press to zoom in,\npress again to zoom out, as the controller) or hold (zoomed in while\nthe key is held). In a vehicle it is always as the controller.
 de: Wie die Zoom-Taste zu Fuß zoomt: toggle (Standard; drücken zum Heranzoomen, erneut drücken zum Herauszoomen, wie am Controller) oder hold (herangezoomt, solange die Taste gehalten wird). In einem Fahrzeug immer wie am Controller.
 
-en: Medium
-de: Mittel
-
 en: High
 de: Hoch
 
 en: Ultra
 de: Ultra
+
+## setup_pages.c
+en: Alters the game for a modern and new gameplay experience.
+de: Verändert das Spiel für ein modernes, neues Spielerlebnis.
+
+en: Plays exactly as the original.
+de: Spielt sich genau wie das Original.
+
+en: Tweak your gameplay experience to your desires.
+de: Stell dein Spielerlebnis ganz nach deinen Wünschen ein.
+
+## page_experience
+en: How would you like your\ngameplay experience to be?
+de: Wie soll dein\nSpielerlebnis sein?
+
+## page_look_ask
+en: Would you like to customize\nyour gameplay look?
+de: Möchtest du das Aussehen\ndeines Spiels anpassen?
+
+## page_look
+en: Gameplay Look
+de: Spieloptik
+
+## page_last
+en: Let's go
+de: Los geht's
+
+en: All sorted! Your game\nis set up and ready.
+de: Alles erledigt! Dein Spiel\nist eingerichtet und bereit.
 
 ## launcher/Views/FileBrowserView.axaml
 en: Up one folder
@@ -2346,9 +2684,6 @@ de: Wird gelesen...
 
 en: Places
 de: Orte
-
-en: Name
-de: Name
 
 en: Size
 de: Größe
@@ -2462,6 +2797,12 @@ de: Zu Steam hinzufügen
 en: Adds the launcher to your Steam library with its artwork; Steam closes for a moment and starts again
 de: Fügt den Launcher mit seinen Bildern deiner Steam-Bibliothek hinzu; Steam schließt sich kurz und startet neu
 
+en: Replace
+de: Ersetzen
+
+en: Keep both
+de: Beide behalten
+
 en: Steam is open: it closes while the game is added, then starts again. Go ahead?
 de: Steam ist geöffnet: Es schließt sich, während das Spiel hinzugefügt wird, und startet dann neu. Fortfahren?
 
@@ -2482,6 +2823,12 @@ de: Jede Einstellung (alle vier Tabs, nicht die Steuerung) auf den Standard zur�
 
 en: Reset
 de: Zurücksetzen
+
+en: Set Up Wizard
+de: Einrichtungsassistent
+
+en: Runs the first-time setup again at the next start. Ticked and locked until the setup has run once
+de: Startet die Ersteinrichtung beim nächsten Spielstart erneut. Angehakt und gesperrt, bis die Einrichtung einmal gelaufen ist
 
 en: CONTROLS
 de: STEUERUNG
@@ -2536,9 +2883,6 @@ de: Sichern und übertragen
 
 en: Backup and Delete
 de: Sichern und löschen
-
-en: Delete
-de: Löschen
 
 en: Close slot options
 de: Slot-Optionen schließen
@@ -2712,6 +3056,9 @@ de: Diese Taste kann nicht verwendet werden ({0})
 en: Alt+Tab and Alt+F4 are Windows' own
 de: Alt+Tab und Alt+F4 gehören zu Windows
 
+en: Alt+Tab and Alt+F4 are the desktop's own
+de: Alt+Tab und Alt+F4 gehören zum Desktop
+
 en: Also used for: {0}
 de: Auch belegt für: {0}
 
@@ -2782,6 +3129,9 @@ de: Downloads
 en: Documents
 de: Dokumente
 
+en: Home
+de: Persönlicher Ordner
+
 en: Local Disk
 de: Lokaler Datenträger
 
@@ -2805,6 +3155,9 @@ de: Dieser Ordner enthält nichts davon: {0}.
 
 en: This folder is empty.
 de: Dieser Ordner ist leer.
+
+en: Linux doesn't allow reading it.
+de: Linux erlaubt das Lesen nicht.
 
 en: Windows doesn't allow reading it.
 de: Windows erlaubt das Lesen nicht.
@@ -3000,9 +3353,6 @@ de: Keine Releases gefunden.
 en: Couldn't load the version history: {0}
 de: Der Versionsverlauf konnte nicht geladen werden: {0}
 
-en: Updated
-de: Aktualisiert
-
 en: v{0} is out
 de: v{0} ist erschienen
 
@@ -3028,17 +3378,11 @@ de: installiert
 en: Change
 de: Ändern
 
-en: Done
-de: Fertig
-
 en: Tabs
 de: Tabs
 
 en: Sections
 de: Abschnitte
-
-en: Play
-de: Spielen
 
 en: Page
 de: Seite
@@ -3058,11 +3402,23 @@ en: The settings couldn't be read from conker.exe: {0}
 de: Die Einstellungen konnten nicht aus conker.exe gelesen werden: {0}
 
 ## launcher/ViewModels/SteamViewModel.cs
+en: In Game Mode Steam can't close to add the game: switch to Desktop Mode, start the launcher there and click Add to Steam.
+de: Im Spielmodus kann Steam zum Hinzufügen nicht geschlossen werden: Wechsle in den Desktop-Modus, starte dort den Launcher und klicke auf „Zu Steam hinzufügen“.
+
+en: Steam started this launcher, so closing Steam would close it too: start conker-launcher from its folder, then click Add to Steam.
+de: Steam hat diesen Launcher gestartet, deshalb würde das Schließen von Steam auch ihn schließen: Starte conker-launcher aus seinem Ordner und klicke dann auf „Zu Steam hinzufügen“.
+
 en: Steam wasn't found on this PC.
 de: Steam wurde auf diesem PC nicht gefunden.
 
 en: Adds the launcher to your Steam library as a non-Steam game, with artwork from SteamGridDB. Clicking it again updates it.
 de: Fügt den Launcher als Nicht-Steam-Spiel mit Bildern von SteamGridDB deiner Steam-Bibliothek hinzu. Ein erneuter Klick aktualisiert ihn.
+
+en: Steam already has a shortcut to another copy of the native version, "{0}" ({1}). Replace it with this one, or keep both? A shortcut kept is then called "{2}".
+de: Steam hat schon eine Verknüpfung zu einer anderen Kopie der nativen Version, "{0}" ({1}). Durch diese ersetzen oder beide behalten? Eine behaltene Verknüpfung heißt dann "{2}".
+
+en: Steam already has a shortcut to the Windows version (through Proton), "{0}". Replace it with this one, or keep both? A shortcut kept is then called "{1}".
+de: Steam hat schon eine Verknüpfung zur Windows-Version (über Proton), "{0}". Durch diese ersetzen oder beide behalten? Eine behaltene Verknüpfung heißt dann "{1}".
 
 en: with its artwork
 de: mit seinen Bildern
@@ -3072,6 +3428,18 @@ de: ohne Bilder (SteamGridDB war nicht erreichbar)
 
 en: with {0} of {1} pictures (SteamGridDB couldn't send the rest)
 de: mit {0} von {1} Bildern (SteamGridDB konnte den Rest nicht senden)
+
+en: The shortcut to the Windows version was taken out.
+de: Die Verknüpfung zur Windows-Version wurde entfernt.
+
+en: The shortcut to the Windows version is now named "{0}".
+de: Die Verknüpfung zur Windows-Version heißt jetzt "{0}".
+
+en: The shortcut to the other copy was taken out.
+de: Die Verknüpfung zur anderen Kopie wurde entfernt.
+
+en: The shortcut to the other copy is now named "{0}".
+de: Die Verknüpfung zur anderen Kopie heißt jetzt "{0}".
 
 en: Updated in Steam for {0}, {1}. Steam is starting.
 de: In Steam für {0} aktualisiert, {1}. Steam startet.
@@ -3099,11 +3467,20 @@ de: Die Pakete konnten nicht gespeichert werden: settings.ini gibt es noch nicht
 en: The game folder can't be written to, so they are kept in AppData.
 de: In den Spielordner kann nicht geschrieben werden, daher liegen sie in AppData.
 
+en: The game folder can't be written to, so they are kept in the home folder.
+de: In den Spielordner kann nicht geschrieben werden, daher liegen sie im persönlichen Ordner.
+
 en: Save Data from the game folder is also located in AppData, what would you like to do?
 de: Spielstände aus dem Spielordner liegen auch in AppData. Was möchtest du tun?
 
+en: Save Data from the game folder is also located in the home folder, what would you like to do?
+de: Spielstände aus dem Spielordner liegen auch im persönlichen Ordner. Was möchtest du tun?
+
 en: Save Data from older version located in AppData, what would you like to do?
 de: Spielstände einer älteren Version in AppData gefunden. Was möchtest du tun?
+
+en: Save Data from older version located in the home folder, what would you like to do?
+de: Spielstände einer älteren Version im persönlichen Ordner gefunden. Was möchtest du tun?
 
 en: {0}: last saved {1}
 de: {0}: zuletzt gespeichert am {1}
@@ -3114,23 +3491,41 @@ de: Im Spielordner löschen
 en: Delete AppData Save
 de: In AppData löschen
 
+en: Delete Home Folder Save
+de: Im persönlichen Ordner löschen
+
 en: Delete the game folder save "{0}" for good? It can't be brought back.
 de: Den Spielstand „{0}“ im Spielordner endgültig löschen? Er kann nicht wiederhergestellt werden.
 
 en: Delete the AppData save "{0}" for good? It can't be brought back.
 de: Den Spielstand „{0}“ in AppData endgültig löschen? Er kann nicht wiederhergestellt werden.
 
+en: Delete the home folder save "{0}" for good? It can't be brought back.
+de: Den Spielstand „{0}“ im persönlichen Ordner endgültig löschen? Er kann nicht wiederhergestellt werden.
+
 en: Copies AppData's save to the backups folder, then moves the game folder save in its place
 de: Kopiert den Spielstand aus AppData in den Backup-Ordner und verschiebt dann den Spielstand aus dem Spielordner an seine Stelle
+
+en: Copies the home folder's save to the backups folder, then moves the game folder save in its place
+de: Kopiert den Spielstand aus dem persönlichen Ordner in den Backup-Ordner und verschiebt dann den Spielstand aus dem Spielordner an seine Stelle
 
 en: Copies the game folder's save to the backups folder, then moves the AppData save in its place
 de: Kopiert den Spielstand aus dem Spielordner in den Backup-Ordner und verschiebt dann den Spielstand aus AppData an seine Stelle
 
+en: Copies the game folder's save to the backups folder, then moves the home folder save in its place
+de: Kopiert den Spielstand aus dem Spielordner in den Backup-Ordner und verschiebt dann den Spielstand aus dem persönlichen Ordner an seine Stelle
+
 en: Moves the game folder save to the backups folder; AppData's save stays
 de: Verschiebt den Spielstand aus dem Spielordner in den Backup-Ordner; der Spielstand in AppData bleibt
 
+en: Moves the game folder save to the backups folder; the home folder's save stays
+de: Verschiebt den Spielstand aus dem Spielordner in den Backup-Ordner; der Spielstand im persönlichen Ordner bleibt
+
 en: Moves the AppData save to the backups folder; the game folder's save stays
 de: Verschiebt den Spielstand aus AppData in den Backup-Ordner; der Spielstand im Spielordner bleibt
+
+en: Moves the home folder save to the backups folder; the game folder's save stays
+de: Verschiebt den Spielstand aus dem persönlichen Ordner in den Backup-Ordner; der Spielstand im Spielordner bleibt
 
 en: The save folders couldn't be renamed: {0}. The game renames them at its start.
 de: Die Spielstand-Ordner konnten nicht umbenannt werden: {0}. Das Spiel benennt sie beim Start um.
@@ -3150,17 +3545,29 @@ de: {0} Datei(en) konnten nicht aus dem Spielordner verschoben werden (in Benutz
 en: {0} file(s) couldn't be moved from AppData (in use?). The launcher tries again at its next start.
 de: {0} Datei(en) konnten nicht aus AppData verschoben werden (in Benutzung?). Der Launcher versucht es beim nächsten Start erneut.
 
+en: {0} file(s) couldn't be moved from the home folder (in use?). The launcher tries again at its next start.
+de: {0} Datei(en) konnten nicht aus dem persönlichen Ordner verschoben werden (in Benutzung?). Der Launcher versucht es beim nächsten Start erneut.
+
 en: User files moved from the game folder to AppData.
 de: Benutzerdateien aus dem Spielordner nach AppData verschoben.
 
+en: User files moved from the game folder to the home folder.
+de: Benutzerdateien aus dem Spielordner in den persönlichen Ordner verschoben.
+
 en: User files moved from AppData to the game folder.
 de: Benutzerdateien aus AppData in den Spielordner verschoben.
+
+en: User files moved from the home folder to the game folder.
+de: Benutzerdateien aus dem persönlichen Ordner in den Spielordner verschoben.
 
 en: Moving the user files stopped: {0}. What is left is moved at the next start.
 de: Das Verschieben der Benutzerdateien wurde unterbrochen: {0}. Der Rest wird beim nächsten Start verschoben.
 
 en: Game folder
 de: Spielordner
+
+en: Home folder
+de: Persönlicher Ordner
 
 ## launcher/Services/AssetCache.cs
 en: Preparing game assets
@@ -3253,6 +3660,16 @@ de: Dieser Ordner enthält nur einen Teil der Xbox-Store-Version. Verwende in de
 en: {0} isn't an Xbox Store version package.
 de: {0} ist kein Paket der Xbox-Store-Version.
 
+## launcher/Services/GpuCheck.cs
+en: Your graphics driver is too old for this version of the game ({0}): it would draw on the processor, far too slowly to play. Update the driver (Mesa 24.3 or newer for AMD, Mesa 25.1 for Intel, NVIDIA 575 or newer), or play the Windows version through Proton.
+de: Dein Grafiktreiber ist für diese Version des Spiels zu alt ({0}): Es würde auf dem Prozessor zeichnen, viel zu langsam zum Spielen. Aktualisiere den Treiber (Mesa 24.3 oder neuer für AMD, Mesa 25.1 für Intel, NVIDIA 575 oder neuer) oder spiele die Windows-Version über Proton.
+
+en: No Vulkan graphics driver was found: the game would draw on the processor, far too slowly to play. Install your graphics card's Vulkan driver (Mesa's, or NVIDIA's own), or play the Windows version through Proton.
+de: Es wurde kein Vulkan-Grafiktreiber gefunden: Das Spiel würde auf dem Prozessor zeichnen, viel zu langsam zum Spielen. Installiere den Vulkan-Treiber deiner Grafikkarte (den von Mesa oder NVIDIAs eigenen) oder spiele die Windows-Version über Proton.
+
+en: Vulkan found no graphics card: the game would draw on the processor, far too slowly to play. Check that your graphics card's Vulkan driver is installed, or play the Windows version through Proton.
+de: Vulkan hat keine Grafikkarte gefunden: Das Spiel würde auf dem Prozessor zeichnen, viel zu langsam zum Spielen. Prüfe, ob der Vulkan-Treiber deiner Grafikkarte installiert ist, oder spiele die Windows-Version über Proton.
+
 ## launcher/Services/ImportTools.cs
 en: {0}: {1:0.00} of {2:0.00} GB ({3:0} MB/s)
 de: {0}: {1:0.00} von {2:0.00} GB ({3:0} MB/s)
@@ -3294,6 +3711,9 @@ de: Bilder werden von SteamGridDB heruntergeladen ...
 en: Closing Steam ...
 de: Steam wird geschlossen ...
 
+en: Steam didn't close, so nothing was changed: close it yourself (Steam menu > Exit), then try again.
+de: Steam hat sich nicht geschlossen, daher wurde nichts geändert: Schließe es selbst (Steam-Menü > Beenden) und versuche es dann erneut.
+
 en: Adding the shortcut ...
 de: Verknüpfung wird hinzugefügt ...
 
@@ -3303,11 +3723,11 @@ de: Auf diesem PC hat sich noch kein Steam-Konto angemeldet: Starte Steam, melde
 en: Steam couldn't be closed ({0}): close it yourself, then try again.
 de: Steam konnte nicht geschlossen werden ({0}): Schließe es selbst und versuche es dann erneut.
 
-en: Steam didn't close, so nothing was changed: close it yourself (Steam menu > Exit), then try again.
-de: Steam hat sich nicht geschlossen, daher wurde nichts geändert: Schließe es selbst (Steam-Menü > Beenden) und versuche es dann erneut.
-
 en: Steam's list of non-Steam games has a form the launcher doesn't know ({0}), so nothing was changed.
 de: Steams Liste der Nicht-Steam-Spiele hat ein Format, das der Launcher nicht kennt ({0}), daher wurde nichts geändert.
+
+en: Steam's settings file (config.vdf) couldn't be read ({0}), so nothing was changed.
+de: Steams Einstellungsdatei (config.vdf) konnte nicht gelesen werden ({0}), daher wurde nichts geändert.
 
 ## launcher/Services/TextureExport.cs
 en: Exporting textures
@@ -3329,20 +3749,20 @@ de: Update wird entpackt
 en: Replacing the program files
 de: Programmdateien werden ersetzt
 
+en: The update couldn't be unpacked, nothing was changed: {0}
+de: Das Update konnte nicht entpackt werden, nichts wurde geändert: {0}
+
+en: The program files couldn't be replaced, nothing was changed: {0}
+de: Die Programmdateien konnten nicht ersetzt werden, nichts wurde geändert: {0}
+
+en: The update has no {0}.
+de: Im Update fehlt {0}.
+
 en: The update holds {0}, which an update never replaces.
 de: Das Update enthält {0}, was ein Update nie ersetzt.
 
 en: The update holds a file outside its folder ({0}).
 de: Das Update enthält eine Datei außerhalb seines Ordners ({0}).
-
-en: The update couldn't be unpacked, nothing was changed: {0}
-de: Das Update konnte nicht entpackt werden, nichts wurde geändert: {0}
-
-en: The update has no {0}.
-de: Im Update fehlt {0}.
-
-en: The program files couldn't be replaced, nothing was changed: {0}
-de: Die Programmdateien konnten nicht ersetzt werden, nichts wurde geändert: {0}
 
 ## launcher/Services/UserFiles.cs
 en: Moving user files from the game folder
@@ -3350,6 +3770,9 @@ de: Benutzerdateien werden aus dem Spielordner verschoben
 
 en: Moving user files from AppData
 de: Benutzerdateien werden aus AppData verschoben
+
+en: Moving user files from the home folder
+de: Benutzerdateien werden aus dem persönlichen Ordner verschoben
 
 ## launcher/Services/XbeCheck.cs
 en: This default.xbe isn't an Xbox program; the files may be damaged.
@@ -3388,6 +3811,12 @@ de: Das Disc-Image endet zu früh; es ist vielleicht beschädigt oder unvollstä
 
 
 ## no longer in the code (kept for their translations)
+en: All of it at once: Weapon Frying Pan with Update Cutscene, and Milk Fix, No Key Goblings and Free Swing on. Untick to put them back to the original
+de: Alles auf einmal: Waffe Bratpfanne mit Zwischensequenz anpassen, dazu Milch-Korrektur, Keine Schlüssel-Goblings und Freier Schlag an. Abwählen setzt sie auf das Original zurück
+
+en: All eight bosses beaten!
+de: Alle acht Bosse besiegt!
+
 en: Interact (Pub Menu)
 de: Interagieren (Kneipenmenü)
 

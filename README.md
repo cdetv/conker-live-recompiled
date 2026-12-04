@@ -5,10 +5,10 @@
 <h1 align="center">Conker: Live & Recompiled</h1>
 
 <p align="center">
-  A native Windows PC version of <i>Conker: Live & Reloaded</i> (Xbox, 2005),<br>
+  A native PC version of <i>Conker: Live & Reloaded</i> (Xbox, 2005) for Windows and Linux,<br>
   made by recompiling the original game's code. Higher resolutions, up to 120 fps,<br>
   keyboard and mouse, an unlocked camera, photo mode and more.<br>
-  Also runs on Linux and the Steam Deck.
+  Also runs on the Steam Deck.
 </p>
 
 <p align="center">
@@ -29,10 +29,10 @@
 
 *Conker: Live & Reloaded* was never released natively on PC. This project translates
 ("statically recompiles") the game's original Xbox program into C, which is
-then built as a normal Windows program. It is **not an emulator**: the game's
-own logic runs natively, while a small runtime stands in for the Xbox's
-operating system, graphics chip (now Direct3D 11), sound chip and
-controllers.
+then built as a normal Windows or Linux program. It is **not an emulator**:
+the game's own logic runs natively, while a small runtime stands in for the
+Xbox's operating system, graphics chip (now Direct3D 11; on Linux through
+DXVK on Vulkan), sound chip and controllers.
 
 The whole single-player story plays from start to finish, multiplayer works
 against bots, and saving and loading work. It was checked frame by frame
@@ -76,14 +76,71 @@ On Linux or a Steam Deck, see [Linux and Steam Deck](#linux-and-steam-deck) belo
 
 ## Linux and Steam Deck
 
-The same download runs on Linux and the Steam Deck through Steam's **Proton 11**.
-It was tested on a Steam Deck LCD, in Desktop Mode and Gaming Mode. Other Linux
-PCs with Steam should work the same way: tell us how it goes in an
-[issue](../../issues). Other ways of running Windows programs (Wine, Lutris,
-Bottles) haven't been tested.
+The game runs **natively on Linux and the Steam Deck**: no Wine or Proton
+needed. It was tested on a Steam Deck LCD, in Desktop Mode and Gaming Mode.
+Other Linux PCs should work the same way: tell us how it goes in an
+[issue](../../issues).
+
+There are two Linux downloads on the [Releases](../../releases/latest) page,
+with the same game and launcher:
+
+- **`conker-lr-recomp-linux-x64.AppImage`**: one file to start, the easiest
+  way.
+- `conker-lr-recomp-linux-x64-<version>.tar.gz`: a folder to unpack, like
+  the Windows zip.
+
+**What you need**: a 64-bit Linux PC or a Steam Deck with a Vulkan graphics
+driver new enough for the included DXVK: Mesa 24.3 or newer for AMD (the
+Steam Deck's SteamOS 3.7 has it), Mesa 25.1 or newer for Intel, or NVIDIA's
+driver 575 or newer. Ubuntu 22.04 or newer, Debian 12 or newer, and current
+Fedora, Arch and SteamOS are new enough otherwise. The AppImage also needs
+FUSE (the `fuse3` package; most desktops and SteamOS have it).
 
 **Setting it up** (on a Steam Deck in Desktop Mode: Steam button → Power →
 Switch to Desktop):
+
+1. Download `conker-lr-recomp-linux-x64.AppImage` into a folder you can
+   write to, for example `~/Games` (the internal drive or a microSD card),
+   and copy your disc image onto the PC or Deck.
+2. Make it executable: right-click it → **Properties** → tick **Allow
+   executing file as program** (or **Is executable**), or in a terminal:
+   `chmod +x conker-lr-recomp-linux-x64.AppImage`.
+3. Double-click it: the launcher opens. A folder `conker-lr-recomp-data`
+   appears next to the file; it holds the imported game, your saves,
+   settings, photos and logs.
+4. On the **Files** tab click **Import Files** and pick your game, as on
+   Windows (the Xbox Store version installs only on Windows: import it there
+   and copy the whole folder over). Then click **Play**.
+5. **Add to Steam** on the **Files** tab adds it to your Steam library as a
+   non-Steam game, natively (no Proton), with its artwork from SteamGridDB
+   (Steam closes for a moment, then starts again). From then on it starts
+   from your Steam library like any game, in Gaming Mode too: the launcher
+   first, then **Play**. **Back + Start → Close Game** takes you back to
+   Steam.
+
+The tarball works the same way: unpack it anywhere you can write to (`tar
+xzf conker-lr-recomp-linux-x64-<version>.tar.gz`) and start
+**`conker-launcher`** in its folder; it keeps the game and your files in that
+folder (`userdata`). If the folder can't be written to, both downloads use
+`~/.local/share/conker-lr-recomp` instead.
+
+**Updates**: the launcher's **Update** replaces the `.AppImage` file itself
+(or the tarball's folder) and keeps its name, so the Steam shortcut still
+finds it.
+
+**Moving over from the Proton version**: start the native version once and
+import your game, then close it. Copy `saves`, `TitleData` and
+`settings.ini` from the `userdata` folder next to the old `conker.exe` into
+the new `userdata` folder (the AppImage's is `conker-lr-recomp-data/userdata`;
+replace what is there). Run **Precompile Shaders** again: the native version
+makes its own. **Add to Steam** asks whether to replace the old Proton
+shortcut.
+
+<details><summary>Or play the Windows version through Proton</summary>
+
+The Windows download also runs on Linux and the Steam Deck through Steam's
+**Proton 11**. Other ways of running Windows programs (Wine, Lutris, Bottles)
+haven't been tested.
 
 1. Unpack `conker-live-recompiled-<version>.zip` into a folder of its own,
    for example `~/Games/Conker` (the internal drive or a microSD card), and
@@ -115,6 +172,8 @@ To go straight into the game, add `conker.exe` by hand (with Proton 11.0
 too); the launcher is still there for settings, Precompile Shaders and
 updates.
 
+</details>
+
 **On the Steam Deck:**
 
 - The first start picks the **Medium** quality preset at **60 fps**. For a
@@ -122,7 +181,7 @@ updates.
   40 the Deck's chip uses about half the power it does at 60. Or choose
   **30 fps** in F2 → Graphics: in busy scenes it uses about a quarter less
   power.
-- Run **Precompile Shaders** once (launcher, Files tab; about 7 minutes).
+- Run **Precompile Shaders** once (launcher, Files tab; about 8 minutes).
   Without it the first minute or so stutters while the shaders are made;
   after it, only the very first walk into the main menu stutters for a few
   seconds.
@@ -140,10 +199,9 @@ updates.
   → Display → **Display mode** to **Windowed** before typing a bug report.
   Gaming Mode is fine.
 
-Saves, settings, photos and logs are in `userdata` inside the game's folder,
-as on Windows (Steam doesn't back them up). Something wrong? **Back + Start →
-Report Bug** makes the same `.zip` as on Windows, with the Linux details
-included.
+Saves, settings, photos and logs are in the `userdata` folder above (Steam
+doesn't back them up). Something wrong? **Back + Start → Report Bug** makes
+the same `.zip` as on Windows, with the Linux details included.
 
 ---
 
@@ -341,6 +399,42 @@ included.
   between the normal camera and over the shoulder, with nothing out or with the
   bat or frying pan out; drawing them never changes the view.
 
+### Menus
+
+- **First-time setup**: at the first start (and once for everyone updating
+  from an older version, with "Welcome back"), Berri shows off her moves while
+  the game asks "Take a second to configure your game, won't ya?". **Yeah,
+  alright** leads to **Gameplay Experience**: **Updated** (this version's
+  upgrades, [Extras](#extras) and the modern controls), **Original** (the
+  game as on the Xbox) or **Custom** (every choice in a list, with a
+  description), then the **Gameplay Look** (fog, water, cutscene blur, CRT
+  and more). **Bug off** changes nothing. Everything applies at once, no
+  restart. The launcher's **Set Up Wizard** box (Settings tab) runs it again
+  at the next start.
+- **Advanced**: the F2 settings in the game's own menus, in its font and
+  look: the main menu's **Options → Advanced**, or **X Advanced** on the
+  pause menu's Options page. Display, Graphics, Sound, Fixes and Extras, with
+  a description for every row; LT / RT change tabs. **X Cheats** is now on
+  the pause screen itself (top left). F2 stays as it is.
+- **Menu Layout** (Extras → Main menu, **Updated** in the setup's Updated
+  choice): the main menu's Game 1-3 boards become **Exit** (the close-game
+  question), **Boss Rush** and **Play**: every save in a list (any number,
+  not just three; **New Game** at the bottom), the highlighted save's frame
+  with its money, chocolate and tails beside it. A plays it at once; Y,
+  Delete or a click on the prompt asks before deleting one. Pub Crawl's doors
+  follow the new boards.
+- **Boss Rush** (the Boss Rush board, unlocked once any save has finished
+  the story): the eight bosses back to back, each in its own level, Conker's
+  health carried over from fight to fight: Bugger Lugs, the Haybot (both
+  phases), the Great Mighty Poo, the Big Big Guy, Buga the Knut, Reagan &
+  Poppet, and Heinrich. The Grim Reaper's hand drops Conker in at each fight's start.
+  On its start page: a **Name**, the **Difficulty** (**Easy**: the chocolate
+  comes back; **Medium**: it doesn't; **Hard**: no chocolate; **One Shot**:
+  no chocolate and one hit ends the rush), **Cutscenes** on or off, and the
+  **Leaderboard** (the top 10 full clears for each difficulty). A timer runs
+  at the bottom right during the fights (not in cutscenes or loads). A death
+  ends the rush. Your saves are never touched.
+
 ### Extras
 
 Options that change the game itself, in F2 → **Extras** (and the launcher's
@@ -353,6 +447,8 @@ your saves, so you can switch them on and off at any time. Single player only.
   choosing from its boards. Each board's page opens at its own place. Doors
   open as he comes near and each board's title glows in the room at its place;
   B or Esc closes a page and he walks on. From the next start.
+- **Menu Layout**: **Original** or **Updated** (Exit, Boss Rush and Play:
+  see [Menus](#menus)).
 
 **Melee**:
 
@@ -366,7 +462,8 @@ your saves, so you can switch them on and off at any time. Single player only.
 
 **Unload Reloaded** undoes some of what *Live & Reloaded* changed. The
 checkbox beside its title turns on all of it at once (Weapon Frying Pan with
-Update Cutscene, Milk Fix, No Key Goblings and Free Swing), and off again:
+Update Cutscene, Milk Fix, No Key Goblings, No Slingshot Crosshair and Free
+Swing), and off again:
 
 - **Weapon**: **Bat** gives Conker the bat from the start, in the training
   too; **Frying Pan** keeps the frying pan all game long; **Both** is the game
@@ -374,11 +471,14 @@ Update Cutscene, Milk Fix, No Key Goblings and Free Swing), and off again:
   next draw. With **Update Cutscene** the training's weapon scenes match: with
   the bat, Conker takes the bat off the rack and the gargoyle scene starts at
   the uppercut; with the frying pan, the gargoyle scene goes from his first
-  line straight to the uppercut.
+  line straight to the uppercut, and in Spooky Gregg leaves out his line
+  about the baseball bat as he hands over the shotgun.
 - **Milk Fix**: in the opening scene King Conker holds a glass of milk instead
   of the jewelled goblet, as on the N64.
 - **No Key Goblings**: in the training cave the key hops out after the
   frying-pan tutorial, with no goblins, as in the N64 game.
+- **No Slingshot Crosshair**: the slingshot's view has no crosshair, as on the
+  N64. Single player; the other weapons keep theirs.
 - **Free Swing**: the controller's Reload button (X) or the keyboard's Attack
   key (left mouse button) takes the bat or frying pan out and swings at once;
   it goes away as soon as the swinging is over, and the camera stays free.
@@ -556,8 +656,9 @@ A few glitches the Xbox version has too are fixed:
   TVs and handhelds.
 - A **Debug** tab: [debug mode](#debug-mode) on or off, and Edit Save.
 - **Add to Steam**: the launcher in your Steam library as a non-Steam game,
-  with its artwork, in one click (on Linux and the Steam Deck,
-  `add-to-steam.sh` does the same, with Proton 11 set).
+  with its artwork, in one click (natively on Linux and the Steam Deck; for
+  the Windows version under Proton, `add-to-steam.sh` does the same, with
+  Proton 11 set).
 
 <table>
   <tr>
@@ -585,9 +686,10 @@ A few glitches the Xbox version has too are fixed:
 
 ## Requirements
 
-- Windows 10 or 11, 64-bit; or Linux or a Steam Deck with Steam's Proton 11
+- Windows 10 or 11, 64-bit; or 64-bit Linux or a Steam Deck
   ([Linux and Steam Deck](#linux-and-steam-deck))
-- A graphics card with DirectX 11 (on Linux: Vulkan)
+- A graphics card with DirectX 11 (on Linux: a Vulkan driver, see
+  [Linux and Steam Deck](#linux-and-steam-deck))
 - Your own copy of *Conker: Live & Reloaded*: the original Xbox disc (PAL or
   USA) or the Xbox Store version
 - About 6 GB of free space
@@ -714,7 +816,8 @@ minutes.
   and **[Ghidra](https://github.com/nationalsecurityagency/ghidra)**: knowledge
   and tools along the way.
 - Dear ImGui, SDL3, GamepadMotionHelpers, AMD FidelityFX CAS and FSR 1, NVIDIA FXAA, SMAA, .NET,
-  Avalonia, CommunityToolkit.Mvvm and SharpCompress.
+  Avalonia, CommunityToolkit.Mvvm and SharpCompress; on Linux also DXVK, vkd3d-shader and the
+  AppImage project's runtime.
 - The Steam artwork that **Add to Steam** downloads from
   [SteamGridDB](https://www.steamgriddb.com/) (not part of this download):
   [cover](https://www.steamgriddb.com/grid/866446),

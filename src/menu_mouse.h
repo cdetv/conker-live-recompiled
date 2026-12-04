@@ -34,8 +34,9 @@ int menu_mouse_pad_last(void);
  * while it is up, and their repeats until let go. Nonzero = taken. */
 int menu_mouse_name_key(HWND hwnd, UINT m, WPARAM w, LPARAM l);
 
-/* overlay.cpp: the quit question, as Esc on the main menu's boards. */
-void overlay_open_quit(void);
+/* overlay.cpp: the quit question, as Esc on the main menu's boards. C linkage:
+ * menu_layout.c's Exit board opens it too (to-do 322). */
+extern "C" void overlay_open_quit(void);
 /* overlay.cpp: a bold italic serif for our Back (to-do 291), NULL if Windows
  * has none. */
 struct ImFont;

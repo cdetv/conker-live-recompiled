@@ -31,25 +31,27 @@
 #include <wchar.h>
 
 #include "decensor.h"
+#include "host_path.h"
+#include "data_dir.h"
 #include "settings.h"
 
-/* kernel.h; the host path is WCHAR on Windows. */
+/* kernel.h; the host path is WCHAR on Windows, UTF-8 on Linux (host_path.h). */
 extern int (*g_xbox_path_redirect)(const char *xbox_path,
-                                   WCHAR *host_path, DWORD buf_size);
+                                   HOST_CHAR *host_path, DWORD buf_size);
 
 #define MAX_FILES 512
 
 typedef struct {
     char  key[MAX_PATH];     /* "dvddata\audio\cut_general.xwb", lower case */
-    WCHAR rel[MAX_PATH];     /* the same as found on disk */
+    HOST_CHAR rel[MAX_PATH];     /* the same as found on disk */
     int   text;              /* 1 = text switch, 0 = audio switch */
 } PatchFile;
 
 static PatchFile s_files[MAX_FILES];
 static int   s_count;
-static WCHAR s_dir[MAX_PATH];        /* the patch folder (holds dvddata\) */
-static WCHAR s_cache[MAX_PATH];      /* <save>\CacheUncensored */
-static WCHAR s_orig_cache[MAX_PATH]; /* <save>\Cache, the Z: contents */
+static HOST_CHAR s_dir[MAX_PATH];        /* the patch folder (holds dvddata\) */
+static HOST_CHAR s_cache[MAX_PATH];      /* <save>\CacheUncensored */
+static HOST_CHAR s_orig_cache[MAX_PATH]; /* <save>\Cache, the Z: contents */
 static volatile LONG s_on[2] = { 1, 1 };   /* [0] audio, [1] text */
 
 static int cmp_file(const void *a, const void *b)
@@ -58,27 +60,27 @@ static int cmp_file(const void *a, const void *b)
 }
 
 /* Every file under s_dir\<rel>, recursively. */
-static void scan(const WCHAR *rel)
+static void scan(const HOST_CHAR *rel)
 {
-    WCHAR pattern[MAX_PATH];
-    WIN32_FIND_DATAW fd;
+    HOST_CHAR pattern[MAX_PATH];
+    HOST_FIND_DATA fd;
     HANDLE h;
 
-    swprintf_s(pattern, MAX_PATH, L"%s\\%s\\*", s_dir, rel);
-    h = FindFirstFileW(pattern, &fd);
+    host_snprintf(pattern, MAX_PATH, HOST_T("%s\\%s\\*"), s_dir, rel);
+    h = host_find_first(pattern, &fd);
     if (h == INVALID_HANDLE_VALUE)
         return;
     do {
-        WCHAR child[MAX_PATH];
-        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L".."))
+        HOST_CHAR child[MAX_PATH];
+        if (!host_strcmp(fd.cFileName, HOST_T(".")) || !host_strcmp(fd.cFileName, HOST_T("..")))
             continue;
-        swprintf_s(child, MAX_PATH, L"%s\\%s", rel, fd.cFileName);
+        host_snprintf(child, MAX_PATH, HOST_T("%s\\%s"), rel, fd.cFileName);
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
             scan(child);
         } else if (s_count < MAX_FILES) {
             PatchFile *f = &s_files[s_count];
             char *p;
-            if (!WideCharToMultiByte(CP_UTF8, 0, child, -1, f->key, MAX_PATH,
+            if (!host_to_narrow(CP_UTF8, 0, child, -1, f->key, MAX_PATH,
                                      NULL, NULL))
                 continue;
             for (p = f->key; *p; p++)
@@ -92,10 +94,10 @@ static void scan(const WCHAR *rel)
                         "text): %s\n", f->key);
                 continue;
             }
-            wcscpy_s(f->rel, MAX_PATH, child);
+            host_strcpy(f->rel, MAX_PATH, child);
             s_count++;
         }
-    } while (FindNextFileW(h, &fd));
+    } while (host_find_next(h, &fd));
     FindClose(h);
 }
 
@@ -136,21 +138,21 @@ static size_t cache_prefix(const char *path)
 }
 
 /* Make every folder above `file`. */
-static void make_parents(const WCHAR *file)
+static void make_parents(const HOST_CHAR *file)
 {
-    WCHAR dir[MAX_PATH];
-    WCHAR *p;
-    wcscpy_s(dir, MAX_PATH, file);
+    HOST_CHAR dir[MAX_PATH];
+    HOST_CHAR *p;
+    host_strcpy(dir, MAX_PATH, file);
     for (p = dir + 3; *p; p++) {
-        if (*p == L'\\') {
-            *p = L'\0';
-            CreateDirectoryW(dir, NULL);
-            *p = L'\\';
+        if (*p == HOST_T('\\')) {
+            *p = HOST_T('\0');
+            host_create_dir(dir, NULL);
+            *p = HOST_T('\\');
         }
     }
 }
 
-static int redirect(const char *xbox_path, WCHAR *host, DWORD n)
+static int redirect(const char *xbox_path, HOST_CHAR *host, DWORD n)
 {
     char key[MAX_PATH];
     const PatchFile *f;
@@ -160,7 +162,7 @@ static int redirect(const char *xbox_path, WCHAR *host, DWORD n)
         f = lookup(xbox_path + skip);
         if (!f || !s_on[f->text])
             return 0;
-        swprintf_s(host, n, L"%s\\%s", s_dir, f->rel);
+        host_snprintf(host, n, HOST_T("%s\\%s"), s_dir, f->rel);
         return 1;
     }
     if ((skip = cache_prefix(xbox_path)) != 0) {
@@ -169,7 +171,7 @@ static int redirect(const char *xbox_path, WCHAR *host, DWORD n)
         f = lookup(key);
         if (!f || !s_on[f->text])
             return 0;
-        swprintf_s(host, n, L"%s\\%s", s_cache, f->rel + 8);
+        host_snprintf(host, n, HOST_T("%s\\%s"), s_cache, f->rel + 8);
         make_parents(host);
         return 1;
     }
@@ -182,20 +184,20 @@ static void fill_cache(void)
 {
     int i, copied = 0;
     for (i = 0; i < s_count; i++) {
-        WCHAR orig[MAX_PATH], mine[MAX_PATH], src[MAX_PATH];
-        const WCHAR *rest = s_files[i].rel + 8;   /* after "dvddata\" */
-        swprintf_s(orig, MAX_PATH, L"%s\\%s", s_orig_cache, rest);
-        swprintf_s(mine, MAX_PATH, L"%s\\%s", s_cache, rest);
-        if (GetFileAttributesW(orig) == INVALID_FILE_ATTRIBUTES
-            || GetFileAttributesW(mine) != INVALID_FILE_ATTRIBUTES)
+        HOST_CHAR orig[MAX_PATH], mine[MAX_PATH], src[MAX_PATH];
+        const HOST_CHAR *rest = s_files[i].rel + 8;   /* after "dvddata\" */
+        host_snprintf(orig, MAX_PATH, HOST_T("%s\\%s"), s_orig_cache, rest);
+        host_snprintf(mine, MAX_PATH, HOST_T("%s\\%s"), s_cache, rest);
+        if (host_attributes(orig) == INVALID_FILE_ATTRIBUTES
+            || host_attributes(mine) != INVALID_FILE_ATTRIBUTES)
             continue;
-        swprintf_s(src, MAX_PATH, L"%s\\%s", s_dir, s_files[i].rel);
+        host_snprintf(src, MAX_PATH, HOST_T("%s\\%s"), s_dir, s_files[i].rel);
         make_parents(mine);
-        if (CopyFileW(src, mine, TRUE))
+        if (host_copy_file(src, mine, TRUE))
             copied++;
         else
-            fprintf(stderr, "[DECENSOR] could not copy %S to the cache "
-                    "(error %lu)\n", src, GetLastError());
+            fprintf(stderr, "[DECENSOR] could not copy %" HOST_PRIs " to the cache "
+                    "(error %lu)\n", src, (unsigned long)GetLastError());
     }
     if (copied)
         fprintf(stderr, "[DECENSOR] %d bank(s) put in CacheUncensored\n",
@@ -212,7 +214,7 @@ void decensor_init(const char *save_dir)
 {
     /* RECOMP_DECENSOR_DIR (test runs) wins over settings.ini. */
     const char *dir = getenv("RECOMP_DECENSOR_DIR");
-    WCHAR save[MAX_PATH], probe[MAX_PATH];
+    HOST_CHAR save[MAX_PATH], probe[MAX_PATH];
     int audio = 0, text = 0, i;
 
     if (!dir || !*dir)
@@ -222,34 +224,42 @@ void decensor_init(const char *save_dir)
     s_on[1] = env_on("RECOMP_UNCENSORED_TEXT");
 
     if (dir && *dir) {
-        MultiByteToWideChar(CP_UTF8, 0, dir, -1, s_dir, MAX_PATH);
+        host_from_narrow(CP_UTF8, 0, dir, -1, s_dir, MAX_PATH);
     } else {
-        WCHAR *slash;
-        GetModuleFileNameW(NULL, s_dir, MAX_PATH);
-        slash = wcsrchr(s_dir, L'\\');
+        HOST_CHAR *slash;
+#ifndef _WIN32
+        /* The AppImage: decensor/ in its data folder (data_dir.h, to-do 346). */
+        if (conker_data_dir()) {
+            host_snprintf(s_dir, MAX_PATH, HOST_T("%s\\decensor"), conker_data_dir());
+        } else
+#endif
+        {
+        host_module_name(NULL, s_dir, MAX_PATH);
+        slash = host_last_sep(s_dir);
         if (slash)
-            *slash = L'\0';
-        wcscat_s(s_dir, MAX_PATH, L"\\decensor");
+            *slash = HOST_T('\0');
+        host_strcat(s_dir, MAX_PATH, HOST_T("\\decensor"));
+        }
     }
     {
-        size_t len = wcslen(s_dir);
-        WCHAR *q;
+        size_t len = host_strlen(s_dir);
+        HOST_CHAR *q;
         for (q = s_dir; *q; q++)
-            if (*q == L'/')
-                *q = L'\\';
-        while (len > 1 && (s_dir[len - 1] == L'\\' || s_dir[len - 1] == L'/'))
-            s_dir[--len] = L'\0';
+            if (*q == HOST_T('/'))
+                *q = HOST_T('\\');
+        while (len > 1 && (s_dir[len - 1] == HOST_T('\\') || s_dir[len - 1] == HOST_T('/')))
+            s_dir[--len] = HOST_T('\0');
     }
 
-    swprintf_s(probe, MAX_PATH, L"%s\\dvddata", s_dir);
-    if (GetFileAttributesW(probe) == INVALID_FILE_ATTRIBUTES) {
-        fprintf(stderr, "[DECENSOR] no patch in %S (switches unavailable)\n",
+    host_snprintf(probe, MAX_PATH, HOST_T("%s\\dvddata"), s_dir);
+    if (host_attributes(probe) == INVALID_FILE_ATTRIBUTES) {
+        fprintf(stderr, "[DECENSOR] no patch in %" HOST_PRIs " (switches unavailable)\n",
                 s_dir);
         return;
     }
-    scan(L"dvddata");
+    scan(HOST_T("dvddata"));
     if (!s_count) {
-        fprintf(stderr, "[DECENSOR] %S\\dvddata holds no audio or text\n",
+        fprintf(stderr, "[DECENSOR] %" HOST_PRIs "\\dvddata holds no audio or text\n",
                 s_dir);
         return;
     }
@@ -258,13 +268,13 @@ void decensor_init(const char *save_dir)
         s_files[i].text ? text++ : audio++;
 
     /* The same conversion xbox_path_init uses, so Cache\ matches. */
-    MultiByteToWideChar(CP_UTF8, 0, save_dir, -1, save, MAX_PATH);
-    swprintf_s(s_cache, MAX_PATH, L"%s\\CacheUncensored", save);
-    swprintf_s(s_orig_cache, MAX_PATH, L"%s\\Cache", save);
+    host_from_narrow(CP_UTF8, 0, save_dir, -1, save, MAX_PATH);
+    host_snprintf(s_cache, MAX_PATH, HOST_T("%s\\CacheUncensored"), save);
+    host_snprintf(s_orig_cache, MAX_PATH, HOST_T("%s\\Cache"), save);
     fill_cache();
 
     g_xbox_path_redirect = redirect;
-    fprintf(stderr, "[DECENSOR] patch in %S: %d audio, %d text files; "
+    fprintf(stderr, "[DECENSOR] patch in %" HOST_PRIs ": %d audio, %d text files; "
             "audio %s, text %s\n", s_dir, audio, text,
             s_on[0] ? "on" : "off", s_on[1] ? "on" : "off");
 }
@@ -282,4 +292,9 @@ void decensor_set(int text, int on)
     InterlockedExchange(&s_on[text != 0], on != 0);
     fprintf(stderr, "[DECENSOR] %s %s\n", text ? "text" : "audio",
             on ? "on" : "off");
+}
+
+int decensor_on(int text)
+{
+    return s_on[text != 0] != 0;
 }

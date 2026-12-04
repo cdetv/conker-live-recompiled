@@ -54,13 +54,15 @@ public sealed partial class UserFilesViewModel : ObservableObject
     public bool CanChoose => SaveFolder.Override is null && files.GameFolderWritable && !IsBusy;
 
     // A radio button's text takes "_" as its access key mark (it vanished: "_work" showed as "work", and so would a
-    // user name like "john_doe"); "__" shows one.
-    public static string AppDataText => $"AppData ({UserFiles.AppDataPath.Replace("_", "__", StringComparison.Ordinal)})";
+    // user name like "john_doe"); "__" shows one. Native Linux (user 2026-12-01): the place is called "Home folder"
+    // there ($XDG_DATA_HOME/conker-lr-recomp), in every text of this section; Windows keeps "AppData".
+    public string AppDataText => $"{Label(UserFilesPlace.AppData)} ({files.PathOf(UserFilesPlace.AppData).Replace("_", "__", StringComparison.Ordinal)})";
 
     // The development override stays English (CONKER_LAUNCHER_SAVE_DIR; no player sees it).
     public string? Note => SaveFolder.Override is { } dir ? $"Development override: {dir}"
-        : !files.GameFolderWritable ? T("The game folder can't be written to, so they are kept in AppData.")
-        : null;
+        : files.GameFolderWritable ? null
+        : OperatingSystem.IsWindows() ? T("The game folder can't be written to, so they are kept in AppData.")
+        : T("The game folder can't be written to, so they are kept in the home folder.");
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProgressText))]
@@ -86,31 +88,42 @@ public sealed partial class UserFilesViewModel : ObservableObject
     [ObservableProperty]
     public partial bool ConfirmDelete { get; set; }
 
+    // Whole sentences for each place (a place's name can't be dropped into another language's sentence), and on
+    // native Linux each AppData sentence has a home folder twin (Windows: Win, Linux: Home).
     public string Question => Conflict?.From == UserFilesPlace.GameFolder
-        ? T("Save Data from the game folder is also located in AppData, what would you like to do?")
-        : T("Save Data from older version located in AppData, what would you like to do?");
+        ? Win ? T("Save Data from the game folder is also located in AppData, what would you like to do?")
+              : T("Save Data from the game folder is also located in the home folder, what would you like to do?")
+        : Win ? T("Save Data from older version located in AppData, what would you like to do?")
+              : T("Save Data from older version located in the home folder, what would you like to do?");
 
     public string SaveLine => Conflict is not { } c ? ""
         : $"\"{c.Name}\"\n{T("{0}: last saved {1}", Label(c.From), Lang.Date(c.SourceTime))}\n"
           + T("{0}: last saved {1}", Label(Other(c.From)), Lang.Date(c.TargetTime));
 
-    public string DeleteText => Conflict?.From == UserFilesPlace.GameFolder ? T("Delete Game Folder Save") : T("Delete AppData Save");
+    public string DeleteText => Conflict?.From == UserFilesPlace.GameFolder ? T("Delete Game Folder Save")
+        : Win ? T("Delete AppData Save") : T("Delete Home Folder Save");
 
-    // Whole sentences for each place (a place's name can't be dropped into another language's sentence).
     public string DeleteQuestion => Conflict is not { } c ? ""
         : c.From == UserFilesPlace.GameFolder
             ? T("Delete the game folder save \"{0}\" for good? It can't be brought back.", c.Name)
-            : T("Delete the AppData save \"{0}\" for good? It can't be brought back.", c.Name);
+        : Win ? T("Delete the AppData save \"{0}\" for good? It can't be brought back.", c.Name)
+        : T("Delete the home folder save \"{0}\" for good? It can't be brought back.", c.Name);
 
     public string TransferTip => Conflict is not { } c ? ""
         : c.From == UserFilesPlace.GameFolder
-            ? T("Copies AppData's save to the backups folder, then moves the game folder save in its place")
-            : T("Copies the game folder's save to the backups folder, then moves the AppData save in its place");
+            ? Win ? T("Copies AppData's save to the backups folder, then moves the game folder save in its place")
+                  : T("Copies the home folder's save to the backups folder, then moves the game folder save in its place")
+        : Win ? T("Copies the game folder's save to the backups folder, then moves the AppData save in its place")
+        : T("Copies the game folder's save to the backups folder, then moves the home folder save in its place");
 
     public string BackupTip => Conflict is not { } c ? ""
         : c.From == UserFilesPlace.GameFolder
-            ? T("Moves the game folder save to the backups folder; AppData's save stays")
-            : T("Moves the AppData save to the backups folder; the game folder's save stays");
+            ? Win ? T("Moves the game folder save to the backups folder; AppData's save stays")
+                  : T("Moves the game folder save to the backups folder; the home folder's save stays")
+        : Win ? T("Moves the AppData save to the backups folder; the game folder's save stays")
+        : T("Moves the home folder save to the backups folder; the game folder's save stays");
+
+    private static bool Win => OperatingSystem.IsWindows();
 
     /// <summary>
     /// Names the save folders (an old layout is converted) and moves in what the place not in
@@ -199,9 +212,12 @@ public sealed partial class UserFilesViewModel : ObservableObject
             StatusSaid = failed > 0
                 ? fromGame
                     ? S("{0} file(s) couldn't be moved from the game folder (in use?). The launcher tries again at its next start.", failed)
-                    : S("{0} file(s) couldn't be moved from AppData (in use?). The launcher tries again at its next start.", failed)
+                    : Win ? S("{0} file(s) couldn't be moved from AppData (in use?). The launcher tries again at its next start.", failed)
+                    : S("{0} file(s) couldn't be moved from the home folder (in use?). The launcher tries again at its next start.", failed)
                 : moved > 0 || result.Conflicts.Count > 0
-                    ? fromGame ? S("User files moved from the game folder to AppData.") : S("User files moved from AppData to the game folder.")
+                    ? fromGame
+                        ? Win ? S("User files moved from the game folder to AppData.") : S("User files moved from the game folder to the home folder.")
+                        : Win ? S("User files moved from AppData to the game folder.") : S("User files moved from the home folder to the game folder.")
                 : null;
             StatusIsError = failed > 0;
         }
@@ -263,5 +279,6 @@ public sealed partial class UserFilesViewModel : ObservableObject
     private static UserFilesPlace Other(UserFilesPlace place) =>
         place == UserFilesPlace.GameFolder ? UserFilesPlace.AppData : UserFilesPlace.GameFolder;
 
-    private static string Label(UserFilesPlace place) => place == UserFilesPlace.GameFolder ? T("Game folder") : "AppData";
+    private static string Label(UserFilesPlace place) =>
+        place == UserFilesPlace.GameFolder ? T("Game folder") : Win ? "AppData" : T("Home folder");
 }

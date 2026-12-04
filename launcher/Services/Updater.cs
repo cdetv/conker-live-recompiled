@@ -24,12 +24,20 @@ public sealed class Updater(GameFolder folder)
 
     private const string OldSuffix = ".update-old";
 
-    private static readonly string[] Extensions = [".zip"];
+    // Native Linux (N3.12): the Linux release's .tar.gz (r5 plan 2.8, packaged in N3.13); Windows' the .zip. The
+    // AppImage (to-do 346) takes the release's .AppImage and puts it in place of its own file.
+    private static readonly string[] Extensions = OperatingSystem.IsWindows() ? [".zip"]
+        : GameFolder.AppImage is not null ? [".AppImage"] : [".tar.gz"];
+
+    // What every release holds (native Linux: the tarball's layout, scripts/package_linux.sh: the libraries in lib/).
+    private static readonly string[] Needed = OperatingSystem.IsWindows()
+        ? ["conker.exe", "xemu_apu.dll", "conker-launcher.exe"]
+        : ["conker", "lib/libxemu_apu.so", "conker-launcher"];
 
     // Never written by an update: the player's files (SPEC 9.1).
     private static readonly string[] Protected = ["game/", "decensor/", "userdata/", "settings.ini", UserFiles.MarkerName];
 
-    private string Download => Path.Combine(folder.Root, "update.download");
+    private string Download => GameFolder.AppImage is { } file ? file + ".download" : Path.Combine(folder.Root, "update.download");
 
     private string Staging => Path.Combine(folder.Root, "update.tmp");
 
@@ -72,6 +80,12 @@ public sealed class Updater(GameFolder folder)
             throw new ImportException(S("Release {0} has no zip to download.", release.Tag));
         }
 
+        if (GameFolder.AppImage is { } appImage)
+        {
+            await ApplyAppImageAsync(appImage, release, progress, cancel);
+            return;
+        }
+
         ImportTools.RequireSpace(folder.Root, release.AssetSize * 4);
         CleanLeftovers();
         try
@@ -89,12 +103,78 @@ public sealed class Updater(GameFolder folder)
         }
     }
 
-    /// <summary>Starts the (new) launcher in this folder; the caller then closes.</summary>
+    /// <summary>
+    /// The AppImage (to-do 346; user 2026-12-03: the updater replaces the .AppImage file itself): the release's
+    /// .AppImage is downloaded next to ours (<c>&lt;file&gt;.download</c>, the same file system), checked (its size,
+    /// an ELF file with the AppImage type 2 mark) and renamed over our file, which keeps its name, so a Steam
+    /// shortcut or a menu entry still finds it. The running one goes on from the file it opened. Nothing else is
+    /// touched: the data folder beside it stays as it is.
+    /// </summary>
+    private async Task ApplyAppImageAsync(string appImage, ReleaseInfo release, IProgress<JobProgress> progress,
+                                          CancellationToken cancel)
+    {
+        string folderOfFile = Path.GetDirectoryName(appImage)!;
+        ImportTools.RequireSpace(folderOfFile, release.AssetSize * 2);
+        CleanLeftovers();
+        try
+        {
+            await GitHubReleases.DownloadAsync(release.AssetUrl!, Download,
+                new ByteProgress(progress, S("Downloading {0}", release.Tag), release.AssetSize), cancel);
+            progress.Report(new JobProgress(S("Replacing the program files"), null));
+            if (!IsAppImage(Download, release.AssetSize))
+            {
+                throw new ImportException(S("The update couldn't be unpacked, nothing was changed: {0}", release.AssetName ?? release.Tag));
+            }
+
+            try
+            {
+                if (OperatingSystem.IsLinux())
+                {
+                    const UnixFileMode run = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+                    File.SetUnixFileMode(Download, File.GetUnixFileMode(appImage) | UnixFileMode.UserRead | run);
+                }
+
+                File.Move(Download, appImage, overwrite: true);     // rename(2): all or nothing
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                throw new ImportException(S("The program files couldn't be replaced, nothing was changed: {0}", e.Message));
+            }
+        }
+        finally
+        {
+            CleanLeftovers();
+        }
+    }
+
+    /// <summary>An AppImage of the right size: an ELF file with "AI" and type 2 at byte 8.</summary>
+    private static bool IsAppImage(string path, long size)
+    {
+        try
+        {
+            using FileStream f = File.OpenRead(path);
+            if (size > 0 && f.Length != size)
+            {
+                return false;
+            }
+
+            Span<byte> head = stackalloc byte[11];
+            return f.Read(head) == head.Length && head[0] == 0x7F && head[1] == (byte)'E' && head[2] == (byte)'L'
+                && head[3] == (byte)'F' && head[8] == (byte)'A' && head[9] == (byte)'I' && head[10] == 2;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Starts the (new) launcher in this folder (the AppImage: its file); the caller then closes.</summary>
     public void Restart()
     {
-        var start = new ProcessStartInfo(Path.Combine(folder.Root, "conker-launcher.exe"))
+        string program = GameFolder.AppImage ?? Path.Combine(folder.Root, GameFolder.LauncherName);
+        var start = new ProcessStartInfo(program)
         {
-            WorkingDirectory = folder.Root,
+            WorkingDirectory = Path.GetDirectoryName(program)!,
             UseShellExecute = false,
         };
         start.ArgumentList.Add("--updated");
@@ -163,6 +243,29 @@ public sealed class Updater(GameFolder folder)
     private List<string> Unpack(CancellationToken cancel)
     {
         List<string> files = [];
+        if (!OperatingSystem.IsWindows())
+        {
+            UnpackTar(files, cancel);
+        }
+        else
+        {
+            UnpackZip(files, cancel);
+        }
+
+        foreach (string needed in Needed)
+        {
+            if (!files.Contains(needed, StringComparer.OrdinalIgnoreCase))
+            {
+                throw new ImportException(S("The update has no {0}.", needed));
+            }
+        }
+
+        return files;
+    }
+
+    /// <summary>The release zip (Windows) into <c>update.tmp\</c>.</summary>
+    private void UnpackZip(List<string> files, CancellationToken cancel)
+    {
         try
         {
             using ZipArchive zip = ZipFile.OpenRead(Download);
@@ -191,16 +294,97 @@ public sealed class Updater(GameFolder folder)
         {
             throw new ImportException(S("The update couldn't be unpacked, nothing was changed: {0}", e.Message));
         }
+    }
 
-        foreach (string needed in new[] { "conker.exe", "xemu_apu.dll", "conker-launcher.exe" })
+    /// <summary>
+    /// The Linux release's .tar.gz (native Linux, N3.12) into <c>update.tmp/</c>, with the same
+    /// rules as the zip. .NET's own tar reader keeps each file's mode, so <c>conker</c> and
+    /// <c>conker-launcher</c> stay executable; links and other special entries are refused. The
+    /// tarball's own top folder (<c>conker-lr-recomp-linux-x64-&lt;version&gt;/</c>,
+    /// scripts/package_linux.sh) is left out: its files go where the zip's do.
+    /// </summary>
+    private void UnpackTar(List<string> files, CancellationToken cancel)
+    {
+        try
         {
-            if (!files.Contains(needed, StringComparer.OrdinalIgnoreCase))
+            string top = TarTopFolder(cancel);
+            using FileStream file = File.OpenRead(Download);
+            using GZipStream gzip = new(file, CompressionMode.Decompress);
+            using System.Formats.Tar.TarReader tar = new(gzip);
+            while (tar.GetNextEntry() is { } entry)
             {
-                throw new ImportException(S("The update has no {0}.", needed));
+                cancel.ThrowIfCancellationRequested();
+                string name = TarName(entry);
+                if (top.Length > 0 && name.StartsWith(top, StringComparison.Ordinal))
+                {
+                    name = name[top.Length..];
+                }
+
+                if (entry.EntryType is System.Formats.Tar.TarEntryType.Directory || name.Length == 0 || name.EndsWith('/'))
+                {
+                    continue;
+                }
+
+                if (entry.EntryType is not (System.Formats.Tar.TarEntryType.RegularFile or System.Formats.Tar.TarEntryType.V7RegularFile))
+                {
+                    throw new ImportException(S("The update couldn't be unpacked, nothing was changed: {0}", name));
+                }
+
+                if (Protected.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase)) || name.EndsWith(OldSuffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ImportException(S("The update holds {0}, which an update never replaces.", name));
+                }
+
+                string path = ImportTools.SafePath(Staging, name)
+                    ?? throw new ImportException(S("The update holds a file outside its folder ({0}).", name));
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                entry.ExtractToFile(path, overwrite: false);
+                files.Add(Path.GetRelativePath(Staging, path));
             }
         }
+        catch (Exception e) when (e is InvalidDataException or FormatException)
+        {
+            throw new ImportException(S("The update couldn't be unpacked, nothing was changed: {0}", e.Message));
+        }
+    }
 
-        return files;
+    /// <summary>An entry's name with forward slashes and without a leading <c>./</c>.</summary>
+    private static string TarName(System.Formats.Tar.TarEntry entry)
+    {
+        string name = entry.Name.Replace('\\', '/');
+        return name.StartsWith("./", StringComparison.Ordinal) ? name[2..] : name;
+    }
+
+    /// <summary>
+    /// The one folder every file of the tarball is in (<c>"name/"</c>), or "" when a file sits at its
+    /// top. A first pass over the names only (the download is small).
+    /// </summary>
+    private string TarTopFolder(CancellationToken cancel)
+    {
+        using FileStream file = File.OpenRead(Download);
+        using GZipStream gzip = new(file, CompressionMode.Decompress);
+        using System.Formats.Tar.TarReader tar = new(gzip);
+        string? top = null;
+        while (tar.GetNextEntry() is { } entry)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (entry.EntryType is System.Formats.Tar.TarEntryType.Directory)
+            {
+                continue;
+            }
+
+            string name = TarName(entry);
+            int slash = name.IndexOf('/', StringComparison.Ordinal);
+            string first = slash > 0 ? name[..(slash + 1)] : "";
+            if (first.Length == 0 || (top is not null && top != first))
+            {
+                return "";
+            }
+
+            top = first;
+        }
+
+        return top ?? "";
     }
 
     /// <summary>Moves the unpacked files in, renaming the ones they replace; all or nothing.</summary>

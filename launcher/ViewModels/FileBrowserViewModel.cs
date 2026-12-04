@@ -394,6 +394,12 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
 
         t = Environment.ExpandEnvironmentVariables(t);
+        // Native Linux (N3.12): "~" and "~/..." are the home folder, as in a shell.
+        if (!OperatingSystem.IsWindows() && (t == "~" || t.StartsWith("~/", StringComparison.Ordinal)))
+        {
+            t = LinuxDesktop.Home + t[1..];
+        }
+
         if (t.Length == 0)
         {
             return new(null, null, T("Type or paste a folder or a file, then press Enter."));
@@ -453,18 +459,32 @@ public sealed partial class FileBrowserViewModel : ObservableObject
             }
         }
 
-        (string Label, string? Path)[] folders =
-        [
-            (T("Desktop"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)),
-            (T("Downloads"), ShellFolders.Downloads),
-            (T("Documents"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)),
-        ];
+        (string Label, string? Path)[] folders = OperatingSystem.IsWindows()
+            ? [
+                (T("Desktop"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)),
+                (T("Downloads"), ShellFolders.Downloads),
+                (T("Documents"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)),
+            ]
+            // Native Linux (N3.12): the home folder first, then the desktop's own folders (XDG user dirs).
+            : [
+                (T("Home"), LinuxDesktop.Home),
+                (T("Desktop"), LinuxDesktop.UserDir("DESKTOP", "Desktop")),
+                (T("Downloads"), ShellFolders.Downloads),
+                (T("Documents"), LinuxDesktop.UserDir("DOCUMENTS", "Documents")),
+            ];
         foreach ((string label, string? path) in folders)
         {
-            if (!string.IsNullOrEmpty(path) && Directory.Exists(path))
+            if (!string.IsNullOrEmpty(path) && Directory.Exists(path)
+                && (OperatingSystem.IsWindows() || !places.Any(p => SamePath(p.Path, path))))
             {
                 places.Add(new(label, path, path, PlaceKind.Folder));
             }
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            places.AddRange(LinuxDrives());
+            return places;
         }
 
         foreach (DriveInfo drive in DriveInfo.GetDrives())
@@ -496,6 +516,42 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
 
         return places;
+    }
+
+    /// <summary>
+    /// Native Linux (N3.12): the mount points a player keeps files on (<see cref="LinuxDesktop.IsPlace"/>),
+    /// named by their kind and folder ("Local Disk (/)", "Local Disk (/run/media/deck/SD)"), with free space.
+    /// </summary>
+    private static List<BrowserPlace> LinuxDrives()
+    {
+        List<BrowserPlace> drives = [];
+        foreach (DriveInfo drive in DriveInfo.GetDrives())
+        {
+            try
+            {
+                if (!LinuxDesktop.IsPlace(drive) || !drive.IsReady)
+                {
+                    continue;
+                }
+
+                string kind = drive.DriveType switch
+                {
+                    DriveType.Fixed => T("Local Disk"),
+                    DriveType.Removable => T("USB Drive"),
+                    DriveType.Network => T("Network Drive"),
+                    DriveType.CDRom => T("Disc Drive"),
+                    _ => T("Drive"),
+                };
+                drives.Add(new($"{kind} ({drive.Name})", drive.RootDirectory.FullName,
+                    T("{0} free of {1}", SizeText(drive.AvailableFreeSpace), SizeText(drive.TotalSize)), PlaceKind.Drive));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                // A drive that went away while asked: left out.
+            }
+        }
+
+        return drives;
     }
 
     private static List<BrowserEntry> Read(string path, IReadOnlyList<string> extensions)
@@ -555,11 +611,14 @@ public sealed partial class FileBrowserViewModel : ObservableObject
 
     private static string Reason(Exception e) => e switch
     {
+        UnauthorizedAccessException or SecurityException when !OperatingSystem.IsWindows() => T("Linux doesn't allow reading it."),
         UnauthorizedAccessException or SecurityException => T("Windows doesn't allow reading it."),
         DirectoryNotFoundException => T("it isn't there (any more)."),
         _ => e.Message,
     };
 
+    // Native Linux (N3.12): names are case-sensitive there.
     private static bool SamePath(string a, string b) =>
-        string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
+        string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 }

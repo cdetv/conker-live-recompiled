@@ -35,6 +35,8 @@
 #include <string.h>
 
 #include "caff_cache.h"
+#include "data_dir.h"
+#include "host_path.h"
 #include "settings.h"
 #include "sharp_gui.h"
 #include "tex_packs.h"
@@ -230,6 +232,14 @@ void tex_packs_start(const char *save_dir)
                     "name too long: no packs\n");
         return;
     }
+#ifndef _WIN32
+    /* The AppImage (to-do 346): the packs are in its data folder's
+     * textures/, which the launcher makes them in; our title logo stays in
+     * the textures/ inside it (RECOMP_TEX_REPLACE, main.c). */
+    if (conker_data_dir() && strlen(conker_data_dir()) + sizeof "/textures" <= sizeof s_root)
+        sprintf(s_root, "%s/textures", conker_data_dir());
+    else
+#endif
     strcpy(s_root, base);
     for (p = s_root; *p; p++)           /* as the toolkit writes it in its lines */
         if (*p == '/')
@@ -369,28 +379,28 @@ static int cmp_name(const void *a, const void *b)
 int tex_packs_found(char (*names)[TEX_PACK_NAME], int max)
 {
     char pat8[MAX_PATH * 3];
-    WCHAR pat[MAX_PATH];
-    WIN32_FIND_DATAW fd;
+    HOST_CHAR pat[MAX_PATH];
+    HOST_FIND_DATA fd;
     HANDLE f;
     int n = 0;
 
     if (!s_root[0])
         return -1;
     if (snprintf(pat8, sizeof pat8, "%s\\packs\\*", s_root) >= (int)sizeof pat8
-        || !MultiByteToWideChar(CP_UTF8, 0, pat8, -1, pat, MAX_PATH))
+        || !host_from_narrow(CP_UTF8, 0, pat8, -1, pat, MAX_PATH))
         return 0;
-    f = FindFirstFileW(pat, &fd);
+    f = host_find_first(pat, &fd);
     if (f == INVALID_HANDLE_VALUE)
         return 0;                       /* no packs folder yet */
     do {
         char u[TEX_PACK_NAME];
         if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-            || !WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, u, (int)sizeof u, NULL, NULL)
+            || !host_to_narrow(CP_UTF8, 0, fd.cFileName, -1, u, (int)sizeof u, NULL, NULL)
             || !good_name(u))           /* also "." and "..": they end in a dot */
             continue;
         if (n < max)
             strcpy(names[n++], u);
-    } while (FindNextFileW(f, &fd));
+    } while (host_find_next(f, &fd));
     FindClose(f);
     qsort(names, (size_t)n, TEX_PACK_NAME, cmp_name);
     return n;

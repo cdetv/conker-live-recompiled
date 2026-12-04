@@ -93,7 +93,20 @@ public static partial class Lang
     }
 
     /// <summary>The text in the language shown: the translation of <paramref name="en"/>, or the English.</summary>
-    public static string T(string en) => table.TryGetValue(en, out string? shown) ? shown : en;
+    public static string T(string en)
+    {
+        string shown = table.TryGetValue(en, out string? said) ? said : en;
+        return OperatingSystem.IsWindows() ? shown : Native(shown);
+    }
+
+    /// <summary>
+    /// Native Linux (N3.12): the lines name Windows' files and folders (<c>conker.exe</c>,
+    /// <c>textures\packs</c>); said as the files are named there (<c>conker</c>, <c>textures/packs</c>),
+    /// in every language, so the lines and their translations stay the same.
+    /// </summary>
+    private static string Native(string text) =>
+        text.Replace("conker.exe", "conker", StringComparison.Ordinal)
+            .Replace("textures\\", "textures/", StringComparison.Ordinal);
 
     /// <summary>
     /// <see cref="T(string)"/> with values in its <c>{0}</c>, <c>{1}</c> slots, written as the language
@@ -107,7 +120,7 @@ public static partial class Lang
         }
         catch (FormatException)
         {
-            return string.Format(Numbers, en, args);
+            return string.Format(Numbers, OperatingSystem.IsWindows() ? en : Native(en), args);
         }
     }
 
@@ -279,6 +292,14 @@ public static partial class Lang
     /// </summary>
     private static bool JapaneseFont()
     {
+        // Native Linux (N3.12): no Windows fonts; any font the desktop has for Japanese (fontconfig,
+        // as the launcher draws its text), else English.
+        if (!OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CONKER_LAUNCHER_FONTS") is not { Length: > 0 })
+        {
+            return Avalonia.Media.FontManager.Current.TryMatchCharacter(0x3042 /* hiragana a */, Avalonia.Media.FontStyle.Normal,
+                Avalonia.Media.FontWeight.Normal, Avalonia.Media.FontStretch.Normal, null, null, out _);
+        }
+
         string fonts = Environment.GetEnvironmentVariable("CONKER_LAUNCHER_FONTS") is { Length: > 0 } dir
             ? dir
             : Environment.GetFolderPath(Environment.SpecialFolder.Fonts);

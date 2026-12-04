@@ -39,7 +39,9 @@
  * stderr; exit 0 done, 1 failed, 2 bad arguments.
  */
 #include <windows.h>
+#ifdef _WIN32
 #include <shellapi.h>
+#endif
 #include <ctype.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -48,6 +50,7 @@
 
 #include "caff.h"
 #include "caff_cache.h"
+#include "host_path.h"
 #include "texkit.h"
 
 int  conker_tool_guest_up(const void *xbe, size_t size);
@@ -56,9 +59,9 @@ void conker_default_save_dir_utf8(char *out, size_t cap);
 
 #define PATH_CAP 1024
 
-static void w2u(const wchar_t *w, char *u, int cap)
+static void w2u(const HOST_CHAR *w, char *u, int cap)
 {
-    if (!WideCharToMultiByte(CP_UTF8, 0, w, -1, u, cap, NULL, NULL))
+    if (!host_to_narrow(CP_UTF8, 0, w, -1, u, cap, NULL, NULL))
         u[0] = 0;
 }
 
@@ -204,14 +207,14 @@ done:
 
 static void walk(Unpack *u, const char *root, const char *rel)
 {
-    wchar_t pat[PATH_CAP];
+    HOST_CHAR pat[PATH_CAP];
     char pat_u[PATH_CAP], name[PATH_CAP], sub[PATH_CAP], full[PATH_CAP];
-    WIN32_FIND_DATAW fd;
+    HOST_FIND_DATA fd;
     HANDLE hf;
 
     snprintf(pat_u, sizeof pat_u, "%s\\%s*", root, rel);
-    if (!MultiByteToWideChar(CP_UTF8, 0, pat_u, -1, pat, PATH_CAP)
-        || (hf = FindFirstFileW(pat, &fd)) == INVALID_HANDLE_VALUE)
+    if (!host_from_narrow(CP_UTF8, 0, pat_u, -1, pat, PATH_CAP)
+        || (hf = host_find_first(pat, &fd)) == INVALID_HANDLE_VALUE)
         return;
     do {
         w2u(fd.cFileName, name, sizeof name);
@@ -225,7 +228,7 @@ static void walk(Unpack *u, const char *root, const char *rel)
             snprintf(full, sizeof full, "%s\\%s", root, sub);
             unpack_one(u, full, sub);
         }
-    } while (FindNextFileW(hf, &fd));
+    } while (host_find_next(hf, &fd));
     FindClose(hf);
 }
 
@@ -341,14 +344,14 @@ static void carve_progress(int done, int total, const char *what, void *ctx)
 
 int caff_tool_cmd(void)
 {
-    wchar_t **wargv, exe[PATH_CAP], *slash;
+    HOST_CHAR **wargv, exe[PATH_CAP], *slash;
     char mode[32], pos[3][PATH_CAP], game[PATH_CAP] = "", xbe[PATH_CAP], a[PATH_CAP];
     char path[PATH_CAP], save[PATH_CAP] = "", *arg = pos[0];
     uint8_t *xbe_data = NULL;
     size_t xbe_size = 0;
     int argc, i, json = 0, check = 0, rc, npos = 0, want;
 
-    if (!(wargv = CommandLineToArgvW(GetCommandLineW(), &argc)) || argc < 2)
+    if (!(wargv = host_argv(&argc)) || argc < 2)
         return 2;
     w2u(wargv[1], mode, sizeof mode);
     want = !strcmp(mode, "--extract") ? 3 : !strcmp(mode, "--carve") ? 0 : 1;
@@ -376,17 +379,17 @@ int caff_tool_cmd(void)
                         "       conker --carve [--check] [--game-dir <folder>] [--save-dir <folder>]\n"
                         "       conker --texture-list <out.tsv> [--game-dir <folder>]\n"
                         "       conker --texture-export <out folder> [--game-dir <folder>]\n");
-        LocalFree(wargv);
+        host_argv_free(wargv);
         return 2;
     }
     if (!game[0]) {
-        GetModuleFileNameW(NULL, exe, PATH_CAP);
-        if ((slash = wcsrchr(exe, L'\\')))
+        host_module_name(NULL, exe, PATH_CAP);
+        if ((slash = host_last_sep(exe)))
             *slash = 0;
         w2u(exe, game, sizeof game);
         strcat_s(game, sizeof game, "\\game");
     }
-    LocalFree(wargv);
+    host_argv_free(wargv);
     slashes(game);
     for (i = (int)strlen(game); i > 1 && game[i - 1] == '\\'; i--)
         game[i - 1] = 0;

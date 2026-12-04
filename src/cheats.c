@@ -186,7 +186,7 @@ static void log_active(const char *why)
 static void save_mask(const char *key, LONG mask)
 {
     char v[16];
-    snprintf(v, sizeof(v), "%ld", mask);
+    snprintf(v, sizeof(v), "%ld", (long)mask);
     settings_set(key, v);
 }
 
@@ -513,7 +513,7 @@ static void copy_folder(const char *from, const char *to)
             copy_folder(a, b);
         else if (!CopyFileA(a, b, FALSE))
             fprintf(stderr, "[CHEATS] backup: couldn't copy %s (%lu)\n", a,
-                    GetLastError());
+                    (unsigned long)GetLastError());
     } while (FindNextFileA(h, &fd));
     FindClose(h);
 }

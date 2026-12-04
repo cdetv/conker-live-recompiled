@@ -3,6 +3,110 @@
 # Draft 2026-11-18: machine translation, using the game's own words where it has them. Corrections by native speakers are welcome (GitHub).
 # Launcher lines (the sections "## launcher/..."): draft 2026-11-26, the same way; a line the game also uses is shared.
 
+## advanced_menu.cpp
+en: Display
+ja: ディスプレイ
+
+en: Graphics
+ja: グラフィックス
+
+en: Sound
+ja: サウンド
+
+en: Fixes
+ja: 修正
+
+en: Extras
+ja: エクストラ
+
+en: Screen
+ja: 画面
+
+en: User Interface
+ja: ユーザーインターフェース
+
+en: Unload Reloaded
+ja: Unload Reloaded
+
+## advanced_menu_word16
+en: Advanced
+ja: アドバンスド
+
+## boss_rush.c
+en: Easy
+ja: イージー
+
+en: Medium
+ja: 中
+
+en: Hard
+ja: ハード
+
+en: One Shot
+ja: 一撃
+
+## board_view
+en: Leaderboard
+ja: ランキング
+
+en: No times yet: beat all eight bosses on %s.
+ja: まだ記録がありません。%sで8体のボスをすべて倒してください。
+
+en: Cutscenes
+ja: カットシーン
+
+## rush_page
+en: Off: every scene in the rush is skipped and the next boss follows at once. On: they play (skippable).
+ja: 切：ボスラッシュ中のカットシーンはすべてスキップされ、次のボスがすぐに始まります。入：再生されます（スキップ可）。
+
+en: The eight bosses back to back, Conker's health carried over. A death ends the rush; nothing is saved.
+ja: 8体のボスと連続で戦います。コンカーの体力は引き継がれます。死ぬとボスラッシュは終了し、何も保存されません。
+
+en: The name the leaderboard puts with your time.
+ja: ランキングでタイムと一緒に表示される名前です。
+
+en: The best times of rushes that beat all eight bosses, a list for each difficulty.
+ja: 8体のボスをすべて倒したボスラッシュのベストタイム。難易度ごとのランキングです。
+
+en: Chocolate you pick up comes back after a while, everywhere.
+ja: 拾ったチョコレートは、どこでもしばらくすると復活します。
+
+en: Chocolate you pick up doesn't come back.
+ja: 拾ったチョコレートは復活しません。
+
+en: No chocolate anywhere.
+ja: チョコレートはどこにもありません。
+
+en: No chocolate, and one hit ends the rush.
+ja: チョコレートなし。一度でも攻撃を受けるとボスラッシュ終了です。
+
+en: Your name
+ja: あなたの名前
+
+en: Boss Rush
+ja: ボスラッシュ
+
+en: Conker died at boss %d of 8: the rush is over.
+ja: コンカーはボス%d/8で死にました。ボスラッシュは終了です。
+
+en: Bosses %d to 8 beaten!
+ja: ボス%d～8を倒した！
+
+en: All eight bosses beaten in %s: number %d on %s!
+ja: 8体のボスを%sですべて倒した！%d位（%s）！
+
+en: All eight bosses beaten in %s!
+ja: 8体のボスを%sですべて倒した！
+
+en: Name
+ja: 名前
+
+en: Difficulty
+ja: 難易度
+
+en: Start
+ja: スタート
+
 ## chords.c
 en: D-pad Up
 ja: 方向パッド 上
@@ -416,9 +520,90 @@ ja: 写真の設定
 en: Cutscene blur on / off
 ja: カットシーンのぼかし 入 / 切
 
-## draw_back
+## page_question
+en: Yeah, alright
+ja: いいよ
+
+en: Bug off
+ja: ほっといて
+
+en: Take a second to configure\nyour game, won't ya?
+ja: ちょっとゲームの設定を\nしていかない？
+
+en: Welcome back
+ja: おかえりなさい
+
+en: You can run this setup again any time: tick Set Up Wizard in the launcher's Settings tab
+ja: このセットアップはいつでもやり直せます。ランチャーの設定タブでセットアップウィザードをオンにしてください
+
+## game_page_closed
+en: Water
+ja: 水
+
+## demo_page
+en: Options
+ja: オプション
+
+## opt_reason
+en: Needs HDR turned on in Windows
+ja: WindowsでHDRをオンにする必要があります
+
+en: Needs the decensor patch in a "decensor" folder next to the game (or paths.decensor_dir in settings.ini)
+ja: ゲームの隣の「decensor」フォルダにデセンサーパッチが必要です(またはsettings.iniのpaths.decensor_dir)
+
+en: Needs the milk glass, made from your game files at the start
+ja: 起動時にゲームファイルから作られるミルクのグラスが必要です
+
+en: Needs %s: %s
+ja: %s を %s にする必要があります
+
+en: Needs %s on
+ja: %s をオンにする必要があります
+
+## gp_keyboard
+en: abc
+ja: abc
+
+en: Shift
+ja: シフト
+
+en: Space
+ja: スペース
+
+en: Delete
+ja: 削除
+
+en: Done
+ja: 完了
+
+en: Type
+ja: 入力
+
 en: Back
 ja: 戻る
+
+## gpu_check_on_fail
+en: Your graphics driver is too old for this version of the game (%s), so it draws on the processor, far too slowly to play.\n\nUpdate the driver (Mesa 24.3 or newer for AMD, Mesa 25.1 for Intel, NVIDIA 575 or newer), or play the Windows version through Proton.
+ja: グラフィックドライバーがこのバージョンのゲームには古すぎるため（%s）、プロセッサーで描画しています。遊ぶには遅すぎます。\n\nドライバーを更新するか（AMDはMesa 24.3以降、IntelはMesa 25.1以降、NVIDIAは575以降）、Proton経由でWindows版を遊んでください。
+
+en: No Vulkan graphics driver was found, so the game draws on the processor, far too slowly to play.\n\nInstall your graphics card's Vulkan driver (Mesa's, or NVIDIA's own), or play the Windows version through Proton.
+ja: Vulkanのグラフィックドライバーが見つからないため、プロセッサーで描画しています。遊ぶには遅すぎます。\n\nグラフィックカードのVulkanドライバー（MesaのものかNVIDIA純正のもの）をインストールするか、Proton経由でWindows版を遊んでください。
+
+en: Vulkan found no graphics card, so the game draws on the processor, far too slowly to play.\n\nCheck that your graphics card's Vulkan driver is installed, or play the Windows version through Proton.
+ja: Vulkanがグラフィックカードを見つけられないため、プロセッサーで描画しています。遊ぶには遅すぎます。\n\nグラフィックカードのVulkanドライバーがインストールされているか確認するか、Proton経由でWindows版を遊んでください。
+
+en: The graphics card (%s) could not be used, so the game draws on the processor, far too slowly to play.\n\nThe game's log (in the userdata/logs folder) says why.
+ja: グラフィックカード（%s）を使用できなかったため、プロセッサーで描画しています。遊ぶには遅すぎます。\n\n理由はゲームのログ（userdata/logsフォルダー）に記録されています。
+
+en: Continue
+ja: 次へ
+
+## menu_layout_title
+en: Exit
+ja: 終了
+
+en: Play
+ja: プレイ
 
 ## lim_window
 en: a lower frame rate helps most; a lower resolution a little
@@ -458,6 +643,118 @@ ja: ゲームの再起動後に反映されます
 ## save
 en: Could not save %s = %s (see the log)
 ja: %s = %s を保存できませんでした(ログを参照)
+
+## info
+en: How the game is shown: in a window, borderless (instant Alt+Tab) or exclusive full screen at the monitor's own size and refresh rate
+ja: ゲームの表示方法です。ウィンドウ、ふちなし(Alt+Tabがすぐ使えます)、モニターそのままの解像度で表示する全画面から選べます
+
+en: The size the game is drawn at. A wide size gives a widescreen picture. 640x480 is the original Xbox size; Auto follows your monitor (at most 1440p)
+ja: ゲームを描く大きさです。横長にすると画面も横長になります。640x480は元のXboxと同じ大きさ、自動はモニターに合わせます(最大1440p)
+
+en: Frames per second the game runs at. 30 fps is the original; higher is smoother. The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
+ja: ゲームの1秒あたりのコマ数です。30fpsが元の設定で、大きいほどなめらかです。ゲームの速さは変わりません。VSyncがオンだとモニターのリフレッシュレートを超えません
+
+en: On: no tearing. Off: the lowest delay, but the picture can tear. G-Sync / FreeSync: for a monitor with it turned on, in full screen
+ja: オンは画面のズレ(ティアリング)がありません。オフは遅延が最小ですが、画面がズレることがあります。G-Sync / FreeSyncは、対応モニターで全画面のときに使います
+
+en: With HDR on: how bright white is, for the HUD, text, menus and the ordinary parts of the picture. Default: the same as Windows' SDR content brightness
+ja: HDRがオンのとき、HUD・文字・メニューなど通常の部分の白の明るさです。初期値はWindowsのSDRコンテンツの明るさと同じです
+
+en: With HDR on: the most the highlights may reach, in nits. Default: what the monitor says it can show
+ja: HDRがオンのとき、明るい部分が届く最大の明るさ(ニト)です。初期値はモニターが表示できると申告している値です
+
+en: With HDR on: how far the brightest parts of the 3D picture are pushed above white towards the peak. 0 % looks like SDR
+ja: HDRがオンのとき、3D画面のいちばん明るい部分を白より上、最大輝度に向けてどこまで伸ばすかです。0%だとSDRと同じ見た目です
+
+en: On a wide picture with HUD Shape at 4:3: where the HUD pieces at the sides go. 100 % is the screen's edges, 0 % the 4:3 area in the middle
+ja: 横長の画面でHUDの形が4:3のとき、左右のHUDの位置です。100%は画面のはし、0%は中央の4:3の範囲になります
+
+en: Language of the game's text, menus and subtitles. Voices stay English. Applies when the game is started again
+ja: ゲームの文字、メニュー、字幕の言語です。音声は英語のままです。ゲームを起動し直したときに反映されます
+
+en: Draws the game bigger or smaller than the render resolution. Above 1x is smoother and sharper but slower; below 1x is faster but softer
+ja: 描画サイズをレンダー解像度より大きく、または小さくします。1xより上はきれいで細かくなりますが重くなり、下は軽くなりますがぼやけます
+
+en: How a render scale below 1x is stretched to fit the screen. Bilinear is plain and soft; AMD FSR 1 keeps edges sharper
+ja: レンダースケールが1x未満のとき、画面に合わせて引き伸ばす方法です。バイリニアは単純でやわらかく、AMD FSR 1は輪郭をくっきり保ちます
+
+en: Smooths jagged edges. Off is the original. FXAA is quick but slightly softens the picture; SMAA smooths more cleanly and keeps text and textures sharper
+ja: ギザギザの輪郭をなめらかにします。オフが元の状態です。FXAAは速いですが画面が少しぼやけ、SMAAは輪郭がきれいで文字やテクスチャがくっきり残ります
+
+en: Sharpens the picture (AMD FidelityFX CAS). 0 % is off; higher is crisper
+ja: 画像をくっきりさせます(AMD FidelityFX CAS)。0%でオフ、大きいほどくっきりします
+
+en: How textures far away or at an angle are drawn. Original is as on the Xbox: steady but soft. Anisotropic keeps them sharp at low angles; higher is sharper
+ja: 遠くや斜めのテクスチャの描き方です。オリジナルはXboxと同じで安定していますがやわらかめ。異方性は低い角度でもくっきりし、数字が大きいほどシャープです
+
+en: With Ambient Particles on: how many extra ambient particles are added around the camera. 0 % is only the game's own; fewer the further away
+ja: 環境パーティクルがオンのとき、カメラのまわりに足すパーティクルの量です。0%だとゲーム本来の分だけで、遠くほど少なくなります
+
+en: How sharp the characters' shadows are. Original is the game's soft, blocky shadow; higher is sharper but uses more video memory and GPU time
+ja: キャラクターの影のくっきり具合です。オリジナルはゲーム本来のやわらかくカクカクした影で、大きいほどシャープですが、ビデオメモリとGPUを多く使います
+
+en: How soft the characters' shadow edges are. 0 % is as sharp as the Shadows setting draws them; 100 % is softest. No effect at Original
+ja: キャラクターの影のふちのやわらかさです。0%は「影」の設定どおりのくっきりさ、100%がいちばんやわらかいです。オリジナルのときは効果がありません
+
+en: How dark ambient occlusion makes creases and corners. Higher is darker
+ja: アンビエントオクルージョンが、すき間や角をどれだけ暗くするかです。大きいほど暗くなります
+
+en: How far round a corner ambient occlusion reaches, in world units (Conker is about 90 tall). Higher darkens a wider area
+ja: アンビエントオクルージョンが角のまわりのどこまで届くかです(単位はゲーム内の長さで、コンカーの身長は約90)。大きいほど広く暗くなります
+
+en: The picture's brightness curve. 1.00 is the original; higher lifts the dark and middle tones, lower darkens them
+ja: 画面の明るさの曲線です。1.00が元の状態で、大きくすると暗い部分と中間が明るく、小さくすると暗くなります
+
+en: The difference between light and dark in the picture. 1.00 is the original; higher is stronger, lower is flatter
+ja: 画面の明るい部分と暗い部分の差です。1.00が元の状態で、大きいほど強く、小さいほど平らになります
+
+en: How strong the colours are. 1.00 is the original; 0 is black and white, 2.00 is twice as colourful
+ja: 色のこさです。1.00が元の状態で、0は白黒、2.00は2倍あざやかになります
+
+en: Plus lifts the blacks towards grey (more detail in the shadows); minus makes them deeper. 0 % is the original
+ja: プラスにすると黒がグレーに近づき(暗い部分の細かさが増え)、マイナスにすると黒が深くなります。0%が元の状態です
+
+en: The game's own glow: halos round lamps, glowing text and the soft haze in some levels. 100 % is the original; 0 % is off
+ja: ゲーム本来のグローです。ランプのまわりの光、光る文字、一部のステージのやわらかいもやなどです。100%が元の状態、0%でオフになります
+
+en: How long the smear of motion blur is. Higher is a longer blur. Needs Motion blur on
+ja: モーションブラーの尾の長さです。大きいほど長くぼけます。モーションブラーがオンのときだけ使えます
+
+en: The out-of-focus background or foreground in cutscenes. Updated is the original look, smooth at any resolution; Cinematic is stronger; Original is blocky at high resolutions
+ja: カットシーンで背景や手前をぼかす効果です。「更新版」は元の見た目をどの解像度でもなめらかにしたもの、「シネマ」はより強く、「オリジナル」は高解像度でカクカクします
+
+en: An old TV look. Scanlines draws dark lines between the game's 480 lines; CRT adds a slightly curved screen and a soft glow. Needs a tall picture (960+ pixels)
+ja: 古いテレビのような見た目です。スキャンラインはゲームの480本の線の間に暗い線を引き、CRTはさらに画面を少し丸くして光をにじませます。高さ960ピクセル以上が必要です
+
+en: How strong the CRT / scanlines look is. Higher is a stronger effect. Needs CRT / scanlines on
+ja: CRT / スキャンラインの効果の強さです。大きいほど強くなります。CRT / スキャンラインがオンのときだけ使えます
+
+en: The volume of all sound, movies included. 0 % is silent
+ja: ムービーを含むすべての音の大きさです。0%で無音になります
+
+en: The volume of the music
+ja: BGMの大きさです
+
+en: The volume of the sound effects
+ja: 効果音の大きさです
+
+en: The volume of speech, in cutscenes and in the game
+ja: カットシーンとゲーム中の会話の音声の大きさです
+
+en: The volume of ambience (wind, birds, water) and the menu sounds
+ja: 環境音(風、鳥、水など)とメニュー音の大きさです
+
+en: The volume of everything heard in a cutscene (speech, music, effects). 100 % is the original; above is louder, 0 % is silent
+ja: カットシーン中に聞こえるすべての音(音声、BGM、効果音)の大きさです。100%が元の状態で、それより上は大きく、0%で無音です
+
+en: How strong the room reverb is. 100 % is the presets as the game has them; lower is less echo
+ja: 部屋の響きの強さです。100%がゲームの設定そのままで、小さいほど響きが少なくなります
+
+en: While the game is paused with P or in photo mode, the sound stops too and carries on where it stopped. Off = the sound keeps playing
+ja: Pキーのポーズやフォトモードのあいだ、音も止まり、あとで続きから再生されます。オフにすると音は鳴り続けます
+
+en: How much of the world the camera shows, in degrees from the top of the picture to the bottom. 50 is the original; higher is wider
+ja: カメラが映す範囲を、画面の上から下までの角度で表します。50が元の状態で、大きいほど広く映ります
 
 ## apply_resolution
 en: Could not work out a size for %s
@@ -530,9 +827,6 @@ ja: 30 fps(オリジナル)
 en: Same as Text language
 ja: テキスト言語と同じ
 
-en: Screen
-ja: 画面
-
 en: Display mode
 ja: 表示モード
 
@@ -557,6 +851,12 @@ ja: 切
 en: On (HDR10)
 ja: 入(HDR10)
 
+en: HDR10: the brightest parts of the 3D picture (sun, lamps, gunfire, glints) shine brighter than white, while the HUD, text and menus stay at the paper white. Needs HDR on for the monitor in the desktop's display settings
+ja: HDR10:3D画面のいちばん明るい部分(太陽・ランプ・銃火・きらめき)が白より明るく光り、HUD・文字・メニューはペーパーホワイトのまま。デスクトップのディスプレイ設定でモニターのHDRがオンになっている必要があります
+
+en: HDR is off for this screen: turn it on in the desktop's display settings to use it
+ja: この画面ではHDRがオフです。使うにはデスクトップのディスプレイ設定でオンにしてください
+
 en: HDR10: the brightest parts of the 3D picture (sun, lamps, gunfire, glints) shine brighter than white, while the HUD, text and menus stay at the paper white. Needs Windows HDR on for the monitor
 ja: HDR10:3D画面のいちばん明るい部分(太陽・ランプ・銃火・きらめき)が白より明るく光り、HUD・文字・メニューはペーパーホワイトのまま。モニターでWindowsのHDRがオンになっている必要があります
 
@@ -565,6 +865,12 @@ ja: この画面ではWindowsのHDRがオフです。使うにはWindowsのデ�
 
 en: Paper White
 ja: ペーパーホワイト
+
+en: Back to the default (the desktop's SDR brightness)
+ja: デフォルトに戻す(デスクトップのSDRの明るさ)
+
+en: %.0f nits (desktop)
+ja: %.0f nit(デスクトップ)
 
 en: Back to the default (the same as Windows' SDR content brightness)
 ja: デフォルトに戻す(WindowsのSDRコンテンツの明るさと同じ)
@@ -673,6 +979,9 @@ ja: メニュー言語
 
 en: The language of this port's own menus: F2, F3, photo mode and the F1 line (the game's own menus follow Text language)
 ja: このポートの独自メニューの言語:F2、F3、フォトモード、F1の行(ゲーム本来のメニューはテキスト言語に従います)
+
+en: No Japanese font found on this PC: shown in English
+ja: このPCに日本語フォントが見つかりません:英語で表示します
 
 en: No Japanese font found in Windows: shown in English
 ja: Windowsに日本語フォントが見つかりません:英語で表示します
@@ -946,9 +1255,6 @@ ja: カメラをすばやく回したときに、映画用カメラのように�
 en: Motion blur strength
 ja: モーションブラーの強さ
 
-en: Water
-ja: 水
-
 en: Clear (the bed shows where it is shallow)
 ja: クリア(浅い所は底が見える)
 
@@ -1094,6 +1400,9 @@ ja: 5.1 サラウンドは常に Full DSP を使います
 en: Output
 ja: 出力
 
+en: Stereo: speakers. Headphones: 3D sounds straight to each ear (Full DSP without its speaker crosstalk). 5.1 surround: six speakers; from the next start. Mono: both sides the same, for hearing on one side or one speaker
+ja: ステレオ：スピーカー。ヘッドホン：3D サウンドをそれぞれの耳へ直接（スピーカーのクロストークなしの Full DSP）。5.1 サラウンド：6 つのスピーカー。次の起動から。モノラル：左右同じ音。片耳で聞く場合やスピーカーが 1 つの場合に
+
 en: Stereo: speakers. Headphones: 3D sounds straight to each ear (Full DSP without its speaker crosstalk). 5.1 surround: six speakers, or Windows Sonic / Dolby Atmos for Headphones; from the next start. Mono: both sides the same, for hearing on one side or one speaker
 ja: ステレオ：スピーカー。ヘッドホン：3D サウンドをそれぞれの耳へ直接（スピーカーのクロストークなしの Full DSP）。5.1 サラウンド：6 つのスピーカー、または Windows Sonic / Dolby Atmos for Headphones。次の起動から。モノラル：左右同じ音。片耳で聞く場合やスピーカーが 1 つの場合に
 
@@ -1188,9 +1497,6 @@ ja: 肩越しカメラ
 en: The camera zoom button (right stick click, V) switches between the normal camera and over the shoulder, with nothing out or the bat / frying pan out; drawing them never changes the view. Over the shoulder with nothing out the camera stays behind Conker and the right stick or mouse turn him. The Unlocked Camera's reset on that button is off
 ja: カメラのズームボタン(右スティック押し込み、V)で、通常のカメラと肩越し視点を切り替えます。何も持っていないときも、バット / フライパンを出しているときも使えます。武器を出しても視点は変わりません。何も持たずに肩越し視点のときは、カメラがConkerの後ろに留まり、右スティックかマウスでConkerの向きを変えます。このボタンでのアンロックカメラのリセットは切になります
 
-en: Cutscenes
-ja: カットシーン
-
 en: Skippable Cutscenes
 ja: スキップできるカットシーン
 
@@ -1269,9 +1575,6 @@ ja: 無修正テキスト
 en: Subtitles and other text without the censoring (decensor patch). Changes from the next level that loads
 ja: 字幕などのテキストの検閲をなくします(デセンサーパッチ)。次にロードされるレベルから反映されます
 
-en: Needs the decensor patch in a "decensor" folder next to the game (or paths.decensor_dir in settings.ini)
-ja: ゲームの隣の「decensor」フォルダにデセンサーパッチが必要です(またはsettings.iniのpaths.decensor_dir)
-
 en: Above 30 fps tails, ragdolls and cloth move at the original speed (off: faster, 4x as fast at 120)
 ja: 30 fps超でも、しっぽ、ラグドール、布がオリジナルの速度で動きます(切:速くなり、120では4倍)
 
@@ -1307,9 +1610,6 @@ ja: フライパン
 en: Normal
 ja: ノーマル
 
-en: Easy
-ja: イージー
-
 en: Options that change the game itself. All off by default, as the original; nothing here is kept in your saves
 ja: ゲームそのものを変えるオプションです。すべて初期設定は切(オリジナルどおり)で、ここの設定はセーブデータに保存されません
 
@@ -1318,6 +1618,18 @@ ja: はしご酒
 
 en: Walk drunk Conker round the pub instead of the menu's boards: each board's page opens at its door or spot (the closet, the Xbox Live stairs, the toilet, the hall, the fireplace and the window). From the next start
 ja: メニューのボードの代わりに、酔ったConkerでパブを歩き回ります。各ボードのページはそのドアや場所で開きます(物置、Xbox Liveの階段、トイレ、廊下、暖炉、窓)。次回起動から
+
+en: Original
+ja: オリジナル
+
+en: Updated
+ja: アップデート
+
+en: Menu Layout
+ja: メニューレイアウト
+
+en: Original: the game's main menu. Updated: Game 1 becomes Exit, Game 2 the Boss Rush (once a save has reached the end of the story) and Game 3 Play, a list of all your saves
+ja: オリジナル：ゲームのメインメニュー。アップデート：ゲーム1が終了、ゲーム2がボスラッシュ（いずれかのセーブデータがストーリーの最後に到達した後）、ゲーム3がプレイ（すべてのセーブデータの一覧）になります
 
 en: Melee
 ja: 近接攻撃
@@ -1346,11 +1658,8 @@ ja: 武器の高速出し入れ
 en: Every weapon comes out and goes away 2.5 times as fast (the bat is in hand in about half a second instead of over a second)
 ja: すべての武器を2.5倍の速さで出し入れします(バットは1秒以上かかるところ、約0.5秒で手に持ちます)
 
-en: Unload Reloaded
-ja: Unload Reloaded
-
-en: All of it at once: Weapon Frying Pan with Update Cutscene, and Milk Fix, No Key Goblings and Free Swing on. Untick to put them back to the original
-ja: まとめて設定:武器をフライパンにして「カットシーンを合わせる」も入にし、ミルク修正、鍵ゴブリングなし、フリースイングを入にします。チェックを外すとオリジナルに戻ります
+en: All of it at once: Weapon Frying Pan with Update Cutscene, and Milk Fix, No Key Goblings, No Slingshot Crosshair and Free Swing on. Untick to put them back to the original
+ja: まとめて設定:武器をフライパンにして「カットシーンを合わせる」も入にし、ミルク修正、鍵ゴブリングなし、スリングショットの照準なし、フリースイングを入にします。チェックを外すとオリジナルに戻ります
 
 en: Weapon
 ja: 武器
@@ -1364,8 +1673,8 @@ ja: フライパンは起動時にゲームファイルから作られますが�
 en: Update Cutscene
 ja: カットシーンを合わせる
 
-en: The training's weapon scenes match the weapon. Bat: no frying-pan line in the weapon rack scene, and the gargoyle scene starts at the uppercut. Frying Pan: the gargoyle scene goes from his first line straight to the uppercut. From the next cutscene
-ja: トレーニングの武器のシーンが武器に合わせて変わります。バット:武器ラックのシーンでフライパンのセリフがなく、ガーゴイルのシーンはアッパーカットから始まります。フライパン:ガーゴイルのシーンは最初のセリフからアッパーカットへ直接つながります。次のカットシーンから
+en: The cutscenes match the weapon. Bat: no frying-pan line in the weapon rack scene, and the gargoyle scene starts at the uppercut. Frying Pan: the gargoyle scene goes from his first line straight to the uppercut, and Gregg no longer mentions the baseball bat when he hands over the shotgun. From the next cutscene
+ja: カットシーンが武器に合わせて変わります。バット:武器ラックのシーンでフライパンのセリフがなく、ガーゴイルのシーンはアッパーカットから始まります。フライパン:ガーゴイルのシーンは最初のセリフからアッパーカットへ直接つながり、グレッグがショットガンを渡すときに野球バットの話をしなくなります。次のカットシーンから
 
 en: Free Swing
 ja: フリースイング
@@ -1385,6 +1694,12 @@ ja: 鍵ゴブリングなし
 en: In the training cave the key hops out after the frying-pan tutorial: no goblins (as the original N64 game). Changes at once until the goblins have come out
 ja: トレーニングの洞窟で、フライパンのチュートリアルのあとに鍵が跳び出します。ゴブリンは出ません(オリジナルのN64版と同じ)。ゴブリンが出てくるまではすぐに反映されます
 
+en: No Slingshot Crosshair
+ja: スリングショットの照準なし
+
+en: The slingshot's view has no crosshair, as on the N64. Single player; other weapons keep theirs. Changes at once
+ja: スリングショットで狙うときに照準が出ません(N64版と同じ)。シングルプレイヤーのみで、ほかの武器の照準はそのままです。すぐに反映されます
+
 en: Which texture packs are on, and their order
 ja: どのテクスチャパックをオンにするかと、その順番
 
@@ -1393,21 +1708,6 @@ ja: 使用中：%s
 
 en: No packs on
 ja: 使用中のパックはありません
-
-en: Display
-ja: ディスプレイ
-
-en: Graphics
-ja: グラフィックス
-
-en: Sound
-ja: サウンド
-
-en: Fixes
-ja: 修正
-
-en: Extras
-ja: エクストラ
 
 ## preset_tip
 en: Upscaler
@@ -1831,6 +2131,9 @@ en: Reset all chords
 ja: 同時押しをすべてリセット
 
 ## ports_tab
+en: Which controller is each player: slot 1 is player 1 (controller port 1 on the Xbox). The list shows the connected controllers by their names; PlayStation controllers (DualShock 4, DualSense) and Switch controllers (Pro Controller, a pair of Joy-Cons) work without other programs. A slot with no controller and no keyboard is empty, as if nothing were plugged in there; the game sees the change after a second.
+ja: 各プレイヤーのコントローラの割り当て:スロット1はプレイヤー1(Xboxのコントローラポート1)です。リストには、接続中のコントローラがその名前で表示されます。PlayStationコントローラ(DualShock 4、DualSense)とSwitchコントローラ(Proコントローラ、Joy-Consのペア)は、ほかのプログラムなしで使えます。コントローラもキーボードもないスロットは、何も接続していない状態と同じ空きになります。ゲームには約1秒後に反映されます。
+
 en: Which controller is each player: slot 1 is player 1 (controller port 1 on the Xbox). The list shows the connected controllers by the names in Windows' game controller list; PlayStation controllers (DualShock 4, DualSense) and Switch controllers (Pro Controller, a pair of Joy-Cons) work without other programs. A slot with no controller and no keyboard is empty, as if nothing were plugged in there; the game sees the change after a second.
 ja: 各プレイヤーのコントローラの割り当て:スロット1はプレイヤー1(Xboxのコントローラポート1)です。リストには、Windowsのゲームコントローラ一覧の名前で接続中のコントローラが表示されます。PlayStationコントローラ(DualShock 4、DualSense)とSwitchコントローラ(Proコントローラ、Joy-Consのペア)は、ほかのプログラムなしで使えます。コントローラもキーボードもないスロットは、何も接続していない状態と同じ空きになります。ゲームには約1秒後に反映されます。
 
@@ -1848,9 +2151,6 @@ ja: キーボードとマウスがこのプレイヤーです
 
 en: Make the keyboard and mouse this player
 ja: キーボードとマウスをこのプレイヤーにする
-
-en: Options
-ja: オプション
 
 en: Rumble, sticks and gyro aiming for slot %d's controller
 ja: スロット%dのコントローラの振動、スティック、ジャイロ照準
@@ -1977,6 +2277,10 @@ ja: 写真を保存しました:%s
 en: The photo could not be saved (%s)
 ja: 写真を保存できませんでした(%s)
 
+## shot_path
+en: No folder dialog on this desktop (zenity or a desktop portal is needed); the folder is unchanged
+ja: このデスクトップにはフォルダー選択ダイアログがありません(zenityまたはデスクトップポータルが必要です)。フォルダーは変わりません
+
 ## take_shot
 en: The photo could not be taken (%s)
 ja: 写真を撮れませんでした(%s)
@@ -1987,9 +2291,6 @@ ja: CRT
 
 en: Low
 ja: 低
-
-en: Original
-ja: オリジナル
 
 en: Extended
 ja: 拡張
@@ -2074,6 +2375,9 @@ en: Start, Tab, B or Esc closes the panel.
 ja: Start、Tab、B、またはEscでパネルを閉じます。
 
 ## build_report
+en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Linux distribution and desktop, graphics card, processor). Your Linux user name is left out.
+ja: GitHubのIssueに添付する.zipを作成します:この画面、ゲームの最新ログ、設定、チェック時はセーブデータ、PCの情報(Linuxディストリビューションとデスクトップ、グラフィックスカード、プロセッサ)が含まれます。Linuxのユーザー名は含まれません。
+
 en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Windows, graphics card, processor). The Windows user name is left out.
 ja: GitHubのIssueに添付する.zipを作成します:この画面、ゲームの最新ログ、設定、チェック時はセーブデータ、PCの情報(Windows、グラフィックスカード、プロセッサ)が含まれます。Windowsのユーザー名は含まれません。
 
@@ -2160,6 +2464,14 @@ ja: 潜る
 
 en: Launch
 ja: 飛び立つ
+
+## rows_read
+en: New Game
+ja: ニューゲーム
+
+## delete_ask
+en: Do you want to\ndelete %s?
+ja: %sを\n消去しますか?
 
 ## qp_words
 en: Do you want to\nclose the game?
@@ -2307,14 +2619,40 @@ ja: マルチプレイヤーのキーとマウス（ゲームのEmily配置）�
 en: How the zoom key zooms on foot: toggle (default; press to zoom in,\npress again to zoom out, as the controller) or hold (zoomed in while\nthe key is held). In a vehicle it is always as the controller.
 ja: 徒歩でのズームキーの動き：toggle（デフォルト。押すとズームイン、もう一度押すとズームアウト。コントローラと同じ）またはhold（キーを押している間ズーム）。乗り物の中では常にコントローラと同じです。
 
-en: Medium
-ja: 中
-
 en: High
 ja: 高
 
 en: Ultra
 ja: 最高
+
+## setup_pages.c
+en: Alters the game for a modern and new gameplay experience.
+ja: ゲームを今風の新しい遊び方に変えます。
+
+en: Plays exactly as the original.
+ja: オリジナルとまったく同じように遊べます。
+
+en: Tweak your gameplay experience to your desires.
+ja: ゲームの遊び方を好きなように調整します。
+
+## page_experience
+en: How would you like your\ngameplay experience to be?
+ja: ゲームの遊び方を\nどうする？
+
+## page_look_ask
+en: Would you like to customize\nyour gameplay look?
+ja: ゲームの見た目も\n変えてみる？
+
+## page_look
+en: Gameplay Look
+ja: ゲームの見た目
+
+## page_last
+en: Let's go
+ja: はじめよう
+
+en: All sorted! Your game\nis set up and ready.
+ja: 準備完了！ゲームの\n設定ができました。
 
 ## launcher/Views/FileBrowserView.axaml
 en: Up one folder
@@ -2346,9 +2684,6 @@ ja: 読み込み中...
 
 en: Places
 ja: 場所
-
-en: Name
-ja: 名前
 
 en: Size
 ja: サイズ
@@ -2462,6 +2797,12 @@ ja: Steamに追加
 en: Adds the launcher to your Steam library with its artwork; Steam closes for a moment and starts again
 ja: ランチャーをアートワーク付きでSteamライブラリに追加します。Steamは一度閉じてからまた起動します
 
+en: Replace
+ja: 置き換える
+
+en: Keep both
+ja: 両方残す
+
 en: Steam is open: it closes while the game is added, then starts again. Go ahead?
 ja: Steamが開いています。ゲームを追加する間は閉じ、その後また起動します。続けますか？
 
@@ -2482,6 +2823,12 @@ ja: すべての設定（4つのタブすべて。操作設定は除く）をデ
 
 en: Reset
 ja: リセット
+
+en: Set Up Wizard
+ja: セットアップウィザード
+
+en: Runs the first-time setup again at the next start. Ticked and locked until the setup has run once
+ja: 次回の起動時に初回セットアップをもう一度行います。セットアップを一度行うまではオンのまま変更できません
 
 en: CONTROLS
 ja: 操作
@@ -2536,9 +2883,6 @@ ja: バックアップして移動
 
 en: Backup and Delete
 ja: バックアップして削除
-
-en: Delete
-ja: 削除
 
 en: Close slot options
 ja: スロットのオプションを閉じる
@@ -2712,6 +3056,9 @@ ja: そのキーは使えません（{0}）
 en: Alt+Tab and Alt+F4 are Windows' own
 ja: Alt+TabとAlt+F4はWindowsのキーです
 
+en: Alt+Tab and Alt+F4 are the desktop's own
+ja: Alt+TabとAlt+F4はデスクトップのキーです
+
 en: Also used for: {0}
 ja: ほかにも使用：{0}
 
@@ -2782,6 +3129,9 @@ ja: ダウンロード
 en: Documents
 ja: ドキュメント
 
+en: Home
+ja: ホーム
+
 en: Local Disk
 ja: ローカルディスク
 
@@ -2805,6 +3155,9 @@ ja: このフォルダには次のものがありません：{0}。
 
 en: This folder is empty.
 ja: このフォルダは空です。
+
+en: Linux doesn't allow reading it.
+ja: Linuxが読み取りを許可していません。
 
 en: Windows doesn't allow reading it.
 ja: Windowsが読み取りを許可していません。
@@ -3000,9 +3353,6 @@ ja: リリースが見つかりません。
 en: Couldn't load the version history: {0}
 ja: バージョン履歴を読み込めませんでした：{0}
 
-en: Updated
-ja: アップデートしました
-
 en: v{0} is out
 ja: v{0}が公開されています
 
@@ -3028,17 +3378,11 @@ ja: インストール済み
 en: Change
 ja: 変更
 
-en: Done
-ja: 完了
-
 en: Tabs
 ja: タブ
 
 en: Sections
 ja: セクション
-
-en: Play
-ja: プレイ
 
 en: Page
 ja: ページ
@@ -3058,11 +3402,23 @@ en: The settings couldn't be read from conker.exe: {0}
 ja: conker.exeから設定を読み込めませんでした：{0}
 
 ## launcher/ViewModels/SteamViewModel.cs
+en: In Game Mode Steam can't close to add the game: switch to Desktop Mode, start the launcher there and click Add to Steam.
+ja: ゲームモードではゲームを追加するためにSteamを閉じられません。デスクトップモードに切り替え、そこでランチャーを起動して「Steamに追加」をクリックしてください。
+
+en: Steam started this launcher, so closing Steam would close it too: start conker-launcher from its folder, then click Add to Steam.
+ja: このランチャーはSteamから起動されたため、Steamを閉じるとランチャーも閉じてしまいます。フォルダからconker-launcherを起動してから「Steamに追加」をクリックしてください。
+
 en: Steam wasn't found on this PC.
 ja: このPCにSteamが見つかりません。
 
 en: Adds the launcher to your Steam library as a non-Steam game, with artwork from SteamGridDB. Clicking it again updates it.
 ja: ランチャーをSteam以外のゲームとして、SteamGridDBのアートワーク付きでSteamライブラリに追加します。もう一度クリックすると更新します。
+
+en: Steam already has a shortcut to another copy of the native version, "{0}" ({1}). Replace it with this one, or keep both? A shortcut kept is then called "{2}".
+ja: Steamにはすでにネイティブ版の別のコピーへのショートカット「{0}」（{1}）があります。これと置き換えますか、それとも両方残しますか？残したショートカットの名前は「{2}」になります。
+
+en: Steam already has a shortcut to the Windows version (through Proton), "{0}". Replace it with this one, or keep both? A shortcut kept is then called "{1}".
+ja: SteamにはすでにWindows版（Proton経由）へのショートカット「{0}」があります。これと置き換えますか、それとも両方残しますか？残したショートカットの名前は「{1}」になります。
 
 en: with its artwork
 ja: アートワーク付き
@@ -3072,6 +3428,18 @@ ja: アートワークなし（SteamGridDBに接続できませんでした）
 
 en: with {0} of {1} pictures (SteamGridDB couldn't send the rest)
 ja: 画像{1}枚中{0}枚付き（残りはSteamGridDBから届きませんでした）
+
+en: The shortcut to the Windows version was taken out.
+ja: Windows版へのショートカットを削除しました。
+
+en: The shortcut to the Windows version is now named "{0}".
+ja: Windows版へのショートカットの名前は「{0}」になりました。
+
+en: The shortcut to the other copy was taken out.
+ja: 別のコピーへのショートカットを削除しました。
+
+en: The shortcut to the other copy is now named "{0}".
+ja: 別のコピーへのショートカットの名前は「{0}」になりました。
 
 en: Updated in Steam for {0}, {1}. Steam is starting.
 ja: {0}のSteamで更新しました（{1}）。Steamを起動しています。
@@ -3099,11 +3467,20 @@ ja: パックを保存できませんでした。settings.iniがまだありま�
 en: The game folder can't be written to, so they are kept in AppData.
 ja: ゲームフォルダに書き込めないため、AppDataに保存されます。
 
+en: The game folder can't be written to, so they are kept in the home folder.
+ja: ゲームフォルダに書き込めないため、ホームフォルダに保存されます。
+
 en: Save Data from the game folder is also located in AppData, what would you like to do?
 ja: ゲームフォルダのセーブデータがAppDataにもあります。どうしますか？
 
+en: Save Data from the game folder is also located in the home folder, what would you like to do?
+ja: ゲームフォルダのセーブデータがホームフォルダにもあります。どうしますか？
+
 en: Save Data from older version located in AppData, what would you like to do?
 ja: 古いバージョンのセーブデータがAppDataにあります。どうしますか？
+
+en: Save Data from older version located in the home folder, what would you like to do?
+ja: 古いバージョンのセーブデータがホームフォルダにあります。どうしますか？
 
 en: {0}: last saved {1}
 ja: {0}：最終セーブ {1}
@@ -3114,23 +3491,41 @@ ja: ゲームフォルダのセーブを削除
 en: Delete AppData Save
 ja: AppDataのセーブを削除
 
+en: Delete Home Folder Save
+ja: ホームフォルダのセーブを削除
+
 en: Delete the game folder save "{0}" for good? It can't be brought back.
 ja: ゲームフォルダのセーブ「{0}」を完全に削除しますか？元には戻せません。
 
 en: Delete the AppData save "{0}" for good? It can't be brought back.
 ja: AppDataのセーブ「{0}」を完全に削除しますか？元には戻せません。
 
+en: Delete the home folder save "{0}" for good? It can't be brought back.
+ja: ホームフォルダのセーブ「{0}」を完全に削除しますか？元には戻せません。
+
 en: Copies AppData's save to the backups folder, then moves the game folder save in its place
 ja: AppDataのセーブをバックアップフォルダにコピーしてから、ゲームフォルダのセーブをそこへ移します
+
+en: Copies the home folder's save to the backups folder, then moves the game folder save in its place
+ja: ホームフォルダのセーブをバックアップフォルダにコピーしてから、ゲームフォルダのセーブをそこへ移します
 
 en: Copies the game folder's save to the backups folder, then moves the AppData save in its place
 ja: ゲームフォルダのセーブをバックアップフォルダにコピーしてから、AppDataのセーブをそこへ移します
 
+en: Copies the game folder's save to the backups folder, then moves the home folder save in its place
+ja: ゲームフォルダのセーブをバックアップフォルダにコピーしてから、ホームフォルダのセーブをそこへ移します
+
 en: Moves the game folder save to the backups folder; AppData's save stays
 ja: ゲームフォルダのセーブをバックアップフォルダへ移します。AppDataのセーブは残ります
 
+en: Moves the game folder save to the backups folder; the home folder's save stays
+ja: ゲームフォルダのセーブをバックアップフォルダへ移します。ホームフォルダのセーブは残ります
+
 en: Moves the AppData save to the backups folder; the game folder's save stays
 ja: AppDataのセーブをバックアップフォルダへ移します。ゲームフォルダのセーブは残ります
+
+en: Moves the home folder save to the backups folder; the game folder's save stays
+ja: ホームフォルダのセーブをバックアップフォルダへ移します。ゲームフォルダのセーブは残ります
 
 en: The save folders couldn't be renamed: {0}. The game renames them at its start.
 ja: セーブフォルダの名前を変更できませんでした：{0}。ゲームが起動時に変更します。
@@ -3150,17 +3545,29 @@ ja: {0}個のファイルをゲームフォルダから移動できませんで�
 en: {0} file(s) couldn't be moved from AppData (in use?). The launcher tries again at its next start.
 ja: {0}個のファイルをAppDataから移動できませんでした（使用中？）。ランチャーが次回の起動時にもう一度試します。
 
+en: {0} file(s) couldn't be moved from the home folder (in use?). The launcher tries again at its next start.
+ja: {0}個のファイルをホームフォルダから移動できませんでした（使用中？）。ランチャーが次回の起動時にもう一度試します。
+
 en: User files moved from the game folder to AppData.
 ja: ユーザーファイルをゲームフォルダからAppDataへ移動しました。
 
+en: User files moved from the game folder to the home folder.
+ja: ユーザーファイルをゲームフォルダからホームフォルダへ移動しました。
+
 en: User files moved from AppData to the game folder.
 ja: ユーザーファイルをAppDataからゲームフォルダへ移動しました。
+
+en: User files moved from the home folder to the game folder.
+ja: ユーザーファイルをホームフォルダからゲームフォルダへ移動しました。
 
 en: Moving the user files stopped: {0}. What is left is moved at the next start.
 ja: ユーザーファイルの移動が止まりました：{0}。残りは次回の起動時に移動します。
 
 en: Game folder
 ja: ゲームフォルダ
+
+en: Home folder
+ja: ホームフォルダ
 
 ## launcher/Services/AssetCache.cs
 en: Preparing game assets
@@ -3253,6 +3660,16 @@ ja: このフォルダにはXbox Store版の一部しかありません。Xbox�
 en: {0} isn't an Xbox Store version package.
 ja: {0}はXbox Store版のパッケージではありません。
 
+## launcher/Services/GpuCheck.cs
+en: Your graphics driver is too old for this version of the game ({0}): it would draw on the processor, far too slowly to play. Update the driver (Mesa 24.3 or newer for AMD, Mesa 25.1 for Intel, NVIDIA 575 or newer), or play the Windows version through Proton.
+ja: グラフィックドライバーがこのバージョンのゲームには古すぎます（{0}）。プロセッサーで描画することになり、遊ぶには遅すぎます。ドライバーを更新するか（AMDはMesa 24.3以降、IntelはMesa 25.1以降、NVIDIAは575以降）、Proton経由でWindows版を遊んでください。
+
+en: No Vulkan graphics driver was found: the game would draw on the processor, far too slowly to play. Install your graphics card's Vulkan driver (Mesa's, or NVIDIA's own), or play the Windows version through Proton.
+ja: Vulkanのグラフィックドライバーが見つかりません。プロセッサーで描画することになり、遊ぶには遅すぎます。グラフィックカードのVulkanドライバー（MesaのものかNVIDIA純正のもの）をインストールするか、Proton経由でWindows版を遊んでください。
+
+en: Vulkan found no graphics card: the game would draw on the processor, far too slowly to play. Check that your graphics card's Vulkan driver is installed, or play the Windows version through Proton.
+ja: Vulkanがグラフィックカードを見つけられません。プロセッサーで描画することになり、遊ぶには遅すぎます。グラフィックカードのVulkanドライバーがインストールされているか確認するか、Proton経由でWindows版を遊んでください。
+
 ## launcher/Services/ImportTools.cs
 en: {0}: {1:0.00} of {2:0.00} GB ({3:0} MB/s)
 ja: {0}：{1:0.00} / {2:0.00} GB（{3:0} MB/s）
@@ -3294,6 +3711,9 @@ ja: SteamGridDBからアートワークをダウンロード中...
 en: Closing Steam ...
 ja: Steamを閉じています...
 
+en: Steam didn't close, so nothing was changed: close it yourself (Steam menu > Exit), then try again.
+ja: Steamが閉じなかったため、何も変更していません。ご自身で閉じてから（Steamメニュー > 終了）、もう一度試してください。
+
 en: Adding the shortcut ...
 ja: ショートカットを追加中...
 
@@ -3303,11 +3723,11 @@ ja: このPCではまだSteamアカウントでサインインしていません
 en: Steam couldn't be closed ({0}): close it yourself, then try again.
 ja: Steamを閉じられませんでした（{0}）。ご自身で閉じてから、もう一度試してください。
 
-en: Steam didn't close, so nothing was changed: close it yourself (Steam menu > Exit), then try again.
-ja: Steamが閉じなかったため、何も変更していません。ご自身で閉じてから（Steamメニュー > 終了）、もう一度試してください。
-
 en: Steam's list of non-Steam games has a form the launcher doesn't know ({0}), so nothing was changed.
 ja: Steamの「Steam以外のゲーム」の一覧がランチャーの知らない形式です（{0}）。そのため何も変更していません。
+
+en: Steam's settings file (config.vdf) couldn't be read ({0}), so nothing was changed.
+ja: Steamの設定ファイル（config.vdf）を読み込めませんでした（{0}）。そのため何も変更していません。
 
 ## launcher/Services/TextureExport.cs
 en: Exporting textures
@@ -3329,20 +3749,20 @@ ja: アップデートを展開中
 en: Replacing the program files
 ja: プログラムファイルを置き換え中
 
+en: The update couldn't be unpacked, nothing was changed: {0}
+ja: アップデートを展開できませんでした。何も変更していません：{0}
+
+en: The program files couldn't be replaced, nothing was changed: {0}
+ja: プログラムファイルを置き換えられませんでした。何も変更していません：{0}
+
+en: The update has no {0}.
+ja: アップデートに{0}がありません。
+
 en: The update holds {0}, which an update never replaces.
 ja: アップデートに{0}が含まれていますが、これはアップデートで置き換えないファイルです。
 
 en: The update holds a file outside its folder ({0}).
 ja: アップデートにフォルダ外のファイルがあります（{0}）。
-
-en: The update couldn't be unpacked, nothing was changed: {0}
-ja: アップデートを展開できませんでした。何も変更していません：{0}
-
-en: The update has no {0}.
-ja: アップデートに{0}がありません。
-
-en: The program files couldn't be replaced, nothing was changed: {0}
-ja: プログラムファイルを置き換えられませんでした。何も変更していません：{0}
 
 ## launcher/Services/UserFiles.cs
 en: Moving user files from the game folder
@@ -3350,6 +3770,9 @@ ja: ユーザーファイルをゲームフォルダから移動中
 
 en: Moving user files from AppData
 ja: ユーザーファイルをAppDataから移動中
+
+en: Moving user files from the home folder
+ja: ユーザーファイルをホームフォルダから移動中
 
 ## launcher/Services/XbeCheck.cs
 en: This default.xbe isn't an Xbox program; the files may be damaged.
@@ -3388,6 +3811,12 @@ ja: ディスクイメージが途中で終わっています。壊れている�
 
 
 ## no longer in the code (kept for their translations)
+en: All of it at once: Weapon Frying Pan with Update Cutscene, and Milk Fix, No Key Goblings and Free Swing on. Untick to put them back to the original
+ja: まとめて設定:武器をフライパンにして「カットシーンを合わせる」も入にし、ミルク修正、鍵ゴブリングなし、フリースイングを入にします。チェックを外すとオリジナルに戻ります
+
+en: All eight bosses beaten!
+ja: 8体のボスをすべて倒した！
+
 en: Interact (Pub Menu)
 ja: 調べる(パブメニュー)
 

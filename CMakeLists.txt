@@ -67,17 +67,31 @@ if(NOT EXISTS "${SDL_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "third_party/SDL is empty: run "
                         "git submodule update --init")
 endif()
-set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 set(SDL_TESTS OFF CACHE BOOL "" FORCE)
 set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
-foreach(_sub AUDIO VIDEO GPU RENDER CAMERA HAPTIC POWER DIALOG TRAY)
-    set(SDL_${_sub} OFF CACHE BOOL "" FORCE)
-endforeach()
-add_subdirectory(${SDL_DIR} ${CMAKE_BINARY_DIR}/SDL EXCLUDE_FROM_ALL)
-set(XBOXRECOMP_SDL3_TARGET SDL3::SDL3-static CACHE STRING "" FORCE)
+if(WIN32)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    foreach(_sub AUDIO VIDEO GPU RENDER CAMERA HAPTIC POWER DIALOG TRAY)
+        set(SDL_${_sub} OFF CACHE BOOL "" FORCE)
+    endforeach()
+    add_subdirectory(${SDL_DIR} ${CMAKE_BINARY_DIR}/SDL EXCLUDE_FROM_ALL)
+    set(XBOXRECOMP_SDL3_TARGET SDL3::SDL3-static CACHE STRING "" FORCE)
+else()
+    # Native Linux (to-do 113; branch native-linux): SDL3 is the window,
+    # input, sound and dialogs there, and a shared library, because
+    # DXVK-native's window layer loads libSDL3.so.0 itself and must share our
+    # SDL_Window (r5-linux-n3-plan.md 2.1 / 4.1).
+    set(SDL_SHARED ON CACHE BOOL "" FORCE)
+    set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+    foreach(_sub GPU CAMERA TRAY)
+        set(SDL_${_sub} OFF CACHE BOOL "" FORCE)
+    endforeach()
+    add_subdirectory(${SDL_DIR} ${CMAKE_BINARY_DIR}/SDL EXCLUDE_FROM_ALL)
+    set(XBOXRECOMP_SDL3_TARGET SDL3::SDL3-shared CACHE STRING "" FORCE)
+endif()
 
 # Add xboxrecomp as a subdirectory -- this builds all 6 runtime libraries
 # and provides the 'xboxrecomp' umbrella target to link against.
@@ -145,15 +159,65 @@ set(GAME_SOURCES
     src/texkit_tool.c
     src/tex_packs.c
     src/sharp_gui.c
+    src/game_font.c
     src/png_write.c
     src/deflate.c
     src/overlay.cpp
     src/ui_text.cpp
     src/menu_mouse.cpp
+    src/game_page.cpp
+    src/first_setup.c
+    src/setup_backdrop.cpp
+    src/save_list.c
+    src/menu_layout.c
+    src/advanced_menu.cpp
+    src/play_page.cpp
+    src/setup_pages.c
+    src/boss_rush.c
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c
 )
+
+# Native Linux: what is not built there. The Windows-only tools (sample
+# profiler, Report Bug's Win32 window, the PDH GPU counter: the POSIX stubs
+# in src/compat stand in). The F2 / F3 menu (overlay.cpp, menu_mouse.cpp,
+# ui_text.cpp and Dear ImGui) draws with the GPU renderer, so it is built
+# with it (XBOXRECOMP_DXVK, piece N3.10): those files take DXVK-native's
+# <windows.h> under the game's own (CONKER_UI_DXVK, src/compat/posix) and
+# src/compat/winui_posix.cpp answers their Win32 calls; without it
+# ui_stub_posix.c says "no menu". src/compat/: the POSIX-only stand-ins.
+if(NOT WIN32)
+    list(REMOVE_ITEM GAME_SOURCES
+        src/sample_profiler.c src/bug_report_win.c src/gpu_busy.c)
+    # src/gpu_check.c: N3.14, why the GPU renderer can't start (in src/, not
+    # src/compat/, so check_lang.py finds its texts).
+    list(APPEND GAME_SOURCES
+        src/compat/compat_msvc.c src/compat/gpu_busy_posix.c
+        src/compat/ui_stub_posix.c src/compat/bug_report_posix.c
+        src/gpu_check.c src/compat/data_dir_posix.c)
+    # The 0.9.0 menus' C++ files (the game-style page kit, the setup's
+    # backdrop, Advanced, Play) draw with it too.
+    set(CONKER_UI_CXX src/overlay.cpp src/menu_mouse.cpp src/ui_text.cpp
+        src/game_page.cpp src/setup_backdrop.cpp src/advanced_menu.cpp
+        src/play_page.cpp)
+    if(XBOXRECOMP_DXVK)
+        list(APPEND GAME_SOURCES src/compat/winui_posix.cpp)
+        set_source_files_properties(${CONKER_UI_CXX} src/compat/winui_posix.cpp PROPERTIES
+            COMPILE_DEFINITIONS CONKER_UI_DXVK=1)
+        # SDL_LoadPNG for the Pub Menu's X picture (winui_posix.cpp).
+        set_source_files_properties(src/compat/winui_posix.cpp PROPERTIES
+            INCLUDE_DIRECTORIES
+            "$<TARGET_PROPERTY:${XBOXRECOMP_SDL3_TARGET},INTERFACE_INCLUDE_DIRECTORIES>")
+    else()
+        list(REMOVE_ITEM GAME_SOURCES ${CONKER_UI_CXX})
+    endif()
+    # Report Bug's message boxes (N3.11) use SDL3; its headers for that file
+    # only (SDL itself is linked through the toolkit's libraries).
+    set_source_files_properties(src/compat/bug_report_posix.c src/gpu_check.c PROPERTIES
+        INCLUDE_DIRECTORIES
+        "$<TARGET_PROPERTY:${XBOXRECOMP_SDL3_TARGET},INTERFACE_INCLUDE_DIRECTORIES>")
+endif()
 
 # Dear ImGui for the F2 settings menu: the third_party/imgui submodule,
 # pinned to a release tag. Only the core and the D3D11 renderer; input is
@@ -164,6 +228,7 @@ if(NOT EXISTS "${IMGUI_DIR}/imgui.cpp")
     message(FATAL_ERROR "third_party/imgui is empty: run "
                         "git submodule update --init")
 endif()
+if(WIN32 OR XBOXRECOMP_DXVK)   # native Linux: with the DXVK renderer (N3.10)
 add_library(imgui STATIC
     ${IMGUI_DIR}/imgui.cpp
     ${IMGUI_DIR}/imgui_draw.cpp
@@ -174,6 +239,13 @@ add_library(imgui STATIC
 target_include_directories(imgui PUBLIC ${IMGUI_DIR})
 # No imgui_demo.cpp: ShowDemoWindow is never called.
 target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEMO_WINDOWS)
+if(NOT WIN32)
+    # The D3D11 back end on DXVK-native's headers, unchanged; its D3DCompile
+    # is the toolkit's (vkd3d-shader). Dear ImGui is position-independent
+    # code like the rest of the program.
+    target_link_libraries(imgui PRIVATE xbox_dxvk)
+endif()
+endif()
 
 # The recomp pipeline also generates a dispatch header and function declarations.
 # These are included by the generated .c files:
@@ -191,6 +263,7 @@ set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME conker)
 # repo like the title logo: scripts/make_art.py copies it into art/ (SPEC
 # 9.1). Without it the .exe builds with the default icon. Icon resource 1
 # is also the window's (the toolkit's fb_present.c).
+if(WIN32)
 set(_conker_ico "${CMAKE_CURRENT_SOURCE_DIR}/art/conker.ico")
 if(EXISTS "${_conker_ico}")
     set(CONKER_ICON_LINE "1 ICON \"${_conker_ico}\"")
@@ -204,6 +277,7 @@ target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/conker.rc")
 # A UTF-8 process code page (to-do 262): folder names with any letters. CMake
 # merges a .manifest source into the manifest the linker embeds.
 target_sources(${PROJECT_NAME} PRIVATE src/conker.manifest)
+endif()
 
 # The version, for what the game writes for the launcher (src/precompile.c)
 # and the bug report (src/bug_report.c).
@@ -212,7 +286,35 @@ set_source_files_properties(src/precompile.c src/bug_report.c PROPERTIES
     COMPILE_DEFINITIONS "CONKER_VERSION_STR=\"${CONKER_VERSION}\"")
 
 # Link against the xboxrecomp umbrella target (all 6 runtime libraries)
-target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp imgui)
+target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp)
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE imgui)
+else()
+    if(XBOXRECOMP_DXVK)
+        # The menu (N3.10): Dear ImGui, and DXVK-native's headers after the
+        # game's own (-isystem: src/compat/posix/windows.h includes DXVK's
+        # with #include_next).
+        target_link_libraries(${PROJECT_NAME} PRIVATE imgui xbox_dxvk)
+        target_compile_definitions(${PROJECT_NAME} PRIVATE CONKER_HAVE_UI=1)
+    endif()
+    # Native Linux: the MSVC names and Win32 headers the game's sources use
+    # (src/compat, force-included / first on the include path; never on
+    # Windows). Generated C: no strict aliasing, wrapping signed maths and no
+    # fused multiply-adds, i.e. what MSVC does, so the x87 model's doubles
+    # come out as on Windows and xemu (r5-linux-n3-plan.md 2.1).
+    target_include_directories(${PROJECT_NAME} BEFORE PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/compat/posix
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/compat)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE _GNU_SOURCE)
+    target_compile_options(${PROJECT_NAME} PRIVATE
+        "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/src/compat/compat_msvc.h"
+        -fno-strict-aliasing -fwrapv -ffp-contract=off)
+    set_source_files_properties(${RECOMP_GEN_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
+    target_link_libraries(${PROJECT_NAME} PRIVATE ${CMAKE_DL_LIBS} pthread m)
+    # Libraries next to the binary (lib/), no wrapper script (SPEC 9.8, later).
+    set_target_properties(${PROJECT_NAME} PROPERTIES
+        BUILD_RPATH "$ORIGIN;$ORIGIN/lib" INSTALL_RPATH "$ORIGIN/lib")
+endif()
 
 # Include paths for generated recomp headers. Our pipeline puts all of them
 # (recomp_types.h, recomp_funcs.h) in src/recomp/gen/ next to the C files.
@@ -228,12 +330,22 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 # own on every build: a post-build step on the .exe ran only when the .exe
 # relinked, so a change inside the DLL alone left the old copy there (and a
 # release would have packaged it; to-do 6, 2026-11-06).
+# Native Linux: libxemu_apu.so next to the program the same way (dlopen;
+# toolkit apu_loader.c), N3.8.
+if(WIN32)
 add_custom_target(xemu_apu_copy ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             $<TARGET_FILE:xemu_apu> $<TARGET_PDB_FILE:xemu_apu>
             $<TARGET_FILE_DIR:${PROJECT_NAME}>
     VERBATIM)
 add_dependencies(xemu_apu_copy xemu_apu ${PROJECT_NAME})
+else()
+add_custom_target(xemu_apu_copy ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:xemu_apu> $<TARGET_FILE_DIR:${PROJECT_NAME}>
+    VERBATIM)
+add_dependencies(xemu_apu_copy xemu_apu ${PROJECT_NAME})
+endif()
 
 # The game folder for a dev build: the .exe looks in "game" next to itself,
 # as a release does once the launcher has imported the disc (SPEC 9.3).
@@ -261,6 +373,7 @@ add_custom_target(lang_files ALL
 add_dependencies(lang_files ${PROJECT_NAME})
 
 # Windows SDK libraries needed at link time
+if(WIN32)
 target_link_libraries(${PROJECT_NAME} PRIVATE
     d3d11
     dxgi
@@ -282,6 +395,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     # Windows' GPU usage counter for Automatic resolution and F1 (gpu_busy.c).
     pdh
 )
+endif()
 
 # MSVC-specific: large address aware, increase section limit for big generated files
 if(MSVC)

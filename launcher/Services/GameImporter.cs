@@ -13,9 +13,9 @@ namespace ConkerLauncher.Services;
 /// </remarks>
 public sealed class GameImporter(GameFolder folder)
 {
-    private string Staging => Path.Combine(folder.Root, "game.import");
+    private string Staging => Path.Combine(folder.Data, "game.import");
 
-    private string TempDir => Path.Combine(folder.Root, "import.tmp");
+    private string TempDir => Path.Combine(folder.Data, "import.tmp");
 
     /// <summary>The types Import Files takes; <see cref="StorePackage.FileName"/> = the Xbox Store version's package.</summary>
     public static readonly string[] Extensions = [".iso", ".xiso", ".zip", ".7z", ".rar", ".xbe", StorePackage.FileName];
@@ -42,6 +42,14 @@ public sealed class GameImporter(GameFolder folder)
                     _ => FromDisc(source, progress, cancel),
                 }) == "USA" ? S("USA disc") : S("PAL disc");
             progress.Report(new JobProgress(S("Finishing"), null));
+            // Native Linux (N3.12): the game folds case itself, but the launcher's own check
+            // (GameFolder.GameFilesImported) looks for default.xbe as written.
+            if (!OperatingSystem.IsWindows() && ImportTools.FileIn(Staging, "default.xbe") is var xbe
+                && Path.GetFileName(xbe) != "default.xbe" && File.Exists(xbe))
+            {
+                File.Move(xbe, Path.Combine(Staging, "default.xbe"));
+            }
+
             ImportTools.Swap(Staging, folder.GameDir);
             return what;
         }
@@ -110,7 +118,7 @@ public sealed class GameImporter(GameFolder folder)
     private void CopyEntries(XdvdfsImage source, List<XdvdfsEntry> entries, bool package, IProgress<JobProgress> progress, CancellationToken cancel)
     {
         long total = entries.Sum(e => e.Size);
-        ImportTools.RequireSpace(folder.Root, total);
+        ImportTools.RequireSpace(folder.Data, total);
         Directory.CreateDirectory(Staging);
         ByteProgress bytes = new(progress, S("Copying the game files"), total);
         foreach (XdvdfsEntry entry in entries)
@@ -133,17 +141,18 @@ public sealed class GameImporter(GameFolder folder)
 
     private string FromFolder(string source, IProgress<JobProgress> progress, CancellationToken cancel)
     {
-        string full = Path.GetFullPath(source).TrimEnd('\\') + "\\";
-        string own = Path.GetFullPath(folder.GameDir).TrimEnd('\\') + "\\";
-        if (full.StartsWith(own, StringComparison.OrdinalIgnoreCase))
+        char sep = Path.DirectorySeparatorChar;     // '\\' on Windows; '/' on native Linux (N3.12)
+        string full = Path.GetFullPath(source).TrimEnd(sep) + sep;
+        string own = Path.GetFullPath(folder.GameDir).TrimEnd(sep) + sep;
+        if (full.StartsWith(own, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
         {
             throw new ImportException(S("These are the imported files already. Pick the disc image or the folder you imported from."));
         }
 
-        string region = XbeCheck.Require(File.ReadAllBytes(Path.Combine(source, "default.xbe")));
+        string region = XbeCheck.Require(File.ReadAllBytes(ImportTools.FileIn(source, "default.xbe")));
         List<FileInfo> files = [.. new DirectoryInfo(source).EnumerateFiles("*", SearchOption.AllDirectories)];
         long total = files.Sum(f => f.Length);
-        ImportTools.RequireSpace(folder.Root, total);
+        ImportTools.RequireSpace(folder.Data, total);
         Directory.CreateDirectory(Staging);
         ByteProgress bytes = new(progress, S("Copying the game files"), total);
         foreach (FileInfo file in files)
@@ -169,7 +178,7 @@ public sealed class GameImporter(GameFolder folder)
         if (files.FirstOrDefault(f => IsImage(f.Key)) is { Key: not null } image)
         {
             // Room for the unpacked image and the game files copied from it (at most its size).
-            ImportTools.RequireSpace(folder.Root, image.Size * 2);
+            ImportTools.RequireSpace(folder.Data, image.Size * 2);
             string name = Path.GetFileName(image.Key);
             ImportTools.Extract(archive, TempDir, key => key == image.Key ? name : null,
                 new ByteProgress(progress, S("Unpacking the disc image"), image.Size), cancel);
@@ -187,11 +196,11 @@ public sealed class GameImporter(GameFolder folder)
         }
 
         string prefix = xbe.Key[..^"default.xbe".Length];
-        ImportTools.RequireSpace(folder.Root, files.Where(f => f.Key.StartsWith(prefix, StringComparison.Ordinal)).Sum(f => f.Size));
+        ImportTools.RequireSpace(folder.Data, files.Where(f => f.Key.StartsWith(prefix, StringComparison.Ordinal)).Sum(f => f.Size));
         ImportTools.Extract(archive, Staging, key => key.StartsWith(prefix, StringComparison.Ordinal) ? key[prefix.Length..] : null,
             new ByteProgress(progress, S("Unpacking the game files"), files.Where(f => f.Key.StartsWith(prefix, StringComparison.Ordinal)).Sum(f => f.Size)),
             cancel);
-        return XbeCheck.Require(File.ReadAllBytes(Path.Combine(Staging, "default.xbe")));
+        return XbeCheck.Require(File.ReadAllBytes(ImportTools.FileIn(Staging, "default.xbe")));
     }
 
     private static bool IsImage(string key) =>
