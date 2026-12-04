@@ -931,6 +931,42 @@ static float s_nudge_yaw, s_nudge_pitch;
 static int s_orbit_back;                /* the click: easing back to 0 */
 static float s_orbit_tuned = 1e9f;      /* RECOMP_SETUP_CAM "orbit" last read */
 static LARGE_INTEGER s_cam_t;
+/* The same with the mouse (to-do 351, the user 2026-12-03: "rotate berri with the mouse
+ * in the same way as the right stick. Hold down left mouse while hovering over her to
+ * nudge the camera, hold down right mouse to rotate the camera"; their answers: anywhere
+ * right of the page, "dragging left and right turns for Right mouse button held"; then
+ * "when you are doing the left click mouse nudge and right click rotate the mouse cursor
+ * 1: doesn't move 2: disappears"). A press right of the setup's column (setup_column_right)
+ * starts a drag, taken by the overlay's window hook before the page sees it (so a right
+ * press is never the page's Back): the pointer hidden and held where it was pressed, each
+ * move's way given here (first_setup_cam_*). The left drag is the stick's nudge (the way
+ * moved since the press, MS_NUDGE_FULL page units = the stick's edge; let go: back as the
+ * stick's), the right one turns the camera round her as the bumpers do (MS_TURN_DEG a page
+ * unit across; a drag right turns her right, as if she were held: the camera goes to its
+ * left; it stays). The window thread gives the drags, the overlay thread says where the
+ * column ends (mouse_cam), the game thread takes them (cam_controls). */
+#define MS_NUDGE_FULL  150.0f           /* page units (~10 % of a 16:9 picture's width) */
+#define MS_TURN_DEG    0.125f           /* degrees a page unit (~180 across a 16:9 picture) */
+static volatile LONG s_ms_nudge_x, s_ms_nudge_y;   /* the left drag as a stick, x 10000 */
+static volatile LONG s_ms_turn;                    /* right drags' turn not taken yet, millidegrees */
+/* The right drag's fling (the user 2026-12-03: "a similar fling to the main menus mouse flick when moving left and
+ * right so you can release the mouse button and the camera keeps moving depending on how fast you were moving when
+ * you let go"): menu_mouse.cpp's numbers. Its speed at the let go is the turn over the drag's last tenth of a second
+ * (none if the pointer had stopped 0.08 s before); then it turns on, slowing by e every 1 / MS_FLING_FRICTION s; any
+ * new press of the camera's catches it, as do the bumpers and the stick's click. */
+#define MS_FLING_MIN      25.0f         /* degrees / s at the let go: slower = no fling */
+#define MS_FLING_MAX      900.0f
+#define MS_FLING_FRICTION 4.0f
+#define MS_FLING_STOP     6.0f          /* degrees / s: it has stopped */
+static double s_tk_t[8];                /* the right drag's last turns: when (s) ... (window thread) */
+static float s_tk_deg[8], s_tk_sum;     /* ... and where (degrees turned since the press) */
+static int s_tk_n;
+static volatile LONG s_ms_fling;        /* a fling's start speed for the game thread, millidegrees / s; 0 none */
+static volatile LONG s_ms_catch;        /* a press of the camera's: the fling stops */
+static float s_fling_v;                 /* the fling turning now, degrees / s (game thread) */
+#define MS_NO_DRAGS    0x7FFFFFFF       /* s_ms_left_px: no drags now (a LONG's top on both platforms) */
+static volatile LONG s_ms_left_px = MS_NO_DRAGS;   /* the column's right edge (back-buffer px) */
+static volatile LONG s_ms_unit_mpx = 1000;         /* back-buffer px a page unit, x 1000 */
 
 enum { BD_OFF = 0, BD_RUNNING, BD_FAILED };
 static volatile LONG s_bd;              /* BD_* */
@@ -979,25 +1015,30 @@ static int s_loop_start = 150, s_loop_end = 795, s_loop_fixed;
  * it as in the scene, and skipped by a seek to a tick of the dance with the same
  * pose (from the dumps, her crop's mean difference against her motion per frame,
  * 2-8): 320 ~ 680 ~ 1128 (1.1), 683 ~ 150 (1.5), 252 ~ 150; the long workout
- * ends in the dance's start (3799 ~ 150). Decisions: */
-#define MV_BAR      252     /* dance bar done; now and then one more (-> 150) */
-#define MV_BEND     320     /* the bend and the hand stand (go on), or dance (-> 680) */
-#define MV_BAR2     640     /* dance bar done (the dance's second half) */
-#define MV_STRETCH  683     /* the stretch and the toe touch (go on), or dance (-> 150) */
-#define MV_BACK     1124    /* the lean done: back to the dance (-> 680), or on into the long workout */
+ * ends in the dance's start (3799 ~ 150).
+ * Every move comes round in turn (to-do 348, the user's 0.9.0 report 2026-12-03:
+ * "She just did her dance, and forward lean, no other moves"): a round holds the
+ * three moves in a random order (a new round never starts with the move just
+ * done), and the dance between them is the scene's own lead-ins. Before, each move
+ * was a dice roll at its lead-in, and in the user's first 1.5 minutes the long
+ * workout's rolls all said no; "one more dance bar" (252 -> 150) is gone too: it
+ * looked like her first animation restarting. Decisions: */
+#define MV_BEND     320     /* the bend (go on), the long workout (-> 1128, the same pose) or dance on (-> 680) */
+#define MV_STRETCH  683     /* the stretch and the lean (go on), or dance on (-> 150) */
+#define MV_BACK     1124    /* the lean done: on into the long workout, or back to the dance (-> 680) */
 #define MV_LONG     1128    /* the long workout's start (anim 7, the side bends; the pose of 320 / 680) */
 #define MV_END      3800    /* the long workout ends in the dance (anim 3 at 3799): back to 150 */
-#define MV_LONG_PCT 45      /* at MV_BACK: on into the long workout */
-#define MV_JUMP_PCT 35      /* at MV_BEND, no bend: straight into the long workout (-> 1128) */
-#define MV_PCT      55      /* a move's chance at its lead-in (the first) ... */
-#define MV_PCT_NEW  65      /* ... after the other move */
-#define MV_PCT_SAME 30      /* ... after the same one */
-#define MV_BARS_MAX 3       /* dance bars in a row at most: then the move (the user saw too few, 2026-12-02) */
-#define MV_BAR_PCT  20      /* one more bar at MV_BAR */
 enum { MV_NONE, MV_DID_BEND, MV_DID_STRETCH, MV_DID_LONG };
-static int s_mv_last, s_mv_bars;        /* the last move; dance bars since it */
+#define MV_ALL ((1u << MV_DID_BEND) | (1u << MV_DID_STRETCH) | (1u << MV_DID_LONG))
+static const char *const s_mv_name[] = {
+    "-", "the bend", "the stretch and the lean",
+    "the long workout: side bends, toe touches, kicks, the hand stand",
+};
+static int s_mv_last, s_mv_next;        /* the last move done; the one the dance leads to next */
+static unsigned s_mv_left;              /* this round's moves not done yet (1 << MV_DID_*) */
 static int s_clock_prev = -1;           /* the tick at the last clock step */
 static uint32_t s_mv_rng;
+static int mv_pick(void);
 
 static int bd_log(void)
 {
@@ -1205,10 +1246,17 @@ static void bd_start(void)
     s_bd_fade_t0 = 0.0;
     s_clock_prev = -1;                  /* her moves (MV_*) from the scene's start */
     s_mv_last = MV_NONE;
-    s_mv_bars = 0;
+    s_mv_left = MV_ALL;
     s_mv_rng = (uint32_t)GetTickCount64() * 2654435761u;
+    s_mv_next = mv_pick();
+    fprintf(stderr, "[BACKDROP] move: first %s\n", s_mv_name[s_mv_next]);
     s_orbit = s_orbit_v = s_nudge_yaw = s_nudge_pitch = 0.0f;   /* the camera gimmick at rest */
     s_orbit_back = 0;
+    InterlockedExchange(&s_ms_nudge_x, 0);     /* the mouse's too (to-do 351) */
+    InterlockedExchange(&s_ms_nudge_y, 0);
+    InterlockedExchange(&s_ms_turn, 0);
+    InterlockedExchange(&s_ms_fling, 0);
+    s_fling_v = 0.0f;
     s_cam_t.QuadPart = 0;
     InterlockedExchange(&s_bd, BD_RUNNING);     /* before: its opening events are ours to filter */
     gcall(sub_0004EC10, g_eax, g_ecx, g_esi, 5, args);
@@ -1333,12 +1381,6 @@ static void bd_exit(int boot_held)
 
 /* 0x000501F0's entry (the clock step, esi = slot): the loop, with the game's
  * own seek (the batch after this frame's dispatcher jumps there). */
-static int mv_roll(int pct)
-{
-    s_mv_rng = s_mv_rng * 1103515245u + 12345u;
-    return (int)((s_mv_rng >> 16) % 100u) < pct;
-}
-
 static void mv_seek(int to, int now, const char *what)
 {
     MEM32(CUT_SEEK) = (uint32_t)to;
@@ -1352,18 +1394,43 @@ static void mv_note(int now, const char *what)
     fprintf(stderr, "[BACKDROP] move: %s (tick %d)\n", what, now);
 }
 
-/* A move's chance at its lead-in: certain after MV_BARS_MAX bars of dance,
- * likelier after the other move than after the same one. */
-static int mv_take(int me)
+/* The move after this one: one of the round's moves not done yet, at random; a
+ * new round (all three again) never starts with the move just done. */
+static int mv_pick(void)
 {
-    if (s_mv_bars <= 0)
-        return 0;
-    if (s_mv_bars >= MV_BARS_MAX)
-        return 1;
-    return mv_roll(s_mv_last == MV_NONE ? MV_PCT : s_mv_last == me ? MV_PCT_SAME : MV_PCT_NEW);
+    unsigned pool;
+    int pick[3], n = 0;
+
+    if (!s_mv_left)
+        s_mv_left = MV_ALL;
+    pool = s_mv_left;
+    if (s_mv_last != MV_NONE && (pool & ~(1u << s_mv_last)))
+        pool &= ~(1u << s_mv_last);
+    for (int i = MV_DID_BEND; i <= MV_DID_LONG; i++)
+        if (pool & (1u << i))
+            pick[n++] = i;
+    s_mv_rng = s_mv_rng * 1103515245u + 12345u;
+    return pick[(s_mv_rng >> 16) % (unsigned)n];
 }
 
-/* Her moves at random (see MV_*): at the clock step, the ticks passed since the
+/* Move `me` starts now (seek_to < 0: the scene runs into it) and the next one
+ * is picked. */
+static void mv_start(int me, int now, int seek_to)
+{
+    char what[160];
+
+    s_mv_last = me;
+    s_mv_left &= ~(1u << me);
+    s_mv_next = mv_pick();
+    snprintf(what, sizeof what, "%s%s (then %s)", seek_to < 0 && me == MV_DID_LONG ? "on into " : "",
+             s_mv_name[me], s_mv_name[s_mv_next]);
+    if (seek_to >= 0)
+        mv_seek(seek_to, now, what);
+    else
+        mv_note(now, what);
+}
+
+/* Her moves in turn (see MV_*): at the clock step, the ticks passed since the
  * last step; nothing while a seek is pending or right after one lands. */
 static void bd_moves(int now)
 {
@@ -1381,52 +1448,33 @@ static void bd_moves(int now)
         return;
     /* In tick order, every point passed this step (a slow frame can pass two);
      * a seek ends the step. */
-    if (PASSED(MV_BAR)) {
-        s_mv_bars++;
-        if (s_mv_bars < MV_BARS_MAX && mv_roll(MV_BAR_PCT)) {
-            mv_seek(150, now, "one more dance bar");
-            return;
-        }
-    }
     if (PASSED(MV_BEND)) {
-        if (!mv_take(MV_DID_BEND)) {
-            if (s_mv_last != MV_DID_LONG && s_mv_bars > 0 && mv_roll(MV_JUMP_PCT)) {
-                s_mv_last = MV_DID_LONG;
-                s_mv_bars = 0;
-                mv_seek(MV_LONG, now, "the long workout: side bends, toe touches, kicks, the hand stand");
-                return;
-            }
-            mv_seek(680, now, "dance on (no bend)");
+        if (s_mv_next == MV_DID_LONG) {
+            mv_start(MV_DID_LONG, now, MV_LONG);
             return;
         }
-        s_mv_last = MV_DID_BEND;
-        s_mv_bars = 0;
-        mv_note(now, "the bend and the hand stand");
+        if (s_mv_next != MV_DID_BEND) {
+            mv_seek(680, now, "dance on (to the stretch)");
+            return;
+        }
+        mv_start(MV_DID_BEND, now, -1);
     }
-    if (PASSED(MV_BAR2))
-        s_mv_bars++;
     if (PASSED(MV_STRETCH)) {
-        if (!mv_take(MV_DID_STRETCH)) {
-            mv_seek(150, now, "dance on (no stretch)");
+        if (s_mv_next != MV_DID_STRETCH) {
+            mv_seek(150, now, "dance on");
             return;
         }
-        s_mv_last = MV_DID_STRETCH;
-        s_mv_bars = 0;
-        mv_note(now, "the stretch and the toe touch");
+        mv_start(MV_DID_STRETCH, now, -1);
     }
     if (PASSED(MV_BACK)) {
-        if (s_mv_last == MV_DID_STRETCH && mv_roll(MV_LONG_PCT)) {
-            s_mv_last = MV_DID_LONG;
-            mv_note(now, "on into the long workout: side bends, toe touches, kicks, the hand stand");
-        } else {
+        if (s_mv_next != MV_DID_LONG) {
             mv_seek(680, now, "back to the dance");
             return;
         }
+        mv_start(MV_DID_LONG, now, -1);
     }
-    if (PASSED(MV_END) || now >= MV_END + 30) {  /* (never on to the scene's bar part) */
-        s_mv_bars = 0;
+    if (PASSED(MV_END) || now >= MV_END + 30)   /* (never on to the scene's bar part) */
         mv_seek(150, now, "the hand stand done: back to the dance");
-    }
 #undef PASSED
 }
 
@@ -1583,9 +1631,36 @@ static void cam_controls(void)
         rx = ry = 0.0f;
         b = 0;
     }
+    /* the mouse's drags (to-do 351): the left one as the stick, the right one's turn */
+    if (s_active && !s_ending) {
+        const float t = (float)InterlockedExchange(&s_ms_turn, 0) / 1000.0f;
+        rx += (float)s_ms_nudge_x / 10000.0f;
+        ry += (float)s_ms_nudge_y / 10000.0f;
+        rx = rx < -1.0f ? -1.0f : rx > 1.0f ? 1.0f : rx;
+        ry = ry < -1.0f ? -1.0f : ry > 1.0f ? 1.0f : ry;
+        if (t != 0.0f) {
+            s_orbit += t;
+            s_orbit_back = 0;
+        }
+        /* the right drag's fling: caught by a press, started by a let go while moving */
+        if (InterlockedExchange(&s_ms_catch, 0))
+            s_fling_v = 0.0f;
+        {
+            const LONG f = InterlockedExchange(&s_ms_fling, 0);
+            if (f) {
+                s_fling_v = (float)f / 1000.0f;
+                s_orbit_back = 0;
+            }
+        }
+    } else {
+        InterlockedExchange(&s_ms_turn, 0);
+        InterlockedExchange(&s_ms_fling, 0);
+        s_fling_v = 0.0f;
+    }
     if ((b & XINPUT_GAMEPAD_RIGHT_THUMB) && !(last_b & XINPUT_GAMEPAD_RIGHT_THUMB)
-        && (s_orbit != 0.0f || s_orbit_v != 0.0f)) {
+        && (s_orbit != 0.0f || s_orbit_v != 0.0f || s_fling_v != 0.0f)) {
         s_orbit_back = 1;
+        s_fling_v = 0.0f;
         fprintf(stderr, "[BACKDROP] camera: the stick's click, back from %.0f degrees\n", s_orbit);
     }
     last_b = b;
@@ -1594,12 +1669,20 @@ static void cam_controls(void)
     s_nudge_pitch += (ry * CAM_NUDGE_PITCH - s_nudge_pitch) * k; /* up: look up */
     want = ((b & XINPUT_GAMEPAD_RIGHT_SHOULDER) ? CAM_ORBIT_SPEED : 0.0f)
          - ((b & XINPUT_GAMEPAD_LEFT_SHOULDER) ? CAM_ORBIT_SPEED : 0.0f);
-    if (want != 0.0f)
+    if (want != 0.0f) {
         s_orbit_back = 0;
+        s_fling_v = 0.0f;               /* the bumpers take over from a fling */
+    }
     s_orbit_v += (want - s_orbit_v) * (1.0f - expf(-CAM_ORBIT_EASE * dt));
     if (fabsf(s_orbit_v) < 0.01f && want == 0.0f)
         s_orbit_v = 0.0f;
     s_orbit += s_orbit_v * dt;
+    if (s_fling_v != 0.0f) {            /* turning on after the let go, slower and slower */
+        s_orbit += s_fling_v * dt;
+        s_fling_v *= expf(-MS_FLING_FRICTION * dt);
+        if (fabsf(s_fling_v) < MS_FLING_STOP)
+            s_fling_v = 0.0f;
+    }
     if (s_orbit_back) {
         s_orbit_v = 0.0f;
         s_orbit -= s_orbit * (1.0f - expf(-CAM_RESET_EASE * dt));
@@ -1903,12 +1986,123 @@ static int page_next(unsigned w, unsigned h)
     return 1;
 }
 
+/* To-do 351: where the mouse's camera drags may start this frame (see MS_*): right
+ * of the page's column (the last frame's setup_column_right), in back-buffer pixels,
+ * and the pixels of a page unit. Overlay thread, before the page is drawn. */
+static void mouse_cam(unsigned w)
+{
+    const float half = gp_picture_half_width(), right = setup_column_right();
+    const float unit = half > 0.0f ? 0.5f * (float)w / half : 1.0f;
+
+    InterlockedExchange(&s_ms_unit_mpx, (LONG)(unit * 1000.0f));
+    InterlockedExchange(&s_ms_left_px, s_ending || s_page_hidden || right > 1e8f ? MS_NO_DRAGS
+                                       : (LONG)(0.5f * (float)w + right * unit));
+}
+
+static double ms_now(void)
+{
+    LARGE_INTEGER t, f;
+    QueryPerformanceCounter(&t);
+    QueryPerformanceFrequency(&f);
+    return (double)t.QuadPart / (double)f.QuadPart;
+}
+
+/* The right drag's turn as it was let go (degrees / s): over its last tenth of a
+ * second; 0 if the pointer had stopped before (menu_mouse.cpp drag_speed). */
+static float ms_turn_speed(void)
+{
+    int last, first;
+    double dt;
+
+    if (s_tk_n < 2)
+        return 0.0f;
+    last = (s_tk_n - 1) % 8;
+    first = last;
+    if (ms_now() - s_tk_t[last] > 0.08)
+        return 0.0f;
+    for (int k = 1; k < 8 && k < s_tk_n; k++) {
+        const int i = (s_tk_n - 1 - k) % 8;
+        if (s_tk_t[last] - s_tk_t[i] > 0.1)
+            break;
+        first = i;
+    }
+    dt = s_tk_t[last] - s_tk_t[first];
+    return dt > 0.012 ? (float)((s_tk_deg[last] - s_tk_deg[first]) / dt) : 0.0f;
+}
+
+static void ms_turn_note(void)
+{
+    s_tk_t[s_tk_n % 8] = ms_now();
+    s_tk_deg[s_tk_n % 8] = s_tk_sum;
+    s_tk_n++;
+}
+
+int first_setup_cam_takes(float x, float y, int kind)
+{
+    (void)y;
+    if (!s_active || s_ending || s_bd != BD_RUNNING || x <= (float)s_ms_left_px)
+        return 0;
+    InterlockedExchange(&s_ms_catch, 1);        /* a fling still turning stops under the hand */
+    if (kind == 2) {
+        s_tk_n = 0;
+        s_tk_sum = 0.0f;
+        ms_turn_note();
+    }
+    fprintf(stderr, "[BACKDROP] camera: the mouse's %s at %.0f %.0f (the pointer held and hidden)\n",
+            kind == 1 ? "left drag (nudge)" : "right drag (turn)", x, y);
+    return 1;
+}
+
+int first_setup_cam_drag(int kind, float dx, float dy)
+{
+    const float unit = (float)s_ms_unit_mpx / 1000.0f;
+
+    if (!s_active || s_ending || unit <= 0.0f)
+        return 0;
+    if (kind == 1) {
+        float nx = dx / (unit * MS_NUDGE_FULL), ny = -dy / (unit * MS_NUDGE_FULL);  /* y down here */
+        nx = nx < -1.0f ? -1.0f : nx > 1.0f ? 1.0f : nx;
+        ny = ny < -1.0f ? -1.0f : ny > 1.0f ? 1.0f : ny;
+        InterlockedExchange(&s_ms_nudge_x, (LONG)(nx * 10000.0f));
+        InterlockedExchange(&s_ms_nudge_y, (LONG)(ny * 10000.0f));
+    } else {
+        const float turn = -(dx / unit) * MS_TURN_DEG;
+        InterlockedExchangeAdd(&s_ms_turn, (LONG)(turn * 1000.0f));
+        s_tk_sum += turn;
+        ms_turn_note();
+    }
+    return 1;
+}
+
+void first_setup_cam_end(int kind)
+{
+    float v;
+
+    if (kind == 1) {
+        InterlockedExchange(&s_ms_nudge_x, 0);
+        InterlockedExchange(&s_ms_nudge_y, 0);
+        fprintf(stderr, "[BACKDROP] camera: the mouse's nudge let go\n");
+        return;
+    }
+    v = ms_turn_speed();
+    if (fabsf(v) >= MS_FLING_MIN && s_active && !s_ending) {
+        v = v > MS_FLING_MAX ? MS_FLING_MAX : v < -MS_FLING_MAX ? -MS_FLING_MAX : v;
+        InterlockedExchange(&s_ms_fling, (LONG)(v * 1000.0f));
+        fprintf(stderr, "[BACKDROP] camera: the mouse's turn let go moving: fling %.0f deg/s\n", v);
+    } else {
+        fprintf(stderr, "[BACKDROP] camera: the mouse's turn let go (%.0f deg/s: no fling)\n", v);
+    }
+}
+
 static int setup_page(void *user, unsigned w, unsigned h)
 {
     (void)user;
     s_drawn_ms = (LONGLONG)GetTickCount64();
-    if (!s_active)
+    if (!s_active) {
+        InterlockedExchange(&s_ms_left_px, MS_NO_DRAGS);
         return 0;
+    }
+    mouse_cam(w);
     if (s_ending)
         return page_ending(w, h);
     if (s_page_hidden)

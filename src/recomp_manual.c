@@ -12279,12 +12279,16 @@ static int frame_rate(void)
 
 /* The vblank clock for the game's interval: 60, or the frame rate above
  * 60, capped at the monitor's refresh with VSync on and under it with vrr
- * (xbox_VsyncCapHz). */
+ * (xbox_VsyncCapHz). The first-time setup's backdrop (Berri's room, a game
+ * scene) counts as play although the boot it holds asked for the intro
+ * movie's interval 1 (to-do 350, the user 2026-12-03: "stuck at 60fps despite
+ * being set at 120"; the setup ran at 60 on any monitor). */
 static int clock_rate(void)
 {
     int r = frame_rate(), cap = xbox_VsyncCapHz();
 
-    if (g_asked_interval != 2u || r <= 60)
+    if ((g_asked_interval != 2u && !(g_asked_interval == 1u && first_setup_backdrop_on()))
+        || r <= 60)
         return 60;
     if (cap && r > cap)
         r = cap < 60 ? 60 : cap;
@@ -20207,6 +20211,11 @@ static const char *warp_refused_now(void)
         return "Not in a multiplayer match";
     if (MEM8(0x007FA275u))
         return "Close the pause menu first";
+    /* The first-time setup holds the boot with Berri's room behind it: a warp from
+     * there left its backdrop on, which blocks every cutscene skip afterwards
+     * (found 2026-12-03 by the side merges' fidelity check on an old test save). */
+    if (first_setup_holding())
+        return "Finish the first-time setup first";
     if (MEM8(0x0076EC82u) || MEM8(0x00771130u) || MEM8(0x007819D6u))
         return "A level is loading";
     return NULL;

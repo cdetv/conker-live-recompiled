@@ -99,6 +99,13 @@ static int s_nsnap = -1;                /* -1: not taken */
                                            column's right edge ... */
 #define BACK_OUT      90.0f             /* ... and gone this far beyond it */
 
+static float s_col_right = 1e9f;        /* the column's right edge, the last frame (setup_column_right) */
+
+float setup_column_right(void)
+{
+    return s_col_right;
+}
+
 void setup_column(unsigned w, unsigned h, int list, float alpha)
 {
     const float H = gp_picture_half_width();
@@ -123,6 +130,7 @@ void setup_column(unsigned w, unsigned h, int list, float alpha)
     gp_page_column(cb, 0.0f, 1.0f);
     gp_backdrop_rect(hw, list ? GP_LIST_BACK_H : 720.0f, alpha);
     gp_page_column(centre, width, scale);
+    s_col_right = centre + 0.5f * width;
 }
 
 /* ── Helpers ────────────────────────────────────────────────────────────── */

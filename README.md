@@ -646,8 +646,9 @@ A few glitches the Xbox version has too are fixed:
   touch, keyboard or controller; or drag the file from Explorer onto it.
 - **Precompile Shaders** (see [Loading](#loading)), and **Delete Shaders** to
   clear them again.
-- **Updates itself**: when a new version is out, one click installs it and
-  keeps your game files and patch.
+- **Updates itself**: when a new version is out, it shows what is new in
+  every version since yours, and one click installs it and keeps your game
+  files and patch.
 - Keeps your saves, settings and photos next to the game (or in AppData if
   you prefer), and moves saves from older versions over by itself.
 - Buttons to open your saves, photos and logs, and **Report Bug** for a crash

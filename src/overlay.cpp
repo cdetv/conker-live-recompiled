@@ -164,6 +164,7 @@
 #include "legacy_cp.h"              /* WM_CHAR's code page (to-do 262) */
 #include "ui_text.h"                /* T(), TL(), N_(): the menu language (to-do 229) */
 #include "game_page.h"              /* the 1.0.0 menus' game-style pages (to-dos 320-322) */
+#include "first_setup.h"            /* the setup's camera drags (to-do 351) */
 #include "boss_rush.h"              /* the boss rush's timer (to-do 341) */
 #include "options.h"                /* options_set: F2's apply for those pages */
 #include "menu_layout.h"            /* the Debug menu's Boss Rush unlock (to-do 243) */
@@ -619,6 +620,103 @@ static void touch_log(unsigned m, uintptr_t w, intptr_t l, int touch, int drop)
     have_last = true;
 }
 
+/* To-do 351, the user's follow-up 2026-12-03 ("when you are doing the left click mouse
+ * nudge and right click rotate the mouse cursor 1: doesn't move 2: disappears"): the
+ * first-time setup's camera drags, as a mouse look. A left or right press right of the
+ * setup's page (first_setup_cam_takes) is the camera's: the page never sees it (a right
+ * press is not its Back), the pointer is hidden and, while the window is in front, put
+ * back where it was pressed after every move, each move's way going to the camera
+ * (back-buffer pixels); let go, it shows again on the same spot. A window in the
+ * background (a test's posted messages) never moves the real pointer. Window thread. */
+static int s_cam_grab;                  /* 0, or the drag's button: 1 left, 2 right */
+static bool s_cam_held;                 /* the pointer is held and hidden (the window in front) */
+static POINT s_cam_at;                  /* where it was pressed (client pixels) */
+static POINT s_cam_last;                /* where the pointer was at the last move (client pixels) */
+static float s_cam_way[2];              /* the left drag's way so far (back-buffer pixels) */
+
+static void cam_grab_end(void)
+{
+    const int kind = s_cam_grab;
+    s_cam_grab = 0;
+    if (s_cam_held)
+        ReleaseCapture();
+    s_cam_held = false;
+    first_setup_cam_end(kind);
+    SetCursor(LoadCursorA(NULL, IDC_ARROW));
+}
+
+static int setup_cam_grab(HWND h, unsigned m, intptr_t l, intptr_t *result)
+{
+    float x, y, x0, y0;
+
+    if (!s_cam_grab) {
+        if (m != WM_LBUTTONDOWN && m != WM_RBUTTONDOWN)
+            return 0;
+        to_back_buffer((LPARAM)l, &x, &y);
+        if (!first_setup_cam_takes(x, y, m == WM_LBUTTONDOWN ? 1 : 2))
+            return 0;
+        s_cam_grab = m == WM_LBUTTONDOWN ? 1 : 2;
+        s_cam_at.x = (short)LOWORD(l);
+        s_cam_at.y = (short)HIWORD(l);
+        s_cam_last = s_cam_at;
+        s_cam_way[0] = s_cam_way[1] = 0.0f;
+        s_cam_held = GetForegroundWindow() == h;
+        if (s_cam_held) {
+            SetCapture(h);
+            SetCursor(NULL);
+        }
+        *result = 0;
+        return 1;
+    }
+    switch (m) {
+    case WM_MOUSEMOVE: {
+        const LONG mx = (short)LOWORD(l), my = (short)HIWORD(l);
+        if (mx == s_cam_last.x && my == s_cam_last.y)
+            break;                      /* no way moved (our own put-back) */
+        to_back_buffer((LPARAM)l, &x, &y);
+        to_back_buffer(MAKELPARAM(s_cam_last.x, s_cam_last.y), &x0, &y0);
+        s_cam_way[0] += x - x0;
+        s_cam_way[1] += y - y0;
+        if (!first_setup_cam_drag(s_cam_grab, s_cam_grab == 1 ? s_cam_way[0] : x - x0,
+                                  s_cam_grab == 1 ? s_cam_way[1] : 0.0f)) {
+            cam_grab_end();
+            break;
+        }
+        if (s_cam_held) {
+            POINT p = s_cam_at;
+            ClientToScreen(h, &p);
+            SetCursorPos(p.x, p.y);     /* the move's way taken: back to the press */
+            s_cam_last = s_cam_at;
+        } else {
+            s_cam_last.x = mx;
+            s_cam_last.y = my;
+        }
+        break;
+    }
+    case WM_LBUTTONUP:
+    case WM_RBUTTONUP:
+        if ((m == WM_LBUTTONUP) == (s_cam_grab == 1))
+            cam_grab_end();
+        break;
+    case WM_SETCURSOR:
+        if (LOWORD(l) != HTCLIENT || !s_cam_held)
+            return 0;
+        SetCursor(NULL);
+        *result = TRUE;
+        return 1;
+    case WM_KILLFOCUS:
+        cam_grab_end();
+        return 0;
+    case WM_LBUTTONDOWN: case WM_RBUTTONDOWN:
+    case WM_MBUTTONDOWN: case WM_MBUTTONUP:
+        break;                          /* the other buttons wait for the drag's end */
+    default:
+        return 0;
+    }
+    *result = 0;
+    return 1;
+}
+
 static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
                        intptr_t *result)
 {
@@ -681,6 +779,11 @@ static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
     }
     if (!s_gpu_seen)
         return 0;
+    *result = 0;
+    /* To-do 351: the setup's camera drags, before the page or the game's menus see
+     * the mouse (setup_cam_grab). */
+    if (setup_cam_grab((HWND)hwnd, m, l, result))
+        return 1;
     *result = 0;
     /* Mouse in menus (to-do 40, menu_mouse.cpp): the pointer over the game's
      * own menus. Keys are only looked at there (they hide the pointer). */
@@ -2538,7 +2641,10 @@ static void drain_events(bool *close)
 /* The game window's own size and place to settings.ini (window_rect, to-do
  * 29) once the player has moved or resized it: only a placement that
  * differs from the one the game started with (or last saved), so a window
- * nobody touched leaves the line empty. Executor thread, each present. */
+ * nobody touched leaves the line empty. In full screen the placement is the
+ * toolkit's kept copy (no call to Windows), which follows the window onto
+ * another monitor (to-do 349): compared every present, as no size-or-move
+ * message of ours marks that. Executor thread, each present. */
 static void remember_game_window(void)
 {
     static char last[64];
@@ -2555,7 +2661,7 @@ static void remember_game_window(void)
         InterlockedExchange(&s_place_dirty, 0);
         return;
     }
-    if (!InterlockedExchange(&s_place_dirty, 0))
+    if (!InterlockedExchange(&s_place_dirty, 0) && !xbox_FramebufferWindowIsFullscreen())
         return;
     if (!xbox_FramebufferWindowPlacement(&x, &y, &w, &h, &mx))
         return;

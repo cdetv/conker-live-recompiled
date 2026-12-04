@@ -56,6 +56,16 @@ void first_setup_backdrop_view(int early);
  * keep to the left of her (setup_pages.c setup_column). Any thread. */
 float first_setup_berri_at(float picture_aspect);
 
+/* To-do 351: the camera's mouse drags, from the overlay's window hook (window
+ * thread). A left (kind 1) or right (2) press at back-buffer pixel x, y: 1 = it
+ * is right of the setup's page with Berri's camera up, so the drag is the
+ * camera's (the hook holds and hides the pointer, the page never sees the press).
+ * cam_drag: kind 1 = the way moved since the press, 2 = this move's (back-buffer
+ * pixels, y down); 0 = the camera is gone (end the drag). cam_end: let go. */
+int  first_setup_cam_takes(float x, float y, int kind);
+int  first_setup_cam_drag(int kind, float dx, float dy);
+void first_setup_cam_end(int kind);
+
 /* setup_backdrop.cpp (overlay thread, inside a page's builder): the black
  * vignette closing from the edges, closed 0 (none) .. 1 (all black). */
 void setup_vignette_draw(float closed, unsigned w, unsigned h);

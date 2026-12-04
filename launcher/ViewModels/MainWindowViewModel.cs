@@ -39,6 +39,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 History = [.. history.Select(h => new HistoryEntry(h.Release))];
             }
 
+            if (UpdateNotes is { } notes)
+            {
+                UpdateNotes = [.. notes.Select(h => new HistoryEntry(h.Release))];
+            }
+
             OnPropertyChanged(string.Empty);
         };
         // The schema: only for a pack list saved before there is a settings.ini (the new file's values).
@@ -106,6 +111,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>The update window (SPEC 9.3): at start for a new release, and from the Update button.</summary>
     [ObservableProperty]
     public partial bool ShowUpdatePrompt { get; set; }
+
+    /// <summary>
+    /// The update window's notes: every release newer than this launcher up to <see cref="NewRelease"/>, newest
+    /// first (the user, 2026-12-03: "it shows the changelog for every version from their currently installed version
+    /// to the newest"); only the newest when the release list can't be had.
+    /// </summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<HistoryEntry>? UpdateNotes { get; set; }
 
     /// <summary>"Don't remind me": no update window at start until a newer release than this one.</summary>
     [ObservableProperty]
@@ -505,6 +518,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
             UpdateNoteSaid = quiet ?? S("Couldn't check for updates");
         }
 
+        if (NewRelease is { } found)
+        {
+            UpdateNotes = await NotesSinceAsync(found);
+        }
+
         LoadPrefs();
         if (NewRelease is null)
         {
@@ -519,6 +537,36 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             ShowUpdatePrompt = true;
         }
+    }
+
+    /// <summary>
+    /// Every release newer than this launcher, up to <paramref name="latest"/>, newest first, for the update window,
+    /// from the release list (kept for Version History too, so it loads once). Only <paramref name="latest"/> when the
+    /// list can't be had or holds none of them.
+    /// </summary>
+    private async Task<IReadOnlyList<HistoryEntry>> NotesSinceAsync(ReleaseInfo latest)
+    {
+        Version? top = Updater.TagVersion(latest.Tag);
+        try
+        {
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
+            List<ReleaseInfo> releases = await Updater.GetHistoryAsync(timeout.Token);
+            History ??= [.. releases.Select(r => new HistoryEntry(r))];
+            List<ReleaseInfo> since = [.. releases
+                .Where(r => Updater.TagVersion(r.Tag) is { } v && v > Updater.Current && (top is null || v <= top))
+                .OrderByDescending(r => Updater.TagVersion(r.Tag))];
+            if (since.Count > 0)
+            {
+                return [.. since.Select(r => new HistoryEntry(r))];
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException
+                                       or KeyNotFoundException or InvalidOperationException)
+        {
+            // The newest release's notes alone, as before.
+        }
+
+        return [new HistoryEntry(latest)];
     }
 
     /// <summary>Downloads the new release, replaces the program files and restarts the launcher.</summary>

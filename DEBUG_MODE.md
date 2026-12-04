@@ -120,8 +120,8 @@ these.
 | `pubtitle show <board>\|off` | Shows that board's title wherever Conker is, or back to showing them as he walks. |
 | `chars [count]` | Lists the level's characters, nearest first: number, type, distance and energy. |
 
-Warp and the cutscene viewer don't work in a multiplayer match, with the pause menu open or
-while a level loads. No value after `on|off` switches a tool on or off.
+Warp and the cutscene viewer don't work in a multiplayer match, with the pause menu open, during
+the first-time setup or while a level loads. No value after `on|off` switches a tool on or off.
 
 ### Conker and saves
 

@@ -218,7 +218,8 @@ UPDATES
 -------
 
 The launcher checks for a new version each time it starts. When there is
-one, click "Update": it replaces the program files and keeps your game
+one, it shows what is new in every version since yours; click "Update":
+it replaces the program files and keeps your game
 files, the decensor patch and anything you added.
 
 

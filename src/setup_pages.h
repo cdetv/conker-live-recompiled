@@ -39,6 +39,10 @@ const char *setup_pages_summary(void);
  * page (a wider column, its letters a little smaller where the picture is narrow).
  * Inside the setup page's builder, before anything of the page is drawn. */
 void setup_column(unsigned w, unsigned h, int list, float alpha);
+/* The column's right edge in page units of the whole picture (0 = the middle), as
+ * the last setup_column set it; 1e9 before the first (to-do 351: the mouse camera
+ * takes presses right of it). Overlay thread. */
+float setup_column_right(void);
 
 #ifdef __cplusplus
 }
