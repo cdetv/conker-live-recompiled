@@ -17,6 +17,9 @@ public sealed partial class ControlsViewModel : ObservableObject, ISettingsOwner
     private readonly GameFolder folder;
     private readonly Dictionary<string, string> pending = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> values = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>settings.ini has no story_pad_scheme line yet (to-do 369): the first change writes it.</summary>
+    private bool padSchemeMissing;
     private readonly DispatcherTimer saveTimer;
     private readonly List<SettingItem> items = [];
     private SettingsSchema? schema;
@@ -355,7 +358,11 @@ public sealed partial class ControlsViewModel : ObservableObject, ISettingsOwner
     private readonly List<KeyItem> padRows = [];
     private bool padShowing;
 
-    private bool ModernScheme => ValueOf("story_scheme").Equals("modern", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The controller's own scheme (story_pad_scheme; to-do 369: apart from the keys' story_scheme).</summary>
+    private bool ModernScheme => ValueOf("story_pad_scheme").Equals("modern", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>"Classic" / "Modern" for the controller's scheme, said in the menu language.</summary>
+    internal string PadSchemeName => ModernScheme ? T("Modern") : T("Classic");
 
     private PadAction? PadActionOf(string name) => padBinds?.Actions.FirstOrDefault(a => a.Name == name);
 
@@ -474,6 +481,11 @@ public sealed partial class ControlsViewModel : ObservableObject, ISettingsOwner
 
     internal void StartPadCapture(KeyItem k)
     {
+        if (!k.PadActive)
+        {
+            return;     // to-do 369: not in the controller's scheme
+        }
+
         PadCaptureMessage = null;
         PadMessage = null;
         PadCapturing = k;
@@ -617,13 +629,14 @@ public sealed partial class ControlsViewModel : ObservableObject, ISettingsOwner
         PadMessage = null;
     }
 
-    /// <summary>Every row's controller button for the scheme shown.</summary>
+    /// <summary>Every row's controller button for the controller's scheme (an action it has none of: "-").</summary>
     private void UpdatePads()
     {
         bool modern = ModernScheme;
         foreach (KeyItem k in padRows)
         {
-            k.RefreshPad(PadKey(k.PadAction!, modern) is { } key ? ValueOf(key) : "none");
+            string? key = PadKey(k.PadAction!, modern);
+            k.RefreshPad(key is not null ? ValueOf(key) : "none", key is not null);
         }
     }
 
@@ -782,6 +795,15 @@ public sealed partial class ControlsViewModel : ObservableObject, ISettingsOwner
                 : option.Default;
         }
 
+        // To-do 369: a file without story_pad_scheme (written before it) had one scheme for both, and the game gives
+        // the controller the keys' (settings_load in src/settings.c). Shown so; the first change writes the line too,
+        // so a change of the keys' scheme here doesn't move the controller's.
+        padSchemeMissing = values.ContainsKey("story_pad_scheme") && !file.ContainsKey("story_pad_scheme");
+        if (padSchemeMissing)
+        {
+            values["story_pad_scheme"] = ValueOf("story_scheme");
+        }
+
         foreach (SettingItem item in items)
         {
             if (item.Key is { } key && values.TryGetValue(key, out string? value))
@@ -820,6 +842,12 @@ public sealed partial class ControlsViewModel : ObservableObject, ISettingsOwner
 
     public void Changed(string key, string value)
     {
+        if (padSchemeMissing)
+        {
+            pending["story_pad_scheme"] = values["story_pad_scheme"];   // to-do 369: see Reload
+            padSchemeMissing = false;
+        }
+
         pending[key] = value;
         values[key] = value;
         saveTimer.Stop();
@@ -1064,12 +1092,32 @@ public sealed partial class ControlsViewModel : ObservableObject, ISettingsOwner
     private void UpdateKeys()
     {
         UpdatePads();
+        // To-do 369: the keys (story_scheme) and the controller (story_pad_scheme) each have their
+        // scheme. A row of the keys' scheme shows its keys and its action's controller button in the
+        // controller's scheme; a row of the controller's scheme only shows (keys greyed) when no row
+        // of the keys' has its action (the controller's Modern Aim with Classic keys); Slingshot Aim
+        // (Modern's) when either is Modern.
         string scheme = ValueOf("story_scheme");
+        string padScheme = ValueOf("story_pad_scheme");
+        bool Of(string? s, string which) => s is not null && s.Equals(which, StringComparison.OrdinalIgnoreCase);
+        var keyPads = Tabs.SelectMany(t => t.Items).OfType<KeyItem>()
+            .Where(k => k.PadAction is not null && (k.Scheme is null || Of(k.Scheme, scheme)))
+            .Select(k => k.PadAction!).ToHashSet();
         foreach (MenuTab tab in Tabs)
         {
             foreach (SettingItem item in tab.Items)
             {
-                item.IsShown = item.Scheme is null || item.Scheme.Equals(scheme, StringComparison.OrdinalIgnoreCase);
+                bool keysOn = item.Scheme is null || Of(item.Scheme, scheme);
+                if (item is KeyItem key)
+                {
+                    bool padOnly = !keysOn && Of(item.Scheme, padScheme) && key.PadAction is { } pa && !keyPads.Contains(pa);
+                    key.IsShown = keysOn || padOnly;
+                    key.KeysActive = keysOn;
+                }
+                else
+                {
+                    item.IsShown = keysOn || Of(item.Scheme, padScheme);
+                }
             }
 
             var keys = tab.Items.OfType<KeyItem>().ToList();
@@ -1086,9 +1134,9 @@ public sealed partial class ControlsViewModel : ObservableObject, ISettingsOwner
                     ? keys
                     : keys.Concat(Tabs.Where(t => t != tab).SelectMany(t => t.Items.OfType<KeyItem>())
                                       .Where(j => j.ClashGroup == k.ClashGroup));
-                if (k.IsShown && mine.Count > 0)
+                if (k.IsShown && k.KeysActive && mine.Count > 0)
                 {
-                    foreach (KeyItem j in pool.Where(j => j != k && j.IsShown
+                    foreach (KeyItem j in pool.Where(j => j != k && j.IsShown && j.KeysActive
                                                           && (j.Section == k.Section || j.ClashesAll || k.ClashesAll)
                                                           && !(j.NotInPhoto && k.PhotoOnly) && !(k.NotInPhoto && j.PhotoOnly)
                                                           && j.Button != k.Button))

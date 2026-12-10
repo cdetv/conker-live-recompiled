@@ -21,6 +21,9 @@
  *               level and chapter behind a progress screen so their shaders
  *               go into the save folder's shader cache, then quits
  *               (src/precompile.c).
+ *   (--quick-match: the launcher's QUICK MATCH until 2026-12-06, out for
+ *               1.0.0 (to-do 240; back with the server browser, to-do 367);
+ *               an older launcher's is ignored, the game starts as usual.)
  *
  *   conker.exe --dump-settings
  *
@@ -236,7 +239,10 @@ static int s_own_log;
 static int cache_feature_on(const char *feature)
 {
     if (!strcmp(feature, "pan") || !strcmp(feature, "milk") || !strcmp(feature, "pee")
-        || !strcmp(feature, "sharp") || !strcmp(feature, "bat"))
+        || !strcmp(feature, "sharp") || !strcmp(feature, "bat")
+        || !strcmp(feature, "outfit")        /* to-do 59: any outfit in any level */
+        || !strcmp(feature, "ctrlpic")       /* to-do 356: the Advanced menu's controller picture */
+        || !strcmp(feature, "weapon"))       /* to-do 192: the Weapon Selector's kits */
         return 1;
     if (!strcmp(feature, "voice"))
         return cheat_unlocked_saved(CHEAT_MOUSE) || cheat_unlocked_saved(CHEAT_BEAR)
@@ -270,7 +276,8 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 static const struct { const char *name, *value; } s_defaults[] = {
     { "RECOMP_EXT_VMA",       "1" },
     { "RECOMP_AC97_READY",    "1" },
-    { "RECOMP_APU_DSP_ACK",   "0x82AC8810" },  /* conker-notes: DSP doorbell */
+    { "RECOMP_APU_DSP_ACK",   "0x82AC8810" },  /* conker-notes: DSP doorbell; + the graphics pool's
+                                                * extra (apply_builtin_defaults, to-do 59) */
     { "RECOMP_FB_WINDOW",     "1" },
     { "RECOMP_PB_EXEC",       "1" },
     { "RECOMP_VBLANK",        "1" },
@@ -290,24 +297,57 @@ static const struct { const char *name, *value; } s_defaults[] = {
     { "RECOMP_VSH_PRECOMPILE", "1" },     /* shaders found in memory compiled early */
 };
 
+/* The graphics pool's extra bytes (recomp_manual.c, to-do 59): every
+ * contiguous block after the pool sits that much higher, the DSP doorbell
+ * too, so its built-in address moves with it. */
+extern uint32_t conker_gfx_pool_extra_bytes(void);
+
 static void apply_builtin_defaults(void)
 {
     size_t i;
+    char dsp_ack[16];
 
+    snprintf(dsp_ack, sizeof dsp_ack, "0x%08X", 0x82AC8810u + conker_gfx_pool_extra_bytes());
     for (i = 0; i < sizeof(s_defaults) / sizeof(s_defaults[0]); i++) {
         const char *name = s_defaults[i].name;
+        const char *def = !strcmp(name, "RECOMP_APU_DSP_ACK") ? dsp_ack : s_defaults[i].value;
         const char *v = getenv(name);
         if (!v) {
-            _putenv_s(name, s_defaults[i].value);
+            _putenv_s(name, def);
         } else if (!strcmp(v, "0") || !_stricmp(v, "off")
                    || !_stricmp(v, "false") || !_stricmp(v, "no")) {
             fprintf(stderr, "[DEFAULTS] %s=%s: off\n", name, v);
             _putenv_s(name, "");    /* an empty value removes it */
-        } else if (strcmp(v, s_defaults[i].value)) {
+        } else if (strcmp(v, def)) {
             fprintf(stderr, "[DEFAULTS] %s=%s from the environment "
-                    "(built-in %s)\n", name, v, s_defaults[i].value);
+                    "(built-in %s)\n", name, v, def);
         }
     }
+}
+
+/* A crash_dumps.txt beside conker.exe turns the crash dump on
+ * (RECOMP_CRASH_DUMP=1): the friends' test zips hold one (package_release.ps1
+ * -Draft -CrashDumps; user 2026-12-04, for the joiner's crash inside the shader
+ * compiler, multiplayer progress item 50), a release never does, so a
+ * player's game never writes a dump. The environment wins. */
+static void crash_dump_marker(void)
+{
+    const char *e = getenv("RECOMP_CRASH_DUMP");
+    char path[MAX_PATH], *slash;
+
+    /* An empty value counts as unset: PowerShell 7 hands a child "X=" for an
+     * emptied variable (dump_check.ps1, 2026-12-04). */
+    if ((e && e[0]) || !GetModuleFileNameA(NULL, path, MAX_PATH))
+        return;
+    slash = strrchr(path, '\\');
+    if (!slash)
+        return;
+    slash[1] = '\0';
+    if (strcat_s(path, MAX_PATH, "crash_dumps.txt")
+        || GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES)
+        return;
+    _putenv_s("RECOMP_CRASH_DUMP", "1");
+    fprintf(stderr, "[CRASH] crash_dumps.txt beside conker.exe: a crash also writes a dump file\n");
 }
 
 /* The log of a run nobody captures (SPEC 9.2): stdout and stderr, which
@@ -719,11 +759,25 @@ static BOOL parse_args(int argc, char **argv)
             settings_set_debug(1);
         } else if (strcmp(argv[i], "--precompile-shaders") == 0) {
             precompile_enable();
+        } else if (strcmp(argv[i], "--quick-match") == 0) {
+            /* QUICK MATCH is out for 1.0.0 (to-do 240; the user 2026-12-06: "Remove Quick
+             * Match. We can re-implement it when we get the server browser working"): an
+             * older launcher's is ignored rather than refused (the game would not start). */
+            fprintf(stderr, "[QUICK] --quick-match is no longer used (to-do 240): ignored\n");
+        } else if (strcmp(argv[i], "--net-port") == 0 && i + 1 < argc
+                   && atoi(argv[i + 1]) > 0 && atoi(argv[i + 1]) < 65536) {
+            /* System Link's UDP port (MP-2, net_xnet.c): beats settings.ini's
+             * system_link_port and the environment. */
+            _putenv_s("RECOMP_NET_PORT", argv[++i]);
+        } else if (strcmp(argv[i], "--join") == 0 && i + 1 < argc) {
+            /* Join by address (MP-4, net_xnet.c): beats system_link_join. */
+            _putenv_s("RECOMP_NET_JOIN", argv[++i]);
         } else {
             fprintf(stderr, "Unknown or incomplete argument: %s\n"
                     "Usage: conker [--game-dir <folder>] "
                     "[--save-dir <folder>] [--debug] "
-                    "[--precompile-shaders]\n", argv[i]);
+                    "[--precompile-shaders] [--net-port <port>] "
+                    "[--join <address>[:port]]\n", argv[i]);
             return FALSE;
         }
     }
@@ -751,6 +805,7 @@ static BOOL parse_args(int argc, char **argv)
     /* Sets the runtime switches it holds, so before anything reads one. */
     settings_load(s_save_dir);
     apply_builtin_defaults();
+    crash_dump_marker();
     audio_fx_init();   /* to-do 50: Processing for the APU's first frame */
     room_reverb_init();   /* to-do 232 */
     {
@@ -1085,6 +1140,64 @@ static bool veh_thread_storage_ok(void)
 #endif
 }
 
+#ifdef _WIN32   /* to-do 390: Windows' crash report only (Linux: posix_crash_where above) */
+/* One native code address for a crash report: printed as module+offset (and
+ * its symbol when dbghelp has one) when it points into executable memory of a
+ * loaded module; returns 1 then. slot < 0 = the faulting RIP itself. */
+static int print_native_addr(int slot, uintptr_t v)
+{
+    MEMORY_BASIC_INFORMATION mbi;
+    HMODULE m = NULL;
+    char path[MAX_PATH], buf[sizeof(SYMBOL_INFO) + 128];
+    SYMBOL_INFO *sym = (SYMBOL_INFO *)buf;
+    DWORD64 disp = 0;
+    const char *name;
+
+    if (v < 0x10000u || !VirtualQuery((void *)v, &mbi, sizeof mbi)
+            || !(mbi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE
+                                | PAGE_EXECUTE_WRITECOPY))
+            || !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+                                   | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)v, &m)
+            || !m)
+        return 0;
+    if (!GetModuleFileNameA(m, path, sizeof path))
+        strcpy_s(path, sizeof path, "?");
+    name = strrchr(path, '\\');
+    name = name ? name + 1 : path;
+    if (slot < 0)
+        fprintf(stderr, "    [rip] ");
+    else
+        fprintf(stderr, "    [%3d] ", slot);
+    memset(buf, 0, sizeof buf);
+    sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+    sym->MaxNameLen = 127;
+    if (SymFromAddr(GetCurrentProcess(), (DWORD64)v, &disp, sym))
+        fprintf(stderr, "%s+0x%llX (%s+0x%llX)\n", name, (unsigned long long)(v - (uintptr_t)m),
+                sym->Name, (unsigned long long)disp);
+    else
+        fprintf(stderr, "%s+0x%llX\n", name, (unsigned long long)(v - (uintptr_t)m));
+    return 1;
+}
+
+/* The faulting thread's name, if it was given one (SetThreadDescription;
+ * Windows 10 1607+, looked up so older systems and Wine still start). */
+static void print_thread_name(void)
+{
+    typedef HRESULT (WINAPI *GetDesc)(HANDLE, PWSTR *);
+    static GetDesc get = (GetDesc)-1;
+    PWSTR w = NULL;
+
+    if (get == (GetDesc)-1)
+        get = (GetDesc)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"),
+                                               "GetThreadDescription");
+    if (get && SUCCEEDED(get(GetCurrentThread(), &w)) && w) {
+        if (w[0])
+            fprintf(stderr, "  thread name: %ls\n", w);
+        LocalFree(w);
+    }
+}
+#endif
+
 static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
 {
     if (ep->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
@@ -1168,16 +1281,26 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
          *   fprintf(stderr, "  Game state: %u\n", state);
          */
 
-        /* Print native stack return addresses for debugging */
+        /* Native stack: every value in the first 512 slots that points into a
+         * loaded module, as module+offset (and its symbol when dbghelp has one).
+         * It scans, it does not walk: a value can be a stale return address. The
+         * old list kept conker.exe's own range only and stopped at the first 0
+         * slot, so a fault inside a system DLL (2026-12-04: the shader compiler on
+         * a compile thread, a client in an online match) printed nothing. */
 #ifdef _WIN32
         {
             uintptr_t *sp = (uintptr_t *)ep->ContextRecord->Rsp;
-            fprintf(stderr, "  Native stack (first 8 return addrs):\n");
-            for (int i = 0; i < 64 && sp[i]; i++) {
-                if (sp[i] >= 0x140000000ULL && sp[i] < 0x150000000ULL) {
-                    fprintf(stderr, "    [%d] 0x%llX\n", i, (unsigned long long)sp[i]);
-                }
-            }
+            uintptr_t top = (uintptr_t)((NT_TIB *)NtCurrentTeb())->StackBase;  /* this thread's */
+            int shown = 0;
+            print_thread_name();
+            fprintf(stderr, "  thread %lu; native stack (values pointing into modules, innermost first):\n",
+                    (unsigned long)tid);
+            print_native_addr(-1, (uintptr_t)ep->ContextRecord->Rip);
+            for (int i = 0; i < 512 && shown < 24 && (uintptr_t)&sp[i] < top; i++)
+                if (print_native_addr(i, sp[i]))
+                    shown++;
+            if (!shown)
+                fprintf(stderr, "    (none in the first 512 slots)\n");
         }
 #else
         posix_crash_where(ep->ContextRecord->Rip);
@@ -1258,6 +1381,56 @@ static BOOL start_report_window(const char *flag, HANDLE *proc)
 /* Crash: this thread exists from the start and does nothing else, as the
  * crashed one may have no stack left (stack overflow). */
 static HANDLE s_crash_go, s_crash_done;
+static PEXCEPTION_POINTERS s_crash_ep;  /* the crash, for the dump */
+static DWORD s_crash_tid;
+static int s_crash_offer;               /* the question; 0 = the dump alone */
+
+/* RECOMP_CRASH_DUMP=1 (the test kit's copies and the friends' test zips'
+ * crash_dumps.txt, crash_dump_marker; off for players: a dump holds
+ * pieces of memory): a minidump of every thread's stack beside the log,
+ * <save>\logs\crash_<stamp>.dmp, for a crash the log cannot place (2026-12-04: a
+ * fault inside the shader compiler on a compile thread, the native stack list
+ * empty). Written from this thread while the crashed one waits. */
+static void crash_write_dump(void)
+#ifndef _WIN32
+{
+    /* Native Linux (to-do 390): no minidump; the log's native stack and the
+     * system's core file, if it keeps one, are what there is. */
+    const char *e = getenv("RECOMP_CRASH_DUMP");
+    if (e && e[0] == '1' && s_crash_ep)
+        fprintf(stderr, "[CRASH] no dump: RECOMP_CRASH_DUMP writes one on Windows only\n");
+}
+#else
+{
+    const char *e = getenv("RECOMP_CRASH_DUMP");
+    char path[MAX_PATH];
+    SYSTEMTIME t;
+    HANDLE f;
+    MINIDUMP_EXCEPTION_INFORMATION mei;
+    BOOL ok;
+
+    if (!e || e[0] != '1' || !s_crash_ep || !s_save_dir[0])
+        return;
+    GetLocalTime(&t);
+    sprintf_s(path, sizeof path, "%s\\logs\\crash_%04u%02u%02u_%02u%02u%02u.dmp", s_save_dir, t.wYear,
+              t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    f = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) {
+        fprintf(stderr, "[CRASH] no dump: %s cannot be written (%lu)\n", path, GetLastError());
+        return;
+    }
+    mei.ThreadId = s_crash_tid;
+    mei.ExceptionPointers = s_crash_ep;
+    mei.ClientPointers = FALSE;
+    ok = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), f,
+                           (MINIDUMP_TYPE)(MiniDumpNormal | MiniDumpWithThreadInfo
+                                           | MiniDumpWithUnloadedModules),
+                           &mei, NULL, NULL);
+    CloseHandle(f);
+    fprintf(stderr, "[CRASH] dump %s: %s\n", ok ? "written" : "failed", path);
+    fflush(stderr);
+}
+#endif
 
 static DWORD WINAPI crash_offer_thread(LPVOID unused)
 {
@@ -1265,8 +1438,9 @@ static DWORD WINAPI crash_offer_thread(LPVOID unused)
 
     (void)unused;
     WaitForSingleObject(s_crash_go, INFINITE);
-    if (start_report_window("--crash", &p))
+    if (s_crash_offer && start_report_window("--crash", &p))
         CloseHandle(p);
+    crash_write_dump();
     SetEvent(s_crash_done);
     return 0;
 }
@@ -1292,19 +1466,32 @@ static LONG WINAPI crash_filter(PEXCEPTION_POINTERS ep)
         Sleep(5000);
         TerminateProcess(GetCurrentProcess(), code);
     }
+    s_crash_ep = ep;
+    s_crash_tid = GetCurrentThreadId();
     SetEvent(s_crash_go);
     if (code != EXCEPTION_ACCESS_VIOLATION) {
         fprintf(stderr, "[CRASH] Exception 0x%08lX at RIP=0x%llX\n", (unsigned long)code,
                 (unsigned long long)ep->ContextRecord->Rip);
         print_guest_context((void *)ep->ContextRecord->Rip);
     }
-    fprintf(stderr, "[CRASH] offering a bug report\n");
+    fprintf(stderr, s_crash_offer ? "[CRASH] offering a bug report\n" : "[CRASH] no question (RECOMP_CRASH_OFFER=0): the dump only\n");
     fflush(stderr);
-    WaitForSingleObject(s_crash_done, 5000);
+    WaitForSingleObject(s_crash_done, 20000);   /* the window's start and the dump (test kit) */
     TerminateProcess(GetCurrentProcess(), code);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+/* RECOMP_TEST_CRASH=<ms> (tests only): a side thread of ours faults that long
+ * after the start, as the 2026-12-04 crash on a compile thread did, to check
+ * the crash report (the native stack list, the dump). */
+static DWORD WINAPI test_crash_thread(LPVOID arg)
+{
+    Sleep((DWORD)(uintptr_t)arg);
+    fprintf(stderr, "[CRASH] RECOMP_TEST_CRASH: faulting on purpose now\n");
+    fflush(stderr);
+    *(volatile int *)(uintptr_t)0x10 = 1;
+    return 0;
+}
 #ifndef _WIN32
 static DWORD WINAPI crash_test_thread(LPVOID arg)
 {
@@ -1317,13 +1504,25 @@ static DWORD WINAPI crash_test_thread(LPVOID arg)
 #endif
 
 /* A player's run only: a script at a crash wants the old exit, and its log is
- * not in the folder a report reads. RECOMP_CRASH_OFFER=0 turns it off. */
+ * not in the folder a report reads. RECOMP_CRASH_OFFER=0 turns it off. The
+ * dump (RECOMP_CRASH_DUMP=1) needs no question: with the offer off it is
+ * written alone (a test copy's crash then puts no window on the user's screen;
+ * the user, 2026-12-04, pressed a key into dump_check's question by accident). */
 static void crash_offer_init(void)
 {
     const char *e = getenv("RECOMP_CRASH_OFFER");
+    const char *tc = getenv("RECOMP_TEST_CRASH");
+    const char *d = getenv("RECOMP_CRASH_DUMP");
+    int dump = d && d[0] == '1';
 
+    if (tc && atoi(tc) > 0) {
+        HANDLE t = CreateThread(NULL, 0, test_crash_thread, (LPVOID)(uintptr_t)atoi(tc), 0, NULL);
+        if (t)
+            CloseHandle(t);
+    }
     SetUnhandledExceptionFilter(crash_filter);
-    if (!s_own_log || (e && e[0] == '0'))
+    s_crash_offer = s_own_log && !(e && e[0] == '0');
+    if (!s_crash_offer && !(dump && s_save_dir[0]))
         return;
     s_crash_done = CreateEventA(NULL, TRUE, FALSE, NULL);
     s_crash_go = CreateEventA(NULL, TRUE, FALSE, NULL);
@@ -1540,10 +1739,27 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     if (!parse_args(__argc, __argv))
         return 1;
     xbox_HostLogLine();
-    /* The window's title; --debug adds the toolkit's FPS and draw count. */
-    xbox_FramebufferWindowSetAppTitle(precompile_on()
-                                      ? APP_TITLE L" - Precompiling Shaders"
-                                      : APP_TITLE, settings_debug());
+    /* The window's title; --debug adds the toolkit's FPS and draw count. RECOMP_TITLE_TAG (test kit only,
+     * mp_copies.ps1: "-h" for the host, "-j" for a joiner; the user 2026-12-04: "add -h and -j to their names so
+     * its easier to differentiate") goes after the name, up to 8 characters. */
+    {
+        const char *tag = getenv("RECOMP_TITLE_TAG");
+        /* 96: "... - Precompiling Shaders" alone is 49 with its end; at 48 swprintf_s stopped
+         * the program at once (0xC0000409), so Precompile Shaders never started (2026-12-05) */
+        wchar_t title[96];
+        int n = 0;
+        swprintf_s(title, _countof(title), L"%ls",
+                   precompile_on() ? APP_TITLE L" - Precompiling Shaders" : APP_TITLE);
+        if (tag && *tag) {
+            size_t len = wcslen(title);
+            if (len + 2 < _countof(title))
+                title[len++] = L' ';
+            for (; tag[n] && n < 8 && len + 1 < _countof(title); n++)
+                title[len++] = (wchar_t)(unsigned char)tag[n];
+            title[len] = 0;
+        }
+        xbox_FramebufferWindowSetAppTitle(title, settings_debug());
+    }
 #ifndef _WIN32
     /* N3.14: when the GPU renderer does not start, say why (an old driver,
      * no Vulkan, no graphics card) instead of drawing on the CPU in silence

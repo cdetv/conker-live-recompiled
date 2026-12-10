@@ -96,6 +96,8 @@ typedef struct {
     int vok;
     int grey;               /* greyed (+0x103) */
     int picker;             /* a value changed with left / right (+0x108: the game's side icons) */
+    int tarrows;            /* its own text reads "< value >": left / right change it, the "<" and ">" are
+                             * letters (the profile's Controller Options page's scheme row, to-do 373) */
 } MenuCylRow;
 
 typedef struct {
@@ -112,9 +114,12 @@ typedef struct {
     float pitch;            /* rows' spacing, texture units */
     float bracket;          /* the bracket bars' place down the texture, 0..1 */
     int grid_ok;            /* the cylinder was drawn */
-    int cls;                /* class select (the waiting room, one player): the class
-                             * shown ([0x00864EBF]), the model standing in the empty
+    int cls;                /* class select (the waiting room): the class shown
+                             * ([0x00864EBF + p]), the model standing in the empty
                              * cylinder (n = 0); -1 not class select */
+    int cls_player;         /* to-do 249: two players on one screen: the keyboard's
+                             * player p (0 = the model at the back left, 1 = the one
+                             * in front on the right); -1 one player */
     float pt[MENU_CYL_VSTEPS + 1][MENU_CYL_COLS + 1][2];   /* the cylinder on the screen:
                              * normalised (x -1..1, y -1 bottom..1 top); [v step][u step] */
     MenuCylRow row[MENU_CYL_ROWS];

@@ -52,6 +52,13 @@ uint32_t edit_save_key(const char *name);
 int edit_save_check(const uint8_t *d, size_t got, uint32_t *count);
 int edit_save_value(const uint8_t *d, uint32_t count, uint32_t key, uint32_t *value);
 
+/* To-do 356 (the multiplayer profiles' profile.bin, signed the same way): a file
+ * of `total` bytes signed as conker.bin is (the header's HMAC-SHA1 of bytes 0-11
+ * at +0xC, the whole file's in its last 20 bytes, the XboxSignatureKey all zeros
+ * in our runtime): checked (1 = as this game signs it) / signed again (1 = done). */
+int edit_save_signed_ok(const uint8_t *d, uint32_t total);
+int edit_save_sign(uint8_t *d, uint32_t total);
+
 /* A reader over a loaded default.xbe (its sections at their addresses). */
 typedef struct {
     const uint8_t *data;

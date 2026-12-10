@@ -30,8 +30,9 @@
  *
  * Back + LB on the pad (Back + Black on an Xbox pad) opens F2 as the F2 key
  * does (pad_opens_menu, polled at each present while no menu is up). Back +
- * Start opens a short list of all the menus (MENU_PAD, build_pad_menu; to-do
- * 125); the game never sees that Start (pad_filter in recomp_manual.c).
+ * Start opens a short list of all the menus (to-do 125; since to-do 354 a
+ * game-style page, pad_list_page, shown as MENU_GAME); the game never sees that
+ * Start (pad_filter in recomp_manual.c).
  *
  * Report Bug (to-do 12, SPEC 9.2; F10 = F3's report_key, caught in the
  * window hook with its key-up, or F2's "Report Bug..." button) is a menu of
@@ -40,9 +41,9 @@
  * written by bug_report.c on a thread of its own, then Open Folder / Open
  * GitHub Issue (build_report and the jobs above it).
  *
- * The cheat menu (MENU_CHEATS, build_cheats; to-do 22, SPEC 10.3): F8 = F3's
- * cheats_key once its unlock code was entered (cheats.c), Back + Start's list,
- * or the Debug menu's button.
+ * The cheat menu (to-do 22, SPEC 10.3; since to-do 355 a game-style page,
+ * cheat_menu.c): F8 = F3's cheats_key once its unlock code was entered
+ * (cheats.c), Back + Start's list, or the Debug menu's button.
  *
  * With --debug only (to-do 14, SPEC 10.3): the console (MENU_CONSOLE, the key
  * left of 1 by its scan code, any layout; commands in console.c), which takes
@@ -150,6 +151,8 @@
 #include "precompile.h"
 #include "bug_report.h"
 #include "menu_mouse.h"
+#include "mp_options_menu.h"   /* to-do 375 (multiplayer branch) */
+#include "quick_options_page.h"   /* to-do 376 (multiplayer branch) */
 #include "dev_logs.h"
 #include "gpu_busy.h"
 #include "audio_fx.h"               /* Processing (to-do 50, --debug) */
@@ -164,14 +167,22 @@
 #include "legacy_cp.h"              /* WM_CHAR's code page (to-do 262) */
 #include "ui_text.h"                /* T(), TL(), N_(): the menu language (to-do 229) */
 #include "game_page.h"              /* the 1.0.0 menus' game-style pages (to-dos 320-322) */
-#include "first_setup.h"            /* the setup's camera drags (to-do 351) */
+#include "online_menus.h"           /* the lobby's room code line (to-do 66, multiplayer branch) */
+#include "outfit.h"                 /* the Outfits menu (to-do 59) */
+#include "mp_detail.h"              /* Detailed multiplayer characters (to-do 314) */
+#include "cheat_menu.h"             /* the cheat menu's page (to-do 355) */
+#include "first_setup.h"           /* the setup's camera drags (to-do 351) */
 #include "boss_rush.h"              /* the boss rush's timer (to-do 341) */
+#include "weapon_select.h"          /* the Weapon Selector's wheel (to-do 192) */
 #include "options.h"                /* options_set: F2's apply for those pages */
 #include "menu_layout.h"            /* the Debug menu's Boss Rush unlock (to-do 243) */
+#include "mp_keys.h"                /* to-do 368: the keys used last (mp_keys_kbm_seen) */
 
 extern "C" {
 void xbox_KbmSetActive(int on);
 void xbox_KbmSetKeysOnly(int on);
+void xbox_KbmWheel(int notches);      /* the console's wheel (to-do 63's tests) */
+int xbox_KbmWantsMouse(void);
 typedef int (*xbox_GpuOverlayFn)(void *dev, void *ctx, void *back_rtv,
                                  unsigned w, unsigned h);
 void xbox_SetGpuOverlay(xbox_GpuOverlayFn fn);
@@ -228,6 +239,7 @@ void conker_SetPhys30(int on);
 void conker_SetCutsceneSkip(int on);
 void conker_SetSkipHold(int on);
 float conker_SkipRing(void);
+int conker_QuickMatchStarting(void);   /* to-do 240: the quick match's cover is up */
 float conker_SkipCover(void);
 float conker_LoadCover(void);
 int conker_MainMenuBoard(void);
@@ -239,6 +251,9 @@ int xbox_FramebufferWindowIsFullscreen(void);
 int xbox_FramebufferWindowPlacement(int *x, int *y, int *w, int *h,
                                     int *maximized);
 void conker_SetDetailDistance(int level);   /* low, original, extended */
+void conker_SetMpFullAnim(int on);          /* to-do 65 */
+void conker_SetMpKillfeedScale(int pct);    /* to-do 242: 0 = Off */
+void conker_SetMpTagScale(int pct);
 void conker_SetPopinPart(int part, int on);
 void conker_SetParticleDensity(float percent);
 void conker_SetFog(int on);
@@ -282,11 +297,10 @@ static volatile LONG s_place_dirty; /* the game window was moved or resized */
  * boards (to-do 28). */
 /* MENU_REPORT: Report Bug's window (to-do 12; F10 or F2's button). */
 /* MENU_DEBUG and MENU_CONSOLE: --debug only (to-do 14). */
-/* MENU_CHEATS: the cheat menu (to-do 22): once unlocked, or with --debug. */
-/* MENU_PAD: Back + Start's list of the other menus (to-do 125). */
-/* MENU_GAME: a game-style page of the 1.0.0 menus (game_page.h; to-dos 320-322). */
+/* MENU_GAME: a game-style page of the 1.0.0 menus (game_page.h; to-dos 320-322),
+ * since to-dos 354 / 355 also the Back + Start list and the cheat menu. */
 enum { MENU_NONE, MENU_SETTINGS, MENU_CONTROLS, MENU_PHOTO, MENU_QUIT,
-       MENU_REPORT, MENU_DEBUG, MENU_CONSOLE, MENU_PAD, MENU_CHEATS, MENU_GAME,
+       MENU_REPORT, MENU_DEBUG, MENU_CONSOLE, MENU_GAME,
        MENU_KINDS };
 static volatile LONG s_want_open;   /* F2/F3 state; the executor follows it */
 /* The console's typing line has text: a key that types a letter or digit is
@@ -316,14 +330,19 @@ static bool console_typing(void)
 static volatile LONG s_keys_to_game; /* a menu is up without the focus: keys
                                       * pass on to the game (executor sets) */
 
-/* The console or the cheat menu has the keyboard: a key that makes a letter is
- * typing there, not the key of ours it may also be (P in a code word). */
+/* The console or a page's on-screen keyboard (the cheat menu's Enter Cheat, the boss
+ * rush's name) has the keyboard: a key that makes a letter is typing there, not the
+ * key of ours it may also be (P in a code word). */
 static bool s_debug_typing;            /* the jukebox's filter has the keys */
 static bool s_console_copy;            /* Ctrl+C in the console (to-do 185) */
 
+static void pad_list_open(void);       /* to-do 354: the Back + Start list's page */
+static int pad_list_page(void *user, unsigned w, unsigned h);
+static bool asking_quit(void);         /* "Do you want to close the game?" is up */
+
 static bool menu_typing(void)
 {
-    return console_typing() || (s_want_open == MENU_CHEATS && !s_keys_to_game)
+    return console_typing() || (s_want_open == MENU_GAME && game_page_typing())
            || (s_want_open == MENU_DEBUG && s_debug_typing);
 }
 
@@ -535,6 +554,42 @@ static void cam_zoom_input(unsigned m, uintptr_t w)
         conker_CameraZoomNotch(-n);
 }
 
+/* Multiplayer's next / previous weapon on the wheel (to-do 63): a notch on
+ * mp_weapon_next / _prev while multiplayer's keys are on is a notch for
+ * mp_keys.c (its keys it reads itself). From the window only with the mouse
+ * the game's (held in the window, the window in front); the console's wheel
+ * (overlay_wheel_as_typed) is a test copy's, without the focus. */
+extern "C" void mp_keys_notch(int notches);
+extern "C" int xbox_FramebufferInFront(void);
+
+static void mp_wheel_input(int delta, bool typed)
+{
+    int input = delta > 0 ? 256 : 257;      /* XBOX_KBM_WHEEL_UP / _DOWN */
+    int n = (delta > 0 ? delta : -delta) / WHEEL_DELTA;
+
+    if (controls_mode() != CONTROLS_MP
+        || (!typed && (!xbox_KbmWantsMouse() || !xbox_FramebufferInFront())))
+        return;
+    if (n < 1)
+        n = 1;
+    if (controls_keys_pressed(CONTROLS_MP, controls_mp_keys(CONTROLS_MPK_NEXT), input))
+        mp_keys_notch(n);
+    if (controls_keys_pressed(CONTROLS_MP, controls_mp_keys(CONTROLS_MPK_PREV), input))
+        mp_keys_notch(-n);
+}
+
+/* The console's wheel (to-do 63's tests): notches as the window takes a
+ * wheel message with the mouse held (no photo mode, no menu of ours). */
+extern "C" void overlay_wheel_as_typed(int notches)
+{
+    const int delta = notches * WHEEL_DELTA;
+    if (!notches || s_want_open || photo_active())
+        return;
+    cam_zoom_input(WM_MOUSEWHEEL, (uintptr_t)MAKEWPARAM(0, (WORD)(short)delta));
+    mp_wheel_input(delta, true);
+    xbox_KbmWheel(notches);
+}
+
 /* To-do 270: touch-made mouse messages and Proton's second copy of a tap:
  * touch_filter.c (shared with Report Bug's small window). */
 
@@ -633,6 +688,7 @@ static bool s_cam_held;                 /* the pointer is held and hidden (the w
 static POINT s_cam_at;                  /* where it was pressed (client pixels) */
 static POINT s_cam_last;                /* where the pointer was at the last move (client pixels) */
 static float s_cam_way[2];              /* the left drag's way so far (back-buffer pixels) */
+static int s_cam_owner;                 /* whose drag: 1 the setup's camera, 2 the Outfits menu's (to-do 59) */
 
 static void cam_grab_end(void)
 {
@@ -641,7 +697,10 @@ static void cam_grab_end(void)
     if (s_cam_held)
         ReleaseCapture();
     s_cam_held = false;
-    first_setup_cam_end(kind);
+    if (s_cam_owner == 2)
+        outfit_cam_end(kind);
+    else
+        first_setup_cam_end(kind);
     SetCursor(LoadCursorA(NULL, IDC_ARROW));
 }
 
@@ -653,7 +712,11 @@ static int setup_cam_grab(HWND h, unsigned m, intptr_t l, intptr_t *result)
         if (m != WM_LBUTTONDOWN && m != WM_RBUTTONDOWN)
             return 0;
         to_back_buffer((LPARAM)l, &x, &y);
-        if (!first_setup_cam_takes(x, y, m == WM_LBUTTONDOWN ? 1 : 2))
+        if (first_setup_cam_takes(x, y, m == WM_LBUTTONDOWN ? 1 : 2))
+            s_cam_owner = 1;
+        else if (outfit_cam_takes(x, y, m == WM_LBUTTONDOWN ? 1 : 2))
+            s_cam_owner = 2;            /* to-do 59: right of the Outfits page, the view turns round him */
+        else
             return 0;
         s_cam_grab = m == WM_LBUTTONDOWN ? 1 : 2;
         s_cam_at.x = (short)LOWORD(l);
@@ -677,8 +740,9 @@ static int setup_cam_grab(HWND h, unsigned m, intptr_t l, intptr_t *result)
         to_back_buffer(MAKELPARAM(s_cam_last.x, s_cam_last.y), &x0, &y0);
         s_cam_way[0] += x - x0;
         s_cam_way[1] += y - y0;
-        if (!first_setup_cam_drag(s_cam_grab, s_cam_grab == 1 ? s_cam_way[0] : x - x0,
-                                  s_cam_grab == 1 ? s_cam_way[1] : 0.0f)) {
+        if (s_cam_owner == 2 ? !outfit_cam_drag(s_cam_grab, x - x0, y - y0)
+                             : !first_setup_cam_drag(s_cam_grab, s_cam_grab == 1 ? s_cam_way[0] : x - x0,
+                                                     s_cam_grab == 1 ? s_cam_way[1] : 0.0f)) {
             cam_grab_end();
             break;
         }
@@ -740,6 +804,12 @@ static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
     }
 
     s_hwnd = (HWND)hwnd;   /* for Close game */
+    /* To-do 368: the keys or the mouse used (the multiplayer scheme of the keyboard's
+     * player follows the input used last; mp_keys.c). Any press: one in a menu of ours
+     * counts too (the controller's next press hands its scheme back at once). */
+    if (m == WM_KEYDOWN || m == WM_SYSKEYDOWN || m == WM_LBUTTONDOWN || m == WM_RBUTTONDOWN
+        || m == WM_MBUTTONDOWN || m == WM_XBUTTONDOWN || m == WM_MOUSEWHEEL)
+        mp_keys_kbm_seen();
     /* --precompile-shaders (precompile.c): no menus and no keys for the
      * game; Esc stops the pass, as closing the window does (the result
      * file says so). F11, Alt+Enter and Alt+F4 stay the window's. */
@@ -791,6 +861,8 @@ static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
         LRESULT r = 0;
         if (m >= WM_MOUSEFIRST && m <= WM_MOUSELAST && m != WM_MOUSEWHEEL)
             to_back_buffer(l, &x, &y);
+        if (m == WM_LBUTTONDOWN && !s_want_open && online_overlay_click(x, y))
+            return 1;                   /* to-do 66: "Copy" on the lobby's room code line */
         if (menu_mouse_message((HWND)hwnd, m, w, l, x, y, touch, &r)) {
             *result = r;
             return 1;
@@ -887,9 +959,19 @@ static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
         && !(menu_typing()
              && MapVirtualKeyA((UINT)w, MAPVK_VK_TO_CHAR) != 0)) {
         if (!(l & (1L << 30))) {
-            LONG which = settings_debug() ? MENU_DEBUG : MENU_CHEATS;
-            InterlockedExchange(&s_want_open, s_want_open == which ? MENU_NONE
-                                                                   : which);
+            if (settings_debug())
+                InterlockedExchange(&s_want_open, s_want_open == MENU_DEBUG ? MENU_NONE
+                                                                            : MENU_DEBUG);
+            /* To-do 355: the cheat menu is a game page. Up: closes; over a menu of
+             * ours: in its place; over another page (Outfits, Advanced): nothing (that
+             * page has things to put back when it closes, its camera). */
+            else if (cheat_menu_up())
+                cheat_menu_close();
+            else if (s_want_open != MENU_GAME) {
+                if (s_want_open && !console_free())
+                    InterlockedExchange(&s_want_open, MENU_NONE);
+                cheat_menu_open("F8");
+            }
         }
         return 1;
     }
@@ -932,6 +1014,49 @@ static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
         if (!(l & (1L << 30)))
             conker_BatToggle();
         return 1;
+    }
+    /* The Outfits menu's key (to-do 59; F3's Shortcuts, default O): opens it in
+     * single player, with no menu of ours up; the key closes it again. Not where O
+     * is the game's own (the pause screen's Options, the front end's Y: the user
+     * 2026-12-04), not in photo mode. */
+    if (hot_press(m, w, l, controls_hotkeys(PHOTO_OUTFIT)) && !photo_active()
+        && !(s_want_open && s_capture_idx >= 0) && s_want_open != MENU_REPORT
+        && !menu_typing()) {
+        const int mode = controls_mode();
+        if (outfit_menu_up()) {
+            if (!(l & (1L << 30)))
+                game_page_close();
+            return 1;
+        }
+        if (!s_want_open && outfit_menu_ok() && mode != CONTROLS_MENU && mode != CONTROLS_PAUSE
+            && mode != CONTROLS_MENU_GAME && mode != CONTROLS_MP && mode != CONTROLS_MULE_GUN) {
+            if (!(l & (1L << 30)))
+                outfit_menu_open("its key");
+            return 1;
+        }
+    }
+    /* The Back + Start list's key (to-do 354; the user 2026-12-05: "Can we also make it so
+     * this menu can be openeed with M on the keyboard?"; F3's Shortcuts, default M): opens
+     * the list as the Recomp Menu chord does, with no menu of ours up (photo mode too); the
+     * key closes it again, but not under Close Game's question (as Start / Back). Where keys
+     * type, a key that types is typing. */
+    if (hot_press(m, w, l, controls_hotkeys(PHOTO_LIST))
+        && !(s_want_open && s_capture_idx >= 0) && s_want_open != MENU_REPORT
+        && !(menu_typing() && MapVirtualKeyA((UINT)w, MAPVK_VK_TO_CHAR) != 0)) {
+        if (game_page_is(pad_list_page)) {
+            if (!(l & (1L << 30)) && !asking_quit()) {
+                game_page_close();
+                fprintf(stderr, "[OVERLAY] Recomp Menu: closed (its key)\n");
+            }
+            return 1;
+        }
+        if (!s_want_open || console_free()) {
+            if (!(l & (1L << 30))) {
+                pad_list_open();
+                fprintf(stderr, "[OVERLAY] its key: the list of menus\n");
+            }
+            return 1;
+        }
     }
     /* A key bound to a console command (to-do 157, --debug). */
     if (m == WM_KEYDOWN && settings_debug() && !(l & (1L << 30))
@@ -983,6 +1108,8 @@ static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
     }
     if ((m == WM_MOUSEWHEEL || m == WM_KEYDOWN) && !s_want_open && !photo_active())
         cam_zoom_input(m, w);
+    if (m == WM_MOUSEWHEEL && !s_want_open && !photo_active())
+        mp_wheel_input(GET_WHEEL_DELTA_WPARAM(w), false);
     /* To-do 181: a menu of ours up with the keys the game's (a click back in
      * the game): a key that presses the game's Start (Esc) still reaches the
      * menu, which it closes, but not the game, which it paused. Held back until
@@ -1126,6 +1253,10 @@ static bool s_popup_open;     /* a list or question was open last frame */
 static bool s_item_active;    /* a slider was held or typed in last frame:
                                * B and Esc are its, not the menu's */
 static bool s_ask_quit;       /* "Do you want to close the game?" is up */
+static bool asking_quit(void)
+{
+    return s_ask_quit;
+}
 /* To-do 272: the question takes no answer in its first QUIT_ARM_SEC, and the
  * menu under it no press in the QUIT_ARM_SEC after its No (ask_quit). On the
  * Steam Deck, with Steam's on-screen keyboard up behind the game, each A also
@@ -1582,9 +1713,7 @@ static void open_menu(void)
             : s_menu == MENU_PHOTO ? " (photo panel)"
             : s_menu == MENU_QUIT ? " (quit question)"
             : s_menu == MENU_DEBUG ? " (Debug menu)"
-            : s_menu == MENU_CHEATS ? " (cheat menu)"
             : s_menu == MENU_CONSOLE ? " (console)"
-            : s_menu == MENU_PAD ? " (Recomp Menu)"
             : s_menu == MENU_GAME ? " (game page)"
             : s_menu == MENU_REPORT ? " (Report Bug)" : "");
     if (s_menu == MENU_REPORT)
@@ -1617,9 +1746,7 @@ static void switch_menu(void)
             : s_menu == MENU_PHOTO ? "photo"
             : s_menu == MENU_QUIT ? "quit question"
             : s_menu == MENU_DEBUG ? "Debug"
-            : s_menu == MENU_CHEATS ? "cheat"
             : s_menu == MENU_CONSOLE ? "console"
-            : s_menu == MENU_PAD ? "Recomp"
             : s_menu == MENU_GAME ? "game page"
             : s_menu == MENU_REPORT ? "Report Bug" : "settings");
     if (s_menu == MENU_REPORT)
@@ -1687,12 +1814,12 @@ extern "C" int overlay_menu_open(void)
  * it), and the Options page's Cheats row opens it. */
 extern "C" int overlay_cheats_up(void)
 {
-    return s_want_open == MENU_CHEATS;
+    return cheat_menu_up();
 }
 
 extern "C" void overlay_open_cheats(void)
 {
-    open_if_free(MENU_CHEATS);
+    cheat_menu_open("the game's Options page or pause screen");
 }
 
 extern "C" int overlay_pad_menu(void)
@@ -1708,7 +1835,7 @@ extern "C" int overlay_blocks_pause(void)
 {
     const LONG w = s_want_open;
     return w == MENU_SETTINGS || w == MENU_CONTROLS || w == MENU_DEBUG
-           || w == MENU_CHEATS || w == MENU_PAD || w == MENU_REPORT
+           || w == MENU_REPORT
            || w == MENU_QUIT || w == MENU_GAME;
 }
 
@@ -1727,6 +1854,12 @@ extern "C" int overlay_game_page_up(void)
 extern "C" void overlay_close_game_page(void)
 {
     InterlockedCompareExchange(&s_want_open, MENU_NONE, MENU_GAME);
+}
+
+/* From a menu of ours (the Back + Start list, to-do 59): it gives way to the page. */
+extern "C" void overlay_switch_game_page(void)
+{
+    InterlockedExchange(&s_want_open, MENU_GAME);
 }
 
 /* Photo mode's panel key (game thread): opens unless a menu is up. */
@@ -2325,8 +2458,8 @@ static const char *menu_label(int menu)
 {
     return menu == MENU_CONTROLS ? "controls" : menu == MENU_PHOTO ? "photo panel"
          : menu == MENU_QUIT ? "quit question" : menu == MENU_DEBUG ? "Debug"
-         : menu == MENU_CHEATS ? "cheats" : menu == MENU_CONSOLE ? "console"
-         : menu == MENU_PAD ? "Recomp Menu" : menu == MENU_REPORT ? "Report Bug"
+         : menu == MENU_CONSOLE ? "console"
+         : menu == MENU_GAME ? "game page" : menu == MENU_REPORT ? "Report Bug"
          : menu == MENU_SETTINGS ? "settings" : "none";
 }
 
@@ -2557,9 +2690,10 @@ static void drain_events(bool *close)
             if (in && !(up && in != was_first))
                 continue;           /* part of a key being set; another
                                      * button's release is the menu's */
-            if (e.msg == WM_KEYDOWN || e.msg == WM_SYSKEYDOWN
-                || e.msg == WM_KEYUP || e.msg == WM_SYSKEYUP
-                || e.msg == WM_CHAR)
+            /* To-do 356: another key's release goes on to the menu too (a
+             * release presses nothing): the Enter that opened the question
+             * was left held there, and the next Enter did nothing. */
+            if (e.msg == WM_KEYDOWN || e.msg == WM_SYSKEYDOWN || e.msg == WM_CHAR)
                 continue;
         }
         switch (e.msg) {
@@ -2717,7 +2851,7 @@ static void pad_opens_menu(void)
     /* The Recomp Menu (to-do 125): the list of menus. Also in photo mode,
      * whose chords may not take its chord (Universal). */
     else if (none_up && (fired & CHORD_FN_BIT(CHORD_MENU))) {
-        open_if_free(MENU_PAD);
+        pad_list_open();
         fprintf(stderr, "[OVERLAY] %s: the list of menus\n",
                 chords_fn_chord_label(CHORD_MENU));
     }
@@ -4091,6 +4225,10 @@ static void options_apply(const char *key)
         swing_set_air(on);
     else if (!strcmp(key, "hold_to_skip"))
         conker_SetSkipHold(on);
+    else if (!strcmp(key, "mp_full_anim"))
+        conker_SetMpFullAnim(on);
+    else if (!strcmp(key, "mp_detail"))
+        mp_detail_set_option(on);       /* to-do 314 */
     else if (!strncmp(key, "popin_", 6))
         conker_SetPopinPart(!strcmp(key, "popin_grass") ? 0
                             : !strcmp(key, "popin_characters") ? 1
@@ -4164,6 +4302,11 @@ static void options_apply(const char *key)
             conker_SetWideBubbles(i);
         else if (!strcmp(key, "character_foliage_detail") && (i = value_index(v, cf, 3)) >= 0)
             conker_SetDetailDistance(i);
+        /* To-do 242: 0 = Off, else percent. */
+        else if (!strcmp(key, "mp_killfeed_scale"))
+            conker_SetMpKillfeedScale(atoi(v));
+        else if (!strcmp(key, "mp_tag_scale"))
+            conker_SetMpTagScale(atoi(v));
     }
 }
 
@@ -4756,6 +4899,23 @@ static void display_tab(unsigned w, unsigned h, bool *close)
            N_("On a picture wider than 4:3: Widescreen fills the screen (with HUD "
               "Shape Correct its pictures and words keep their own shape); 4:3 keeps "
               "its original shape, with black bars at the sides"));
+    /* To-do 242 (the multiplayer release): the kill list and the names over
+     * players overlap at 720p; each its own size, or off (user 2026-11-16). */
+    static const char *const mp_size_values[] = { "0", "50", "75", "100", "125", "150" };
+    static const char *const mp_size_names[] = { N_("Off"), "50 %", "75 %", "100 %",
+                                                 "125 %", "150 %" };
+    choice(N_("Kill list size"), "mp_killfeed_scale", mp_size_values, mp_size_names,
+           (int)(sizeof(mp_size_values) / sizeof(mp_size_values[0])), true,
+           N_("Multiplayer: the list of who killed whom in the top left corner. "
+              "100 % is the game's size"));
+    choice(N_("Name tag size"), "mp_tag_scale", mp_size_values, mp_size_names,
+           (int)(sizeof(mp_size_values) / sizeof(mp_size_values[0])), true,
+           N_("Multiplayer: the names and icons over other players. 100 % is the "
+              "game's size; Off hides them (the energy bars stay)"));
+    /* To-do 406 (the user 2026-12-08: "toggleable by players, on by default"). */
+    checkbox(N_("Name filter"), "mp_name_filter", true,
+             N_("Multiplayer: other players' names with a slur or hateful words in them show those "
+                "letters as * (the lobby, scoreboards, kill list and name tags; swearing is left alone)"));
     /* To-do 53 step 5 (user 2026-11-27). */
     checkbox(N_("Sharper Text and Buttons"), "sharp_gui", true,
              N_("The game's letters and button pictures made sharper on this PC from "
@@ -4973,6 +5133,14 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
     choice(N_("Texture filtering"), "texture_filter", filter_values, filter_names,
            (int)(sizeof(filter_values) / sizeof(filter_values[0])), true);
     character_foliage_detail_choice();
+    /* To-do 65 (multiplayer): beside the detail it belongs with. */
+    checkbox(N_("Distant players: animate every frame"), "mp_full_anim", true,
+             N_("Multiplayer: players far away move as smoothly as near ones "
+                "(the Xbox posed far players only every 2nd to 8th frame)"));
+    /* To-do 314 (the user 2026-12-06: on by default, beside Distant players). */
+    checkbox(N_("Detailed multiplayer characters"), "mp_detail", true,
+             N_("Multiplayer: players near you are drawn with the finer, furred models of the "
+                "class select (turned on during a match: from the next match)"));
 
     section(N_("Lighting & shadows"));
     choice(N_("Shadows"), "shadow_resolution", shadow_values, shadow_names,
@@ -5776,6 +5944,17 @@ static void addons_tab(unsigned w, unsigned h, bool *close)
     checkbox(N_("No Slingshot Crosshair"), "no_sling_crosshair", true,
              N_("The slingshot's view has no crosshair, as on the N64. Single "
                 "player; other weapons keep theirs. Changes at once"));
+    /* The Weapon Selector's wheel (to-do 192, W-15; the user 2026-12-08): the glow or the
+     * crosshair round the weapon pointed at. Once the cheat is unlocked, as its wheel key
+     * in F3 (a secret until then). */
+    if (cheat_unlocked(CHEAT_WEAPON)) {
+        static const char *const hl_values[] = { "glow", "crosshair" };
+        static const char *const hl_names[] = { N_("Glow"), N_("Crosshair") };
+        section(N_("Weapon Selector"));
+        choice(N_("Wheel Highlight"), "wheel_highlight", hl_values, hl_names, 2, true,
+               N_("How the weapon wheel marks the weapon you point at: a soft glow round it, "
+                  "or the multiplayer wheel's crosshair. Changes at once"));
+    }
     /* Texture packs (to-do 288 part 2c; user 2026-11-26): a button that opens
      * their own window (packs_window), and which are on. Plain ImGui, not an
      * option helper: the launcher's list is in its Files tab, not Settings. */
@@ -6052,68 +6231,276 @@ static void build_menu(unsigned w, unsigned h, bool *close)
 /* ---- Back + Start's list of menus (to-do 125, SPEC 10.3) -------------------- */
 
 /* The way to every menu with a controller alone: F2's and F3's, photo mode on
- * or off, the Debug menu with --debug (the cheat menu in a normal game, once
- * unlocked), Report Bug, and Close Game (to-do 269). The game keeps running
- * under it, as under F2. Start, Back or B close it (feed_pad). */
-static void build_pad_menu(unsigned w, unsigned h, bool *close)
-{
-    const ImVec2 size(ImGui::GetFontSize() * 13.0f, 0.0f);
-    const bool opening = s_focus;
+ * or off, the Debug menu with --debug, the cheat menu once unlocked, Report Bug,
+ * and Close Game (to-do 269). The game keeps running under it, as under F2.
+ * Start, Back or B close it (feed_pad). */
+/* ---- The Back + Start list (to-dos 125, 253, 269, 59; since to-do 354 a game page) ----
+ * The user (2026-12-05): "Can we make the start+back menu appear in the same style as the
+ * game, with our black backdrop/game font we've used in earlier changes?" A game-style page
+ * (game_page.h) in the middle of the picture as before: the game's backdrop, the gold "Menu"
+ * title, the description line of the row with the cursor in the plain text font (answer 1,
+ * docs/game-style-menus.md), the rows lit as the game lights a row. The same rows and rules:
+ * Settings (F2, answer 2), Controls (F3), Controller Options (F3's Options of slot 1: the menus
+ * read slot 1's controller alone), Photo Mode, Outfits (single player; gives way to its page),
+ * Debug (--debug), Cheats (once unlocked, and with --debug next to Debug: gives way to its
+ * page), Report Bug, then Close Game, which asks with the game-style Yes / No box (gp_question,
+ * as the Exit board; the cursor on No). Rows that open an ImGui menu switch to it as before.
+ * B / Esc / a right click close it, as Start / Back do (feed_pad), except under the question.
+ * The user's look (2026-12-05): "I don't want this to be full screen. I only want this to appear
+ * as a box on the center of the screen, similar to the cheats menu": the page in a column in the
+ * middle at the cheat menu's size, the game's backdrop as a box round it (gp_backdrop_box),
+ * the box centred up and down (lifted by its size of the last frame: the rows change rarely, and a
+ * page's first frames are faded out). Close Game's question shows in the same box. Then: "Both
+ * the menus are just a little bit too big. Could we make each one slightly smaller, maybe 80% its
+ * current size?" (620 wide at 0.8 of the list's size, an 80 soft edge, before), and on that: "the
+ * menu area is good for the back+start menu, but the text is too small. Can you use the old text
+ * size, with the new menu area/space being taken up? Can you also center the descriptions?": the
+ * box as narrow as at 0.64 (496 wide), the letters at 0.8 again, the rows closer (38 apart, not 42)
+ * and the description's room as two lines (or three smaller), each line centred. Then: "the boxes
+ * themselves are still a little too wide, theres too much black space on the sides. Can you narrow
+ * these a little bit more? You would need to change the "Close Game" question ... to 2 lines vs 1
+ * to make it fit": 420 wide, the question in two lines (pad_two_lines), the descriptions as wide
+ * as the box (the narrow column's own width left Report Bug's "zip." alone on a third line). Then:
+ * "The back+start menu is also still just a little too wide. I want to it be about the width of the
+ * actual menu items. Can you try 2 things to compare: Add more lines to the description section so
+ * we can remove more black on the sides; remove the description section from that menu completely
+ * so you can get away with making it narrower. Keep the size of the text the same"; both were
+ * built (A: 330 wide, the descriptions in up to four lines; B: 290, none) and the user picked:
+ * "Do no descriptions in the back+start menu". So: no descriptions, the rows right under the
+ * title; the column (the rows' layout and their fit widths) stays 420, so no label shrinks, and
+ * the box round it is 290 wide, the prompts fitted to it. Close Game's question keeps a 420 box:
+ * its two lines are wider than the rows. Then: "try removing the "Menu" title at the top so the
+ * menu takes up less space overall. with this, lower the size of and reduce the gap between the
+ * select/back keybind text at the bottom, under close game" and a new order: "Debug (Debug mode
+ * only), Cheats (only if unlocked), Outfits, Photo Mode, Settings, Controls, Controller Options,
+ * Report Bug, Close Game": no title (the box starts just above the first row), the prompts at
+ * 0.75 of their size and 24 apart (54), a little closer under Close Game. Then: "Can we reduce
+ * the amount of black on the left/right of the text by about 50% of what it currently is": the
+ * box as wide as the widest row's letters (unlit; the kit's GpList.rows_w, last frame's), its
+ * dark part 8 past them each side, so every language's box fits its own words. */
+#define PAD_COL_WIDTH  420.0f           /* page units: the column, and the question's box */
+#define PAD_BOX_W      290.0f           /* the list's box before the rows are measured (page units) */
+#define PAD_DESC_H     8.0f             /* no descriptions: the rows right under the title (column units) */
+#define PAD_COL_SCALE  0.8f
+#define PAD_BACK_FADE  64.0f            /* the box's soft edge */
+#define PAD_ROW_PITCH  38.0f            /* the rows' spacing (column units; the kit's 42) */
+#define PAD_PROMPT_GAP 28.0f            /* the prompts this far under the last row (column units) */
+#define PAD_PROMPT_K   0.75f            /* the prompts' size */
+#define PAD_PROMPT_DX  24.0f            /* between the two prompts (the kit's 54) */
+#define PAD_PROMPT_LOW 30.0f            /* the box's bottom this far under the prompts' middle */
+#define PAD_BOX_TOP    380.0f           /* the box's top (column units): just above the first row */
+#define PAD_ASK_MID    (-60.0f)         /* the question's two lines and answers' middle (column units) */
+static volatile LONG s_pad_fresh;
+static GpList s_pad_list;
+static GpQuestion s_pad_quit;
+static int s_pad_asking;                /* 1 the question is up, 2 Yes: the window is closing */
+static int s_pad_rows, s_pad_quit_row;  /* this frame's rows; Close Game's index */
+static bool s_pad_to_quit;              /* back from the question: the cursor on Close Game */
+enum { PAD_SETTINGS = 1, PAD_CONTROLS, PAD_CTRL_OPTS, PAD_PHOTO, PAD_OUTFITS, PAD_DEBUG, PAD_CHEATS,
+       PAD_REPORT, PAD_QUIT, PAD_GAP };
 
-    ImGui::SetNextWindowPos(ImVec2(w * 0.5f, h * 0.5f), ImGuiCond_Always,
-                            ImVec2(0.5f, 0.5f));
-    if (opening) {
-        ImGui::SetNextWindowFocus();
-        s_focus = false;
+static float s_pad_rows_bottom = -250.0f;   /* the last row's lower edge, column units (last frame's) */
+static float s_pad_rows_w;                  /* the widest row's letters, column units (last frame's) */
+
+/* This frame's column in the middle and the box round it, `box` page units wide; returns the
+ * column's lift (page units of the whole picture) that puts the box's middle in the picture's. */
+static float pad_box(float box)
+{
+    const float half = gp_picture_half_width();
+    float width = PAD_COL_WIDTH;
+    if (width > 2.0f * half - 72.0f)
+        width = 2.0f * half - 72.0f;
+    if (box > width)
+        box = width;
+    gp_page_column(0.0f, width, PAD_COL_SCALE);
+    const float top = PAD_BOX_TOP * PAD_COL_SCALE;
+    const float bottom = (s_pad_rows_bottom - PAD_PROMPT_GAP - PAD_PROMPT_LOW) * PAD_COL_SCALE;
+    const float lift = -0.5f * (top + bottom);
+    gp_backdrop_box(-0.5f * box - 8.0f, bottom + lift, 0.5f * box + 8.0f, top + lift, PAD_BACK_FADE, 1.0f);
+    return lift;
+}
+
+/* Close Game's question in two lines (the user, 2026-12-05: the box too narrow for one): the
+ * translated line broken at the space nearest its middle, never before a last word that is
+ * only punctuation (French "jeu ?"); a line with no space (Japanese, short) stays one. */
+static std::string pad_two_lines(const char *s)
+{
+    std::string t(s ? s : "");
+    std::vector<size_t> cp;             /* each character's byte (UTF-8) */
+    for (size_t i = 0; i < t.size(); i++)
+        if (((unsigned char)t[i] & 0xC0) != 0x80)
+            cp.push_back(i);
+    const size_t n = cp.size(), mid = n / 2;
+    size_t best = std::string::npos, best_d = (size_t)-1;
+    for (size_t k = 1; k + 1 < n; k++) {
+        const size_t b = cp[k];
+        if (t[b] != ' ')
+            continue;
+        if (t.find_first_not_of("?!.:; ", b + 1) == std::string::npos)
+            continue;                   /* the rest is punctuation */
+        const size_t d = k > mid ? k - mid : mid - k;
+        if (d < best_d) {
+            best_d = d;
+            best = b;
+        }
     }
-    ImGui::Begin(TL("Menu"), NULL,
-                 ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove
-                 | ImGuiWindowFlags_NoSavedSettings
-                 | ImGuiWindowFlags_AlwaysAutoResize);
-    /* It always opens on its first row with the cursor showing. With no menu
-     * up this hook draws no ImGui frames at all, so to ImGui the window never
-     * went away and it stays on the row used last; and the first A of a run
-     * would only show the cursor. */
-    if (opening) {
-        ImGui::NavInitWindow(ImGui::GetCurrentWindow(), true);
-        ImGui::SetNavCursorVisible(true);
+    if (best != std::string::npos)
+        t[best] = '\n';
+    return t;
+}
+
+static void pad_row(int id, const char *label)
+{
+    GpRow r;
+    memset(&r, 0, sizeof r);
+    r.kind = id == PAD_GAP ? GP_ROW_NOTE : GP_ROW_ACTION;
+    r.label = label;
+    r.id = id;
+    if (id == PAD_QUIT)
+        s_pad_quit_row = s_pad_rows;
+    s_pad_rows++;
+    gp_list_row(&s_pad_list, &r);
+}
+
+static int pad_list_page(void *user, unsigned w, unsigned h)
+{
+    GpEvent e;
+
+    (void)user;
+    (void)w;
+    (void)h;
+    if (InterlockedExchange(&s_pad_fresh, 0)) {
+        gp_list_open(&s_pad_list);
+        s_pad_asking = 0;
+        s_pad_to_quit = false;
+        fprintf(stderr, "[OVERLAY] Recomp Menu: the list\n");
     }
-    if (ImGui::Button(TL("Settings"), size))
+    const float box = s_pad_asking ? PAD_COL_WIDTH
+                    : s_pad_rows_w > 0.0f ? s_pad_rows_w * PAD_COL_SCALE : PAD_BOX_W;
+    const float lift = pad_box(box);
+    if (s_pad_asking) {
+        /* To-do 269 (the pad-only Steam Deck): Close Game asks first; No, B or Esc go back
+         * to the list. Start / Back don't close the page under it (feed_pad: s_ask_quit).
+         * In the list's box, its middle on the box's. */
+        gp_page_lift(-PAD_ASK_MID * PAD_COL_SCALE);
+        const std::string ask = pad_two_lines(gp_tr("Do you want to close the game?"));
+        const int a = gp_question(&s_pad_quit, ask.c_str(), gp_tr("Yes"),
+                                  gp_tr("No"));
+        if (s_pad_asking == 2)
+            return 1;                   /* the window is closing */
+        s_ask_quit = true;
+        if (a == GP_ANSWER_YES) {
+            fprintf(stderr, "[OVERLAY] Close game\n");
+            fflush(stderr);
+            s_pad_asking = 2;
+            PostMessageA(s_hwnd, WM_CLOSE, 0, 0);
+        } else if (a == GP_ANSWER_NO || a == GP_ANSWER_BACK) {
+            fprintf(stderr, "[OVERLAY] Close game question: %s\n", a == GP_ANSWER_NO ? "No" : "back");
+            s_pad_asking = 0;
+            s_ask_quit = false;
+            gp_list_open(&s_pad_list);
+            s_pad_to_quit = true;
+        }
+        return 1;
+    }
+
+    s_pad_rows = 0;
+    gp_list_begin(&s_pad_list, NULL, NULL, 0);  /* no title (the user, 2026-12-05) */
+    if (settings_debug())
+        pad_row(PAD_DEBUG, "Debug");
+    if (cheats_menu_ok())
+        pad_row(PAD_CHEATS, gp_tr(N_("Cheats")));
+    if (outfit_menu_ok())
+        pad_row(PAD_OUTFITS, gp_tr(N_("Outfits")));
+    pad_row(PAD_PHOTO, gp_tr(N_("Photo Mode")));
+    pad_row(PAD_SETTINGS, gp_tr(N_("Settings")));
+    pad_row(PAD_CONTROLS, gp_tr(N_("Controls")));
+    pad_row(PAD_CTRL_OPTS, gp_tr(N_("Controller Options")));
+    pad_row(PAD_REPORT, gp_tr(N_("Report Bug")));
+    pad_row(PAD_GAP, "");
+    pad_row(PAD_QUIT, gp_tr(N_("Close Game")));
+    if (s_pad_to_quit) {
+        s_pad_list.cursor = s_pad_quit_row;
+        s_pad_to_quit = false;
+    }
+    gp_page_lift(lift);
+    gp_prompts_y(s_pad_rows_bottom - PAD_PROMPT_GAP);
+    gp_prompts_fit((box + 40.0f) / PAD_COL_SCALE);    /* into the soft edge a little */
+    gp_prompts_size(PAD_PROMPT_K, PAD_PROMPT_DX);
+    s_pad_list.row_pitch = PAD_ROW_PITCH;
+    s_pad_list.desc_h = PAD_DESC_H;
+    e = gp_list_end(&s_pad_list);
+    s_pad_rows_bottom = s_pad_list.bottom / PAD_COL_SCALE;
+    s_pad_rows_w = s_pad_list.rows_w;
+
+    if (e.kind == GP_EV_BACK) {
+        fprintf(stderr, "[OVERLAY] Recomp Menu: closed (B / Esc)\n");
+        return 0;
+    }
+    if (e.kind != GP_EV_CHOOSE)
+        return 1;
+    switch (e.id) {
+    case PAD_SETTINGS:
         InterlockedExchange(&s_want_open, MENU_SETTINGS);
-    if (ImGui::Button(TL("Controls"), size))
+        fprintf(stderr, "[OVERLAY] Recomp Menu: settings\n");
+        break;
+    case PAD_CONTROLS:
         InterlockedExchange(&s_want_open, MENU_CONTROLS);
-    /* User 2026-11-15: straight to the Options window of the controller that
-     * opened this list. The menus read slot 1's controller alone (read_pad;
-     * user 2026-11-07), so it is slot 1's. */
-    if (ImGui::Button(TL("Controller Options"), size)) {
+        fprintf(stderr, "[OVERLAY] Recomp Menu: controls\n");
+        break;
+    case PAD_CTRL_OPTS:
+        /* User 2026-11-15: straight to the Options window of the controller that opened
+         * this list. The menus read slot 1's controller alone (read_pad; user 2026-11-07),
+         * so it is slot 1's. */
         s_goto_slot_opts = 0;
         InterlockedExchange(&s_want_open, MENU_CONTROLS);
-        fprintf(stderr, "[OVERLAY] Recomp Menu: controller options (slot %d)\n",
-                s_goto_slot_opts + 1);
-    }
-    if (ImGui::Button(TL("Photo Mode"), size)) {
+        fprintf(stderr, "[OVERLAY] Recomp Menu: controller options (slot %d)\n", s_goto_slot_opts + 1);
+        break;
+    case PAD_PHOTO:
         photo_request_toggle();
-        *close = true;
-    }
-    if (settings_debug()) {
-        if (ImGui::Button("Debug", size))
-            InterlockedExchange(&s_want_open, MENU_DEBUG);
-    } else if (cheats_menu_ok() && ImGui::Button(TL("Cheats"), size)) {
-        InterlockedExchange(&s_want_open, MENU_CHEATS);
-    }
-    if (ImGui::Button(TL("Report Bug"), size))
+        fprintf(stderr, "[OVERLAY] Recomp Menu: photo mode\n");
+        return 0;
+    case PAD_OUTFITS:
+        /* To-do 59 (the user 2026-12-04): the Outfits menu, a game-style page this list gives
+         * way to (its "can't" sound where it can't open: in the air, a cutscene). */
+        if (outfit_menu_open_over("Back + Start"))
+            fprintf(stderr, "[OVERLAY] Recomp Menu: outfits\n");
+        break;
+    case PAD_DEBUG:
+        InterlockedExchange(&s_want_open, MENU_DEBUG);
+        fprintf(stderr, "[OVERLAY] Recomp Menu: Debug menu\n");
+        break;
+    case PAD_CHEATS:
+        cheat_menu_open_over("the Back + Start list");
+        break;
+    case PAD_REPORT:
         ask_report(REPORT_FROM_PAD_MENU);
-    /* To-do 269 (user 2026-11-20, for the pad-only Steam Deck): F2's Close game
-     * at the bottom, its question over the list; No, B or Esc go back to the
-     * list (feed_pad leaves B to the question while it is up). */
-    ImGui::Separator();
-    if (ImGui::Button(TL("Close Game"), size)) {
-        s_ask_quit = true;
+        fprintf(stderr, "[OVERLAY] Recomp Menu: Report Bug\n");
+        break;
+    case PAD_QUIT:
+        s_pad_asking = 1;
+        gp_question_open(&s_pad_quit);
         fprintf(stderr, "[OVERLAY] Recomp Menu: close game question\n");
+        break;
+    default:
+        break;
     }
-    ask_quit();
-    s_item_active = false;              /* buttons only: B and Esc close */
-    ImGui::End();
+    return 1;
+}
+
+/* Back + Start (pad_opens_menu; executor): the list, unless a menu of ours is up. */
+static void pad_list_open(void)
+{
+    InterlockedExchange(&s_pad_fresh, 1);
+    if (!game_page_open(pad_list_page, NULL, "Back + Start list"))
+        InterlockedExchange(&s_pad_fresh, 0);
+}
+
+/* The console's padmenu (tests): the list as the chord opens it; 1 = it is up. */
+extern "C" int overlay_pad_list_open(void)
+{
+    pad_list_open();
+    return game_page_is(pad_list_page);
 }
 
 /* ---- the Debug menu and the console (--debug only; to-do 14, SPEC 10.3) ----- */
@@ -6147,7 +6534,7 @@ static void build_debug(unsigned w, unsigned h, bool *close)
     /* Cheats first (to-do 194, the user 2026-11-10). */
     ImGui::SeparatorText("Cheats");
     if (ImGui::Button("Cheats"))
-        InterlockedExchange(&s_want_open, MENU_CHEATS);
+        cheat_menu_open_over("the Debug menu");     /* to-do 355: a game page */
     /* To-do 146: the normal game's state (without --debug), as the unlock code sets it. */
     ImGui::SameLine();
     if (cheats_menu_unlocked()) {
@@ -6625,132 +7012,6 @@ static void build_debug(unsigned w, unsigned h, bool *close)
     note(label);
     s_item_active = ImGui::IsAnyItemActive();
     remember_window("debug_window", w, h);
-    ImGui::End();
-}
-
-/* ---- the cheat menu (to-do 22, SPEC 10.3) --------------------------------------- */
-
-/* F8 once unlocked, Back + Start's list, or the Debug menu's button. Enter Code at
- * the top, by the keyboard (the letters go straight here: there is no text box to
- * get into first, so the pad's cursor and the keyboard never fight over it) or
- * the letter grid, then the unlocked cheats to toggle. The game runs under it. */
-static void build_cheats(unsigned w, unsigned h, bool *close)
-{
-    static char code[24];
-    static char said[80];
-    static bool said_bad;
-    ImGuiIO &io = ImGui::GetIO();
-    const ImGuiStyle &style = ImGui::GetStyle();
-    const float px = ImGui::GetFontSize();
-    const bool opening = s_focus;
-    ControlKeys rk = controls_hotkeys(PHOTO_MENU);
-    size_t len = strlen(code);
-    bool enter = false, any = false;
-    char label[96];
-
-    place_window(MENU_CHEATS, "cheats_window", w, h, 28.0f, 0.0f);
-    /* As tall as what it holds: a code that unlocks a cheat adds a row. */
-    ImGui::SetNextWindowSize(ImVec2(px * 28.0f, 0.0f), ImGuiCond_Always);
-    ImGui::Begin("Cheats", NULL,
-                 ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
-    if (opening) {
-        code[0] = said[0] = '\0';
-        len = 0;
-        ImGui::NavInitWindow(ImGui::GetCurrentWindow(), true);
-    }
-    if (!s_pad_menu)
-        note("Controller: the game. Click this menu to use it.");
-
-    ImGui::SeparatorText("Enter Code");
-    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
-        for (int i = 0; i < io.InputQueueCharacters.Size; i++) {
-            unsigned c = io.InputQueueCharacters[i];
-            if (c < 0x80 && isalpha((int)c) && len + 1 < sizeof(code)) {
-                code[len++] = (char)toupper((int)c);
-                code[len] = '\0';
-                ImGui::SetNavCursorVisible(false);
-            }
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_Backspace) && len)
-            code[--len] = '\0';
-        enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) && len;
-    }
-    {
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float bw = ImGui::GetContentRegionAvail().x;
-        const float bh = ImGui::GetFrameHeight();
-        ImDrawList *dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(at, ImVec2(at.x + bw, at.y + bh),
-                          ImGui::GetColorU32(ImGuiCol_FrameBg),
-                          style.FrameRounding);
-        snprintf(label, sizeof(label), "%s_", code);
-        dl->AddText(ImVec2(at.x + style.FramePadding.x, at.y + style.FramePadding.y),
-                    ImGui::GetColorU32(ImGuiCol_Text), label);
-        ImGui::Dummy(ImVec2(bw, bh));
-    }
-    /* QWERTY (user 2026-11-08), each row set in as on a keyboard. */
-    for (int row = 0; row < 3; row++) {
-        static const char *const rows[3] = { "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM" };
-        const float key = px * 1.9f;
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX()
-                             + (float)row * 0.5f * (key + style.ItemSpacing.x));
-        for (const char *c = rows[row]; *c; c++) {
-            const char letter[2] = { *c, '\0' };
-            if (c != rows[row])
-                ImGui::SameLine();
-            if (ImGui::Button(letter, ImVec2(key, key)) && !enter
-                && len + 1 < sizeof(code)) {
-                code[len++] = letter[0];
-                code[len] = '\0';
-            }
-        }
-    }
-    if (ImGui::Button("Delete") && !enter && len)
-        code[--len] = '\0';
-    ImGui::SameLine();
-    if (ImGui::Button("Enter") && len)
-        enter = true;
-    if (enter) {
-        int got = cheats_enter_code(code);
-        said_bad = got == CHEAT_CODE_WRONG;
-        if (got == CHEAT_CODE_ALL)
-            snprintf(said, sizeof(said), "All cheats unlocked");
-        else if (said_bad)
-            snprintf(said, sizeof(said), "Wrong code");
-        else
-            snprintf(said, sizeof(said), "Unlocked: %s", cheat_name(got));
-        code[0] = '\0';
-    }
-    if (said[0])
-        ImGui::TextColored(said_bad ? ImVec4(1.0f, 0.4f, 0.4f, 1.0f)
-                                    : ImVec4(0.5f, 1.0f, 0.5f, 1.0f), "%s", said);
-
-    ImGui::SeparatorText("Cheats");
-    for (int i = 0; i < CHEAT_COUNT; i++) {
-        bool on;
-        if (!cheat_unlocked(i))
-            continue;
-        any = true;
-        on = cheat_is_set(i) != 0;
-        if (ImGui::Checkbox(cheat_name(i), &on))
-            cheat_set(i, on);
-        note(cheat_help(i));
-    }
-    if (any)
-        note("Story only. They stay on until turned off, for every save slot.");
-    else
-        note("None yet: enter a code above.");
-
-    ImGui::Separator();
-    if (ImGui::Button("Back to the game"))
-        *close = true;
-    ImGui::SameLine();
-    snprintf(label, sizeof(label), "(%s%sEsc, B or Start)",
-             rk && !settings_debug() ? controls_keys_label(rk) : "",
-             rk && !settings_debug() ? ", " : "");
-    note(label);
-    s_item_active = ImGui::IsAnyItemActive();
-    remember_window("cheats_window", w, h);
     ImGui::End();
 }
 
@@ -7246,9 +7507,16 @@ static bool begin_keys(const char *id, bool pad)
     return true;
 }
 
+/* The keys' scheme (story_scheme; the table's rows) and the controller's
+ * (story_pad_scheme; the Controller column): to-do 369, each its own. */
 static bool story_modern(void)
 {
     return strcmp(settings_get("story_scheme"), "modern") == 0;
+}
+
+static bool pad_modern(void)
+{
+    return strcmp(settings_get("story_pad_scheme"), "modern") == 0;
 }
 
 static unsigned saved_bind(int action, bool modern)
@@ -7333,7 +7601,7 @@ static void ask_pad_bind(void)
         return;
     s_popup_open = true;
     const int act = s_bind_capture;
-    const bool modern = story_modern();
+    const bool modern = pad_modern();
     const unsigned cur = saved_bind(act, modern);
     bool done = false;
     char item[192];
@@ -7391,6 +7659,114 @@ static void ask_pad_bind(void)
     ImGui::EndPopup();
 }
 
+/* ---- To-do 356: the Advanced menu's Controls pages (controls_menu.cpp) ------
+ * They ask with their own game-style boxes but take the key, the button and the
+ * chord as F3 does (drain_events: keys, mouse buttons, the wheel, combos;
+ * feed_pad: capture_bind, capture_chord), and change them as F3 does. Overlay
+ * thread. Waiting answers -1; a key: its bind (>= 0); -2: Esc. */
+extern "C" void overlay_capture_key(int set, int i)
+{
+    s_capture_set = set;
+    s_capture_got = -1;
+    s_capture_msg[0] = '\0';
+    s_capture_cancel = false;
+    s_capture_first = 0;
+    s_capture_hover = false;            /* every click is a mouse button to set */
+    s_capture_idx = i;
+}
+
+extern "C" int overlay_capture_key_poll(int *first, char *msg, size_t size)
+{
+    if (first)
+        *first = s_capture_first;
+    if (msg && size)
+        snprintf(msg, size, "%s", s_capture_msg[0] ? T(s_capture_msg) : "");
+    if (s_capture_cancel)
+        return -2;
+    return s_capture_got;
+}
+
+extern "C" void overlay_capture_key_end(void)
+{
+    s_capture_idx = -1;
+    s_capture_got = -1;
+    s_capture_first = 0;
+    s_capture_cancel = false;
+    s_capture_msg[0] = '\0';
+}
+
+extern "C" void overlay_set_key(int set, int i, long long keys)
+{
+    set_key(set, i, (ControlKeys)keys);
+}
+
+/* A controller button for single player's action (PADB_*): 0 waiting, a button's
+ * bit, or -1 Back (no change); msg: why a press was not taken. */
+extern "C" void overlay_capture_button(int action)
+{
+    s_bind_cap_got = 0;
+    s_bind_cap_ready = false;
+    s_bind_cap_cancel = false;
+    s_bind_msg[0] = '\0';
+    s_bind_capture = action;
+}
+
+extern "C" long overlay_capture_button_poll(char *msg, size_t size)
+{
+    if (msg && size)
+        snprintf(msg, size, "%s", s_bind_msg[0] ? T(s_bind_msg) : "");
+    if (s_bind_cap_cancel)
+        return -1;
+    return (long)s_bind_cap_got;
+}
+
+extern "C" void overlay_capture_button_end(void)
+{
+    s_bind_capture = -1;
+    s_bind_cap_got = 0;
+    s_bind_cap_cancel = false;
+}
+
+/* F3's set_pad_bind (the swap, the "needs a button" refusal); 1 = set, msg what
+ * happened to another action (or why not). */
+extern "C" int overlay_set_pad_bind(int action, int modern, unsigned button, char *msg,
+                                    size_t size)
+{
+    set_pad_bind(action, modern != 0, button);
+    if (msg && size)
+        snprintf(msg, size, "%s", s_bind_msg);
+    return saved_bind(action, modern != 0) == button;
+}
+
+/* A chord for chords' function fn: -1 waiting, a chord, -2 B alone (no change). */
+extern "C" void overlay_capture_chord(int fn)
+{
+    s_chord_cap_got = -1;
+    s_chord_cap_held = 0;
+    s_chord_cap_ready = false;
+    s_chord_cap_cancel = false;
+    s_chord_msg[0] = '\0';
+    s_chord_capture = fn;
+}
+
+extern "C" int overlay_capture_chord_poll(char *msg, size_t size)
+{
+    if (msg && size)
+        snprintf(msg, size, "%s", s_chord_msg[0] ? T(s_chord_msg) : "");
+    if (s_chord_cap_cancel)
+        return -2;
+    const int c = s_chord_cap_got;
+    s_chord_cap_got = -1;
+    return c;
+}
+
+extern "C" void overlay_capture_chord_end(void)
+{
+    s_chord_capture = -1;
+    s_chord_cap_cancel = false;
+    s_chord_msg[0] = '\0';
+}
+
 /* The row's button for the clash colours: the game's button it presses (the
  * table's), the photo table's chords as set. */
 static const char *game_button(int set, int i)
@@ -7407,10 +7783,23 @@ static bool shows_button(const ControlAction *a)
                            && strcmp(a->section, "Bat (Count Batula)"));
 }
 
+/* Shortcuts that do nothing in photo mode (Bullet time, Vampire Rat, the
+ * Outfits menu): sharing a photo mode key with one is no clash. */
+static bool not_in_photo(int i)
+{
+    return i == PHOTO_BULLET || i == PHOTO_BAT || i == PHOTO_OUTFIT;
+}
+
 /* The Debug menu's key with --debug, the cheat menu's once unlocked; before
  * that a normal game doesn't show it (SPEC 10.3). */
 static bool row_hidden(int set, int i)
 {
+    /* To-do 192: the Weapon Selector's wheel key, once its cheat is unlocked. */
+    if (set == CONTROLS_STORY && !cheat_unlocked(CHEAT_WEAPON)) {
+        const ControlAction *a = controls_action(set, i);
+        if (a && a->key && !strcmp(a->key, "story_weapon_wheel"))
+            return true;
+    }
     return set == CONTROLS_PHOTO
            && ((i == PHOTO_MENU && !cheats_menu_ok())
                || ((i == PHOTO_NOCLIP || i == PHOTO_MARK || i == PHOTO_FREECAM_SWAP)
@@ -7453,7 +7842,7 @@ static void dump_keys(int set)
          * photo mode, so a photo-mode-only key shared with them is no clash. */
         if (set == CONTROLS_PHOTO && i > PHOTO_ANYWHERE_LAST)
             fputs(", \"photo_only\": true", s_dump);
-        if (set == CONTROLS_PHOTO && (i == PHOTO_BULLET || i == PHOTO_BAT))
+        if (set == CONTROLS_PHOTO && not_in_photo(i))
             fputs(", \"not_in_photo\": true", s_dump);
         fputs(", \"button\": ", s_dump);
         settings_json_string(s_dump, set == CONTROLS_PHOTO ? controls_button(set, i)
@@ -7517,6 +7906,62 @@ static void dump_pad_binds(void)
     fputs("] }", s_dump);
 }
 
+/* The Controller column's two cells for controller action pa (to-do 39) in
+ * the controller's scheme (to-do 369): its button (a click asks for one) and
+ * the reset icon; an action that scheme has none of (Aim in Classic) greyed. */
+static void pad_cells(int pa, bool modern)
+{
+    char id[160];
+
+    ImGui::TableNextColumn();
+    if (!pad_binds_key(pa, modern)) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("-");
+        ImGui::SetItemTooltip(T("Not in the controller's %s scheme"),
+                              T(modern ? "Modern" : "Classic"));
+        ImGui::TableNextColumn();
+        return;
+    }
+    const unsigned cur = saved_bind(pa, modern);
+    snprintf(id, sizeof(id), "%s###pad_%s", T(pad_binds_button_label(cur)),
+             pad_binds_key(pa, modern));
+    if (ImGui::Button(id, ImVec2(-FLT_MIN, 0.0f))) {
+        s_bind_capture = pa;
+        s_bind_cap_got = 0;
+        s_bind_cap_ready = false;
+        s_bind_cap_cancel = false;
+        s_bind_msg[0] = '\0';
+    }
+    ImGui::SetItemTooltip("%s", T("Click, then press a button on slot 1's "
+                                  "controller (or pick one)"));
+    ImGui::TableNextColumn();
+    const unsigned pdef = pad_binds_default(pa, modern);
+    if (cur != pdef) {
+        char tip[192];
+        snprintf(id, sizeof(id), "##pad_reset_%s", pad_binds_key(pa, modern));
+        snprintf(tip, sizeof(tip), T("Back to the default (%s)"),
+                 pdef ? T(pad_binds_button_label(pdef)) : T("none"));
+        if (reset_icon(id, tip))
+            set_pad_bind(pa, modern, pdef);
+    }
+}
+
+/* A controller action no row of the keys' scheme has (to-do 369: the
+ * controller's Modern Aim with Classic keys): its own row, the keys greyed. */
+static void pad_only_row(int pa)
+{
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextWrapped("%s", T(pad_binds_label(pa, true)));
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("-");
+    ImGui::SetItemTooltip(T("Not in the keyboard's %s scheme"), T("Classic"));
+    ImGui::TableNextColumn();
+    pad_cells(pa, true);
+}
+
 static void keys_table(int set)
 {
     char id[160];
@@ -7532,7 +7977,7 @@ static void keys_table(int set)
     {
         const char *section = NULL;
         const bool pad = set == CONTROLS_STORY;
-        const bool modern = story_modern();
+        const bool modern = pad_modern();       /* the Controller column's (to-do 369) */
         bool open = begin_keys("##keys", pad);
         for (int i = 0; i < n; i++) {
             const ControlAction *a = controls_action(set, i);
@@ -7561,13 +8006,11 @@ static void keys_table(int set)
                                      a->section)
                         || (set == CONTROLS_PHOTO
                             && (i <= PHOTO_ANYWHERE_LAST || j <= PHOTO_ANYWHERE_LAST)
-                            /* Bullet time and Bat mode do nothing in photo
-                             * mode: sharing a photo mode key (the blur's B) is
-                             * no clash (to-dos 184, 60). */
-                            && !((i == PHOTO_BULLET || i == PHOTO_BAT)
-                                 && j > PHOTO_ANYWHERE_LAST)
-                            && !((j == PHOTO_BULLET || j == PHOTO_BAT)
-                                 && i > PHOTO_ANYWHERE_LAST)))
+                            /* Bullet time, Bat mode and Outfits do nothing in
+                             * photo mode: sharing a photo mode key (the blur's
+                             * B) is no clash (to-dos 184, 60, 59). */
+                            && !(not_in_photo(i) && j > PHOTO_ANYWHERE_LAST)
+                            && !(not_in_photo(j) && i > PHOTO_ANYWHERE_LAST)))
                     && (strcmp(game_button(set, j), game_button(set, i))
                         || !strcmp(game_button(set, i), "none"))) {
                     ControlKeys other = controls_keys(set, j);
@@ -7637,9 +8080,9 @@ static void keys_table(int set)
             /* The controller (to-do 39): the bind's button for the scheme,
              * or the fixed one (the sticks, Back, the D-pad, the camera
              * zoom) greyed. */
-            ImGui::TableNextColumn();
             const int pa = controls_pad_action(set, i);
             if (pa < 0) {
+                ImGui::TableNextColumn();
                 ImGui::AlignTextToFramePadding();
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle()
                                       .Colors[ImGuiCol_TextDisabled]);
@@ -7649,28 +8092,11 @@ static void keys_table(int set)
                 ImGui::TableNextColumn();
                 continue;
             }
-            const unsigned cur = saved_bind(pa, modern);
-            snprintf(id, sizeof(id), "%s###pad_%s", T(pad_binds_button_label(cur)),
-                     pad_binds_key(pa, modern));
-            if (ImGui::Button(id, ImVec2(-FLT_MIN, 0.0f))) {
-                s_bind_capture = pa;
-                s_bind_cap_got = 0;
-                s_bind_cap_ready = false;
-                s_bind_cap_cancel = false;
-                s_bind_msg[0] = '\0';
-            }
-            ImGui::SetItemTooltip("%s", T("Click, then press a button on slot 1's "
-                                          "controller (or pick one)"));
-            ImGui::TableNextColumn();
-            const unsigned pdef = pad_binds_default(pa, modern);
-            if (cur != pdef) {
-                char tip[192];
-                snprintf(id, sizeof(id), "##pad_reset_%s", pad_binds_key(pa, modern));
-                snprintf(tip, sizeof(tip), T("Back to the default (%s)"),
-                         pdef ? T(pad_binds_button_label(pdef)) : T("none"));
-                if (reset_icon(id, tip))
-                    set_pad_bind(pa, modern, pdef);
-            }
+            pad_cells(pa, modern);
+            /* To-do 369: the controller's Modern Aim has no row of the
+             * keys' Classic scheme: its own row after the context action. */
+            if (pa == PADB_CONTEXT && modern && !story_modern())
+                pad_only_row(PADB_AIM);
         }
         if (open)
             ImGui::EndTable();
@@ -7684,7 +8110,7 @@ static void keys_table(int set)
  * with both schemes' keys (the launcher resets the scheme shown). */
 static void reset_binds_button(void)
 {
-    const bool modern = story_modern();
+    const bool modern = pad_modern();
     const char *scheme = modern ? N_("Modern") : N_("Classic");
     char q[256];
 
@@ -7779,7 +8205,7 @@ static void controls_tab(int set)
     if (set == CONTROLS_STORY)
         info(N_("Click an action's keys to add or remove one (up to 3). Click its "
                 "controller button to change it: slot 1's controller, for the "
-                "scheme above (Classic and Modern each have their own). Button "
+                "controller scheme above (Classic and Modern each have their own). Button "
                 "names are an Xbox controller's: on a PlayStation controller "
                 "A / B / X / Y = Cross / Circle / Square / Triangle, LB / RB / LT / "
                 "RT = L1 / R1 / L2 / R2, Start = Options."));
@@ -7955,6 +8381,12 @@ static void port_source_name(int src, int port, char *out, size_t size)
     } else {
         pad_label(src, out, size);
     }
+}
+
+/* To-do 356: the Advanced menu's Controller Options > Slots names them as F3 does. */
+extern "C" void overlay_port_source_name(int src, int port, char *out, size_t size)
+{
+    port_source_name(src, port, out, size);
 }
 
 /* One slot's controller settings, F3 > Slots > Options (user 2026-11-15):
@@ -8563,29 +8995,50 @@ static void ports_tab(void)
         }
 }
 
-static void story_tab(void)
+/* One scheme's Classic / Modern on a line (to-do 369: the keys' and the
+ * controller's, each its own), the buttons from x along it. */
+static void scheme_choice(const char *label, const char *key, float x)
 {
     static const char *const values[] = { "classic", "modern" };
     static const char *const names[] = { N_("Classic"), N_("Modern") };
 
-    section(N_("Scheme"));
-    if (dump_item("radio", "Scheme", "story_scheme")) {
+    if (dump_item("radio", label, key)) {
         dump_list("values", values, 2);
         dump_list("names", names, 2);
         fputs(" }", s_dump);
     }
-    int was = strcmp(settings_get("story_scheme"), "modern") ? 0 : 1;
+    int was = strcmp(settings_get(key), "modern") ? 0 : 1;
     int scheme = was;
+    ImGui::PushID(key);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(T(label));
+    ImGui::SameLine(x);
     ImGui::RadioButton(TL(names[0]), &scheme, 0);
+    ImGui::SameLine();
     ImGui::RadioButton(TL(names[1]), &scheme, 1);
+    ImGui::PopID();
     if (scheme != was) {
-        save("story_scheme", values[scheme]);
+        save(key, values[scheme]);
         controls_apply();
-        fprintf(stderr, "[OVERLAY] story_scheme = %s\n", values[scheme]);
+        fprintf(stderr, "[OVERLAY] %s = %s\n", key, values[scheme]);
+    }
+}
+
+static void story_tab(void)
+{
+    section(N_("Scheme"));
+    {
+        const float wk = ImGui::CalcTextSize(T("Keyboard scheme")).x;
+        const float wc = ImGui::CalcTextSize(T("Controller scheme")).x;
+        const float x = ImGui::GetCursorPosX() + ImGui::GetStyle().ItemSpacing.x * 2.0f
+                      + (wk > wc ? wk : wc);
+        scheme_choice(N_("Keyboard scheme"), "story_scheme", x);
+        scheme_choice(N_("Controller scheme"), "story_pad_scheme", x);
     }
     /* Modern only (user 2026-10-30): the context key toggles a slingshot
-     * pad's slingshot, as Classic's B, instead of the aim key holding it. */
-    if (scheme == 1 || s_dump) {
+     * pad's slingshot, as Classic's B, instead of the aim key holding it.
+     * One setting for Modern's keys and Modern's controller (to-do 369). */
+    if (story_modern() || pad_modern() || s_dump) {
         static const char *const sling_values[] = { "hold", "toggle" };
         static const char *const sling_names[] = { N_("Hold"), N_("Toggle") };
         s_dump_scheme = "modern";
@@ -8604,8 +9057,8 @@ static void mp_tab(void)
         N_("Hold (zoomed in while the key is held)"),
     };
 
-    info(N_("These keys follow the game's \"Emily\" control scheme: "
-            "choose Emily in the multiplayer controller options."));
+    /* To-do 368: the keys work whatever the profile's scheme (mp_keys_scheme): the
+     * line asking for Emily is gone. */
     section(N_("Zoom"));
     choice(N_("Zoom key"), "mp_zoom_mode", zoom_values, zoom_names, 2, true);
     controls_tab(CONTROLS_MP);
@@ -10498,6 +10951,10 @@ static void precompile_screen(unsigned w, unsigned h)
                  st.chapter, st.chapters, st.task, st.tasks,
                  st.skipping ? T(", skipping to where it stopped") : "");
         break;
+    case PRECOMPILE_MPMAPS:
+        snprintf(line, sizeof line, T("Multiplayer maps: %d of %d"), st.mpmap,
+                 st.mpmaps);
+        break;
     default:
         snprintf(line, sizeof line, "%s", T("Finishing the last shaders..."));
         break;
@@ -10541,6 +10998,13 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     if (!s_gpu_seen)
         InterlockedExchange(&s_gpu_seen, 1);
 
+    /* To-do 405: in a System Link / online game whose host's Debug does not let this copy, --debug reads as off
+     * (settings_debug): the console or the Debug menu still up from before the game closes. */
+    if ((s_want_open == MENU_CONSOLE || s_want_open == MENU_DEBUG) && !settings_debug()) {
+        fprintf(stderr, "[RULES] the %s closed: debug tools are off in this online game (the host's Debug)\n",
+                s_want_open == MENU_CONSOLE ? "console" : "Debug menu");
+        InterlockedExchange(&s_want_open, MENU_NONE);
+    }
     if (!s_want_open && s_open)
         close_menu();
     follow_pause();
@@ -10561,6 +11025,8 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     xbox_KbmSetKeysOnly((s_want_open != 0 && !console_free()) || menu_mouse_on());
     InterlockedExchange(&s_keys_to_game, s_want_open && s_open && !menu_keys);
     /* The photo first: the picture as it is, before any text of ours. */
+    mp_options_overlay_tick();      /* to-do 375: F2's rows for the multiplayer Options pages */
+    qo_overlay_tick();              /* to-do 376: Quick Options' settings (the pause's own rows) */
     if (s_shot_want && InterlockedExchange(&s_shot_want, 0))
         take_shot(dev, ctx, rtv);
     /* A console shot (to-do 167) likewise. */
@@ -10604,13 +11070,24 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     static const char *sr_env = getenv("RECOMP_SPEEDRUN_TIMER");
     const bool sr_shown = (strcmp(settings_get("speedrun_timer"), "0") != 0
                            || (sr_env && *sr_env == '1'))
-                          && !photo_active() && !precompiling;
+                          && !photo_active() && !precompiling;   /* (hidden under the cheat menu while
+                          that was in its top right corner, to-do 355; at the top left since 2026-12-05) */
     /* The boss rush's timer (to-do 341; game_page_hud draws it). */
     char br_time[32];
     const bool br_timer = !precompiling && boss_rush_timer_text(br_time, sizeof br_time) != 0;
+    /* to-do 66 (multiplayer branch): the lobby's room code line */
+    const bool online_line = online_overlay_wanted() != 0;
+    /* The Weapon Selector's wheel (to-do 192; weapon_wheel_draw). */
+    int wheel_hot, wheel_pick;
+    float wheel_fade;
+    const bool wheel = !precompiling && !photo_active()
+                       && weapon_wheel_view(&wheel_hot, &wheel_pick, &wheel_fade) != 0;
+    /* To-do 416: G held in a match, our grenade picker (grenade_picker_draw). */
+    MpGrenadePick gpick;
+    const bool gpick_up = !precompiling && !photo_active() && mp_keys_gpick_view(&gpick) != 0;
     if (!s_want_open && !s_paused && !s_fps && !photo_frozen() && ring <= 0.0f
         && cover <= 0.0f && !precompiling && !warped && !pad_shown && !sr_shown
-        && !mm_draw && !pub_x && !br_timer)
+        && !mm_draw && !pub_x && !br_timer && !online_line && !wheel && !gpick_up)
         return 0;
     if (!s_ready) {
         if (!init_imgui(dev, ctx, h)) {
@@ -10633,7 +11110,7 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
         set_style(h);
         s_replace[MENU_SETTINGS] = s_replace[MENU_CONTROLS]
             = s_replace[MENU_PHOTO] = s_replace[MENU_DEBUG]
-            = s_replace[MENU_CONSOLE] = s_replace[MENU_CHEATS] = true;
+            = s_replace[MENU_CONSOLE] = true;
     }
     if (s_want_open && !s_open)
         open_menu();
@@ -10667,7 +11144,7 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
         if (close) {
             close_menu();
             if (!s_paused && !s_fps && !photo_frozen() && ring <= 0.0f
-                && cover <= 0.0f && !warped && !mm_draw && !pub_x)
+                && cover <= 0.0f && !warped && !mm_draw && !pub_x && !online_line && !wheel)
                 return 0;
             close = false;
         }
@@ -10697,6 +11174,14 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
         ImGui::GetBackgroundDrawList()->AddRectFilled(
             ImVec2(0.0f, 0.0f), ImVec2((float)w, (float)h),
             IM_COL32(0, 0, 0, (int)(cover * 255.0f)));
+    /* The quick match's start (to-do 240): one line on its cover. */
+    if (cover > 0.0f && conker_QuickMatchStarting()) {
+        const char *qm = T("Starting a quick match...");
+        const ImVec2 ts = ImGui::CalcTextSize(qm);
+        ImGui::GetBackgroundDrawList()->AddText(
+            ImVec2((w - ts.x) * 0.5f, h * 0.5f - ts.y * 0.5f),
+            IM_COL32(255, 255, 255, (int)(cover * 255.0f)), qm);
+    }
     if (ring > 0.0f)
         skip_ring(w, h, ring);
     if (mm_draw)
@@ -10707,18 +11192,18 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     }
     if (!(s_open && s_menu == MENU_GAME))
         game_page_hud(dev, w, h);       /* to-do 341: the boss rush's timer */
+    if (wheel && !(s_open && s_menu == MENU_GAME))
+        weapon_wheel_draw(dev, w, h);   /* to-do 192: the Weapon Selector's wheel */
+    if (gpick_up && !(s_open && s_menu == MENU_GAME))
+        grenade_picker_draw(dev, w, h); /* to-do 416: G's grenade picker */
     if (s_open && s_menu == MENU_PHOTO)
         build_photo(w, h, &close);
     else if (s_open && s_menu == MENU_REPORT)
         build_report(w, h, &close);
     else if (s_open && s_menu == MENU_DEBUG)
         build_debug(w, h, &close);
-    else if (s_open && s_menu == MENU_CHEATS)
-        build_cheats(w, h, &close);
     else if (s_open && s_menu == MENU_CONSOLE)
         build_console(w, h);
-    else if (s_open && s_menu == MENU_PAD)
-        build_pad_menu(w, h, &close);
     else if (s_open && s_menu == MENU_QUIT) {
         /* The question alone; its No (or Esc / B) closes it all. From the main menu the
          * game draws it (to-do 298). */
@@ -10738,6 +11223,8 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
                                 : build_menu(w, h, &close);
     else if ((s_paused || photo_frozen()) && !photo_freecam())
         pause_label(h, photo_active() != 0);
+    if (!s_open)
+        online_overlay_frame(dev, w, h);    /* to-do 66: the lobby's room code line (multiplayer branch) */
     /* A click outside the menu takes its focus (ImGui's own rule), and the
      * pad goes with it. The quit question and Report Bug's window keep the
      * pad: they want an answer (the quit modal is not "focused" on its
@@ -10745,7 +11232,7 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     if (s_open)
         pad_to_menu(s_menu != MENU_CONSOLE
                     && (s_menu == MENU_QUIT || s_menu == MENU_REPORT
-                        || s_menu == MENU_PAD || s_menu == MENU_GAME
+                        || s_menu == MENU_GAME
                         || ImGui::IsWindowFocused(ImGuiFocusedFlags_AnyWindow)));
     ImGui::Render();
     focus_log_end();
@@ -11212,12 +11699,17 @@ static int overlay_frame(void *dev, void *ctx, void *rtv, unsigned w,
 {
     InterlockedExchange64(&s_last_present, (LONG64)GetTickCount64());
     cheats_poll();
+    weapon_select_poll();       /* to-do 192: a wheel pick into settings.ini */
     if (settings_debug()) {
         binds_frame();
         if (s_mark_hit && InterlockedExchange(&s_mark_hit, 0))
             console_run("mark");
-        console_frame();
     }
+    /* To-do 405: in an online game whose host's Debug leaves this copy out, --debug reads as off, but the console's
+     * frame still runs for a --debug copy so its command pipe answers (each command refused, with a reply): a client
+     * waiting on the pipe would otherwise hang. */
+    if (settings_debug_launch())
+        console_frame();
     follow_fps();
     fps_tick(!s_held);
     state_fps_tick(!s_held);

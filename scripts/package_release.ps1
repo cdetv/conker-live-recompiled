@@ -32,20 +32,34 @@
     Allows LICENSE.txt, THIRD_PARTY_NOTICES.txt, README.txt, DEBUG_MODE.txt and TEXTURE_PACKS.txt to be missing (the private
     test zip before they exist). A public release never uses it.
 
+.PARAMETER CrashDumps
+    Adds crash_dumps.txt beside conker.exe: that copy writes logs\crash_<stamp>.dmp after a crash and
+    Report Bug takes it in (src/main.c crash_dump_marker; the friends' test zips, user 2026-12-04).
+    Only with -Draft: a player's game never writes a dump (SPEC 9.2).
+
 .EXAMPLE
     pwsh scripts\package_release.ps1
     pwsh scripts\package_release.ps1 -Draft -SkipBuild
+    pwsh scripts\package_release.ps1 -Draft -CrashDumps
 #>
 param(
     [switch]$SkipBuild,
-    [switch]$Draft
+    [switch]$Draft,
+    [switch]$CrashDumps
 )
 
 $ErrorActionPreference = 'Stop'
 
 $Repo    = Split-Path -Parent $PSScriptRoot
 $Version = (Get-Content -LiteralPath (Join-Path $Repo 'VERSION') -TotalCount 1).Trim()
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION holds '$Version', not major.minor.patch" }
+# A beta build (to-do 414): major.minor.patch with a bN mark (1.0.0b1). Its .exe files carry the number part
+# in their version numbers and the whole text in their version strings; its launcher never updates.
+if ($Version -notmatch '^(\d+\.\d+\.\d+)(b\d+)?$') {
+    throw "VERSION holds '$Version', not major.minor.patch (or a beta's major.minor.patchbN)"
+}
+$VersionNum = $Matches[1]
+$IsBeta = [bool]$Matches[2]
+if ($IsBeta) { Write-Host "Beta build $Version`: its launcher never checks for, offers or installs an update" }
 
 $OutDir  = Join-Path $Repo "_work\release\$Version"
 $PubDir  = Join-Path $OutDir 'publish'
@@ -79,6 +93,19 @@ $Docs = 'LICENSE.txt', 'THIRD_PARTY_NOTICES.txt', 'README.txt', 'DEBUG_MODE.txt'
 # The menus' translations (to-do 229, SPEC 10.1 "Menu language"): our own text, from the repo.
 foreach ($Lang in Get-ChildItem -LiteralPath (Join-Path $Repo 'lang') -Filter '*.txt' | Sort-Object Name) {
     $Files["lang\$($Lang.Name)"] = $Lang.FullName
+}
+# A test zip's crash dumps (-CrashDumps): the file's presence is the switch, its text says so.
+if ($CrashDumps) {
+    if (-not $Draft) { throw '-CrashDumps is for test zips only: use it with -Draft' }
+    New-Item -ItemType Directory -Force $OutDir | Out-Null
+    $Marker = Join-Path $OutDir 'crash_dumps.txt'
+    Set-Content -LiteralPath $Marker -Encoding ascii -Value @(
+        'This test build writes a crash dump file (logs\crash_<date>_<time>.dmp in the'
+        'game''s user files) when the game crashes, and the bug report (F10, or the'
+        'question after a crash) puts it in the report zip. It holds where every'
+        'thread of the game was at the crash. Delete this file to stop it.'
+    )
+    $Files['crash_dumps.txt'] = $Marker
 }
 
 function Invoke-Checked([string]$What, [scriptblock]$Command) {
@@ -146,8 +173,14 @@ if ($Missing -and -not $Draft) {
 foreach ($Exe in 'conker.exe', 'conker-launcher.exe') {
     $Info = [Diagnostics.FileVersionInfo]::GetVersionInfo($Files[$Exe])
     $Have = '{0}.{1}.{2}' -f $Info.FileMajorPart, $Info.FileMinorPart, $Info.FileBuildPart
-    if ($Have -ne $Version) {
+    if ($Have -ne $VersionNum) {
         throw "$Exe is version $Have, VERSION says $Version (rebuild, or drop -SkipBuild)"
+    }
+    # The whole text, beta mark included, in the version string (the launcher's: its InformationalVersion,
+    # which Updater.IsBeta reads; conker.exe's: CONKER_VERSION in conker.rc).
+    $Text = ($Info.ProductVersion -split '\+')[0]
+    if ($Text -ne $Version) {
+        throw "$Exe says version '$Text' in its properties, VERSION says $Version (rebuild, or drop -SkipBuild)"
     }
 }
 

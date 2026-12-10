@@ -119,15 +119,24 @@
       </StackPanel>
       </Border>
     </DataTemplate>
+    <!-- A scheme's Classic / Modern on a line, its name first (to-do 369: the keyboard's and the controller's). -->
     <DataTemplate DataType="vm:RadioItem">
       <Border Classes="row">
-      <ItemsControl ItemsSource="{Binding Options}" Margin="0,2">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:RadioOption">
-            <RadioButton Content="{Binding Name}" GroupName="{Binding Group}" IsChecked="{Binding IsChecked}" Margin="0,1" />
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+      <Grid ColumnDefinitions="200,*" ColumnSpacing="8" Margin="0,2">
+        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
+        <ItemsControl Grid.Column="1" ItemsSource="{Binding Options}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" Spacing="16" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:RadioOption">
+              <RadioButton Content="{Binding Name}" GroupName="{Binding Group}" IsChecked="{Binding IsChecked}" Margin="0,1" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Grid>
       </Border>
     </DataTemplate>
     <!-- A key row: the action (and the controller button it presses), its key, a reset icon when changed. -->
@@ -141,15 +150,18 @@
         </WrapPanel>
         <Button Grid.Column="1" Content="{Binding KeyLabel}" Command="{Binding CaptureCommand}" HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Center" AutomationProperties.Name="{Binding AutomationName}"
-                Classes.clash="{Binding IsClash}" ToolTip.Tip="{Binding ClashTip}" />
-        <Button Grid.Column="2" Content="↺" Command="{Binding ResetKeyCommand}" IsVisible="{Binding IsChanged}"
+                IsEnabled="{Binding KeysActive}" ToolTip.ShowOnDisabled="True"
+                Classes.clash="{Binding IsClash}" ToolTip.Tip="{Binding KeyTip}" />
+        <Button Grid.Column="2" Content="↺" Command="{Binding ResetKeyCommand}" IsVisible="{Binding KeyResetShown}"
                 ToolTip.Tip="{Binding ResetTip}" AutomationProperties.Name="{Binding ResetTip}" VerticalAlignment="Center" />
-        <!-- Single player's Controller column (to-do 39): the action's button for the scheme shown,
-             or the controller's own fixed one, greyed. -->
+        <!-- Single player's Controller column (to-do 39): the action's button in the controller's
+             scheme (to-do 369; greyed "-" when that scheme has no such action), or the controller's
+             own fixed one, greyed. -->
         <Button Grid.Column="3" Width="160" Content="{Binding PadLabel}" Command="{Binding CapturePadCommand}"
-                IsVisible="{Binding HasPad}" HorizontalContentAlignment="Center"
+                IsVisible="{Binding HasPad}" IsEnabled="{Binding PadActive}" ToolTip.ShowOnDisabled="True"
+                HorizontalContentAlignment="Center"
                 AutomationProperties.Name="{Binding PadName}"
-                ToolTip.Tip="{l:T 'Click, then press a button on a controller (or pick one)'}" />
+                ToolTip.Tip="{Binding PadTip}" />
         <TextBlock Grid.Column="3" Width="160" Text="{Binding PadFixed}" IsVisible="{Binding ShowPadFixed}"
                    Foreground="{StaticResource DimTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center"
                    ToolTip.Tip="{l:T 'The controller\'s own: not rebindable'}" />
@@ -270,11 +282,16 @@
           <TextBlock Text="{Binding VersionLine}" Foreground="{StaticResource DimTextBrush}" FontSize="12" TextWrapping="Wrap" />
           <StackPanel Orientation="Horizontal" Spacing="14">
             <Button Content="{l:T 'Version History'}" Command="{Binding OpenHistoryCommand}" FontSize="12" Padding="10,3" />
+            <!-- A beta build (to-do 414) never updates: no Auto Update, no Update button. -->
             <CheckBox Content="{l:T 'Auto Update'}" IsChecked="{Binding AutoUpdate}" FontSize="12" MinHeight="24"
+                      IsVisible="{x:Static vm:MainWindowViewModel.UpdatesOn}"
                       ToolTip.Tip="{l:T 'Install a new version by itself whenever the launcher starts'}" />
           </StackPanel>
         </StackPanel>
-        <Button Grid.Column="1" Classes="secondary" Content="{Binding UpdateButtonText}" Command="{Binding OpenUpdatePromptCommand}" />
+        <Button Grid.Column="1" Classes="secondary" Content="{Binding UpdateButtonText}" Command="{Binding OpenUpdatePromptCommand}"
+                IsVisible="{x:Static vm:MainWindowViewModel.UpdatesOn}" />
+        <!-- No QUICK MATCH for 1.0.0 (to-do 240; the user 2026-12-06: "Remove Quick Match. We can re-implement it
+             when we get the server browser working"): it comes back with to-do 367 as one press that joins a public match. -->
         <Button Grid.Column="2" Classes="play" Content="{l:T 'PLAY'}" Command="{Binding PlayCommand}" />
       </Grid>
 
@@ -470,6 +487,18 @@
                             ToolTip.Tip="{l:T 'Runs the first-time setup again at the next start. Ticked and locked until the setup has run once'}" />
                 </Border>
                 <ItemsControl ItemsSource="{Binding TopItems}" IsEnabled="{Binding IsEditable}" />
+                <!-- LAN play (System Link, online play MP-3): settings.ini's system_link and the firewall rule it needs. -->
+                <StackPanel Spacing="4" IsVisible="{Binding HasSystemLink}">
+                  <CheckBox Content="{l:T 'LAN play (System Link)'}" IsChecked="{Binding SystemLinkOn}" IsEnabled="{Binding IsEditable}"
+                            ToolTip.Tip="{l:T 'The multiplayer menu\'s System Link: play with copies of the game on this network'}" />
+                  <StackPanel Spacing="4" Margin="28,0,0,0" IsVisible="{Binding SystemLinkOn}">
+                    <TextBlock Text="{Binding FirewallText}" TextWrapping="Wrap"
+                               IsVisible="{Binding FirewallText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <Button Content="{l:T 'Allow LAN play in Windows\' firewall'}" Command="{Binding AllowFirewallCommand}"
+                            IsVisible="{Binding FirewallNeeded}"
+                            ToolTip.Tip="{l:T 'Windows asks once (Yes needs an administrator); adds a rule for this game\'s UDP ports'}" />
+                  </StackPanel>
+                </StackPanel>
               </StackPanel>
               <!-- F2's tabs (to-do 11). -->
               <TabControl Classes="inner" ItemsSource="{Binding Tabs}" IsEnabled="{Binding IsEditable}">

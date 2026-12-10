@@ -58,4 +58,18 @@ switch ($Action) {
         try { $combo.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse() } catch {}
     }
     "range" { (Find $Name "Slider").GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue([double]$Value) }
+    # -Value <0-100>: the n-th (-Name, default 1) scrollable part's vertical place, in percent (to-do 369: the
+    # Controls tab's key table below the fold)
+    "scroll" {
+        $k = if ($Name) { [int]$Name } else { 1 }
+        $seen = 0
+        foreach ($e in $all) {
+            $sp = $null
+            if ($e.TryGetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern, [ref]$sp) -and $sp.Current.VerticallyScrollable) {
+                $seen++
+                if ($seen -eq $k) { $sp.SetScrollPercent(-1, [double]$Value); return }
+            }
+        }
+        throw "no scrollable part $k (of $seen)"
+    }
 }

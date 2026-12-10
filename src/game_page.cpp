@@ -79,9 +79,46 @@ extern "C" int game_page_open(GamePageFn fn, void *user, const char *name)
     return 1;
 }
 
+static int s_building;                  /* a page's builder is running (overlay thread) */
+static volatile LONG s_typing_at;       /* GetTickCount of the last on-screen keyboard frame */
+
+extern "C" int game_page_open_over(GamePageFn fn, void *user, const char *name)
+{
+    if (!fn || (overlay_game_page_up() && !s_building))
+        return 0;
+    if (s_building) {                   /* to-do 354: from a page, in its place */
+        fprintf(stderr, "[GPAGE] %s gives way to %s\n", s_name, name ? name : "?");
+        s_fn = fn;
+        s_user = user;
+        s_name = name ? name : "?";
+        return 1;
+    }
+    s_fn = fn;
+    s_user = user;
+    s_name = name ? name : "?";
+    overlay_switch_game_page();
+    fprintf(stderr, "[GPAGE] open (over a menu): %s\n", s_name);
+    return 1;
+}
+
+extern "C" int game_page_building(void)
+{
+    return s_building;
+}
+
+extern "C" int game_page_typing(void)
+{
+    return s_fn && overlay_game_page_up() && GetTickCount() - (DWORD)s_typing_at < 250u;
+}
+
 extern "C" int game_page_up(void)
 {
     return overlay_game_page_up();
+}
+
+extern "C" int game_page_is(GamePageFn fn)
+{
+    return fn && s_fn == fn && overlay_game_page_up();
 }
 
 extern "C" void game_page_close(void)
@@ -176,7 +213,33 @@ static struct {
     float kx0, ky0;         /* kx, ky of the whole picture */
     float half;             /* the column's half width in its own units, 0 = the picture's */
     int   col;              /* a column is set this frame */
+    float prompt_y;         /* to-do 355: gp_prompts_y's (0 = the page's bottom) */
+    float prompt_w;         /* to-do 354: gp_prompts_fit's (0 = the column's) */
+    float prompt_k, prompt_gap; /* to-do 354: gp_prompts_size's (0 = as always) */
 } s_f;
+
+/* To-do 355 (the cheat menu's short list in the top right corner): this frame's prompts
+ * at y (page units of the column), 0 = along the page's bottom as always. */
+extern "C" void gp_prompts_y(float y)
+{
+    s_f.prompt_y = y;
+}
+
+/* To-do 354 (the Back + Start list's box, narrower than its column): this frame's prompts
+ * shrink to fit `w` (page units of the column), 0 = as always. */
+extern "C" void gp_prompts_fit(float w)
+{
+    s_f.prompt_w = w;
+}
+
+/* To-do 354 (the Back + Start list's prompts, the user 2026-12-05: "lower the size of and reduce
+ * the gap between the select/back keybind text"): this frame's prompts at `k` of their size, `gap`
+ * (page units of the column at full size; 54 as always) between one prompt and the next. */
+extern "C" void gp_prompts_size(float k, float gap)
+{
+    s_f.prompt_k = k;
+    s_f.prompt_gap = gap;
+}
 
 /* P00 at this picture shape: as the game's at 16:9, wider shapes Hor+ (the
  * same height, more across). */
@@ -217,6 +280,14 @@ extern "C" void gp_page_column(float centre, float width, float scale)
 extern "C" float gp_half_width(void)
 {
     return page_half_width();
+}
+
+/* To-do 355: the rest of this frame's page `dy` page units (of the whole picture) higher. */
+extern "C" void gp_page_lift(float dy)
+{
+    if (!s_f.dl)
+        return;
+    s_f.cy = 0.5f * (float)s_f.h - dy * s_f.ky0;
 }
 
 extern "C" float gp_picture_half_width(void)
@@ -1135,17 +1206,10 @@ static bool no_break_before(uint32_t c)
            || c == '!' || c == '?' || c == ')' || c == ',' || c == '.';
 }
 
-extern "C" float gp_text_wrapped(float x, float y, float width, const char *utf8,
-                                 const GpText *t, float line_gap)
+/* The lines `utf8` wraps to at `width` (gp_text_wrapped's breaks; gp_text_lines counts them). */
+static void wrap_lines(float width, const char *utf8, const GpText *t, std::vector<std::string> *out)
 {
-    int ch[3], win;
-    chain_of(t->font, ch, &win);
-    const KitFont *k0 = font(ch[0]);
-    if (!k0 || !utf8)
-        return 0.0f;
-    const float line = (float)k0->f->line_height * t->size / GP_TEXT_DIV * line_gap;
     std::string rest(utf8);
-    float yy = y;
     while (!rest.empty()) {
         /* the longest head that fits, ending at a break */
         const char *p = rest.c_str(), *q = p;
@@ -1169,15 +1233,41 @@ extern "C" float gp_text_wrapped(float x, float y, float width, const char *utf8
         }
         if (!best)
             best = rest.size();
-        const std::string ln = rest.substr(0, best);
+        out->push_back(rest.substr(0, best));
         size_t skip = best;
         while (skip < rest.size() && (rest[skip] == ' ' || rest[skip] == '\n'))
             skip++;
         rest = rest.substr(skip);
+    }
+}
+
+extern "C" float gp_text_wrapped(float x, float y, float width, const char *utf8,
+                                 const GpText *t, float line_gap)
+{
+    int ch[3], win;
+    chain_of(t->font, ch, &win);
+    const KitFont *k0 = font(ch[0]);
+    if (!k0 || !utf8)
+        return 0.0f;
+    const float line = (float)k0->f->line_height * t->size / GP_TEXT_DIV * line_gap;
+    std::vector<std::string> lines;
+    wrap_lines(width, utf8, t, &lines);
+    float yy = y;
+    for (const std::string &ln : lines) {
         gp_text(x, yy, ln.c_str(), t);
         yy -= line;
     }
     return y - yy;
+}
+
+/* To-do 354: how many lines gp_text_wrapped makes of it at `width` (nothing drawn). */
+extern "C" int gp_text_lines(float width, const char *utf8, const GpText *t)
+{
+    if (!utf8)
+        return 0;
+    std::vector<std::string> lines;
+    wrap_lines(width, utf8, t, &lines);
+    return (int)lines.size();
 }
 
 /* ── The backdrop (the game's picture, drawn by code) ──────────────────── */
@@ -1238,6 +1328,44 @@ extern "C" void gp_backdrop_rect(float half_w, float half_h, float alpha)
     const ImVec2 a = to_px(-half_w, half_h), b = to_px(half_w, -half_h);
     s_f.dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)s_back), a, b, ImVec2(0, 0),
                      ImVec2(1, 1), rgba(1.0f, 1.0f, 1.0f, alpha * s_f.alpha));
+}
+
+/* To-do 355: the picture as a box (game_page.h). Nine pieces: the corners are the picture's
+ * own quarters (from its outer edge, alpha 0 at 0.875 of the half size, to its middle: twice
+ * `fade` across, the inner half dark), the edges its middle line stretched along, the middle
+ * one texel of its dark centre. In the whole picture's units (no column). */
+extern "C" void gp_backdrop_box(float x0, float y0, float x1, float y1, float fade, float alpha)
+{
+    if (!s_f.dl || s_f.kx0 <= 0.0f)
+        return;
+    if (!s_back_state)
+        back_make();
+    if (!s_back)
+        return;
+    if (x1 < x0) { const float t = x0; x0 = x1; x1 = t; }
+    if (y1 < y0) { const float t = y0; y0 = y1; y1 = t; }
+    fade = fminf(fade, fminf(0.5f * (x1 - x0), 0.5f * (y1 - y0)));
+    if (fade <= 0.0f)
+        return;
+    if (alpha * s_f.alpha > s_f.shade)
+        s_f.shade = alpha * s_f.alpha;
+    /* page units across / up -> pixels, and the texture's places (u: 0.875 of the half size
+     * at 0.0625 from the edge; v: the picture is 1.07 narrower top to bottom) */
+    const float px[4] = { x0 - fade, x0 + fade, x1 - fade, x1 + fade };
+    const float py[4] = { y1 + fade, y1 - fade, y0 + fade, y0 - fade };       /* top to bottom */
+    const float us[4] = { 0.0625f, 0.5f, 0.5f, 0.9375f };
+    const float ve = 0.5f - 0.5f * 0.875f / 1.07f;
+    const float vs[4] = { ve, 0.5f, 0.5f, 1.0f - ve };
+    const ImU32 col = rgba(1.0f, 1.0f, 1.0f, alpha * s_f.alpha);
+    for (int j = 0; j < 3; j++)
+        for (int i = 0; i < 3; i++) {
+            const ImVec2 a(0.5f * (float)s_f.w + px[i] * s_f.kx0, 0.5f * (float)s_f.h - py[j] * s_f.ky0);
+            const ImVec2 b(0.5f * (float)s_f.w + px[i + 1] * s_f.kx0, 0.5f * (float)s_f.h - py[j + 1] * s_f.ky0);
+            if (b.x <= a.x || b.y <= a.y)
+                continue;
+            s_f.dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)s_back), a, b, ImVec2(us[i], vs[j]),
+                             ImVec2(us[i + 1], vs[j + 1]), col);
+        }
 }
 
 /* ── Input (as overlay.cpp ask_quit_game) ──────────────────────────────── */
@@ -1679,12 +1807,56 @@ extern "C" int game_page_frame(void *dev, unsigned w, unsigned h)
     s_f.alpha = 1.0f;
     s_f.persp = 1.0f;
     s_f.shade = 0.0f;
+    s_f.prompt_y = 0.0f;
+    s_f.prompt_w = 0.0f;
+    s_f.prompt_k = s_f.prompt_gap = 0.0f;
     s_f.dl = ImGui::GetForegroundDrawList();
     halo_tune();
+    s_building = 1;
     const int keep = fn(s_user, w, h);
+    s_building = 0;
     s_f.dl = NULL;
     conker_GamePageShade(keep ? s_f.shade : 0.0f);
     return keep;
+}
+
+/* To-do 66 (the multiplayer branch's online menus): draw with the kit's widgets over the game while
+ * no page is up (no input taken, no shade): fn runs inside the ImGui frame as a builder would. */
+extern "C" void game_page_passive(void *dev, unsigned w, unsigned h, GamePageFn fn, void *user)
+{
+    if (s_fn || !fn || !dev || !w || !h)
+        return;                         /* a page is up: it owns the kit this frame */
+    if ((ID3D11Device *)dev != s_gpu_dev) {
+        gpu_free();
+        s_gpu_dev = (ID3D11Device *)dev;
+    }
+    s_f.dev = (ID3D11Device *)dev;
+    if (!s_gpu_state)
+        s_gpu_state = gpu_make(s_f.dev) ? 1 : -1;
+    if (s_gpu_state < 0)
+        return;
+    s_f.w = w;
+    s_f.h = h;
+    s_f.cx = 0.5f * (float)w;
+    s_f.cy = 0.5f * (float)h;
+    s_f.ky = 0.5f * (float)h * GP_P11 * GP_UNIT;
+    s_f.kx = 0.5f * (float)w * gp_p00((float)w / (float)h) * GP_UNIT;
+    s_f.tx = (4.0f / 3.0f) * gp_p00((float)w / (float)h) / GP_P11;
+    s_f.clock = (float)fmod(ImGui::GetTime(), 4096.0);
+    s_f.alpha = 1.0f;
+    s_f.persp = 1.0f;
+    s_f.shade = 0.0f;
+    s_f.dl = ImGui::GetForegroundDrawList();
+    fn(user, w, h);
+    s_f.dl = NULL;
+}
+
+/* Inside a builder (or game_page_passive's fn): page units to the picture's pixels. */
+extern "C" void gp_to_px(float x, float y, float *px, float *py)
+{
+    ImVec2 p = to_px(x, y);
+    if (px) *px = p.x;
+    if (py) *py = p.y;
 }
 
 /* To-do 341 (the user 2026-12-03: "Add a timer at the bottom right corner ... Use our game font/black
@@ -1750,6 +1922,58 @@ extern "C" void game_page_hud(void *dev, unsigned w, unsigned h)
      * 2026-12-03: "Lower/center it a little bit more (while still being slightly up/to the left)") */
     gp_text(cx + 8.0f, cy + 0.42f * HUD_TIMER_SIZE - 7.0f, text, &t);
     s_f.dl = NULL;
+}
+
+/* To-do 192 (the Weapon Selector's wheel, src/weapon_wheel.cpp): the kit's widgets outside a page, for a
+ * HUD of another feature. Behind our menus (the background draw list), as the boss rush's timer. */
+extern "C" int gp_hud_begin(void *dev, unsigned w, unsigned h)
+{
+    if (s_fn || !dev || !w || !h)
+        return 0;
+    if ((ID3D11Device *)dev != s_gpu_dev) {
+        gpu_free();
+        s_gpu_dev = (ID3D11Device *)dev;
+    }
+    s_f.dev = (ID3D11Device *)dev;
+    if (!s_gpu_state)
+        s_gpu_state = gpu_make(s_f.dev) ? 1 : -1;
+    if (s_gpu_state < 0)
+        return 0;
+    s_f.w = w;
+    s_f.h = h;
+    s_f.cx = 0.5f * (float)w;
+    s_f.cy = 0.5f * (float)h;
+    s_f.ky = 0.5f * (float)h * GP_P11 * GP_UNIT;
+    s_f.kx = 0.5f * (float)w * gp_p00((float)w / (float)h) * GP_UNIT;
+    s_f.tx = (4.0f / 3.0f) * gp_p00((float)w / (float)h) / GP_P11;
+    s_f.kx0 = s_f.kx;
+    s_f.ky0 = s_f.ky;
+    s_f.half = 0.0f;
+    s_f.col = 0;
+    s_f.clock = (float)fmod(ImGui::GetTime(), 4096.0);
+    s_f.alpha = 1.0f;
+    s_f.persp = 1.0f;
+    s_f.dl = ImGui::GetBackgroundDrawList();
+    if (!s_back_state)
+        back_make();
+    return 1;
+}
+
+extern "C" void gp_hud_end(void)
+{
+    s_f.dl = NULL;
+}
+
+extern "C" void *gp_draw_list(void)
+{
+    return s_f.dl;
+}
+
+/* gp_to_px: the one above game_page_hud (the multiplayer branch's, for game_page_passive too) */
+
+extern "C" float gp_px_per_unit(void)
+{
+    return s_f.ky;
 }
 
 extern "C" void game_page_closed(void)

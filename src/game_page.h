@@ -28,8 +28,20 @@ typedef int (*GamePageFn)(void *user, unsigned w, unsigned h);
 /* Any thread: show `fn` as a game-style page. `name` is for the log. Nonzero
  * when asked; 0 when another menu of ours is up (nothing happens). */
 int  game_page_open(GamePageFn fn, void *user, const char *name);
+/* The same from a menu of ours that gives way to it (the Back + Start list's
+ * Outfits row, to-do 59): overlay thread, inside that menu's frame. Also from
+ * inside a page's builder (to-do 354: the Back + Start list is a page itself):
+ * the next frames show `fn` in its place. */
+int  game_page_open_over(GamePageFn fn, void *user, const char *name);
+/* Overlay thread: a page's builder is running (game_page_open_over switches). */
+int  game_page_building(void);
+/* Any thread: a page drew an on-screen keyboard within the last moment (to-do
+ * 355: a key that types is typing there, not a key of ours). */
+int  game_page_typing(void);
 /* Any thread: a game page is up (or asked for). */
 int  game_page_up(void);
+/* Any thread: that page (its builder) is the one up (or asked for). */
+int  game_page_is(GamePageFn fn);
 /* Any thread: close the page that is up (as if its builder returned 0). */
 void game_page_close(void);
 
@@ -73,11 +85,18 @@ float gp_text_width(const char *utf8, const GpText *t);
 /* Wrapped to `width` (Latin at spaces, Japanese between characters); returns the height. */
 float gp_text_wrapped(float x, float y, float width, const char *utf8, const GpText *t,
                       float line_gap);
+/* To-do 354: the lines gp_text_wrapped makes of it at `width` (nothing drawn). */
+int   gp_text_lines(float width, const char *utf8, const GpText *t);
 /* The game's dark soft-edged backdrop, a square of half size `half` (Options: 720);
  * _rect stretched (a list page: GP_LIST_BACK_W x GP_LIST_BACK_H). The strongest
  * backdrop drawn in a frame is how far the game's own page beneath gives way. */
 void  gp_backdrop(float half, float alpha);
 void  gp_backdrop_rect(float half_w, float half_h, float alpha);
+/* To-do 355 (the cheat menu in the top right corner): the same picture as a box, dark over
+ * x0..x1, y0..y1 (page units of the whole picture, y up) and fading out over `fade` round
+ * it, the corners rounded as the picture's (its edges and corners kept, the middle
+ * stretched). Not moved by gp_page_column. */
+void  gp_backdrop_box(float x0, float y0, float x1, float y1, float fade, float alpha);
 /* To-do 320 (the setup's pages on the left, Berri's dance clear on the right): from
  * here to the end of this frame the page is a column: x = 0 is `centre` (page units
  * of the whole picture), everything drawn is `scale` times its size about there (1 =
@@ -86,6 +105,10 @@ void  gp_backdrop_rect(float half_w, float half_h, float alpha);
  * `width` (page units of the whole picture) instead of the picture's. Mouse hits
  * follow. Called again in a frame it replaces the last; each frame starts without. */
 void  gp_page_column(float centre, float width, float scale);
+/* To-do 355 (the cheat menu on main menu Options, clear of the fire imp): from here to the end of
+ * this frame the page is drawn `dy` page units (of the whole picture) higher; mouse hits follow.
+ * gp_backdrop_box is not moved (its box is the caller's, in the whole picture's units). */
+void  gp_page_lift(float dy);
 /* Half the page's width in its units: the column's (gp_page_column) or the picture's. */
 float gp_half_width(void);
 /* Half the whole picture's width in page units (547 at 4:3, 729 at 16:9, 957 at 21:9). */
@@ -192,6 +215,9 @@ typedef struct {
     int   indent;               /* under a parent row */
     int   id;                   /* the caller's, handed back in events */
     int   inert;                /* TEXT: a line to read, not a stop (a leaderboard's lines) */
+    int   wide;                 /* CHOICE: the value (and its left chevron) takes the room a
+                                   short label leaves (to-do 59: Outfits' one row in its
+                                   narrow column, "Vampire Hunter" and longer translations) */
 } GpRow;
 
 enum { GP_EV_NONE = 0, GP_EV_LEFT, GP_EV_RIGHT, GP_EV_CHOOSE, GP_EV_SET, GP_EV_BACK, GP_EV_TAB };
@@ -206,6 +232,19 @@ typedef struct {
 typedef struct {
     int    cursor;              /* the row with the cursor (an index of this frame's rows) */
     int    tab;                 /* the tab shown */
+    int    max_rows;            /* set after gp_list_open: at most this many rows shown (0 = as
+                                   many as fit; to-do 355's short list in the top right corner) */
+    /* To-do 354 (the Back + Start list's box, the user 2026-12-05: "use the old text size, with
+     * the new menu area/space being taken up" and "center the descriptions"): set before
+     * gp_list_end (gp_list_open clears them), 0 = as always. */
+    float  row_pitch;           /* the rows' spacing, page units of the column (42) */
+    float  desc_h;              /* the room under the title for the description (84; 110 in a
+                                   narrow column) */
+    int    desc_centre;         /* 1: the description's lines centred */
+    float  rows_w;              /* gp_list_end: the widest action row's label, unlit, page units of
+                                   the column (to-do 354: a box drawn to fit next frame) */
+    float  bottom;              /* gp_list_end: the lowest shown row's lower edge this frame
+                                   (page units; for a backdrop drawn to fit next frame) */
     float  scroll;              /* the first row shown (eased towards scroll_to) */
     float  scroll_to;
     double opened_at;
@@ -226,6 +265,18 @@ GpEvent gp_list_end(GpList *l);
  * was used last, else the key names; words translated by the caller. */
 enum { GP_BTN_A, GP_BTN_B, GP_BTN_X, GP_BTN_Y, GP_BTN_TABS, GP_BTN_LEFTRIGHT };
 void  gp_prompts(const int *buttons, const char *const *words, int n);
+/* To-do 377: a key's or button's name in the prompts' small box ("LB", "Ctrl+C"), centred at (x, y)
+ * page units, alpha a; draw 0 only measures. Its width. */
+float gp_keycap(const char *name, float x, float y, float a, int draw);
+/* To-do 355: this frame's prompts (the lists' and the keyboard's too) at y, page units of
+ * the column; 0 = along the page's bottom (each frame starts so). Placed so in a column,
+ * they shrink to fit its width. */
+void  gp_prompts_y(float y);
+/* To-do 354: this frame's prompts shrink to fit `w` (page units of the column), 0 = as always. */
+void  gp_prompts_fit(float w);
+/* To-do 354: this frame's prompts at `k` of their size, `gap` between them (page units of the
+ * column at full size; 54); 0 = as always. */
+void  gp_prompts_size(float k, float gap);
 
 /* ---- An on-screen keyboard (game_page_list.cpp; to-do 342, the boss rush's name) --
  * The page's gold title, the text being typed with its caret, and a grid of keys in
@@ -239,6 +290,10 @@ void  gp_prompts(const int *buttons, const char *const *words, int n);
 #define GP_KEYS_MAX 24
 #define GP_KEYS_N   44                  /* the grid's keys: 40 + Shift, Space, Delete, Done */
 enum { GP_KEYS_NONE = 0, GP_KEYS_DONE, GP_KEYS_BACK };
+/* To-do 355 (the Enter Cheat keyboard): the layouts. NAME is the boss rush's (above); ABC is
+ * letters only: A-Z (typed as capitals) in rows of 9, Delete and Done, the letters gold, the
+ * key with the cursor white (the user's pick over a QWERTY one, 2026-12-05). */
+enum { GP_KEYS_NAME = 0, GP_KEYS_ABC };
 typedef struct {
     char   text[GP_KEYS_MAX + 1];
     char   was[GP_KEYS_MAX + 1];        /* the text at open (Back puts it back) */
@@ -249,9 +304,24 @@ typedef struct {
     float  lit[GP_KEYS_N];
     float  last_mx, last_my;
     int    pad_last;                    /* the prompts show the pad's pictures */
+    int    layout;                      /* GP_KEYS_*: set after gp_keyboard_open (0 = the name's) */
+    char   note[96];                    /* a line above the letters (the caller's: "Wrong code"), "" none */
+    int    note_bad;                    /* 1: the note in red */
 } GpKeyboard;
 void  gp_keyboard_open(GpKeyboard *k, const char *text, int max);   /* any thread */
 int   gp_keyboard(GpKeyboard *k, const char *title);
+
+/* ---- To-do 356: a picture of the game's, plain fills (game_page_list.cpp) ---
+ * gp_cache_picture: a loose texture the carve made (<save>\assets\<rel>, e.g.
+ * "aid\recomp\ctrl\controlS.rba"; never shipped), decoded once and kept, drawn
+ * with (x0, y0) its top left and (x1, y1) its bottom right in page units (y up),
+ * u0..u1 / v0..v1 of it, times the colour; 0 = not there (not carved yet).
+ * gp_fill: a rectangle in page units, alpha a_top at its top to a_bottom at its
+ * bottom (scan lines, a band). Inside a builder. */
+int   gp_cache_picture(const char *rel, float x0, float y0, float x1, float y1, float u0,
+                       float v0, float u1, float v1, float r, float g, float b, float a);
+void  gp_fill(float x0, float y0, float x1, float y1, float r, float g, float b, float a_top,
+              float a_bottom);
 
 /* ---- An options list (game_page_list.cpp): F2's rows (options.h) ----------
  * One per page; the Advanced menu's categories and the setup's lists. Each tab
@@ -265,6 +335,8 @@ typedef struct {
     const char *section;        /* ... only under this heading ("Water"), NULL = all of it */
     const char *keys;           /* or these keys, in this order ("fog|screen_haze|water"); "#Water" =
                                    that F2 heading (of f2_tab when given) as a heading row */
+    const char *skip;           /* rows left out ("mp_tag_scale|mp_full_anim": shown on another
+                                   page; to-do 370), NULL = none */
 } GpOptTab;
 
 typedef struct {
@@ -294,6 +366,23 @@ void  gp_options_open(GpOptions *o);           /* any thread */
 int   gp_options(GpOptions *o, const GpOptSpec *spec);
 void  gp_options_close(GpOptions *o);          /* frees what it keeps (overlay thread) */
 
+/* To-do 66 (multiplayer branch): draw with the kit over the game while no page is up (fn as a
+ * builder: inside the ImGui frame, overlay thread; no input taken); page units to pixels inside it
+ * (gp_to_px, below). */
+void game_page_passive(void *dev, unsigned w, unsigned h, GamePageFn fn, void *user);
+
+/* To-do 192 (the Weapon Selector's wheel): the kit's widgets outside a page, for another
+ * feature's HUD (overlay thread, inside the ImGui frame, while no game page is up):
+ * between gp_hud_begin (0 = can't draw now) and gp_hud_end, gp_text, gp_backdrop_box ...
+ * draw on the background list (behind our menus), the picture's page units as a page's.
+ * The draw list (an ImDrawList *) for the HUD's own shapes, page units to pixels, and the
+ * pixels in a page unit. */
+int   gp_hud_begin(void *dev, unsigned w, unsigned h);
+void  gp_hud_end(void);
+void *gp_draw_list(void);
+void  gp_to_px(float x, float y, float *px, float *py);
+float gp_px_per_unit(void);
+
 /* ---- overlay.cpp only ---------------------------------------------------- */
 /* One frame of the page that is up: dev = the ID3D11Device. 0: close. */
 int  game_page_frame(void *dev, unsigned w, unsigned h);
@@ -308,6 +397,8 @@ int  overlay_open_game_page(void);
 int  overlay_game_page_up(void);
 /* In overlay.cpp: close MENU_GAME if it is up. */
 void overlay_close_game_page(void);
+/* In overlay.cpp: MENU_GAME in place of the menu of ours that is up. */
+void overlay_switch_game_page(void);
 
 #ifdef __cplusplus
 }

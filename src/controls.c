@@ -493,6 +493,11 @@ static const Action s_story[] = {
      * and the window): no button of the game's; recomp_manual.c reads the
      * keys in the walk (controls_interact), and the controller's X there. */
     { { "story_interact", N_("Interact (Pub Crawl)"), "X" }, { 0 } },
+    /* The Weapon Selector cheat's wheel (to-do 192, the user 2026-12-07: "Left D-pad
+     * on controller, Tab on PC"): no button of the game's; weapon_select.c reads the
+     * keys held (controls_weapon_wheel), the controller's D-pad left in the pad filter.
+     * Hidden in F3 until the cheat is unlocked (overlay.cpp row_hidden). */
+    { { "story_weapon_wheel", N_("Weapon wheel (hold)"), N_("D-pad left") }, { 0 } },
     { { "story_pause", N_("Pause"), "Start" }, { XBOX_KBM_START }, 0, 0, PAD(PAUSE) },
     { { "story_back_button", N_("Back button"), "Back" }, { XBOX_KBM_BACK } },
     { { "story_dpad_up", N_("D-pad up"), N_("D-pad up") }, { XBOX_KBM_DPAD_UP } },
@@ -544,25 +549,46 @@ static const Action s_story[] = {
  * weapon key opens the game's weapon wheel, steered with the left stick:
  * the mouse steers it while the key is held; the same for the abilities
  * wheel. */
+/* The labels are the user's names (to-do 356, their list of 2026-12-05 for the
+ * Advanced menu's Multiplayer keyboard tab; F3 says the same). */
 static const Action s_mp[] = {
-    { { "mp_move_forward", N_("Move forward"), N_("Left stick up") }, { LST(UP) } },
-    { { "mp_move_back", N_("Move back"), N_("Left stick down") }, { LST(DOWN) } },
-    { { "mp_move_left", N_("Move left"), N_("Left stick left") }, { LST(LEFT) } },
-    { { "mp_move_right", N_("Move right"), N_("Left stick right") }, { LST(RIGHT) } },
+    { { "mp_move_forward", N_("Move Forward"), N_("Left stick up") }, { LST(UP) } },
+    { { "mp_move_back", N_("Move Backward"), N_("Left stick down") }, { LST(DOWN) } },
+    { { "mp_move_left", N_("Move Left"), N_("Left stick left") }, { LST(LEFT) } },
+    { { "mp_move_right", N_("Move Right"), N_("Left stick right") }, { LST(RIGHT) } },
     { { "mp_walk", N_("Walk (hold)"), N_("Left stick half way") }, { XBOX_KBM_WALK } },
     { { "mp_jump", N_("Jump"), N_("Left stick click") }, { XBOX_KBM_LTHUMB } },
     { { "mp_fire", N_("Fire"), N_("Right trigger") }, { XBOX_KBM_RT } },
     { { "mp_zoom", N_("Zoom"), N_("Right stick click") }, { XBOX_KBM_RTHUMB } },
     { { "mp_reload", N_("Reload"), "A" }, { XBOX_KBM_A } },
-    { { "mp_interact", N_("Interact (terminals)"), "A" }, { XBOX_KBM_A } },
-    { { "mp_weapon_mode", N_("Weapon mode"), N_("Left trigger") }, { XBOX_KBM_LT } },
-    { { "mp_ability", N_("Abilities (tap) / abilities wheel (hold, aim with "
-           "the mouse)"), "X" }, { XBOX_KBM_X, XBOX_KBM_MOUSE_LSTICK } },
-    { { "mp_weapon", N_("Next weapon (tap) / weapon wheel (hold, aim with "
-           "the mouse)"), "Y" }, { XBOX_KBM_Y, XBOX_KBM_MOUSE_LSTICK } },
-    { { "mp_crouch", N_("Crouch / prone"), "B" }, { XBOX_KBM_B } },
+    { { "mp_interact", N_("Interact"), "A" }, { XBOX_KBM_A } },
+    { { "mp_weapon_mode", N_("Weapon Mode"), N_("Left trigger") }, { XBOX_KBM_LT } },
+    /* To-do 356: Abilities and the wheel on keys of their own (both F by
+     * default): the same keys = one key does both, as the game's X (a tap,
+     * held the wheel, the mouse steering it); different keys = the
+     * Abilities key taps X (mp_keys.c) and the wheel key holds it (apply_set,
+     * ability_split). */
+    { { "mp_ability", N_("Abilities"), "X" }, { XBOX_KBM_X, XBOX_KBM_MOUSE_LSTICK } },
+    { { "mp_ability_wheel", N_("Ability Wheel (Hold)"), N_("X held") },
+      { XBOX_KBM_X, XBOX_KBM_MOUSE_LSTICK } },
+    { { "mp_weapon", N_("Cycle Weapon"), "Y" }, { XBOX_KBM_Y, XBOX_KBM_MOUSE_LSTICK } },
+    { { "mp_crouch", N_("Crouch/Prone"), "B" }, { XBOX_KBM_B } },
+    /* To-do 63 (the user's design notes): no button of the game's; mp_keys.c
+     * reads these keys (the wheel through overlay.cpp's window hook) and
+     * presses Y, LT, RT and B by the game's state. In this set the crouch key
+     * is mp_keys.c's too (Long Ranger hold-to-prone; apply_set). */
+    { { "mp_weapon1", N_("Main weapon"), "Y" }, { 0 } },
+    { { "mp_weapon2", N_("Upgrade Weapon"), "Y" }, { 0 } },
+    { { "mp_weapon3", N_("Grenades"), "Y" }, { 0 } },
+    { { "mp_weapon4", N_("Utility"), "Y" }, { 0 } },
+    { { "mp_weapon5", N_("Open Hand"), "Y" }, { 0 } },
+    /* no Weapon 6 key: no class has a sixth (the user 2026-12-06: "We should only be using 1-5 now") */
+    { { "mp_grenade", N_("Throw Grenade"), "Y + RT" }, { 0 } },
+    { { "mp_weapon_next", N_("Next Weapon"), "Y" }, { 0 } },
+    { { "mp_weapon_prev", N_("Previous Weapon"), N_("Y held (weapon wheel)") }, { 0 } },
+    { { "mp_prone", N_("Prone"), N_("B held (Long Ranger)") }, { 0 } },
     { { "mp_vote", N_("Vote"), "Black" }, { XBOX_KBM_BLACK } },
-    { { "mp_radio", N_("Radio mode"), "White" }, { XBOX_KBM_WHITE } },
+    { { "mp_radio", N_("Radio Mode"), "White" }, { XBOX_KBM_WHITE } },
     { { "mp_pause", N_("Pause / options"), "Start" }, { XBOX_KBM_START } },
     { { "mp_back_button", N_("Back button"), "Back" }, { XBOX_KBM_BACK } },
     { { "mp_dpad_up", N_("D-pad up"), N_("D-pad up") }, { XBOX_KBM_DPAD_UP } },
@@ -629,9 +655,11 @@ static const Action s_menu_game[] = {
     { { "", "", "Y" }, { XBOX_KBM_Y } },
     { { "", "", "" }, { 0 } },
 };
+/* The Y button's first key is B (to-do 422, the user 2026-12-10: the lobby's "Y Mission Brief": "Its current keyboard
+ * bind is Y, I want to change it to B before release"); O stays the second. */
 static const int s_menu_keys[] = {
     'W', 'S', 'A', 'D', VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT,
-    'E', VK_SPACE, VK_RETURN, 'Q', VK_ESCAPE, VK_BACK, 'Y', 'O', VK_TAB,
+    'E', VK_SPACE, VK_RETURN, 'Q', VK_ESCAPE, VK_BACK, 'B', 'O', VK_TAB,
 };
 
 /* The single player pause screen (A quits, B resumes, Y options). Its
@@ -700,6 +728,12 @@ static const Action s_photo[] = {
     { { "bullet_key", N_("Bullet time (cheat)"), N_("LS + RS click") } },
     /* To-do 60: shown once the cheat is unlocked; the pad has Back + Y. */
     { { "bat_key", N_("Vampire Rat (cheat)"), "Back + Y" } },
+    /* To-do 59 (the user 2026-12-04: the Outfits menu "via a button in the start+back
+     * menu or by pressing O"): the pad reaches it through Back + Start. */
+    { { "outfit_key", N_("Outfits"), "none" } },
+    /* To-do 354 (the user 2026-12-05: "Can we also make it so this menu can be openeed
+     * with M on the keyboard?"): the Back + Start list; the pad's is the chord. */
+    { { "menu_key", N_("Menu"), "Back + Start" } },
     /* To-do 168: --debug only; a [MARK] line and a shot (the console's mark). */
     { { "mark_key", N_("Mark (log line + shot)"), "none" } },
     { { "photo_forward", N_("Fly forward"), N_("Left stick up"), PHOTO_IN } },
@@ -761,9 +795,16 @@ static const Action *set_table(int set, int *n)
     return s_story;
 }
 
+/* The keys' scheme (story_scheme) and, apart from it, the controller's
+ * (story_pad_scheme; to-do 369). The rows (set_rows) are the keys'. */
 static int modern_set(void)
 {
     return !strcmp(settings_get("story_scheme"), "modern");
+}
+
+static int pad_modern_set(void)
+{
+    return !strcmp(settings_get("story_pad_scheme"), "modern");
 }
 
 /* A set's rows as the menu and the profile see them: single player's
@@ -812,14 +853,15 @@ const char *controls_button(int set, int i)
     const ControlAction *a = controls_action(set, i);
     int pa = controls_pad_action(set, i);
     if (pa >= 0)
-        return pad_binds_button_label(pad_binds_get(pa, modern_set()));
+        return pad_binds_button_label(pad_binds_get(pa, pad_modern_set()));
     if (set == CONTROLS_PHOTO) {
         int fn = i == PHOTO_TOGGLE || i == PHOTO_LEAVE ? CHORD_PHOTO
                : i == PHOTO_NOCLIP ? CHORD_NOCLIP
                : i == PHOTO_BULLET ? CHORD_BULLET
                : i == PHOTO_BAT ? CHORD_BAT
                : i == PHOTO_RESUME ? CHORD_PHOTO_PAUSE
-               : i == PHOTO_FREECAM_SWAP ? CHORD_FREECAM_SWAP : -1;
+               : i == PHOTO_FREECAM_SWAP ? CHORD_FREECAM_SWAP
+               : i == PHOTO_LIST ? CHORD_MENU : -1;
         if (fn >= 0)
             return chords_fn_chord_label(fn);
     }
@@ -931,12 +973,22 @@ static int zoom_hold_set(void)
     return !strcmp(settings_get("mp_zoom_mode"), "hold");
 }
 
+/* To-do 356: Abilities and Ability Wheel (Hold) on different keys (the wheel's
+ * none = the Abilities key does both, as before the split). */
+static int ability_split(void)
+{
+    ControlKeys a = keys_of("mp_ability"), w = keys_of("mp_ability_wheel");
+    return w != 0 && w != a;
+}
+
 /* Single player's scheme as last applied, and Modern's three keys, for the
  * game thread (controls_modern); the same for multiplayer's zoom held. */
 static volatile LONG s_modern;
+static volatile LONG s_pad_modern;      /* the controller's (story_pad_scheme; to-do 369) */
 static volatile LONG64 s_modern_keys[3];
 static volatile LONG s_zoom_hold;
 static volatile LONG64 s_zoom_key;
+static volatile LONG64 s_mp_keys[CONTROLS_MPK_COUNT];   /* to-do 63 (mp_keys.c) */
 static volatile LONG64 s_bat_aim_key[2];   /* toggle, hold */
 static volatile LONG s_sling_toggle;
 static volatile LONG64 s_cam_zoom_keys[2];
@@ -946,6 +998,20 @@ static volatile LONG64 s_interact_keys;
 ControlKeys controls_interact(void)
 {
     return (ControlKeys)s_interact_keys;
+}
+
+/* The Weapon Selector's wheel keys (story_weapon_wheel, to-do 192); any thread. */
+static volatile LONG64 s_wheel_keys;
+ControlKeys controls_weapon_wheel(void)
+{
+    return (ControlKeys)s_wheel_keys;
+}
+
+/* Single player's Crouch keys (story_crouch; W-16's Open Hand punch); any thread. */
+static volatile LONG64 s_crouch_keys;
+ControlKeys controls_crouch(void)
+{
+    return (ControlKeys)s_crouch_keys;
 }
 
 /* Unlocked Camera's zoom keys, while single player's on-foot keys are on,
@@ -980,6 +1046,11 @@ int controls_zoom_hold(ControlKeys *zoom)
     return (int)s_zoom_hold;
 }
 
+ControlKeys controls_mp_keys(int which)
+{
+    return which >= 0 && which < CONTROLS_MPK_COUNT ? (ControlKeys)s_mp_keys[which] : 0;
+}
+
 int controls_modern(ControlKeys *context, ControlKeys *aim, ControlKeys *attack)
 {
     if (context)
@@ -989,6 +1060,11 @@ int controls_modern(ControlKeys *context, ControlKeys *aim, ControlKeys *attack)
     if (attack)
         *attack = (ControlKeys)s_modern_keys[2];
     return (int)s_modern;
+}
+
+int controls_pad_modern(void)
+{
+    return (int)s_pad_modern;
 }
 
 /* Swimming: the swimming actions press their buttons only where they work
@@ -1078,6 +1154,17 @@ static void apply_set(int set)
         if (set == CONTROLS_MP && zoom_hold_set()
             && !strcmp(a->a.key, "mp_zoom"))
             continue;
+        /* To-do 63: on foot the crouch key's B follows the key, except the
+         * Long Ranger's hold-to-prone presses (mp_keys.c drives it). The
+         * Mule's gunner seat keeps it. */
+        if (set == CONTROLS_MP && !strcmp(a->a.key, "mp_crouch"))
+            continue;
+        /* To-do 356: one key for both (the wheel's row out), or the
+         * Abilities key's tap made by mp_keys.c (its row out here). */
+        if (!strcmp(a->a.key, "mp_ability_wheel") && !ability_split())
+            continue;
+        if (set == CONTROLS_MP && !strcmp(a->a.key, "mp_ability") && ability_split())
+            continue;
         if (modern && !strcmp(a->a.key, "story_aim")) {
             if (suit) {
                 b[k].input = (unsigned short)input;
@@ -1154,14 +1241,27 @@ static void apply_set(int set)
         InterlockedExchange64(&s_cam_zoom_keys[0], keys_of("story_cam_zoom_in"));
         InterlockedExchange64(&s_cam_zoom_keys[1], keys_of("story_cam_zoom_out"));
         InterlockedExchange64(&s_interact_keys, keys_of("story_interact"));
+        InterlockedExchange64(&s_wheel_keys, keys_of("story_weapon_wheel"));
+        InterlockedExchange64(&s_crouch_keys, keys_of("story_crouch"));
         InterlockedExchange(&s_sling_toggle,
                             !strcmp(settings_get("story_slingshot_aim"),
                                     "toggle"));
         InterlockedExchange(&s_modern, modern);
+        InterlockedExchange(&s_pad_modern, pad_modern_set());
     }
     if (set == CONTROLS_MP) {
+        static const char *const mpk[CONTROLS_MPK_COUNT] = {
+            "mp_weapon1", "mp_weapon2", "mp_weapon3", "mp_weapon4", "mp_weapon5",
+            "mp_grenade", "mp_weapon_next", "mp_weapon_prev", "mp_prone",
+            "mp_crouch", "mp_ability"
+        };
         InterlockedExchange64(&s_zoom_key, keys_of("mp_zoom"));
         InterlockedExchange(&s_zoom_hold, zoom_hold_set());
+        for (j = 0; j < CONTROLS_MPK_COUNT; j++)
+            InterlockedExchange64(&s_mp_keys[j], keys_of(mpk[j]));
+        /* the Abilities key's tap: mp_keys.c's only while the wheel has its own key */
+        if (!ability_split())
+            InterlockedExchange64(&s_mp_keys[CONTROLS_MPK_ABILITY], 0);
     }
     if (p >= 0) {
         snprintf(key, sizeof(key), "%s_mouse_x", prefix[p]);
@@ -1260,6 +1360,7 @@ int controls_port_source(int port)
 
 /* As last applied: read every frame by mouse look (game thread). */
 static volatile LONG s_kb_port;
+static volatile LONG s_kbm_on;      /* settings' keyboard_mouse, as last applied */
 
 int controls_keyboard_port(void)
 {
@@ -1406,8 +1507,35 @@ void controls_apply(void)
     list_combos(CONTROLS_MP);
     list_combos(CONTROLS_PHOTO);
     xbox_KbmSetEnabled(strcmp(settings_get("keyboard_mouse"), "0") != 0);
+    InterlockedExchange(&s_kbm_on, strcmp(settings_get("keyboard_mouse"), "0") != 0);
     if (s_mode < 0)
         controls_set_mode(CONTROLS_STORY);
+}
+
+/* Local player p plays on the keyboard and mouse now (the multiplayer device rule: Quick Options' Aim Sensitivity,
+ * the aim assist's profile value; to-dos 376 / 378): keyboard and mouse on, p on the keyboard's port, and the keys or
+ * the mouse used after the first port's controller (overlay_pad_last: that controller, the menus' prompts' rule).
+ * Any thread. */
+extern int overlay_pad_last(void);
+
+int controls_player_kbm(int player)
+{
+    return s_kbm_on && player == (int)s_kb_port && !overlay_pad_last();
+}
+
+/* The menus' first key for a controller button ("A", "B", "X", "Y"), as the menus name it: E, Q, Tab, B (to-do 422:
+ * the multiplayer menus' prompts show it with the keyboard and mouse used last). NULL when none. */
+const char *controls_menu_button_key(const char *button)
+{
+    int i, n = controls_count(CONTROLS_MENU);
+    for (i = 0; button && i < n; i++) {
+        const ControlAction *a = controls_action(CONTROLS_MENU, i);
+        if (a && a->button && !strcmp(a->button, button)) {
+            const ControlKeys k = controls_keys(CONTROLS_MENU, i);
+            return controls_keys_count(k) ? controls_bind_label(controls_keys_get(k, 0)) : NULL;
+        }
+    }
+    return NULL;
 }
 
 /* A skip key held as a cutscene starts (Mouse 1 shooting, E for the

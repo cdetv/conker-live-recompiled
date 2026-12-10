@@ -84,7 +84,10 @@ int settings_first_start_preset(char *why, size_t n);
 
 /* --debug on the command line: debug-only choices are shown. */
 void settings_set_debug(int on);
+/* To-do 405: 0 in a System Link / online game whose host's Debug does not let this copy (net_rules.c). */
 int settings_debug(void);
+/* --debug as started, whatever the game (the host's Debug row in X Configure). */
+int settings_debug_launch(void);
 /* 1: settings_debug() says 0 on the calling thread until 0 again (F2's rows
  * for the game-style pages leave the --debug ones out). */
 void settings_hide_debug(int on);

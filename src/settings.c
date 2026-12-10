@@ -45,6 +45,7 @@
 #include "controls.h"
 #include "chords.h"
 #include "ui_text.h"     /* N_(): the preset names (to-do 229) */
+#include "net_rules.h"   /* to-do 405: --debug in an online game */
 
 typedef enum { OPT_BOOL, OPT_CHOICE, OPT_RES, OPT_PATH, OPT_RECT, OPT_NUM,
                OPT_KEY, OPT_WIN } OptKind;
@@ -160,6 +161,16 @@ static const Option s_options[] = {
       N_("How many ambient particles popin_particles adds beyond the game's\n"
       "own box round the camera, 0 to 100 percent (default 15; fewer the\n"
       "further away; 0 = only the game's own)."), 0.0f, 100.0f },
+    /* To-do 65 (multiplayer): far players posed every frame. */
+    { "display", "mp_full_anim", OPT_BOOL, "1", "1", "RECOMP_MP_FULL_ANIM", NULL,
+      N_("Multiplayer: players far away move as smoothly as near ones (the\n"
+      "Xbox posed far players only every 2nd to 8th frame). 1 = on (default),\n"
+      "0 = as on the Xbox. Wins over Low character & foliage detail.") },
+    /* To-do 314 (multiplayer; the user 2026-12-06: on by default, beside Distant players). */
+    { "display", "mp_detail", OPT_BOOL, "1", "1", "RECOMP_MP_DETAIL", NULL,
+      N_("Multiplayer: players near you are drawn with the finer, furred models\n"
+      "of the class select. 1 = on (default), 0 = the match models. Turned on\n"
+      "during a match, it starts with the next match.") },
     { "display", "fps_counter", OPT_CHOICE, "0", "0", NULL, "0 1 2 3",
       "Frame rate in the top left corner: 0 = off (default), 1 = frames\n"
       "per second, 2 = also how long a frame takes (average and longest),\n"
@@ -238,6 +249,21 @@ static const Option s_options[] = {
       NULL,
       "The game's loading screen while a level loads: 1 = on (default),\n"
       "0 = off (black, then the level fades in). From the next load." },
+    /* To-do 242 (recomp_manual.c "Kill list and name tag size"). */
+    { "display", "mp_killfeed_scale", OPT_CHOICE, "100", "100",
+      "RECOMP_MP_KILLFEED_SCALE", "0 50 75 100 125 150",
+      N_("Multiplayer kill list size in percent: 0 = off, 50 to 150 (100 = the\n"
+      "game's size, the default).") },
+    { "display", "mp_tag_scale", OPT_CHOICE, "100", "100", "RECOMP_MP_TAG_SCALE",
+      "0 50 75 100 125 150",
+      N_("Size of the names and icons over other players in multiplayer, in\n"
+      "percent: 0 = off (the energy bars stay), 50 to 150 (100 = the game's\n"
+      "size, the default).") },
+    /* To-do 406 (the user 2026-12-08: "toggleable by players, on by default"). */
+    { "display", "mp_name_filter", OPT_BOOL, "1", "1", "RECOMP_NAME_FILTER", NULL,
+      N_("Multiplayer: other players' names with a slur or hateful words in\n"
+      "them show those letters as * (the lobby, scoreboards, kill list and\n"
+      "name tags; swearing is left alone). 1 = on (default), 0 = off.") },
     /* To-do 118 (2026-11-07; off by default until 0.3.4, user 2026-11-18:
      * on by default, no longer "experimental"; to-do 265). A file from
      * before 0.3.4 has it switched on once (settings_load). */
@@ -723,6 +749,15 @@ static const Option s_options[] = {
       "Extras, No Slingshot Crosshair: 1 = the slingshot's view has no\n"
       "crosshair, as on the N64 (single player; other weapons keep theirs);\n"
       "0 = off (default; as the game). Applies at once." },
+    /* The Weapon Selector's wheel (to-do 192, W-15; the user 2026-12-08: "Keep the
+     * crosshair in and add the option to select between the two in extras, with the
+     * glow being the default"); weapon_wheel.cpp. Shown in Extras once the cheat is
+     * unlocked. */
+    { "extras", "wheel_highlight", OPT_CHOICE, "glow", "glow", "RECOMP_WHEEL_HIGHLIGHT",
+      "glow crosshair",
+      "Extras, Weapon Selector cheat: how its wheel marks the weapon pointed at:\n"
+      "glow (default; a soft light round it) or crosshair (the multiplayer weapon\n"
+      "wheel's green sight). Applies at once." },
     /* Free Swing (to-do 42, under "Unload Reloaded"; user 2026-11-23:
      * Reload's controller button and Attack's key; swing.c). */
     { "extras", "free_swing", OPT_BOOL, "0", "0", "RECOMP_FREE_SWING", NULL,
@@ -1017,6 +1052,9 @@ static const Option s_options[] = {
     { "controls_story", "story_interact", OPT_KEY, "e", "e", NULL, NULL,
       "Pub Crawl (F2 Extras): opens a page at its spot (the fireplace, the window).\n"
       "On the controller X." },
+    { "controls_story", "story_weapon_wheel", OPT_KEY, "tab", "tab", NULL, NULL,
+      "Weapon Selector cheat: the weapon wheel while held (the mouse points). On the\n"
+      "controller D-pad left." },
     { "controls_story", "story_pause", OPT_KEY, "esc", "esc", NULL, NULL, NULL },
     { "controls_story", "story_back_button", OPT_KEY, "none", "none", NULL, NULL, NULL },
     { "controls_story", "story_dpad_up", OPT_KEY, "up", "up", NULL, NULL, NULL },
@@ -1045,6 +1083,15 @@ static const Option s_options[] = {
     { "controls_story", "story_bat_aim", OPT_KEY, "mouse2", "mouse2", NULL, NULL, NULL },
     { "controls_story", "story_bat_aim_alt", OPT_KEY, "none", "none", NULL, NULL, NULL },
 #define PADB_CHOICES "none a b x y lb rb lt rt ls rs start"
+    /* The controller's scheme apart from the keys' (to-do 369, the user
+     * 2026-12-05): story_scheme stays the keyboard's. A file without this
+     * line takes story_scheme's value (settings_load). */
+    { "controller_story", "story_pad_scheme", OPT_CHOICE, "classic", "classic", NULL,
+      "classic modern",
+      "Single player: slot 1's controller's scheme, apart from the keys'\n"
+      "(story_scheme). classic = the game's own controls; modern = hold Aim\n"
+      "to take the weapon out, Attack fires only while aiming, the context\n"
+      "button is the context action only." },
     /* Controller binds (to-do 39; the user's defaults 2026-11-17): pad_binds.c. */
     { "controller_story", "pad_classic_jump", OPT_CHOICE, "a", "a", NULL, PADB_CHOICES,
       "Single player on slot 1's controller (F3 > Controls: the Controller\n"
@@ -1128,9 +1175,34 @@ static const Option s_options[] = {
     { "controls_multiplayer", "mp_reload", OPT_KEY, "r", "r", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_interact", OPT_KEY, "e", "e", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_weapon_mode", OPT_KEY, "x", "x", NULL, NULL, NULL },
-    { "controls_multiplayer", "mp_ability", OPT_KEY, "f", "f", NULL, NULL, NULL },
+    { "controls_multiplayer", "mp_ability", OPT_KEY, "f", "f", NULL, NULL,
+      "mp_ability / mp_ability_wheel (to-do 356): the same key (default F) taps\n"
+      "for the abilities and held opens their wheel, as the controller's X;\n"
+      "different keys: mp_ability only taps, mp_ability_wheel only opens the\n"
+      "wheel (the mouse steers it); mp_ability_wheel none = mp_ability does both." },
+    { "controls_multiplayer", "mp_ability_wheel", OPT_KEY, "f", "f", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_weapon", OPT_KEY, "q", "q", NULL, NULL, NULL },
-    { "controls_multiplayer", "mp_crouch", OPT_KEY, "ctrl", "ctrl", NULL, NULL, NULL },
+    { "controls_multiplayer", "mp_crouch", OPT_KEY, "ctrl", "ctrl", NULL, NULL,
+      "mp_crouch: a tap crouches as the game's B; the Long Ranger with the\n"
+      "Widowmaker: held, prone (kneel when already prone)." },
+    /* To-do 63 (the user's design notes, src/mp_keys.c). */
+    { "controls_multiplayer", "mp_weapon1", OPT_KEY, "1", "1", NULL, NULL,
+      "mp_weapon1-5: the class's weapon for that key (the Sky Jockey has\n"
+      "no 3; the Sneeker's 4 swaps between the Hacking Device and the\n"
+      "Snoopa); its key again = its weapon mode (as the left\n"
+      "trigger). mp_grenade: a tap throws the class's grenade and goes back,\n"
+      "held it picks the kind the tap throws. mp_weapon_next / _prev: the next or the\n"
+      "previous weapon (default the mouse wheel). mp_prone: the Long Ranger\n"
+      "with the Widowmaker lies down (kneels when already lying)." },
+    { "controls_multiplayer", "mp_weapon2", OPT_KEY, "2", "2", NULL, NULL, NULL },
+    { "controls_multiplayer", "mp_weapon3", OPT_KEY, "3", "3", NULL, NULL, NULL },
+    { "controls_multiplayer", "mp_weapon4", OPT_KEY, "4", "4", NULL, NULL, NULL },
+    { "controls_multiplayer", "mp_weapon5", OPT_KEY, "5", "5", NULL, NULL, NULL },
+    { "controls_multiplayer", "mp_grenade", OPT_KEY, "g", "g", NULL, NULL, NULL },
+    { "controls_multiplayer", "mp_weapon_next", OPT_KEY, "wheeldown", "wheeldown", NULL, NULL,
+      NULL },
+    { "controls_multiplayer", "mp_weapon_prev", OPT_KEY, "wheelup", "wheelup", NULL, NULL, NULL },
+    { "controls_multiplayer", "mp_prone", OPT_KEY, "c", "c", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_vote", OPT_KEY, "v", "v", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_radio", OPT_KEY, "t", "t", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_pause", OPT_KEY, "esc", "esc", NULL, NULL, NULL },
@@ -1145,10 +1217,11 @@ static const Option s_options[] = {
     { "controls_multiplayer", "mp_look_right", OPT_KEY, "none", "none", NULL, NULL, NULL },
     { "controls_photo", "photo_toggle", OPT_KEY, "f4", "f4", NULL, NULL,
       "Photo mode (F3 > Photo mode) and F3 > Shortcuts (report_key,\n"
-      "cheats_key, bullet_key, bat_key, noclip_key, mark_key): photo_toggle,\n"
-      "pause_key, report_key and cheats_key work everywhere (pause_key\n"
-      "freezes the game, report_key opens Report Bug, cheats_key opens the\n"
-      "Debug menu with --debug); the rest of Photo mode's only in photo\n"
+      "cheats_key, bullet_key, bat_key, outfit_key, menu_key, noclip_key,\n"
+      "mark_key): photo_toggle, pause_key, report_key, cheats_key and menu_key\n"
+      "work everywhere (pause_key freezes the game, report_key opens Report\n"
+      "Bug, cheats_key opens the Debug menu with --debug, menu_key the Back +\n"
+      "Start list); the rest of Photo mode's only in photo\n"
       "mode. Key names as for single player; the controller's photo\n"
       "buttons are fixed, its chords in [chords] above." },
     { "controls_photo", "pause_key", OPT_KEY, "p", "p", NULL, NULL, NULL },
@@ -1158,6 +1231,10 @@ static const Option s_options[] = {
     /* T since 0.8.1 (to-do 60, the user 2026-12-01): B became Bat mode's. */
     { "controls_photo", "bullet_key", OPT_KEY, "t", "t", NULL, NULL, NULL },
     { "controls_photo", "bat_key", OPT_KEY, "b", "b", NULL, NULL, NULL },
+    /* The Outfits menu (to-do 59, the user 2026-12-04: "by pressing O"). */
+    { "controls_photo", "outfit_key", OPT_KEY, "o", "o", NULL, NULL, NULL },
+    /* The Back + Start list (to-do 354, the user 2026-12-05: "opened with M on the keyboard"). */
+    { "controls_photo", "menu_key", OPT_KEY, "m", "m", NULL, NULL, NULL },
     { "controls_photo", "mark_key", OPT_KEY, "f7", "f7", NULL, NULL, NULL },
     { "controls_photo", "photo_forward", OPT_KEY, "w", "w", NULL, NULL, NULL },
     { "controls_photo", "photo_back", OPT_KEY, "s", "s", NULL, NULL, NULL },
@@ -1183,6 +1260,38 @@ static const Option s_options[] = {
     { "controls_photo", "photo_cutscene_blur", OPT_KEY, "b", "b", NULL, NULL,
       NULL },
     { "controls_photo", "freecam_swap", OPT_KEY, "g", "g", NULL, NULL, NULL },
+    /* Online play's MP-2 / MP-3 (to-do 66; src/net_xnet.c); on by default
+     * since 1.0.0 (the user 2026-12-10: "online should be on by default"; off
+     * from 2026-11-22 while it was built). Its unset value stays "0": an
+     * explicit system_link = 0 sets no variable and net_system_link() reads
+     * that as off; the default "1" sets RECOMP_SYSTEM_LINK=1. */
+    { "network", "system_link", OPT_BOOL, "1", "0", "RECOMP_SYSTEM_LINK", NULL,
+      "Online play and System Link: the multiplayer menu's Online item (Join /\n"
+      "Host), over the internet and with copies of the game on this network,\n"
+      "over the UDP port below. Windows asks once to let the game through its\n"
+      "firewall. 1 = on (default), 0 = off." },
+    { "network", "system_link_port", OPT_NUM, "3074", "3074", "RECOMP_NET_PORT",
+      NULL, "UDP port System Link uses (the next free of 8 when taken).\n"
+      "--net-port on the command line wins.", 1024.0f, 65535.0f },
+    /* Online play MP-5 (to-do 66): hosting for the internet. */
+    { "network", "system_link_upnp", OPT_BOOL, "1", "1", "RECOMP_NET_UPNP", NULL,
+      "Let players from the internet join a game you host: asks the router to\n"
+      "open the UDP port (UPnP, else NAT-PMP) while you host, and closes it\n"
+      "after. 1 = on (default; the user 2026-12-02: Online > Host opens it by\n"
+      "itself), 0 = off: this network and join-by-address only." },
+    { "network", "system_link_stun", OPT_BOOL, "1", "1", "RECOMP_NET_STUN", NULL,
+      "When the router answers neither: ask a STUN server (Cloudflare) once\n"
+      "which address the internet sees, for the room code and the CGNAT\n"
+      "warning. 1 = on (default), 0 = never." },
+    { "network", "system_link_key", OPT_NUM, "0", "0", "RECOMP_NET_KEY", NULL,
+      "The room's key (from a room code; the launcher writes it). Players\n"
+      "with another key are refused. 0 = none.", 0.0f, 8191.0f },
+    /* Online play MP-4 (to-do 66): join a host on another network. */
+    { "network", "system_link_join", OPT_PATH, "", "", "RECOMP_NET_JOIN", NULL,
+      "A host to join by address: <address>[:port] (a name or an IPv4\n"
+      "address; port 3074 when left out). System Link's search also asks\n"
+      "there, so a game on another network shows in the list. Empty = only\n"
+      "this network. --join on the command line wins." },
     { "paths", "game_dir", OPT_PATH, "", "", NULL, NULL,
       "Folder holding default.xbe (the extracted disc); it is only read.\n"
       "Empty = the default: a \"game\" folder next to the .exe (the launcher\n"
@@ -1206,6 +1315,11 @@ static const Option s_options[] = {
     { "game", "cheat_cash_3", OPT_NUM, "-1", "-1", NULL, NULL, NULL,
       -1.0f, 2000000000.0f },
     { "game", "cheats_window", OPT_RECT, "", "", NULL, NULL, NULL },
+    /* The Weapon Selector's pick (to-do 192, docs/weapon-selector.md): kept through
+     * loads and restarts; game = the level's own weapon. Not an F2 row (the wheel). */
+    { "game", "cheat_weapon", OPT_CHOICE, "game", "game", NULL, "game pan bat slingshot flaming knives toilet shotgun smg crossbow bazooka pee open",
+      "Weapon Selector cheat: the weapon picked on its wheel (game = each level's own;\n"
+      "RECOMP_WEAPON_PICK=<word> wins)." },
     /* The first-time setup (to-do 320; docs/menus-1.0.0.md, report c section 4):
      * new = never run (what a new file gets, from the game or the launcher),
      * again = run it at the next start (the launcher's Set Up Wizard box; a file
@@ -1225,6 +1339,34 @@ static const Option s_options[] = {
       "medium (it doesn't), hard (no chocolate) or oneshot (no chocolate, one hit ends the run)." },
     { "game", "boss_rush_name", OPT_PATH, "", "", NULL, NULL,
       "Boss rush: the name the leaderboard puts with a run's time." },
+    /* The Outfits menu's pick (to-do 59, docs/outfits.md; the user 2026-12-04: one for
+     * every save, Story the default). Not an F2 row; the unlocks are outfits.txt. */
+    { "game", "outfit", OPT_CHOICE, "story", "story", NULL, "story default hunter soldier theone custom suit",
+      "Outfits menu (O, or Back + Start): story (default: the outfit each chapter gives\n"
+      "him), default, hunter, soldier or theone (looks only, every save); custom = the\n"
+      "parts below differ; suit = the Vault suit (he is the suit, as in the Heist's last fight)." },
+    /* Step 5, mix and match (docs/outfits.md decisions 21-24): each part's outfit, read only
+     * while the outfit line above says custom (any other outfit line sets all three, so an
+     * older settings.ini keeps its pick). */
+    { "game", "outfit_head", OPT_CHOICE, "story", "story", NULL, "story default hunter soldier theone",
+      "Outfits menu > Head: the outfit his head (and neck) comes from (story = the chapter's)." },
+    { "game", "outfit_body", OPT_CHOICE, "story", "story", NULL, "story default hunter soldier theone",
+      "Outfits menu > Body: the outfit his top half, hands and any long coat come from." },
+    { "game", "outfit_legs", OPT_CHOICE, "story", "story", NULL, "story default hunter soldier theone",
+      "Outfits menu > Legs: the outfit his legs and feet come from." },
+    /* The Outfits menu's Accessories page (to-do 59 step 4, docs/outfits.md decisions 13-19):
+     * one hat, the cigar (the Soldier's own cigar its own choice), the gas mask, the sunglasses.
+     * Not F2 rows; their unlocks are in outfits.txt too. */
+    { "game", "outfit_hat", OPT_CHOICE, "none", "none", NULL, "none minershelmet wolfhat armyhelmet crown",
+      "Outfits menu > Accessories: the hat he wears (none by default; looks only)." },
+    { "game", "outfit_cigar", OPT_BOOL, "0", "0", NULL, NULL,
+      "Outfits menu > Accessories: 1 = the cigar on every outfit but the Soldier." },
+    { "game", "outfit_soldier_cigar", OPT_BOOL, "1", "1", NULL, NULL,
+      "Outfits menu > Accessories: 1 (default) = the Soldier's own cigar (on again when he is picked)." },
+    { "game", "outfit_gasmask", OPT_BOOL, "0", "0", NULL, NULL,
+      "Outfits menu > Accessories: 1 = the gas mask (not with the cigar or the sunglasses)." },
+    { "game", "outfit_sunglasses", OPT_BOOL, "0", "0", NULL, NULL,
+      "Outfits menu > Accessories: 1 = The One's sunglasses." },
 };
 #define NUM_OPTIONS (sizeof(s_options) / sizeof(s_options[0]))
 
@@ -1344,9 +1486,16 @@ void settings_hide_debug(int on)
     s_hide_debug = on;
 }
 
+/* To-do 405: in a System Link / online game --debug reads as off unless the host's Debug lets this copy
+ * (net_rules.c). settings_debug_launch: --debug as started, whatever the game (the host's Debug row). */
 int settings_debug(void)
 {
-    return s_debug && !s_hide_debug;
+    return s_debug && !s_hide_debug && net_rules_debug_ok();
+}
+
+int settings_debug_launch(void)
+{
+    return s_debug;
 }
 
 int settings_preview(void)
@@ -1615,11 +1764,20 @@ static void apply_env(size_t i)
     const char *v = s_value[i];
     char res[32];
 
+    /* A host's address or room key never goes into the log (MP-5 rule:
+     * Report Bug's zip holds the logs). */
+    int hide = o->env && (!strcmp(o->env, "RECOMP_NET_JOIN") || !strcmp(o->env, "RECOMP_NET_KEY"));
+
     if (!o->env || !_stricmp(v, o->unset))
         return;   /* main.c reads it, or the runtime's own default */
     if (s_env_set[i]) {
         fprintf(stderr, "[SETTINGS] %s = %s ignored: %s is already set (%s)\n",
-                o->key, v, o->env, getenv(o->env));
+                o->key, hide ? "(set)" : v, o->env, hide ? "(set)" : getenv(o->env));
+        return;
+    }
+    if (hide) {
+        _putenv_s(o->env, v);
+        fprintf(stderr, "[SETTINGS] %s = (set) (%s)\n", o->key, o->env);
         return;
     }
     if (o->kind == OPT_RES && !_strnicmp(v, "auto", 4)) {
@@ -2282,6 +2440,18 @@ void settings_load(const char *save_dir)
                 fprintf(stderr, "[SETTINGS] %s: written before 0.8.1, Bullet time's key "
                         "B moved to T (B is Vampire Rat's now; F3 > Shortcuts sets both)\n",
                         s_path);
+            }
+        }
+        /* The controller's own scheme (to-do 369, new on the multiplayer
+         * branch): a file without story_pad_scheme had one scheme for both,
+         * so the controller keeps the keys' (nobody's controller changes).
+         * Saved once anything writes the file. */
+        {
+            int op = find("story_pad_scheme"), ok = find("story_scheme");
+            if (op >= 0 && ok >= 0 && !seen[op]) {
+                strcpy_s(s_value[op], MAX_PATH, s_value[ok]);
+                fprintf(stderr, "[SETTINGS] %s: no story_pad_scheme line: the controller "
+                        "keeps the keys' scheme (%s)\n", s_path, s_value[ok]);
             }
         }
         /* The first-time setup (to-do 320, F1: a returning player sees it once

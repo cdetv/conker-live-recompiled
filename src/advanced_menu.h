@@ -24,6 +24,16 @@ int advanced_menu_ok(void);
  * ours is up. */
 int advanced_menu_open(const char *from);
 
+/* To-dos 375 / 376: the multiplayer Options set (the user 2026-12-05 night): "Options" with Display,
+ * Graphics, Sound, Controls (Multiplayer and Controller Options only) and Multiplayer, without the
+ * rows the user left out (Hide HUD, Pause Screen, the speech bubbles, the speedrun timer, Cutscenes in
+ * 4:3, Cutscene blur; Claude's, accepted: Time cutscenes, Poo Tint, Cutscene volume, Silence sound
+ * while paused). Any thread, as advanced_menu_open. */
+int advanced_menu_open_mp(const char *from);
+/* To-do 375: one category of that set alone (0 Display, 1 Graphics, 2 Sound, 3 Controls, 4 Multiplayer, as
+ * mp_options_menu.h's MPO_CAT_*); its Back closes the menu. */
+int advanced_menu_open_mp_cat(int cat, const char *from);
+
 /* "Advanced" in the game's language (XGetLanguage: 1 English, 2 Japanese,
  * 3 German, 4 French, 5 Spanish, 6 Italian) as UTF-16 for the game's own row
  * and prompt: at most max units written, no terminator; returns the count.

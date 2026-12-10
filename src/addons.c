@@ -29,6 +29,8 @@
 
 #include "recomp_types.h"
 #include "addons.h"
+#include "cheats.h"
+#include "weapon_select.h"
 
 #define LEVEL         0x007FA1F8u
 #define TASK_LIST     0x00801904u   /* first task; next at +0x34 */
@@ -65,6 +67,15 @@ int addons_weapon(void)
 {
     if (g_weapon < 0)
         g_weapon = weapon_from(getenv("RECOMP_WEAPON"));
+    /* The Weapon Selector wins (W-3, user 2026-12-07: "Can you make sure the cheat takes
+     * priority if active?"): with the bat or the frying pan picked, Frying Pan (every bat is
+     * the pan: the bat's model renamed) or Bat would show the other one, so the setting acts
+     * as Both, the game's own, while the cheat is on with either picked. */
+    if (g_weapon != ADDON_WEAPON_BOTH && (cheats_active() & CHEAT_BIT(CHEAT_WEAPON))) {
+        const int w = weapon_select_get();
+        if (w == WSEL_PAN || w == WSEL_BAT)
+            return ADDON_WEAPON_BOTH;
+    }
     return g_weapon;
 }
 

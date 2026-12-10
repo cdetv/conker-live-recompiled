@@ -9,6 +9,11 @@ extra choices in the settings menu.
 > somewhere safe. Found a bug? Say in the report that debug mode was on (the F10 report
 > notes it too).
 
+> **Online games:** in a System Link or online game debug mode counts as off (no Debug menu,
+> console, debug settings or cheats by debug mode alone) unless the host allows it. A host
+> running debug mode has a **Debug** row in X Configure: None (the default), Host (only the
+> host's own game) or All (every player's).
+
 ## Turning it on
 
 - **Launcher:** the **Debug** tab, tick **Debug Mode**. It stays ticked until you untick it;
@@ -110,7 +115,19 @@ these.
 | `noclip [on\|off]` | Fly through walls and floors (left stick, A up, B or RT down; keyboard W, Space, Ctrl). Nothing can kill Conker; turning it off in the air lands him safely. Stays on across warps. |
 | `freecam [on\|off]` | Photo mode's fly camera while the world keeps running. G (Back + X) swaps between the camera and Conker; Back + X also turns it on from gameplay. |
 | `freecam at <x> <y> <z> <yaw> <pitch>` | Puts the freecam there, looking that way (degrees; yaw 0 = along +z, 90 = along +x). `freecam at` alone says where it is. |
-| `pos` | Says where Conker is (x y z) and in which level. |
+| `mpstart <map 0-7> [bots] [minutes] [alone] [shc] [class=<k>]` | A bot match on that map with no menus, from the multiplayer menus or a match (0 Beach Dead, 1 Fortress Deux, 2 Castle von Tedistein, 3 A Bridge Too Narrow, 4 Three Towers, 5 Doon, 6 T.M.S. Spamono, 7 The Ditch). `alone` puts every bot on the other side; `shc` puts you on the SHC side instead of the Tediz. `class=<k>` at the end: your class is the k-th (0-7) of your side's classes instead of the first (Tediz on Beach Dead: 0 Demolisher, 1 Long Ranger, 2 Sky Jockey, 3 Grunt, 4 Thermophile, 5 Sneeker). |
+| `roomcode` | While you host a System Link game for the internet (`system_link_upnp = 1`): your room code to the clipboard, for friends to join with. |
+| `replycode` | After joining by a room code with no answer from the host: your reply code to the clipboard (as the Join page's Copy), for the host to paste. |
+| `reply <code>` | While you host: takes a friend's reply code, as pasting it in the lobby does (Ctrl+V or Paste Reply), so their join gets through your router. |
+| `follow` | In a multiplayer match: whether the follow cam is on for each local player (after a death: waiting for A, or out of lives), whom it follows, who killed the player and how far the camera is turned and tilted. |
+| `mpdetail [all\|<n>\|off\|auto]` | Detailed multiplayer characters (F2 Graphics) for this run: `all` everyone, a number one character (see `chars`), `off` nobody, `auto` as F2 says. The finer models load with a match only when it's on as the match starts. Alone, it says what is loaded and drawn. Also: `mpdetail headshot <n>` takes a character's head off the game's way (to see the look after a headshot), `mpdetail head 1` shows the original model after a headshot instead, `mpdetail helmet 0` the Tediz Thermophile's original model. |
+| `netforge leave\|rules\|table\|bots\|drop all\|nothost\|<peer>` | For testing online play's safety: your game sends one of the host's orders (leave the game, the host's rules, the player list, the bots, block a player for the session) the way a modified game would. The other players' games take it only from their host and ignore it from anyone else, as they should. |
+| `netrules [unlocks on\|off] [debug none\|host\|all]` | When you host an online game: your game's Allow MP Unlocks and Debug, as in X Configure, and which rules are in force in the game you are in. |
+| `namefilter <text>` | Shows how the name filter would show a player called that: slurs and hateful words as `*`, swearing left alone. |
+| `netclaim stats\|team\|death\|steal\|event\|hit\|flood\|end\|assign\|level ...` | For testing online play's safety: your game sends scores, kills, hits, objective events, the match's end or the host's map pick that no real game could send, the way a modified game would. The other players' games ignore them, and the host puts your game out of its session after a few. |
+| `aimassist [on\|off\|auto]` | The multiplayer aim assist: `on` / `off` for every player, `auto` back to each player's own setting (and the host's Allow Aim Assist online). Alone, says what each local player has now and why. `aimassist keys on` / `aimassist pad off` (and so on): player 1's profile setting for keyboard and mouse / the controller, saved in the profile. |
+| `type <text>` | Types into the online Join's keypad (or the game's on-screen keyboard for a profile name) as if typed on your keyboard; `type enter` joins (keypad) or presses Create, `type esc` Cancel. |
+| `pos` | Says where Conker is (x y z) and in which level (on a multiplayer map: the player's class and team, e.g. `Player-Grunt[S]`). |
 | `tp <x> <y> <z>` | Puts Conker at those coordinates. A drop from there does no damage. |
 | `tp <number>` | Puts Conker beside a character (numbers from `chars`). |
 | `tp cam` | Puts Conker where the freecam is. |
@@ -131,11 +148,11 @@ the first-time setup or while a level loads. No value after `on|off` switches a 
 | `set lives <0-100>` | His lives. |
 | `set cash <0-1000000>` | His money. |
 | `set oxygen <0-72>` | His air, in seconds. |
-| `kill` | Conker dies on the spot: a life is lost and the checkpoint reloads. |
+| `kill` | Conker dies on the spot: a life is lost and the checkpoint reloads. In a multiplayer match player 1 dies instead: the respawn countdown, then the follow cam. |
 | `editSave list` | Lists the chapter words for Edit Save: `hung`, `windy`, `bat`, `barn`, `slop`, `uga`, `spooky`, `war`, `heist`. |
 | `editSave <1\|2\|3> <word><number>` | Moves Game 1, 2 or 3 to that part (`editSave 1 slop2` = Sloprano part 2). A backup is made first. |
 
-`set` and `kill` work in story levels only.
+`set` works in story levels only; `kill` in story levels and multiplayer matches.
 
 ### Cheats
 
@@ -163,11 +180,18 @@ only, except Multiplayer unlocks.
 | `mouse` | Conker the Mouse | Conker at half his size, his voice higher; turns Conker the Bear off. |
 | `bear` | Conker the Bear | Conker at twice his size, his voice lower; turns Conker the Mouse off. |
 | `batmode` | Vampire Rat | Then B (or its controller chord, Back + Y by default) turns Conker into the bat from Count Batula and back, in any level; the bat flies with Count Batula's controls. Turning back in mid-air drops Conker from there. Conker again for cutscenes, and at once (in mid-air too) when it goes off. |
+| `weaponwheel` | Weapon Selector | Then D-pad left or Tab held shows a wheel of the story's weapons: point with the right stick or the mouse, let go and Conker takes it out, in any level. `weapon <name>` picks one from the console (`weapon` alone says what is picked); `weapon model <name>` tunes a slot's spinning model. Not while the Vault suit is his outfit. |
 
 ### The game and the picture
 
 | Command | What it does |
 |---|---|
+| `outfit [everyday\|hunter\|soldier\|theone\|suit\|off]` | Conker drawn in that outfit (looks only): his own clothes (`default` works too), Spooky's Vampire Hunter, It's War's soldier, Heist's The One; `off` = the one the game gives him. Any outfit in any level (from the prepared game assets). `suit` puts him in the Vault suit as in the Heist's last fight (B punches, no context pads). Not saved (the Outfits menu's pick is). |
+| `outfit head\|body\|legs <outfit>`, `outfit mix <head> <body> <legs>` | Conker's head, body and legs from different outfits (as the Outfits menu's Head / Body / Legs; the body takes a long coat); `story` = the chapter's for that part. Not saved. |
+| `outfit hide <word>...\|none`, `outfit parts` | For the curious: leaves out the parts of his model whose name holds a word (`_PART_HEAD`, `_PART_LOWER` ...), until `outfit hide none`; `outfit parts` lists the parts of the models drawn on him. |
+| `outfit unlock <outfit>\|all`, `outfit lock <outfit>\|all`, `outfit menu` | The Outfits menu's unlocks, shared by every save (one he wears in the story, or a save already past, unlocks again by itself); also an accessory's name (`gasmask`, `minershelmet`, `wolfhat`, `armyhelmet`, `cigar`, `sunglasses`, `crown`); `all` = outfits and accessories; `menu` opens the Outfits menu (O, or Back + Start's Outfits). |
+| `outfit hat <hat>\|none`, `outfit acc [<accessory> on\|off]` | The Accessories page's choices, saved as the page's: the hat (`minershelmet`, `wolfhat`, `armyhelmet`, `crown`), the `cigar` (the Soldier's own while he wears that outfit), `gasmask`, `sunglasses` (`off`, `1` = The One's head, `2` = the sunglasses over his eyes). `outfit acc` alone says what is chosen and drawn. |
+| `outfit glasses <x> <y> <z> [size [rx ry rz [px py pz]]]` | Tries another place for the Sunglasses accessory for this run: along his head (x sideways, y up, z forward; built in `0 -12 3`), a size, turns in degrees and the point they turn about. |
 | `timescale [0-300]` | The game's speed in percent (100 = normal), in the menus too. No value swaps with the last speed. `0` freezes the game (P resumes at 100). Sound stays at normal speed. |
 | `wireframe [models\|all\|off]` | `models`: characters, what they hold and placed objects as lines; `all`: the whole scene as lines on black. |
 | `hud [stretched\|4:3]`, `hud area <0-100>`, `hud bubbles stretched\|4:3`, `hud pause stretched\|4:3` | The shapes on a wide picture for this run (not saved; F2 Display's HUD Shape, HUD Placement, Bubble Shape and Pause Screen keep yours): the HUD stretched or each piece in its 4:3 shape as the original (`4:3` = Correct in F2), the side pieces from the 4:3 area in the middle (0) to the screen edges (100); speech bubbles stretched or 4:3; the pause screen's frame stretched or the whole screen in 4:3. Changes a paused picture too. The `hud mp...` commands are tests (see `help hud`). |
@@ -185,6 +209,8 @@ only, except Multiplayer unlocks.
 | `debugpage [<number>\|next\|prev\|off]` | Rare's debug pages over the picture; no value lists them. |
 | `metrics [0\|1\|2\|3]` | The F1 counter: off, fps, fps with frame times and memory, or also what limits the frame rate. |
 | `gamepage demo` / `gamepage close` | A test page drawn in the game's menu style (for testing; work in progress); B / Esc closes it. |
+| `cheatmenu` / `cheatmenu close` | Opens or closes the cheat menu. |
+| `padmenu` | Opens the Back + Start list of menus. |
 | `saves list` / `saves play <n>` / `saves new` / `saves delete <n>` | Story saves: lists them, plays one, starts a New Game, or deletes one (a copy goes to `backups\` first). On the main menu only. |
 | `bossrush start [<1-8>]` / `bossrush stop` / `bossrush` | The boss rush: the eight bosses back to back with Conker's health carried over, from boss 1 (or the one you name); nothing is saved, and a death ends it. `stop` goes back to the main menu; no word says where it stands. |
 | `setup` / `setup again` | The first-time setup: `setup` opens its page now; `setup again` runs it at the next start (as the launcher's Set Up Wizard box). `setup apply updated\|original` sets a preset's settings, `setup state` says where it stands. |
@@ -211,6 +237,10 @@ only, except Multiplayer unlocks.
 | `wait <seconds>` | In a script: waits that long (0.5 works). |
 | `waitload [most seconds]` | In a script: waits until a level has loaded (a load starting within 10 s, then finished; at most 120 s unless you say). |
 | `pad <press> ...` | Presses buttons on the game's controller: `a`, `a:100` (held 100 ms), `lup:2000` (left stick up for 2 s), `lt+rt:500` (together), `&rt:300` (on top of one still held), `p2-start` (controller 2). Buttons: up down left right start back lthumb rthumb a b x y black white lt rt; sticks lleft lright lup ldown rleft rright rup rdown. |
+| `key <name> [ms \| down \| up]` | A key as if typed, also when the game window is not in front: `key g` (150 ms), `key ctrl 1300`, `key w down` ... `key w up`. Key names as in settings.ini. The game's keys only, not the window's own (F1, F2, ...); needs "Use keyboard and mouse". |
+| `key <key>[:ms] ...` | Presses keys of the keyboard and mouse as if held, all at once: `mouse1` (150 ms), `ctrl:1500` (held 1.5 s), `mouse2:2500`. Key names as in settings.ini (`mouse1`, `ctrl`, `space`, `q`, `f5` ...). |
+| `wheel <notches>` | Mouse wheel notches as if turned (+ up, - down): the multiplayer Next / Previous weapon, the Unlocked Camera's zoom and any key bound to the wheel. |
+| `menulist <row> [a]` | The multiplayer list on screen (the menus, the pause menu, the respawn points after a death) moves to that row (counted from 0), and with `a` presses A on it, as the mouse would. |
 | `shot [name]` | Saves the picture as you see it, without the console or any menu, as `shots\<name>.png` in your save folder (no name: the date and time). |
 | `mark [note]` | Writes a numbered `[MARK]` line in the log with where you are, and saves a screenshot. The **F7** key does the same: press it the moment something looks wrong, then send the log and the picture. |
 | `waitscene [most seconds]` | In a script: waits until the cutscene playing has ended (with none playing, one starting within 10 s; at most 600 s unless you say). |

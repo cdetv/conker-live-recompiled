@@ -18,11 +18,11 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "FileDescription",  "Conker: Live & Recompiled"
-            VALUE "FileVersion",      "@PROJECT_VERSION@"
+            VALUE "FileVersion",      "@CONKER_VERSION@"
             VALUE "InternalName",     "conker"
             VALUE "OriginalFilename", "conker.exe"
             VALUE "ProductName",      "Conker: Live & Recompiled"
-            VALUE "ProductVersion",   "@PROJECT_VERSION@"
+            VALUE "ProductVersion",   "@CONKER_VERSION@"
         END
     END
     BLOCK "VarFileInfo"

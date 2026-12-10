@@ -57,9 +57,13 @@ const char *conker_TuneWhere(int i);
 /* A wave bank a cheat sound needs (to-do 199): want = 1 keeps it loaded (adds
  * it if the level hasn't it), 0 lets ours go. Returns 1 when its cues play now.
  * Game thread, every frame. SOUND_BANK_SFX_LOOPED: Pub Crawl's pee stream (to-do 305).
- * SOUND_BANK_CUT_SPOOKY: Bat mode's code sound, a part of conkthebat (to-do 60). */
+ * SOUND_BANK_CUT_SPOOKY: Bat mode's code sound, a part of conkthebat (to-do 60).
+ * SOUND_BANK_LV_SPOOKY: the Weapon Selector's shotgun's shot outside Spooky (W-18).
+ * SOUND_BANK_CUT_HUNGOVER: the Weapon Selector's code sound, a part of hung_new03 (to-do 192).
+ * SOUND_BANK_LV_SLOPRANO: the Weapon Selector's toilet paper's throw outside Sloprano. */
 enum { SOUND_BANK_X, SOUND_BANK_ITSWAR, SOUND_BANK_SFX, SOUND_BANK_SFX_LOOPED,
-       SOUND_BANK_CUT_SPOOKY, SOUND_BANK_N };
+       SOUND_BANK_CUT_SPOOKY, SOUND_BANK_LV_SPOOKY, SOUND_BANK_CUT_HUNGOVER, SOUND_BANK_LV_SLOPRANO,
+       SOUND_BANK_N };
 int conker_SoundBank(int which, int want);
 
 void debug_tools_frame(void);   /* game thread, end of a frame */

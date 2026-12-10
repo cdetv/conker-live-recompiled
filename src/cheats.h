@@ -39,6 +39,7 @@ enum {
     CHEAT_MOUSE,            /* to-do 212: Conker the Mouse */
     CHEAT_BEAR,             /* to-do 212: Conker the Bear */
     CHEAT_BAT,              /* to-do 60: Bat mode anywhere */
+    CHEAT_WEAPON,           /* to-do 192: the Weapon Selector (weapon_select.c) */
     CHEAT_COUNT
 };
 

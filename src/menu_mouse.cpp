@@ -1604,8 +1604,31 @@ static float cyl_row_px(void)
 #define CYA_GAME_L 45.0f
 #define CYA_GAME_R 203.0f
 #define CYA_OUT 22.0f           /* texture px outwards from the game's icon */
+/* A row with its own "<" ">" letters (to-do 373): each arrow box on its letter, at the row's two ends (a
+ * letter's middle about a quarter of the line's height in from its end). */
+#define CYT_IN 0.25f            /* of the line's height: the letter's middle from the row's end */
+#define CYT_OUT 0.6f            /* the box reaches this far outside the row's end */
+#define CYT_REACH 0.75f         /* and this far inside (past the letter, short of the value) */
+static bool cyl_text_arrows(const MenuCylRow &w, ArrowBox *a)
+{
+    float h = w.y1 - w.y0, v = cyl_tv((w.y0 + w.y1) * 0.5f), v0 = cyl_tv(w.y0), v1 = cyl_tv(w.y1);
+    if (!w.ok || h <= 0.0f)
+        return false;
+    for (int k = 0; k < 2; k++) {
+        float x = k ? w.x1 - h * CYT_IN : w.x0 + h * CYT_IN;
+        ImVec2 c = cyl_px(cyl_tu(x), v), t = cyl_px(cyl_tu(x), v0), b = cyl_px(cyl_tu(x), v1);
+        float hh = fabsf(b.y - t.y);
+        if (hh < 12.0f)
+            hh = 12.0f;
+        a[k] = ArrowBox{ c.x, c.y, hh };
+    }
+    return true;
+}
+
 static bool cyl_arrows(int r, ArrowBox *a)
 {
+    if (r >= 0 && r < s_cy.n && s_cy.row[r].tarrows)
+        return cyl_text_arrows(s_cy.row[r], a);
     if (r < 0 || r >= s_cy.n || !s_cy.row[r].picker || !s_cy.row[r].vok)
         return false;
     const MenuCylRow &w = s_cy.row[r];
@@ -1629,6 +1652,17 @@ static int cyl_arrow_at(int r, float x, float y)
     if (!cyl_arrows(r, a))
         return 0;
     const MenuCylRow &w = s_cy.row[r];
+    if (w.tarrows) {                    /* the row's own letters: a box round each */
+        float h = w.y1 - w.y0, v = cyl_tv((w.y0 + w.y1) * 0.5f);
+        for (int k = 0; k < 2; k++) {
+            float tx0 = k ? w.x1 - h * CYT_REACH : w.x0 - h * CYT_OUT;
+            float tx1 = k ? w.x1 + h * CYT_OUT : w.x0 + h * CYT_REACH;
+            ImVec2 p0 = cyl_px(cyl_tu(tx0), v), p1 = cyl_px(cyl_tu(tx1), v);
+            if (x >= fminf(p0.x, p1.x) && x <= fmaxf(p0.x, p1.x) && fabsf(y - a[k].cy) <= a[k].hh * 0.75f)
+                return k + 1;
+        }
+        return 0;
+    }
     float v = cyl_tv((w.vy0 + w.vy1) * 0.5f);
     for (int k = 0; k < 2; k++) {
         float hw = a[k].hh * ARROW_W * 0.6f + s_h * 0.012f, hh = a[k].hh * 0.75f;
@@ -1649,7 +1683,9 @@ static int cyl_arrow_at(int r, float x, float y)
  * drag left / right anywhere (not begun on a prompt or an arrow) steps one
  * class per CLS_STEP of the width, left = the next class (as a carousel
  * turns); a click on the model is A (picks it). The pad's own presses
- * (taps), so the game's sound and model swap are its own. */
+ * (taps), so the game's sound and model swap are its own. Two players on one
+ * screen (to-do 249): the same for the keyboard's player (its port's pad
+ * gets the taps), the arrows and the box at its model (cls_share). */
 #define CLS_ARROW_H 0.095f      /* of the height */
 #define CLS_STEP 0.125f         /* of the width dragged: one class */
 #define CLS_OUT 0.35f           /* an arrow's width outside the glass's edge */
@@ -1668,27 +1704,48 @@ static bool cls_mode(void)
     return s_cy_ok && s_cy.cls >= 0;
 }
 
+/* Two players on one screen (to-do 249): both models stand in the one glass,
+ * player 1's at the back on the left (its top part), player 2's in front on
+ * the right (its lower part; seen 2026-12-06, `_work\mp6\sp249`). The arrows
+ * and the model's box follow the keyboard's player (s_cy.cls_player), the
+ * glass's share each model takes: across u0..u1, down v0..v1 (0 = the top). */
+static void cls_share(float *u0, float *u1, float *v0, float *v1)
+{
+    if (s_cy.cls_player == 0) {
+        *u0 = 0.0f; *u1 = 0.58f; *v0 = -0.15f; *v1 = 0.6f;
+    } else if (s_cy.cls_player == 1) {
+        *u0 = 0.42f; *u1 = 1.0f; *v0 = 0.38f; *v1 = 1.1f;
+    } else {
+        *u0 = 0.0f; *u1 = 1.0f; *v0 = -0.18f; *v1 = 1.1f;
+    }
+}
+
 static void cls_arrows(ArrowBox *a)
 {
     float hh = s_h * CLS_ARROW_H, w = hh * ARROW_W;
+    /* half way up the glass; in split screen at the keyboard's player's model */
+    float v = s_cy.cls_player == 0 ? 0.28f : s_cy.cls_player == 1 ? 0.72f : 0.5f;
     for (int k = 0; k < 2; k++) {
-        ImVec2 c = cyl_px(k ? 1.0f : 0.0f, 0.5f);
+        ImVec2 c = cyl_px(k ? 1.0f : 0.0f, v);
         a[k] = ArrowBox{ c.x + (k ? 1.0f : -1.0f) * w * CLS_OUT, c.y, hh };
     }
 }
 
-/* The model's box, px: the glass from edge to edge, from 0.18 of its height
- * above its top (the model's head stands higher; the band above starts
- * there) to a tenth below. */
+/* The model's box, px: one player: the glass from edge to edge, from 0.18 of
+ * its height above its top (the model's head stands higher; the band above
+ * starts there) to a tenth below; split screen: the keyboard's player's
+ * share (cls_share). */
 static void cls_model(float *x0, float *y0, float *x1, float *y1)
 {
-    ImVec2 l = cyl_px(0.0f, 0.5f), r = cyl_px(1.0f, 0.5f);
+    float u0, u1, v0, v1;
+    cls_share(&u0, &u1, &v0, &v1);
+    ImVec2 l = cyl_px(u0, 0.5f), r = cyl_px(u1, 0.5f);
     ImVec2 t = cyl_px(0.5f, 0.0f), b = cyl_px(0.5f, 1.0f);
     float h = b.y - t.y;
     *x0 = fminf(l.x, r.x);
     *x1 = fmaxf(l.x, r.x);
-    *y0 = t.y - h * 0.18f;
-    *y1 = b.y + h * 0.1f;
+    *y0 = t.y + h * v0;
+    *y1 = t.y + h * v1;
 }
 
 /* 1 ◄, 2 ►, 3 the model under (x, y), else 0. */
@@ -1915,14 +1972,27 @@ static void cyl_frame(float dt, ULONGLONG idle)
     /* The picker's ◄ ►: on the picker row under the pointer, else the
      * selected one (kept while pressed). */
     if (!s_cya_press) {
-        int r = s_cy_over >= 0 && s_cy.row[s_cy_over].picker ? s_cy_over
-              : s_cy.sel >= 0 && s_cy.sel < s_cy.n && s_cy.row[s_cy.sel].picker ? s_cy.sel : -1;
+        int r = s_cy_over >= 0 && (s_cy.row[s_cy_over].picker || s_cy.row[s_cy_over].tarrows) ? s_cy_over
+              : s_cy.sel >= 0 && s_cy.sel < s_cy.n && (s_cy.row[s_cy.sel].picker || s_cy.row[s_cy.sel].tarrows)
+              ? s_cy.sel : -1;
         if (r != s_cya_row && !(s_cya_row >= 0 && s_cya_over))
             s_cya_row = r;
     }
     s_cya_over = s_shown && s_cy.still ? cyl_arrow_at(s_cya_row, s_px, s_py) : 0;
     if (s_cya_over)
         s_cy_over = -1;                 /* the arrow, not the row */
+    if (s_cya_row >= 0 && s_cya_row < s_cy.n && s_cy.row[s_cya_row].tarrows && s_cy.still) {
+        /* Where a row's own "<" ">" are (they move with the value's width): for the test kit
+         * (scheme_arrows.ps1) and the log; once they moved more than the room's sway. */
+        static float s_tal = -100.0f, s_tar = -100.0f;
+        ArrowBox a[2];
+        if (cyl_arrows(s_cya_row, a) && (fabsf(a[0].cx - s_tal) > 8.0f || fabsf(a[1].cx - s_tar) > 8.0f)) {
+            s_tal = a[0].cx;
+            s_tar = a[1].cx;
+            fprintf(stderr, "[MOUSE] list: row %d's own < > at %.0f,%.0f and %.0f,%.0f (%.0f x %.0f)\n", s_cya_row,
+                    a[0].cx, a[0].cy, a[1].cx, a[1].cy, s_w, s_h);
+        }
+    }
     if (s_cya_press && s_cya_rep_at && s_now >= s_cya_rep_at) {
         conker_MenuCylGo(s_cya_row, s_cya_press == 1 ? MENU_CYL_LEFT : MENU_CYL_RIGHT);
         s_cya_pulse[s_cya_press - 1] = 1.0f;
@@ -2307,6 +2377,17 @@ int menu_mouse_pad_last(void)
     return s_pad_last != 0;
 }
 
+/* To-do 377 (online_overlay.cpp: the lobby's Copy / Paste Reply light up under the pointer): 1 while
+ * the menus' pointer shows, with where it is (back-buffer px; overlay thread, as the executor). */
+int menu_mouse_pointer(float *x, float *y)
+{
+    if (!s_on || !s_shown || s_px < 0.0f)
+        return 0;
+    *x = s_px;
+    *y = s_py;
+    return 1;
+}
+
 void menu_mouse_pad_used(void)
 {
     InterlockedExchange(&s_pad_last, 1);
@@ -2581,6 +2662,21 @@ static void draw_chevron(ImDrawList *dl, const ArrowBox &b, int dir, float fade,
                                                   top, bot);
 }
 
+/* A warm glow over one of the game's own letters (a row's "<" ">", to-do 373): lit 0..1 under the pointer, a
+ * click's pulse brightens it a moment. Soft rings, densest in the middle, so the letter under it reads warm white. */
+static void draw_letter_glow(ImDrawList *dl, const ArrowBox &b, float lit, float pulse)
+{
+    const float l = lit + 0.5f * pulse * lit;
+    if (l < 0.01f)
+        return;
+    const ImVec2 c(b.cx, b.cy);
+    for (int ring = 0; ring < 11; ring++) {        /* small steps: a soft edge, about 0.6 at the middle */
+        const float rad = b.hh * (0.12f + 0.055f * (float)ring);
+        const float a = l * (ring < 3 ? 0.075f : 0.05f);
+        dl->AddCircleFilled(c, rad, IM_COL32(255, 240, 200, (int)(a * 255.0f)), 28);
+    }
+}
+
 static void draw_arrow(ImDrawList *dl, int r)
 {
     draw_chevron(dl, arrow_box(r), r ? 1 : -1, s_fade, s_lit[r], s_pulse[r]);
@@ -2718,6 +2814,20 @@ void menu_mouse_draw(unsigned w, unsigned h)
             for (int k = 8; k >= 0; k--)
                 q[m++] = cyl_px(cyl_tu(r.x0 + (r.x1 - r.x0) * k / 8.0f), cyl_tv(r.y1));
             dl->AddPolyline(q, m, col, ImDrawFlags_Closed, 2.0f);
+            if (r.tarrows) {            /* its own "<" ">": the click boxes (to-do 373) */
+                ArrowBox a[2];
+                float h = r.y1 - r.y0, v = cyl_tv((r.y0 + r.y1) * 0.5f);
+                if (cyl_text_arrows(r, a))
+                    for (int k = 0; k < 2; k++) {
+                        ImVec2 p0 = cyl_px(cyl_tu(k ? r.x1 - h * CYT_REACH : r.x0 - h * CYT_OUT), v);
+                        ImVec2 p1 = cyl_px(cyl_tu(k ? r.x1 + h * CYT_OUT : r.x0 + h * CYT_REACH), v);
+                        dl->AddRect(ImVec2(fminf(p0.x, p1.x), a[k].cy - a[k].hh * 0.75f),
+                                    ImVec2(fmaxf(p0.x, p1.x), a[k].cy + a[k].hh * 0.75f),
+                                    s_cya_row == i && s_cya_over == k + 1 ? IM_COL32(255, 255, 255, 255)
+                                                                         : IM_COL32(255, 120, 255, 255),
+                                    0.0f, 0, 2.0f);
+                    }
+            }
         }
         if (s_cy.n > 0) {
             ImVec2 b0 = cyl_px(0.0f, s_cy.bracket), b1 = cyl_px(1.0f, s_cy.bracket);
@@ -2774,11 +2884,19 @@ void menu_mouse_draw(unsigned w, unsigned h)
                 draw_chevron(dl, a[k], dir[k], s_pa_fade * s_pa_vis[k], s_pa_lit[k],
                              s_pa_pulse[k]);
     }
-    if (s_cya_fade > 0.0f && s_cy_ok) {
-        ArrowBox a[2];
+    if (s_cya_fade > 0.0f && s_cy_ok && !(s_cya_row >= 0 && s_cya_row < s_cy.n && s_cy.row[s_cya_row].tarrows)) {
+        ArrowBox a[2];                  /* (a row with its own "<" ">" letters keeps them: no chevrons) */
         if (cyl_arrows(s_cya_row, a))
             for (int k = 0; k < 2; k++)
                 draw_chevron(dl, a[k], k ? 1 : -1, s_cya_fade, s_cya_lit[k], s_cya_pulse[k]);
+    }
+    if (s_cy_ok && s_cya_row >= 0 && s_cya_row < s_cy.n && s_cy.row[s_cya_row].tarrows) {
+        /* The row's own "<" ">" (to-do 373) light up under the pointer (the user 2026-12-06: "if making them light
+         * up is simple enough make it so"): a warm glow over the game's letter, as our arrows' and Copy's light. */
+        ArrowBox a[2];
+        if (cyl_arrows(s_cya_row, a))
+            for (int k = 0; k < 2; k++)
+                draw_letter_glow(dl, a[k], s_cya_lit[k], s_cya_pulse[k]);
     }
     if (s_cl_fade > 0.0f && cls_mode()) {
         ArrowBox a[2];

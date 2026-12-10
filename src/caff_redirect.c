@@ -151,6 +151,19 @@ int caff_assets_has(const char *rel)
     return a && (!a->on_disc || s_replace);
 }
 
+/* The size of a file the cache serves (rel below aid\), 0 when it serves none:
+ * for a guard's room check (src/outfit.c, to-do 59). */
+unsigned long long caff_assets_size(const char *rel)
+{
+    Asset key, *a;
+
+    if (!s_count)
+        return 0;
+    key.rel = (char *)rel;
+    a = bsearch(&key, s_assets, (size_t)s_count, sizeof *s_assets, cmp_asset);
+    return a && (!a->on_disc || s_replace) ? a->size : 0;
+}
+
 static int flag_on(const char *name)
 {
     const char *v = getenv(name);

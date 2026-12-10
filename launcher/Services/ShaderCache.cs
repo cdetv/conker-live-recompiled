@@ -46,8 +46,8 @@ public static partial class ShaderCache
                 }
             }
 
-            Version? version = values.TryGetValue("version", out string? v) && Version.TryParse(v, out Version? parsed)
-                ? parsed : null;
+            // A beta build's "1.0.0b1" (to-do 414) as its numbers, as Updater.Current
+            Version? version = values.TryGetValue("version", out string? v) ? Updater.NumberPart(v) : null;
             bool finished = values.GetValueOrDefault("result", "").StartsWith("done", StringComparison.OrdinalIgnoreCase);
             Said? where = finished ? null : values.GetValueOrDefault("resume") switch
             {
@@ -55,6 +55,11 @@ public static partial class ShaderCache
                 "chapters" => Number(values, "resume_chapter") >= 9
                     ? S("the very end")
                     : S("chapter {0} of 9", Number(values, "resume_chapter") + 1),
+                // to-do 313: the multiplayer maps after the chapters (resume_mpmap = the total: only the end left)
+                "mpmaps" => Number(values, "resume_mpmap") >= Number(values, "mp_maps_total")
+                    ? S("the very end")
+                    : S("multiplayer map {0} of {1}", Number(values, "resume_mpmap") + 1,
+                        Number(values, "mp_maps_total")),
                 _ => null,
             };
             return new PrecompileResult(

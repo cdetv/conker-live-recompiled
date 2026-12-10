@@ -13,12 +13,19 @@ ja: グラフィックス
 en: Sound
 ja: サウンド
 
+en: Controls
+ja: 操作
+
+en: Multiplayer
+ja: マルチプレイヤー
+
 en: Fixes
 ja: 修正
 
 en: Extras
 ja: エクストラ
 
+## cat_shown
 en: Screen
 ja: 画面
 
@@ -107,6 +114,147 @@ ja: 難易度
 en: Start
 ja: スタート
 
+## keyboard_frame
+en: Enter Cheat
+ja: チートを入力
+
+en: Wrong code
+ja: コードが違います
+
+## page
+en: Cheats
+ja: チート
+
+en: All cheats unlocked.
+ja: すべてのチートが解除されました。
+
+en: Type a code to unlock a cheat. Story only. They stay on until turned off, for every save slot.
+ja: コードを入力してチートを解除します。ストーリーのみ。オフにするまで、すべてのセーブスロットで有効のままです。
+
+en: No cheats unlocked yet.
+ja: まだ解除されたチートはありません。
+
+## cheats.c
+en: God mode
+ja: 無敵モード
+
+en: Energy never drops. Pits and scripted kills still reload.
+ja: 体力が減りません。穴への落下や決められたやられ方では、やはりやり直しになります。
+
+en: No reload
+ja: リロード不要
+
+en: Every story gun with a clip.
+ja: ストーリーのマガジン式の銃すべて。
+
+en: $1,000,000
+ja: 100万ドル
+
+en: Spending doesn't lower it; off puts the old amount back.
+ja: 使っても減りません。オフにすると元の金額に戻ります。
+
+en: Infinite tail spin
+ja: しっぽ回転無限
+
+en: A held hovers; let go for a slow glide down.
+ja: Aを押し続けると浮いたまま、離すとゆっくり降下します。
+
+en: Unlock all chapters
+ja: 全チャプター解除
+
+en: The list shows every part; your progress stays.
+ja: リストにすべてのパートが出ます。進行状況はそのままです。
+
+en: Infinite oxygen
+ja: 酸素無限
+
+en: Conker never runs out of air.
+ja: コンカーの息が切れません。
+
+en: Infinite lives
+ja: 残機無限
+
+en: Losing a life doesn't lower the count.
+ja: ミスしても残機が減りません。
+
+en: Multiplayer unlocks
+ja: マルチプレイ解除
+
+en: Potty Mouth, Flame Fire and Purple Streak. Off: back to what was earned.
+ja: Potty Mouth、Flame Fire、Purple Streak。オフにすると獲得済みのものに戻ります。
+
+en: Glass Squirrel
+ja: ガラスのリス
+
+en: One hit and Conker dies (a life lost, as any death). God mode wins when both are on.
+ja: 一撃でコンカーがやられます(通常のミスと同じく残機が減ります)。両方オンのときは無敵モードが優先です。
+
+en: Bullet time
+ja: バレットタイム
+
+en: T (F3 > Shortcuts) or its controller chord (both sticks clicked unless changed in F3 > Slots > Chords) switch slow motion on and off; the sound stays at normal speed.
+ja: T(F3 > ショートカット)またはコントローラの同時押し(F3 > スロット > 同時押しで変えていなければ両スティック押し込み)でスローモーションをオン/オフします。音は通常の速さのままです。
+
+en: Moon Jump
+ja: ムーンジャンプ
+
+en: Jumps go about three times as high and float down; falls don't hurt while it is on.
+ja: ジャンプが約3倍高くなり、ふわりと降ります。オンの間は落下ダメージがありません。
+
+en: Super Speed
+ja: スーパースピード
+
+en: Conker runs and walks twice as fast.
+ja: コンカーの走りと歩きが2倍速くなります。
+
+en: Big Head
+ja: ビッグヘッド
+
+en: Conker's head drawn twice as big.
+ja: コンカーの頭が2倍の大きさになります。
+
+en: Iron Boots
+ja: アイアンブーツ
+
+en: Conker doesn't swim: he sinks and walks on the bottom. He still runs out of air.
+ja: コンカーは泳がず、沈んで水底を歩きます。息はやはり切れます。
+
+en: Holy Squirrel
+ja: 聖なるリス
+
+en: Conker walks on water. Holy Squirrel wins when both are on.
+ja: コンカーが水の上を歩きます。両方オンのときは聖なるリスが優先です。
+
+en: Dive Anywhere
+ja: どこでも潜水
+
+en: Conker can dive in any water, before he has learnt to dive too.
+ja: どの水でも潜れます。潜り方を覚える前でも潜れます。
+
+en: Conker the Mouse
+ja: ネズミのコンカー
+
+en: Conker at half his size, his voice higher. Conker the Bear goes off.
+ja: コンカーが半分の大きさになり、声が高くなります。クマのコンカーはオフになります。
+
+en: Conker the Bear
+ja: クマのコンカー
+
+en: Conker at twice his size, his voice lower. Conker the Mouse goes off.
+ja: コンカーが2倍の大きさになり、声が低くなります。ネズミのコンカーはオフになります。
+
+en: Vampire Rat
+ja: ヴァンパイアラット
+
+en: B (F3 > Shortcuts) or its controller chord (Back + Y unless changed in F3 > Slots > Chords) turn Conker into the bat from Count Batula and back, in any level. Cutscenes turn him back for a while.
+ja: B(F3 > ショートカット)またはコントローラの同時押し(F3 > スロット > 同時押しで変えていなければBack + Y)で、どのレベルでもコンカーがバトゥーラ伯爵のコウモリに変身し、元に戻ります。ムービー中はしばらく元に戻ります。
+
+en: Weapon Selector
+ja: 武器セレクター
+
+en: Hold D-pad left (Tab on the keyboard) for a wheel of the story's weapons; let go on one and Conker takes it out, in any level.
+ja: 方向パッド左(キーボードはTab)を押し続けると、ストーリーの武器のホイールが出ます。武器に合わせて離すと、どのレベルでもコンカーがそれを取り出します。
+
 ## chords.c
 en: D-pad Up
 ja: 方向パッド 上
@@ -166,9 +314,6 @@ ja: バレットタイム
 
 en: Bullet time on and off, while its cheat is on
 ja: チートが入のとき、バレットタイムの入/切
-
-en: Vampire Rat
-ja: ヴァンパイアラット
 
 en: Conker into the bat and back, while its cheat is on
 ja: チートが入のとき、コンカーをコウモリに変身/元に戻す
@@ -289,6 +434,12 @@ ja: 方向パッド上 + 右スティック下
 en: Interact (Pub Crawl)
 ja: 調べる(はしご酒)
 
+en: Weapon wheel (hold)
+ja: 武器ホイール(押し続ける)
+
+en: D-pad left
+ja: 方向パッド左
+
 en: Pause
 ja: ポーズ
 
@@ -300,9 +451,6 @@ ja: 方向パッド上
 
 en: D-pad down
 ja: 方向パッド下
-
-en: D-pad left
-ja: 方向パッド左
 
 en: D-pad right
 ja: 方向パッド右
@@ -361,6 +509,18 @@ ja: 狙う(押し続ける)
 en: Left trigger held
 ja: 左トリガー押し続け
 
+en: Move Forward
+ja: 前に移動
+
+en: Move Backward
+ja: 後ろに移動
+
+en: Move Left
+ja: 左に移動
+
+en: Move Right
+ja: 右に移動
+
 en: Left stick click
 ja: 左スティック押し込み
 
@@ -370,25 +530,64 @@ ja: 発射
 en: Zoom
 ja: ズーム
 
-en: Interact (terminals)
-ja: 操作する(端末)
+en: Interact
+ja: 操作する
 
-en: Weapon mode
+en: Weapon Mode
 ja: 武器モード
 
-en: Abilities (tap) / abilities wheel (hold, aim with the mouse)
-ja: アビリティ(タップ) / アビリティホイール(押し続けてマウスで選択)
+en: Abilities
+ja: アビリティ
 
-en: Next weapon (tap) / weapon wheel (hold, aim with the mouse)
-ja: 次の武器(タップ) / 武器ホイール(押し続けてマウスで選択)
+en: Ability Wheel (Hold)
+ja: アビリティホイール(押し続け)
 
-en: Crouch / prone
-ja: しゃがむ / 伏せる
+en: X held
+ja: X長押し
+
+en: Cycle Weapon
+ja: 武器切り替え
+
+en: Crouch/Prone
+ja: しゃがむ/伏せる
+
+en: Main weapon
+ja: メイン武器
+
+en: Upgrade Weapon
+ja: アップグレード武器
+
+en: Grenades
+ja: 手榴弾
+
+en: Utility
+ja: ユーティリティ
+
+en: Open Hand
+ja: 素手
+
+en: Throw Grenade
+ja: 手榴弾を投げる
+
+en: Next Weapon
+ja: 次の武器
+
+en: Previous Weapon
+ja: 前の武器
+
+en: Y held (weapon wheel)
+ja: Y長押し(武器ホイール)
+
+en: Prone
+ja: 伏せる
+
+en: B held (Long Ranger)
+ja: B長押し(ロングレンジャー)
 
 en: Vote
 ja: 投票
 
-en: Radio mode
+en: Radio Mode
 ja: 無線モード
 
 en: Pause / options
@@ -460,6 +659,12 @@ ja: LS + RS 押し込み
 en: Vampire Rat (cheat)
 ja: ヴァンパイアラット(チート)
 
+en: Outfits
+ja: 衣装
+
+en: Menu
+ja: メニュー
+
 en: Mark (log line + shot)
 ja: マーク(ログ行 + スクリーンショット)
 
@@ -520,6 +725,388 @@ ja: 写真の設定
 en: Cutscene blur on / off
 ja: カットシーンのぼかし 入 / 切
 
+## controls_menu.cpp
+en: Singleplayer
+ja: シングルプレイヤー
+
+en: Other
+ja: その他
+
+en: Controller Options
+ja: コントローラ設定
+
+en: Your keys and controller buttons for the story, Classic or Modern.
+ja: ストーリー用のキーとコントローラのボタン(クラシックまたはモダン)。
+
+en: Your keys for multiplayer, and each multiplayer profile's controller scheme.
+ja: マルチプレイヤー用のキーと、各マルチプレイヤープロフィールのコントローラ操作方式。
+
+en: The photo mode keys, and the keys that open our menus and extras.
+ja: フォトモードのキーと、メニューやおまけを開くキー。
+
+en: Which controller is which player, each controller's rumble, sticks and gyro, and the controller chords.
+ja: どのコントローラがどのプレイヤーか、各コントローラの振動・スティック・ジャイロ、同時押し。
+
+en: Keyboard
+ja: キーボード
+
+en: Controller
+ja: コントローラ
+
+en: Shortcuts
+ja: ショートカット
+
+en: Slots
+ja: スロット
+
+en: Chords
+ja: 同時押し
+
+en: Emily
+ja: エミリー
+
+en: Victoria
+ja: ビクトリア
+
+en: Samantha
+ja: サマンサ
+
+en: Elspeth
+ja: エルスペス
+
+en: A tap crouches. The Long Ranger with the Widowmaker out: held, he lies down (kneels when already lying).
+ja: タップでしゃがむ。ウィドウメーカーを構えたロングレンジャーは押し続けで伏せる(伏せているときはひざまずく)。
+
+en: The Long Ranger with the Widowmaker out lies down at once (kneels when already lying).
+ja: ウィドウメーカーを構えたロングレンジャーがすぐに伏せる(伏せているときはひざまずく)。
+
+en: Terminals and the like (the controller's A, as Reload).
+ja: 端末など(コントローラのA、リロードと同じ)。
+
+en: A tap uses the class's ability. On the same key as Ability Wheel (Hold), holding it opens the wheel.
+ja: タップでクラスのアビリティを使う。アビリティホイール(押し続け)と同じキーなら、押し続けでホイールが開く。
+
+en: Held: the ability wheel, the mouse picks. On its own key the Abilities key only taps.
+ja: 押し続け: アビリティホイール、マウスで選ぶ。別のキーにすると、アビリティのキーはタップだけになる。
+
+en: A tap throws the class's grenade and goes back to the weapon before; held, pick the kind it throws (the weapon stays in hand).
+ja: 短く押すとクラスのグレネードを投げて元の武器に戻る。長押しで投げる種類を選ぶ（武器は持ったまま）。
+
+en: A tap: the next weapon. Held: the weapon wheel, the mouse picks.
+ja: タップ: 次の武器。押し続け: 武器ホイール、マウスで選ぶ。
+
+## shortcut_row
+en: Cheat menu
+ja: チートメニュー
+
+## clashes
+en: Also used for: %s
+ja: ほかの用途:%s
+
+## button_name
+en: None
+ja: なし
+
+## key_row
+en: Controller: %s
+ja: コントローラ: %s
+
+en: Classic
+ja: クラシック
+
+en: Modern
+ja: モダン
+
+en: Hold
+ja: 押し続け
+
+## scheme_rows
+en: Scheme
+ja: 操作方式
+
+en: Classic: the game's own controls. Modern: aim with a held trigger or key, the weapon put away when let go.
+ja: クラシック: ゲーム本来の操作。モダン: トリガーかキーを押している間構え、離すと武器をしまう。
+
+en: For the controller; the keyboard has its own on the Keyboard tab.
+ja: コントローラ用。キーボードはキーボードタブで別に設定。
+
+en: For the keyboard and mouse; the controller has its own on the Controller tab.
+ja: キーボードとマウス用。コントローラはコントローラタブで別に設定。
+
+en: Slingshot Aim
+ja: スリングショットの照準
+
+en: On a slingshot pad. One setting for the keyboard and the controller (when Modern).
+ja: スリングショットのパッド上。キーボードとコントローラで共通の設定(モダンの場合)。
+
+## reset_row
+en: Reset the controller buttons
+ja: コントローラのボタンをリセット
+
+en: Reset all chords
+ja: 同時押しをすべてリセット
+
+en: Reset all %s controls
+ja: %s の操作をすべてリセット
+
+## single_keyboard
+en: Mouse (looking around)
+ja: マウス(見回し)
+
+en: Sensitivity left and right
+ja: 左右の感度
+
+en: Sensitivity up and down
+ja: 上下の感度
+
+en: Invert up and down
+ja: 上下反転
+
+en: Keys
+ja: キー
+
+en: single player
+ja: シングルプレイヤー
+
+## single_controller
+en: Buttons
+ja: ボタン
+
+en: The controller's own: not rebindable
+ja: コントローラ固有:変更できません
+
+en: A: press its new button on slot 1's controller.
+ja: A: スロット1のコントローラで新しいボタンを押す。
+
+## multi_keyboard_profile
+en: Make a profile in the multiplayer menu first.
+ja: 先にマルチプレイヤーメニューでプロフィールを作ってください。
+
+en: Profile
+ja: プレイヤー
+
+en: Which multiplayer profile Aim Assist below is for. A change is saved into the profile.
+ja: 下のエイムアシストがどのマルチプレイヤープロフィールの設定か。変更はプロフィールに保存される。
+
+en: Aim Assist
+ja: エイムアシスト
+
+en: With the keyboard and mouse in multiplayer: while you move, the aim is pulled toward an enemy near the crosshair. In System Link and online games only if the host allows it.
+ja: キーボードとマウスでのマルチプレイヤー：移動中、照準が近くの敵へ引き寄せられる。System Linkとオンラインではホストが許可した場合のみ。
+
+## multi_keyboard
+en: Invert Aim
+ja: 照準反転
+
+en: Moving the mouse forward looks down. The controller's is Invert Y Look on the Controller tab.
+ja: マウスを前に動かすと下を向く。コントローラはコントローラタブの「Y視点反転」。
+
+en: multiplayer
+ja: マルチプレイヤー
+
+## prof_load
+en: Xbox Live
+ja: Xbox Live
+
+en: Pause/Options
+ja: ポーズ/オプション
+
+en: Cycle Equipped
+ja: 装備切り替え
+
+en: Posture
+ja: 姿勢
+
+## multi_controller
+en: Which multiplayer profile these are for. A change is saved into the profile, as its own Controller Options page saves it.
+ja: どのマルチプレイヤープロフィールの設定か。変更はプロフィール自身のコントローラオプションと同じくプロフィールに保存される。
+
+en: The controller layout this profile uses in multiplayer. The keyboard and mouse keep their own keys whatever it is.
+ja: このプロフィールがマルチプレイヤーで使うコントローラ配置。キーボードとマウスはいつも自分のキーのまま。
+
+en: Invert Y Look
+ja: Y視点反転
+
+en: Pushing the controller's stick forward looks down (the mouse has Invert Aim on the Keyboard tab).
+ja: コントローラのスティックを前に倒すと下を向く(マウスはキーボードタブの「照準反転」)。
+
+en: With a controller in multiplayer: the aim slows over an enemy near the crosshair and, while you move, is pulled toward it. In System Link and online games only if the host allows it.
+ja: コントローラでのマルチプレイヤー：照準近くの敵の上で照準が遅くなり、移動中はその敵へ引き寄せられる。System Linkとオンラインではホストが許可した場合のみ。
+
+en: Vibration
+ja: バイブレーション
+
+en: The controller rumbles in multiplayer with this profile.
+ja: このプロフィールではマルチプレイヤーでコントローラが振動する。
+
+## other_tab
+en: shortcut
+ja: ショートカット
+
+en: photo mode
+ja: フォトモード
+
+## pads_slots
+en: Slot %d
+ja: スロット %d
+
+en: Left / right: this player's controller. A: its rumble, sticks and gyro.
+ja: 左右: このプレイヤーのコントローラ。A: 振動、スティック、ジャイロ。
+
+en: Use keyboard and mouse
+ja: キーボードとマウスを使う
+
+en: Off
+ja: 切
+
+en: The mouse turns the camera directly only on slot 1; on another slot it works as that player's right stick.
+ja: マウスがカメラを直接動かすのはスロット1のみ。ほかのスロットでは、そのプレイヤーの右スティックとして動作します。
+
+en: Control when out of focus
+ja: フォーカス外でも操作
+
+en: Controllers keep playing the game while another window is in front. Off: they do nothing until the game window is in front again (the keyboard always waits).
+ja: ほかのウィンドウが前面にあっても、コントローラでゲームを操作できます。切:ゲームのウィンドウが前面に戻るまで何も起こりません(キーボードは常に待機)。
+
+## slot_page_rows
+en: This controller has no gyro. PlayStation controllers (DualShock 4, DualSense) and Switch controllers have one: these settings are used when one is in this slot.
+ja: このコントローラにはジャイロがありません。PlayStationコントローラ(DualShock 4、DualSense)とSwitchコントローラにはあり、このスロットに接続するとこれらの設定が使われます。
+
+en: Rumble
+ja: 振動
+
+en: This controller rumbles (when the game's own Vibration option is on too); off: never
+ja: このコントローラが振動します(ゲーム側の振動オプションも入のとき)。切:振動しません
+
+en: Rumble strength
+ja: 振動の強さ
+
+en: Sticks
+ja: スティック
+
+en: Stick dead zone
+ja: スティックのデッドゾーン
+
+en: How far a stick tilts before it moves anything: lower responds sooner, higher helps a stick that drifts (14 % is the game's own).
+ja: スティックがどれだけ傾くと反応するか:低いほど早く反応し、高いとスティックのドリフトに効果があります(14 %はゲーム本来の値)。
+
+en: Single player camera speed
+ja: シングルプレイヤーのカメラ速度
+
+en: Multiplayer camera speed
+ja: マルチプレイヤーのカメラ速度
+
+en: Gyro aiming
+ja: ジャイロ照準
+
+en: Aim with the gyro in single player
+ja: シングルプレイヤーでジャイロで狙う
+
+en: Turning the controller aims while a weapon is out and the left trigger is held
+ja: 武器を出して左トリガーを押している間、コントローラを傾けて狙います
+
+en: Aim with the gyro in multiplayer
+ja: マルチプレイヤーでジャイロで狙う
+
+en: Turning the controller aims all match long
+ja: コントローラを傾けて、試合中ずっと狙います
+
+en: Gyro speed left / right
+ja: ジャイロ速度 左 / 右
+
+en: Gyro speed up / down
+ja: ジャイロ速度 上 / 下
+
+en: Invert gyro up / down
+ja: ジャイロ上下反転
+
+en: Tilting the controller up aims down
+ja: コントローラを上に傾けると下を狙います
+
+en: Correct gyro drift automatically
+ja: ジャイロのドリフトを自動補正
+
+en: While a controller is held still, its gyro's slow drift is measured and taken off (every controller). Off: only the Calibrate button does it.
+ja: コントローラを静止させている間、ジャイロの緩やかなドリフトを測定して除去します(すべてのコントローラ)。切:キャリブレーションボタンのときのみ。
+
+en: Calibrate
+ja: キャリブレーション
+
+en: Calibrating: keep it still...
+ja: キャリブレーション中:動かさないでください...
+
+en: Held still
+ja: 静止中
+
+en: left
+ja: 左
+
+en: right
+ja: 右
+
+en: down
+ja: 下
+
+en: up
+ja: 上
+
+en: Lay the controller down, still, and press: its gyro is measured for 2 seconds
+ja: コントローラを静止させて置き、押してください:ジャイロを2秒間測定します
+
+## reset_now
+en: Put every %s controller button back to its default?
+ja: %s のコントローラのボタンをすべてデフォルトに戻しますか?
+
+en: Put every chord back to its default?
+ja: 同時押しをすべてデフォルトに戻しますか?
+
+## box_frame
+en: Holding %s: press another key for a combo, or let go
+ja: %s を押し中:別のキーを押すと組み合わせ、離すと単独キー
+
+en: Press a key or a mouse button for:
+ja: キーまたはマウスボタンを押してください:
+
+en: Keys now: %s
+ja: 現在のキー:%s
+
+en: none
+ja: なし
+
+en: Esc or the controller's B: no change. Delete or the controller's Y: no key.
+ja: Escかコントローラの B: 変更しない。Deleteかコントローラの Y: キーなし。
+
+en: On slot 1's controller, press the button for:
+ja: スロット1のコントローラで、次のボタンを押してください:
+
+en: Button now: %s
+ja: 現在のボタン:%s
+
+en: Back or Esc: no change. Delete: no button. A button another action has swaps with it.
+ja: BackかEsc: 変更しない。Delete: ボタンなし。他のアクションのボタンは入れ替わる。
+
+en: On slot 1's controller, hold two buttons together for:
+ja: スロット1のコントローラで、次の動作用に2つのボタンを同時に押し続けてください:
+
+en: Chord now: %s
+ja: 現在の同時押し:%s
+
+en: Hold one button and press the other. B alone or Esc: no change. Delete: no chord.
+ja: 一つのボタンを押したままもう一つを押す。Bだけか Esc: 変更しない。Delete: 同時押しなし。
+
+en: %s is %s's: pick another
+ja: %s は %s のものです:別のものを選んでください
+
+en: Yes
+ja: はい
+
+en: No
+ja: いいえ
+
+## controls_menu_page
+en: Slot %d controller
+ja: スロット%dのコントローラ
+
 ## page_question
 en: Yeah, alright
 ja: いいよ
@@ -535,6 +1122,25 @@ ja: おかえりなさい
 
 en: You can run this setup again any time: tick Set Up Wizard in the launcher's Settings tab
 ja: このセットアップはいつでもやり直せます。ランチャーの設定タブでセットアップウィザードをオンにしてください
+
+## draw_hint
+en: Left / Right
+ja: 左 / 右
+
+en: Next player
+ja: 次のプレイヤー
+
+en: Space / Click
+ja: スペース / クリック
+
+en: Respawn
+ja: 復活
+
+en: Change class
+ja: クラス変更
+
+en: No teammates alive
+ja: 生きている味方はいません
 
 ## game_page_closed
 en: Water
@@ -604,6 +1210,294 @@ ja: 終了
 
 en: Play
 ja: プレイ
+
+## gp_mode_kind
+en: Frag Grenade
+ja: 破片手榴弾
+
+en: Stick Grenade
+ja: 柄付手榴弾
+
+en: Stun Grenade
+ja: スタングレネード
+
+en: Smoke Grenade
+ja: スモークグレネード
+
+en: Magnova Grenade
+ja: マグノバグレネード
+
+en: Napalm Grenade
+ja: ナパームグレネード
+
+en: Gas Grenade
+ja: ガスグレネード
+
+en: Grenade
+ja: 手榴弾を投げる
+
+## mp_profile_menu.c
+en: Change Profile
+ja: プレイヤーの変更
+
+## online_menus.c
+en: Enter Code
+ja: コード入力
+
+en: Room code or address
+ja: ルームコードまたはアドレス
+
+en: Looking for the game...
+ja: ゲームを探しています...
+
+en: No game found at that code
+ja: そのコードのゲームが見つかりません
+
+en: That is not a room code or an address
+ja: ルームコードでもアドレスでもありません
+
+en: That game has another room code
+ja: そのゲームのルームコードが違います
+
+en: That game runs another version
+ja: そのゲームはバージョンが違います
+
+en: Copy Room Code
+ja: ルームコードをコピー
+
+en: Copied
+ja: コピーしました
+
+en: Room code
+ja: ルームコード
+
+en: No answer yet: send the host your reply code
+ja: まだ応答がありません：返信コードをホストに送ってください
+
+en: Gamemode
+ja: ゲームモード
+
+en: Map
+ja: マップ
+
+en: The host lowered the player limit
+ja: ホストがプレイヤーの上限を下げました
+
+en: Swap After Victory
+ja: 勝利後に入れ替え
+
+en: Quick Options
+ja: クイックオプション
+
+en: Allow Aim Assist
+ja: エイムアシスト許可
+
+en: That game needs its room code
+ja: そのゲームにはルームコードが必要です
+
+en: That game has blocked this connection
+ja: そのゲームはこの接続をブロックしました
+
+en: Allow MP Unlocks
+ja: MP解除許可
+
+en: Debug
+ja: デバッグ
+
+en: Host
+ja: ホスト
+
+en: All
+ja: 全員
+
+## draw_closed_warning
+en: Your router did not open the port by itself: if friends can't join, forward UDP %u or use Tailscale
+ja: ルーターがポートを自動で開きませんでした：フレンドが参加できない場合は、UDP %u を転送するか、Tailscaleを使ってください
+
+## draw_reply_line
+en: Reply code taken: connecting to the player...
+ja: 返信コードを受け付けました：プレイヤーに接続しています...
+
+en: No answer to the reply code: ask for a new one, or use Tailscale
+ja: 返信コードに応答がありません：新しいコードをもらうか、Tailscaleを使ってください
+
+en: That reply code is for another room
+ja: その返信コードは別のルームのものです
+
+en: That is your own room code
+ja: それはあなた自身のルームコードです
+
+en: That is not a reply code
+ja: 返信コードではありません
+
+## draw_button
+en: Ctrl+C
+ja: Ctrl+C
+
+en: Ctrl+V
+ja: Ctrl+V
+
+## draw_line
+en: Reply code
+ja: 返信コード
+
+en: Copy
+ja: コピー
+
+en: Getting the room code...
+ja: ルームコードを取得しています...
+
+en: No room code: this connection cannot host online (try Tailscale or ZeroTier)
+ja: ルームコードなし：この回線ではオンラインでホストできません（TailscaleかZeroTierを試してください）
+
+en: No room code: the router gave no outside address
+ja: ルームコードなし：ルーターから外部アドレスを取得できませんでした
+
+en: Paste Reply
+ja: 返信を貼り付け
+
+## kp_page
+en: Join
+ja: 参加
+
+en: Backspace
+ja: 1文字削除
+
+en: Paste
+ja: 貼り付け
+
+en: Move cursor
+ja: カーソル移動
+
+## outfit_get_part
+en: Head
+ja: 頭
+
+en: Body
+ja: 体
+
+en: Legs
+ja: 脚
+
+## outfit_parse
+en: Story
+ja: ストーリー
+
+en: Everyday
+ja: 普段着
+
+en: Vampire Hunter
+ja: ヴァンパイアハンター
+
+en: Soldier
+ja: ソルジャー
+
+en: The One
+ja: ザ・ワン
+
+en: Custom
+ja: カスタム
+
+en: Vault Suit
+ja: 金庫室スーツ
+
+## outfit_acc.c
+en: Gas Mask
+ja: ガスマスク
+
+en: Miner's Helmet
+ja: 鉱夫のヘルメット
+
+en: Wolf Hat
+ja: オオカミの帽子
+
+en: Army Helmet
+ja: 軍用ヘルメット
+
+en: Cigar
+ja: 葉巻
+
+en: Sunglasses
+ja: サングラス
+
+en: Crown
+ja: 王冠
+
+## column
+en: His own clothes, everywhere.
+ja: いつもの服、どこでも。
+
+en: The Vampire Hunter from Spooky, everywhere.
+ja: Spookyのヴァンパイアハンター、どこでも。
+
+en: The Soldier from It's War, everywhere.
+ja: It's Warのソルジャー、どこでも。
+
+en: The One from the Heist, everywhere.
+ja: HeistのThe One、どこでも。
+
+en: His head, body and legs come from different outfits.
+ja: 頭、体、脚がそれぞれ別の衣装です。
+
+en: The Vault suit from the Heist's last fight, everywhere. B punches; context pads don't work in it.
+ja: Heistの最後の戦いの金庫室スーツ、どこでも。Bでパンチ。着ている間はBパッドが使えない。
+
+en: The outfit the story gives him in each chapter.
+ja: 各章でストーリーが着せる服装。
+
+en: The head from any outfit.
+ja: どの衣装の頭でも選べます。
+
+en: The top half and hands from any outfit; a long coat comes with it.
+ja: どの衣装の上半身と手でも選べます。ロングコートは上半身と一緒です。
+
+en: The legs and feet from any outfit.
+ja: どの衣装の脚と足でも選べます。
+
+## step_pick
+en: The Soldier's own cigar.
+ja: 兵士自身の葉巻。
+
+en: A lit cigar. Not with the gas mask.
+ja: 火のついた葉巻。ガスマスクとは一緒に使えません。
+
+en: Not with the cigar or the sunglasses.
+ja: 葉巻やサングラスとは一緒に使えません。
+
+en: Not with the gas mask.
+ja: ガスマスクとは一緒に使えません。
+
+## acc_page
+en: Accessories
+ja: アクセサリー
+
+en: Hats
+ja: 帽子
+
+en: One hat at a time.
+ja: 帽子は一度にひとつだけ。
+
+en: This outfit wears its own headgear.
+ja: この衣装には専用のかぶり物があります。
+
+en: The One's head with his goggles. Not with the gas mask.
+ja: The One の頭とゴーグル。ガスマスクとは一緒に使えません。
+
+en: Sunglasses over his eyes. Not with the gas mask.
+ja: 目の上のサングラス。ガスマスクとは一緒に使えません。
+
+en: More accessories join as the story puts them on Conker.
+ja: ストーリーでコンカーが身につけると、アクセサリーが増えます。
+
+## page
+en: Outfit
+ja: 衣装
+
+en: Hats, the cigar, the gas mask and the sunglasses.
+ja: 帽子、葉巻、ガスマスク、サングラス。
+
+en: More outfits join as the story puts Conker in them.
+ja: ストーリーでコンカーが着ると、衣装が増えます。
 
 ## lim_window
 en: a lower frame rate helps most; a lower resolution a little
@@ -781,12 +1675,6 @@ ja: ゲームを閉じる
 en: Do you want to close the game?
 ja: ゲームを閉じますか?
 
-en: Yes
-ja: はい
-
-en: No
-ja: いいえ
-
 ## display_tab
 en: Auto (monitor shape, max 1440p)
 ja: 自動(モニターの形、最大1440p)
@@ -844,9 +1732,6 @@ ja: VSync
 
 en: HDR
 ja: HDR
-
-en: Off
-ja: 切
 
 en: On (HDR10)
 ja: 入(HDR10)
@@ -928,6 +1813,24 @@ ja: ポーズ画面
 
 en: On a picture wider than 4:3: Widescreen fills the screen (with HUD Shape Correct its pictures and words keep their own shape); 4:3 keeps its original shape, with black bars at the sides
 ja: 4:3より横長の画面で、「ワイド画面」は画面いっぱいに表示します(HUDの形が「正しい形」なら、絵と文字は元の形のまま)。「4:3」は元の形で、左右に黒い帯が入ります
+
+en: Kill list size
+ja: キルリストの大きさ
+
+en: Multiplayer: the list of who killed whom in the top left corner. 100 % is the game's size
+ja: マルチプレイヤー:左上の、誰が誰を倒したかのリスト。100 % がゲーム本来の大きさです
+
+en: Name tag size
+ja: 名前表示の大きさ
+
+en: Multiplayer: the names and icons over other players. 100 % is the game's size; Off hides them (the energy bars stay)
+ja: マルチプレイヤー:ほかのプレイヤーの上の名前とアイコン。100 % がゲーム本来の大きさ、切で非表示(体力バーは残ります)
+
+en: Name filter
+ja: 名前フィルター
+
+en: Multiplayer: other players' names with a slur or hateful words in them show those letters as * (the lobby, scoreboards, kill list and name tags; swearing is left alone)
+ja: マルチプレイヤー:ほかのプレイヤーの名前に含まれる差別語や憎悪表現を * で表示(ロビー、スコアボード、キル一覧、頭上の名前。悪態はそのまま)
 
 en: Sharper Text and Buttons
 ja: 文字とボタンをくっきり表示
@@ -1161,6 +2064,18 @@ ja: デフォルトに戻す(100 %)
 
 en: Texture filtering
 ja: テクスチャフィルタリング
+
+en: Distant players: animate every frame
+ja: 遠くのプレイヤー:毎フレーム動かす
+
+en: Multiplayer: players far away move as smoothly as near ones (the Xbox posed far players only every 2nd to 8th frame)
+ja: マルチプレイヤー:遠くのプレイヤーも近くと同じくらい滑らかに動きます(Xboxでは遠くのプレイヤーを2~8フレームごとにしか動かしていませんでした)
+
+en: Detailed multiplayer characters
+ja: マルチプレイヤーの詳細キャラクター
+
+en: Multiplayer: players near you are drawn with the finer, furred models of the class select (turned on during a match: from the next match)
+ja: マルチプレイヤー:近くのプレイヤーをクラス選択画面の、より精細で毛並みのあるモデルで表示します(試合中にオンにすると次の試合から)
 
 en: Lighting & shadows
 ja: ライティングと影
@@ -1700,6 +2615,18 @@ ja: スリングショットの照準なし
 en: The slingshot's view has no crosshair, as on the N64. Single player; other weapons keep theirs. Changes at once
 ja: スリングショットで狙うときに照準が出ません(N64版と同じ)。シングルプレイヤーのみで、ほかの武器の照準はそのままです。すぐに反映されます
 
+en: Glow
+ja: グロー
+
+en: Crosshair
+ja: 照準
+
+en: Wheel Highlight
+ja: ホイールの強調表示
+
+en: How the weapon wheel marks the weapon you point at: a soft glow round it, or the multiplayer wheel's crosshair. Changes at once
+ja: 武器ホイールで指している武器の示し方:周りのやわらかなグロー、またはマルチプレイヤーのホイールの照準。すぐに反映されます
+
 en: Which texture packs are on, and their order
 ja: どのテクスチャパックをオンにするかと、その順番
 
@@ -1726,9 +2653,6 @@ ja: レンダースケール、テクスチャフィルタリング、アンチ�
 en: Quality preset
 ja: クオリティプリセット
 
-en: Custom
-ja: カスタム
-
 en: Could not save the %s preset (see the log)
 ja: %s プリセットを保存できませんでした(ログを参照)
 
@@ -1748,9 +2672,6 @@ ja: ゲームをポーズ(%s)
 en: Controller: the game. Click this menu (or F2 twice) to use it.
 ja: コントローラ:ゲーム用。このメニューをクリック(またはF2を2回)すると使えます。
 
-en: Controls
-ja: 操作
-
 en: Keyboard and mouse (F3)
 ja: キーボードとマウス(F3)
 
@@ -1763,16 +2684,7 @@ ja: (F2、Esc、B、またはStart)
 en: Report Bug...
 ja: バグ報告...
 
-## build_pad_menu
-en: Menu
-ja: メニュー
-
-en: Controller Options
-ja: コントローラ設定
-
-en: Cheats
-ja: チート
-
+## pad_list_page
 en: Close Game
 ja: ゲームを閉じる
 
@@ -1793,20 +2705,8 @@ ja: %s を押している間、%s は %s になり、この動作にはなりま
 en: Set a key
 ja: キーを設定
 
-en: Press a key or a mouse button for:
-ja: キーまたはマウスボタンを押してください:
-
-en: Keys now: %s
-ja: 現在のキー:%s
-
-en: none
-ja: なし
-
 en: A key it doesn't have is added (up to 3), a key it has is taken off. For a combo hold one key and press another. Clicking here (not on a button) is that mouse button. Esc cancels.
 ja: 持っていないキーは追加され(最大3個)、持っているキーは外れます。組み合わせは、1つのキーを押したまま別のキーを押します。ここ(ボタン以外)をクリックするとそのマウスボタンになります。Escでキャンセル。
-
-en: Holding %s: press another key for a combo, or let go
-ja: %s を押し中:別のキーを押すと組み合わせ、離すと単独キー
 
 en: Already 3 keys: press one to remove it first
 ja: すでに3個:先に1個を押して外してください
@@ -1816,19 +2716,6 @@ ja: キーなし
 
 en: Cancel
 ja: キャンセル
-
-## row_on_tab
-en: multiplayer
-ja: マルチプレイヤー
-
-en: photo mode
-ja: フォトモード
-
-en: shortcut
-ja: ショートカット
-
-en: single player
-ja: シングルプレイヤー
 
 ## ask_reset
 en: Reset controls
@@ -1843,12 +2730,6 @@ ja: %s のキーとマウスをすべてデフォルトに戻しますか?
 ## begin_keys
 en: Action
 ja: アクション
-
-en: Keys
-ja: キー
-
-en: Controller
-ja: コントローラ
 
 ## set_pad_bind
 en: %s needs a button
@@ -1870,79 +2751,39 @@ ja: 選んでください
 en: Set a controller button
 ja: コントローラのボタンを設定
 
-en: On slot 1's controller, press the button for:
-ja: スロット1のコントローラで、次のボタンを押してください:
-
-en: Modern
-ja: モダン
-
-en: Classic
-ja: クラシック
-
-en: Button now: %s
-ja: 現在のボタン:%s
-
 en: A button another action uses at the same moment swaps with this one. Back, Esc or Cancel: no change. Back and the D-pad can't be bound.
 ja: 同時に使われる別の動作のボタンは、このボタンと入れ替わります。Back、Esc、キャンセル:変更なし。Backと方向パッドは割り当てできません。
-
-en: None
-ja: なし
 
 en: %s  (%s's)
 ja: %s  (%s のもの)
 
-## row_hidden
-en: Cheat menu
-ja: チートメニュー
-
-## keys_table
-en: Also used for: %s
-ja: ほかの用途:%s
-
-en: Back to the default (%s)
-ja: デフォルトに戻す(%s)
-
-en: The controller's own: not rebindable
-ja: コントローラ固有:変更できません
+## pad_cells
+en: Not in the controller's %s scheme
+ja: コントローラの%s操作方式にはありません
 
 en: Click, then press a button on slot 1's controller (or pick one)
 ja: クリックしてから、スロット1のコントローラのボタンを押します(または選びます)
 
-## reset_binds_button
-en: Put every %s controller button back to its default?
-ja: %s のコントローラのボタンをすべてデフォルトに戻しますか?
+en: Back to the default (%s)
+ja: デフォルトに戻す(%s)
 
+## pad_only_row
+en: Not in the keyboard's %s scheme
+ja: キーボードの%s操作方式にはありません
+
+## reset_binds_button
 en: Yes##binds_reset
 ja: はい##binds_reset
 
 en: No##binds_reset
 ja: いいえ##binds_reset
 
-en: Reset the controller buttons
-ja: コントローラのボタンをリセット
-
-## reset_button
-en: Reset all %s controls
-ja: %s の操作をすべてリセット
-
 ## controls_tab
-en: Mouse (looking around)
-ja: マウス(見回し)
-
-en: Sensitivity left and right
-ja: 左右の感度
-
-en: Sensitivity up and down
-ja: 上下の感度
-
-en: Invert up and down
-ja: 上下反転
-
 en: Keys and controller
 ja: キーとコントローラ
 
-en: Click an action's keys to add or remove one (up to 3). Click its controller button to change it: slot 1's controller, for the scheme above (Classic and Modern each have their own). Button names are an Xbox controller's: on a PlayStation controller A / B / X / Y = Cross / Circle / Square / Triangle, LB / RB / LT / RT = L1 / R1 / L2 / R2, Start = Options.
-ja: アクションのキーをクリックすると追加または削除できます(最大3個)。コントローラのボタンをクリックすると変更できます:スロット1のコントローラで、上の操作方式用です(クラシックとモダンは別々)。ボタン名はXboxコントローラのものです:PlayStationコントローラでは A / B / X / Y = ×/○/□/△、LB / RB / LT / RT = L1 / R1 / L2 / R2、Start = Options です。
+en: Click an action's keys to add or remove one (up to 3). Click its controller button to change it: slot 1's controller, for the controller scheme above (Classic and Modern each have their own). Button names are an Xbox controller's: on a PlayStation controller A / B / X / Y = Cross / Circle / Square / Triangle, LB / RB / LT / RT = L1 / R1 / L2 / R2, Start = Options.
+ja: アクションのキーをクリックすると追加または削除できます(最大3個)。コントローラのボタンをクリックすると変更できます:スロット1のコントローラで、上のコントローラの操作方式用です(クラシックとモダンは別々)。ボタン名はXboxコントローラのものです:PlayStationコントローラでは A / B / X / Y = ×/○/□/△、LB / RB / LT / RT = L1 / R1 / L2 / R2、Start = Options です。
 
 en: Click an action's keys to add or remove one (up to 3). In brackets: the controller button it presses.
 ja: アクションのキーをクリックすると追加または削除できます(最大3個)。括弧内は、押されるコントローラのボタンです。
@@ -1979,121 +2820,24 @@ en: Any controller
 ja: 任意のコントローラ
 
 ## slot_options
-en: Rumble
-ja: 振動
-
-en: This controller rumbles (when the game's own Vibration option is on too); off: never
-ja: このコントローラが振動します(ゲーム側の振動オプションも入のとき)。切:振動しません
-
-en: Rumble strength
-ja: 振動の強さ
-
 en: Back to the default (100 %: as the game asks)
 ja: デフォルトに戻す(100 %:ゲームの指定どおり)
-
-en: Sticks
-ja: スティック
-
-en: How far a stick tilts before it moves anything: lower responds sooner, higher helps a stick that drifts (14 % is the game's own).
-ja: スティックがどれだけ傾くと反応するか:低いほど早く反応し、高いとスティックのドリフトに効果があります(14 %はゲーム本来の値)。
-
-en: Stick dead zone
-ja: スティックのデッドゾーン
 
 en: Back to the default (10 %)
 ja: デフォルトに戻す(10 %)
 
-en: Single player camera speed
-ja: シングルプレイヤーのカメラ速度
-
-en: Multiplayer camera speed
-ja: マルチプレイヤーのカメラ速度
-
-en: Gyro aiming
-ja: ジャイロ照準
-
-en: This controller has no gyro. PlayStation controllers (DualShock 4, DualSense) and Switch controllers have one: these settings are used when one is in this slot.
-ja: このコントローラにはジャイロがありません。PlayStationコントローラ(DualShock 4、DualSense)とSwitchコントローラにはあり、このスロットに接続するとこれらの設定が使われます。
-
-en: Aim with the gyro in single player
-ja: シングルプレイヤーでジャイロで狙う
-
-en: Turning the controller aims while a weapon is out and the left trigger is held
-ja: 武器を出して左トリガーを押している間、コントローラを傾けて狙います
-
-en: Aim with the gyro in multiplayer
-ja: マルチプレイヤーでジャイロで狙う
-
-en: Turning the controller aims all match long
-ja: コントローラを傾けて、試合中ずっと狙います
-
-en: Gyro speed left / right
-ja: ジャイロ速度 左 / 右
-
 en: Back to the default (200 %: the aim turns twice as far as the controller)
 ja: デフォルトに戻す(200 %:照準がコントローラの2倍動きます)
 
-en: Gyro speed up / down
-ja: ジャイロ速度 上 / 下
-
-en: Invert gyro up / down
-ja: ジャイロ上下反転
-
-en: Tilting the controller up aims down
-ja: コントローラを上に傾けると下を狙います
-
-en: Correct gyro drift automatically
-ja: ジャイロのドリフトを自動補正
-
-en: While a controller is held still, its gyro's slow drift is measured and taken off (every controller). Off: only the Calibrate button does it.
-ja: コントローラを静止させている間、ジャイロの緩やかなドリフトを測定して除去します(すべてのコントローラ)。切:キャリブレーションボタンのときのみ。
-
-en: Calibrate
-ja: キャリブレーション
-
-en: Lay the controller down, still, and press: its gyro is measured for 2 seconds
-ja: コントローラを静止させて置き、押してください:ジャイロを2秒間測定します
-
-en: Calibrating: keep it still...
-ja: キャリブレーション中:動かさないでください...
-
-en: Held still
-ja: 静止中
-
 en: Turn the controller: the dot follows
 ja: コントローラを動かすと、点が追従します
-
-en: left
-ja: 左
-
-en: right
-ja: 右
-
-en: down
-ja: 下
-
-en: up
-ja: 上
-
-## slot_options_window
-en: Slot %d controller
-ja: スロット%dのコントローラ
 
 ## ask_chord
 en: Set a chord
 ja: 同時押しを設定
 
-en: On slot 1's controller, hold two buttons together for:
-ja: スロット1のコントローラで、次の動作用に2つのボタンを同時に押し続けてください:
-
-en: Chord now: %s
-ja: 現在の同時押し:%s
-
 en: Hold one button and press the other: Back or RB with another button, a D-pad direction with A, B, X, Y, LB, Start, RB or Back, or both sticks clicked. B alone, Esc or Cancel: no change.
 ja: 1つのボタンを押したままもう1つを押します:BackまたはRBと別のボタン、方向パッドの方向とA、B、X、Y、LB、Start、RB、Backのいずれか、または両スティックの押し込み。Bのみ、Esc、キャンセル:変更なし。
-
-en: %s is %s's: pick another
-ja: %s は %s のものです:別のものを選んでください
 
 en: No chord
 ja: 同時押しなし
@@ -2118,17 +2862,11 @@ ja: コントローラ同時押し###chords
 en: Two buttons held together for our own extras, on slot 1's controller; one set for every controller, apart from its normal controls. Button names are an Xbox controller's: on a PlayStation controller Back = Share / Create, Start = Options, LB / RB = L1 / R1, A / B / X / Y = Cross / Circle / Square / Triangle.
 ja: 独自の追加機能用に2つのボタンを同時に押し続けます。スロット1のコントローラ用で、通常の操作とは別に、すべてのコントローラ共通の設定です。ボタン名はXboxコントローラのものです:PlayStationコントローラでは Back = Share / Create、Start = Options、LB / RB = L1 / R1、A / B / X / Y = ×/○/□/△ です。
 
-en: Put every chord back to its default?
-ja: 同時押しをすべてデフォルトに戻しますか?
-
 en: Yes##chords_reset
 ja: はい##chords_reset
 
 en: No##chords_reset
 ja: いいえ##chords_reset
-
-en: Reset all chords
-ja: 同時押しをすべてリセット
 
 ## ports_tab
 en: Which controller is each player: slot 1 is player 1 (controller port 1 on the Xbox). The list shows the connected controllers by their names; PlayStation controllers (DualShock 4, DualSense) and Switch controllers (Pro Controller, a pair of Joy-Cons) work without other programs. A slot with no controller and no keyboard is empty, as if nothing were plugged in there; the game sees the change after a second.
@@ -2140,12 +2878,6 @@ ja: 各プレイヤーのコントローラの割り当て:スロット1はプ�
 en: Slot
 ja: スロット
 
-en: Keyboard
-ja: キーボード
-
-en: Slot %d
-ja: スロット %d
-
 en: The keyboard and mouse are this player
 ja: キーボードとマウスがこのプレイヤーです
 
@@ -2155,30 +2887,15 @@ ja: キーボードとマウスをこのプレイヤーにする
 en: Rumble, sticks and gyro aiming for slot %d's controller
 ja: スロット%dのコントローラの振動、スティック、ジャイロ照準
 
-en: Chords
-ja: 同時押し
-
 en: Two buttons held together for the menus, photo mode and cheats (every controller)
 ja: メニュー、フォトモード、チート用に2つのボタンを同時に押し続けます(すべてのコントローラ)
 
-en: The mouse turns the camera directly only on slot 1; on another slot it works as that player's right stick.
-ja: マウスがカメラを直接動かすのはスロット1のみ。ほかのスロットでは、そのプレイヤーの右スティックとして動作します。
-
-en: Control when out of focus
-ja: フォーカス外でも操作
-
-en: Controllers keep playing the game while another window is in front. Off: they do nothing until the game window is in front again (the keyboard always waits).
-ja: ほかのウィンドウが前面にあっても、コントローラでゲームを操作できます。切:ゲームのウィンドウが前面に戻るまで何も起こりません(キーボードは常に待機)。
-
 ## story_tab
-en: Scheme
-ja: 操作方式
+en: Keyboard scheme
+ja: キーボードの操作方式
 
-en: Hold
-ja: 押し続け
-
-en: Slingshot Aim
-ja: スリングショットの照準
+en: Controller scheme
+ja: コントローラの操作方式
 
 ## mp_tab
 en: Toggle (press to zoom in, press again to zoom out)
@@ -2186,9 +2903,6 @@ ja: 切り替え(押すとズームイン、もう一度押すとズームアウ
 
 en: Hold (zoomed in while the key is held)
 ja: 押し続け(キーを押している間ズームイン)
-
-en: These keys follow the game's "Emily" control scheme: choose Emily in the multiplayer controller options.
-ja: これらのキーはゲームの「Emily」操作方式に従います:マルチプレイヤーのコントローラオプションでEmilyを選んでください。
 
 en: Zoom key
 ja: ズームキー
@@ -2212,22 +2926,10 @@ ja: シングルプレイヤーのポーズ画面
 en: Single player
 ja: シングルプレイヤー
 
-en: Multiplayer
-ja: マルチプレイヤー
-
 en: Photo mode
 ja: フォトモード
 
-en: Shortcuts
-ja: ショートカット
-
-en: Slots
-ja: スロット
-
 ## build_controls
-en: Use keyboard and mouse
-ja: キーボードとマウスを使う
-
 en: In use now: the single player keys.
 ja: 現在使用中:シングルプレイヤーのキー。
 
@@ -2443,6 +3145,9 @@ ja: チャプター:%d / %d(パート %d / %d)%s
 en: , skipping to where it stopped
 ja: 、停止した位置までスキップ中
 
+en: Multiplayer maps: %d of %d
+ja: マルチプレイヤーマップ:%d / %d
+
 en: Finishing the last shaders...
 ja: 最後のシェーダーを仕上げ中...
 
@@ -2451,6 +3156,10 @@ ja: コンパイル済みシェーダー:%u    時間:%u:%02u
 
 en: The game runs every level and chapter behind this screen with the sound off, so their shaders are ready before you play. The game closes by itself when it is done. Esc or B on a controller stops it; what is compiled so far is kept, and the next run continues from there.
 ja: この画面の裏でゲームがサウンドを切ったまま全レベルとチャプターを実行し、プレイ前にシェーダーを準備します。完了するとゲームは自動的に閉じます。EscまたはコントローラのBで中止でき、それまでにコンパイルされた分は保持され、次回はそこから再開します。
+
+## overlay_draw
+en: Starting a quick match...
+ja: クイックマッチを開始しています...
 
 ## pad_binds_parse
 en: Context action
@@ -2472,6 +3181,19 @@ ja: ニューゲーム
 ## delete_ask
 en: Do you want to\ndelete %s?
 ja: %sを\n消去しますか?
+
+## quick_options.c
+en: Aim Sensitivity
+ja: 照準感度
+
+en: Kill List Size
+ja: キルリストの大きさ
+
+en: Name Tag Size
+ja: 名前表示の大きさ
+
+en: All Options
+ja: すべてのオプション
 
 ## qp_words
 en: Do you want to\nclose the game?
@@ -2496,6 +3218,12 @@ ja: 遠くや斜めのテクスチャの描き方：original（遠くでは各�
 en: How many ambient particles popin_particles adds beyond the game's\nown box round the camera, 0 to 100 percent (default 15; fewer the\nfurther away; 0 = only the game's own).
 ja: popin_particlesが、カメラ周りのゲーム本来の範囲の外にどれだけ環境パーティクルを足すか、0～100パーセント（デフォルト15。遠いほど少なく、0 = ゲーム本来の分のみ）。
 
+en: Multiplayer: players far away move as smoothly as near ones (the\nXbox posed far players only every 2nd to 8th frame). 1 = on (default),\n0 = as on the Xbox. Wins over Low character & foliage detail.
+ja: マルチプレイヤー:遠くのプレイヤーも近くと同じくらい滑らかに動きます(Xboxでは2~8フレームごとにしか動かしていませんでした)。1 = オン(既定)、0 = Xboxと同じ。キャラクターと植物の描画距離が「低」でも優先されます。
+
+en: Multiplayer: players near you are drawn with the finer, furred models\nof the class select. 1 = on (default), 0 = the match models. Turned on\nduring a match, it starts with the next match.
+ja: マルチプレイヤー:近くのプレイヤーをクラス選択画面の、より精細で毛並みのあるモデルで表示します。1 = オン(既定)、0 = 通常の試合用モデル。試合中にオンにすると次の試合から有効です。
+
 en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90 or 120 (for fast monitors; best when the PC holds the\nrate steadily: some animations step unevenly when it dips). With\nVSync on no rate goes above the monitor's refresh, with vrr 3 under\nit. The game keeps its speed at every rate. Applies at once. 240 and\nuncapped are for testing (the F2 menu shows them with --debug; some\nthings still run too fast there).
 ja: ゲームの1秒あたりのフレーム数：30（オリジナル）、60（デフォルト。なめらか）、90または120（高速なモニター向け。PCがそのレートを安定して保てるときに最適です。下がると一部のアニメーションがぎこちなくなります）。VSyncオンではどのレートもモニターのリフレッシュレートを超えず、vrrではそれより3低く抑えます。どのレートでもゲームの速さは変わりません。すぐに反映されます。240とuncappedはテスト用です（F2メニューでは--debugのときに表示。一部はまだ速すぎます）。
 
@@ -2504,6 +3232,15 @@ ja: VSync：on（デフォルト。ティアリングなし。各フレームが
 
 en: Field of view: how much of the world the camera shows, in degrees\nfrom the top of the picture to the bottom, 40 to 75: 50 = the\noriginal (default), higher = wider. Weapon views and their zoom\nwiden with it and keep their zoom; story cutscenes keep their own\nview. Applies at once.
 ja: 視野角：カメラが映す世界の広さ（画像の上端から下端までの角度）、40～75：50 = オリジナル（デフォルト）、高いほど広くなります。武器の視点とそのズームも一緒に広がり、ズーム倍率は変わりません。ストーリーのカットシーンは本来の視点のままです。すぐに反映されます。
+
+en: Multiplayer kill list size in percent: 0 = off, 50 to 150 (100 = the\ngame's size, the default).
+ja: マルチプレイヤーのキルリストの大きさ(パーセント):0 = 非表示、50~150(100 = ゲーム本来の大きさ、既定)。
+
+en: Size of the names and icons over other players in multiplayer, in\npercent: 0 = off (the energy bars stay), 50 to 150 (100 = the game's\nsize, the default).
+ja: マルチプレイヤーでほかのプレイヤーの上に出る名前とアイコンの大きさ(パーセント):0 = 非表示(体力バーは残ります)、50~150(100 = ゲーム本来の大きさ、既定)。
+
+en: Multiplayer: other players' names with a slur or hateful words in\nthem show those letters as * (the lobby, scoreboards, kill list and\nname tags; swearing is left alone). 1 = on (default), 0 = off.
+ja: マルチプレイヤー:ほかのプレイヤーの名前に含まれる差別語や憎悪表現を\n* で表示(ロビー、スコアボード、キル一覧、頭上の名前。\n悪態はそのまま)。1 = 入(既定)、0 = 切。
 
 en: With hud_shape = 4:3: where the pieces at the sides of the HUD go,\n0 to 100 percent: 100 (default) = at the screen's edges, 0 = inside\nthe 4:3 area in the middle, as on a 4:3 screen. Applies at once.
 ja: hud_shape = 4:3のとき、HUDの左右の部品を置く位置、0～100パーセント：100（デフォルト）= 画面の端、0 = 中央の4:3の範囲の中（4:3の画面と同じ）。すぐに反映されます。
@@ -2654,6 +3391,37 @@ ja: はじめよう
 en: All sorted! Your game\nis set up and ready.
 ja: 準備完了！ゲームの\n設定ができました。
 
+## weapon_select.c
+en: Baseball Bat
+ja: 野球のバット
+
+en: Slingshot
+ja: パチンコ
+
+en: Flaming Slingshot
+ja: 火炎パチンコ
+
+en: Throwing Knives
+ja: 投げナイフ
+
+en: Toilet Paper
+ja: トイレットペーパー
+
+en: Shotgun
+ja: ショットガン
+
+en: SMG
+ja: サブマシンガン
+
+en: Crossbow
+ja: クロスボウ
+
+en: Bazooka
+ja: バズーカ
+
+en: Pee
+ja: おしっこ
+
 ## launcher/Views/FileBrowserView.axaml
 en: Up one folder
 ja: 1つ上のフォルダへ
@@ -2695,9 +3463,6 @@ en: Files
 ja: ファイル
 
 ## launcher/Views/MainWindow.axaml
-en: Click, then press a button on a controller (or pick one)
-ja: クリックしてから、コントローラのボタンを押してください（または選んでください）
-
 en: Rumble, sticks and gyro aiming for this slot's controller
 ja: このスロットのコントローラの振動、スティック、ジャイロ照準
 
@@ -2830,6 +3595,18 @@ ja: セットアップウィザード
 en: Runs the first-time setup again at the next start. Ticked and locked until the setup has run once
 ja: 次回の起動時に初回セットアップをもう一度行います。セットアップを一度行うまではオンのまま変更できません
 
+en: LAN play (System Link)
+ja: LANプレイ（System Link）
+
+en: The multiplayer menu's System Link: play with copies of the game on this network
+ja: マルチプレイヤーメニューのSystem Link：このネットワーク上のゲームのコピーと遊びます
+
+en: Allow LAN play in Windows' firewall
+ja: WindowsファイアウォールでLANプレイを許可
+
+en: Windows asks once (Yes needs an administrator); adds a rule for this game's UDP ports
+ja: Windowsが一度だけ確認します（「はい」には管理者が必要です）。このゲームのUDPポート用のルールを追加します
+
 en: CONTROLS
 ja: 操作
 
@@ -2941,6 +3718,9 @@ ja: このリリースのノートはありません。
 en: {0} key
 ja: {0}のキー
 
+en: Not in the keyboard's {0} scheme
+ja: キーボードの{0}操作方式にはありません
+
 en: Keys now: {0}
 ja: 現在のキー：{0}
 
@@ -2949,6 +3729,12 @@ ja: デフォルトに戻す（{0}）
 
 en: {0} controller button
 ja: {0}のコントローラボタン
+
+en: Click, then press a button on a controller (or pick one)
+ja: クリックしてから、コントローラのボタンを押してください（または選んでください）
+
+en: Not in the controller's {0} scheme
+ja: コントローラの{0}操作方式にはありません
 
 en: {0}  ({1}'s)
 ja: {0}  （{1}が使用中）
@@ -3353,6 +4139,9 @@ ja: リリースが見つかりません。
 en: Couldn't load the version history: {0}
 ja: バージョン履歴を読み込めませんでした：{0}
 
+en: Beta test build: updates are off
+ja: ベータテスト版：アップデートはオフです
+
 en: v{0} is out
 ja: v{0}が公開されています
 
@@ -3400,6 +4189,18 @@ ja: {0}をミュート
 ## launcher/ViewModels/SettingsViewModel.cs
 en: The settings couldn't be read from conker.exe: {0}
 ja: conker.exeから設定を読み込めませんでした：{0}
+
+en: Windows' firewall lets LAN play through.
+ja: WindowsファイアウォールはLANプレイを通します。
+
+en: LAN play needs Windows' firewall to let the game through (UDP {0}, home and work networks). Allow asks Windows once; without it, Windows asks when you pick System Link in the game.
+ja: LANプレイには、Windowsファイアウォールがゲームを通す必要があります（UDP {0}、ホームと職場のネットワーク）。「許可」でWindowsが一度だけ確認します。許可しない場合は、ゲームでSystem Linkを選んだときにWindowsが確認します。
+
+en: Windows' firewall rules couldn't be read.
+ja: Windowsファイアウォールのルールを読み取れませんでした。
+
+en: Not allowed: {0}. {1}
+ja: 許可されませんでした：{0}。{1}
 
 ## launcher/ViewModels/SteamViewModel.cs
 en: In Game Mode Steam can't close to add the game: switch to Desktop Mode, start the launcher there and click Add to Steam.
@@ -3604,6 +4405,16 @@ ja: 最新のDecensorリリース（{0}）にはダウンロードできる.7z�
 en: Downloading the decensor patch {0}
 ja: Decensorパッチ{0}をダウンロード中
 
+## launcher/Services/Firewall.cs
+en: Windows did not start it
+ja: Windowsが起動しませんでした
+
+en: Windows' firewall refused it (code {0})
+ja: Windowsファイアウォールに拒否されました（コード {0}）
+
+en: Windows' question was answered No
+ja: Windowsの確認に「いいえ」と答えました
+
 ## launcher/Services/GameImporter.cs
 en: USA disc
 ja: USA版ディスク
@@ -3703,6 +4514,9 @@ ja: 最後
 
 en: chapter {0} of 9
 ja: チャプター{0}/9
+
+en: multiplayer map {0} of {1}
+ja: マルチプレイヤーマップ{0}/{1}
 
 ## launcher/Services/SteamShortcut.cs
 en: Downloading the artwork from SteamGridDB ...
@@ -3811,6 +4625,126 @@ ja: ディスクイメージが途中で終わっています。壊れている�
 
 
 ## no longer in the code (kept for their translations)
+en: A tap throws the class's grenade and goes back to the weapon before; held, the grenade wheel.
+ja: タップでクラスの手榴弾を投げて前の武器に戻る。押し続けで手榴弾ホイール。
+
+en: QUICK MATCH
+ja: クイックマッチ
+
+en: Straight into a bot match on a random multiplayer map, 10 minutes, with your multiplayer profile
+ja: ランダムなマルチプレイヤーマップでボットとの10分間の対戦にすぐ入ります(マルチプレイヤープロフィールを使用)
+
+en: Weapon 6
+ja: 武器 6
+
+en: Your controller's aiming speed in multiplayer (slot %d)
+ja: マルチプレイヤーでのコントローラの照準速度（スロット%d）
+
+en: This profile's own: pushing the stick forward aims down (the mouse has its own in Controls)
+ja: このプロフィール専用：スティックを前に倒すと下を狙います（マウスは操作に専用の設定があります）
+
+en: The mouse's aiming speed in multiplayer (up and down keep their share)
+ja: マルチプレイヤーでのマウスの照準速度（上下は比率を保ちます）
+
+en: The list of kills at the top of the screen (Off hides it)
+ja: 画面上部のキル一覧（切で非表示）
+
+en: The names and icons over other players (Off hides them; the energy bars stay)
+ja: 他のプレイヤーの上の名前とアイコン（切で非表示。体力バーは残ります）
+
+en: This profile's own: the controller rumbles
+ja: このプロフィール専用：コントローラが振動します
+
+en: Display, Graphics, Sound, Controls and Multiplayer
+ja: ディスプレイ、グラフィックス、サウンド、操作、マルチプレイヤー
+
+en: These keys follow the game's "Emily" control scheme: choose Emily in the multiplayer controller options.
+ja: これらのキーはゲームの「Emily」操作方式に従います:マルチプレイヤーのコントローラオプションでEmilyを選んでください。
+
+en: Interact (terminals)
+ja: 操作する(端末)
+
+en: Weapon mode
+ja: 武器モード
+
+en: Abilities (tap) / abilities wheel (hold, aim with the mouse)
+ja: アビリティ(タップ) / アビリティホイール(押し続けてマウスで選択)
+
+en: Next weapon (tap) / weapon wheel (hold, aim with the mouse)
+ja: 次の武器(タップ) / 武器ホイール(押し続けてマウスで選択)
+
+en: Crouch / prone
+ja: しゃがむ / 伏せる
+
+en: Weapon 1
+ja: 武器 1
+
+en: Weapon 2
+ja: 武器 2
+
+en: Weapon 3
+ja: 武器 3
+
+en: Weapon 4
+ja: 武器 4
+
+en: Weapon 5
+ja: 武器 5
+
+en: Grenade (tap: throw, hold: grenade wheel)
+ja: 手榴弾(タップ: 投げる、押し続け: 手榴弾ホイール)
+
+en: Next weapon
+ja: 次の武器
+
+en: Previous weapon
+ja: 前の武器
+
+en: Prone / kneel (Long Ranger)
+ja: 伏せる / ひざまずく(ロングレンジャー)
+
+en: Radio mode
+ja: 無線モード
+
+en: Watch bot matches (spectator)
+ja: ボット対戦を観戦(観戦モード)
+
+en: In a Dumbots match on one screen you watch instead of play: at your first spawn you leave the match and fly the free camera around the bots. The match ends by its own rules (lives, timer, goal)
+ja: 1画面のDumbots対戦で、プレイせずに観戦します。最初の出現時に対戦から外れ、フリーカメラでボットの周りを飛びます。対戦はその設定どおりに終わります(ライフ、制限時間、目標)
+
+en: Watch Dumbots matches instead of playing: at your first spawn you\nleave the match and fly the free camera (one screen only). The match\nends by its own rules. 1 = on, 0 = off (default).
+ja: プレイせずにDumbots対戦を観戦します。最初の出現時に対戦から外れ、フリーカメラで飛びます(1画面のみ)。対戦はその設定どおりに終わります。1 = オン、0 = オフ(既定)。
+
+en: Picture, sound, display and game settings: the F2 menu.
+ja: 画質、サウンド、表示、ゲームの設定:F2メニュー。
+
+en: Keys, controller buttons and chords: the F3 menu.
+ja: キー、コントローラのボタン、同時押し:F3メニュー。
+
+en: This controller's rumble, stick dead zone, camera speeds and gyro.
+ja: このコントローラの振動、スティックのデッドゾーン、カメラ速度、ジャイロ。
+
+en: Freezes the game for pictures, with a free camera and picture filters.
+ja: ゲームを止めて写真を撮ります。フリーカメラと画像フィルター付き。
+
+en: Conker's outfit, mixed from any outfit's head, body and legs, and his accessories.
+ja: コンカーの衣装(どの衣装の頭・体・脚でも組み合わせ可)とアクセサリー。
+
+en: Turn the unlocked cheats on and off, or enter a code.
+ja: 解除済みのチートのオン/オフ、またはコードの入力。
+
+en: A report of a problem: a picture of this moment, your words and the game's logs in a zip.
+ja: 問題の報告:この瞬間の画像、あなたの説明、ゲームのログをzipにまとめます。
+
+en: Closes the game. It asks first.
+ja: ゲームを閉じます。先に確認します。
+
+en: Default
+ja: デフォルト
+
+en: The One wears his own goggles.
+ja: The One は自分のゴーグルをかけています。
+
 en: All of it at once: Weapon Frying Pan with Update Cutscene, and Milk Fix, No Key Goblings and Free Swing on. Untick to put them back to the original
 ja: まとめて設定:武器をフライパンにして「カットシーンを合わせる」も入にし、ミルク修正、鍵ゴブリングなし、フリースイングを入にします。チェックを外すとオリジナルに戻ります
 

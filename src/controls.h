@@ -46,11 +46,13 @@ extern "C" {
  * PHOTO_MENU the Debug menu with --debug, to-do 14, and later the cheat menu,
  * SPEC 10.3: shown in F3 only with --debug for now); the rest only in photo
  * mode. Every row up to PHOTO_ANYWHERE_LAST works everywhere (PHOTO_NOCLIP
- * and PHOTO_MARK with --debug; PHOTO_BULLET and PHOTO_BAT while their cheat is on). Hide HUD
+ * and PHOTO_MARK with --debug; PHOTO_BULLET and PHOTO_BAT while their cheat is on;
+ * PHOTO_OUTFIT, the Outfits menu, in single player play, to-do 59; PHOTO_LIST,
+ * the Back + Start list, to-do 354). Hide HUD
  * had a key here too (hud_key, to-do 152) until to-do 188 left it to F2's checkbox. */
 enum {
     PHOTO_TOGGLE, PHOTO_PAUSE, PHOTO_REPORT, PHOTO_MENU, PHOTO_NOCLIP,
-    PHOTO_BULLET, PHOTO_BAT, PHOTO_MARK,
+    PHOTO_BULLET, PHOTO_BAT, PHOTO_OUTFIT, PHOTO_LIST, PHOTO_MARK,
     PHOTO_FORWARD, PHOTO_BACK, PHOTO_LEFT, PHOTO_RIGHT, PHOTO_UP, PHOTO_DOWN,
     PHOTO_ROLL_LEFT, PHOTO_ROLL_RIGHT, PHOTO_SLOW, PHOTO_FAST,
     PHOTO_ZOOM_IN, PHOTO_ZOOM_OUT, PHOTO_TAKE, PHOTO_LEAVE, PHOTO_RESET,
@@ -161,6 +163,11 @@ void controls_apply_pad_feel(int port, float strength, float dead_zone);
 #define CONTROLS_HOST_PADS   8
 int controls_port_source(int port);
 int controls_keyboard_port(void);
+/* Local player p plays on the keyboard and mouse now (keyboard and mouse on, p on the keyboard's port, keys or the
+ * mouse used after the first port's controller); any thread. Quick Options' Aim Sensitivity, the aim assist. */
+int controls_player_kbm(int player);
+/* The menus' first key for a controller button ("A", "B", "X", "Y"): "E", "Q", "Tab", "B"; NULL when none. */
+const char *controls_menu_button_key(const char *button);
 int controls_pad_connected(int pad);
 int controls_pad_of_port(int port);
 /* A connected controller's name as Windows lists it (USB game
@@ -208,12 +215,27 @@ int controls_mode(void);
  * context, aim and attack keys; the game thread drives those from the
  * game's state (recomp_manual.c). Any pointer may be NULL. */
 int controls_modern(ControlKeys *context, ControlKeys *aim, ControlKeys *attack);
+/* The controller's own scheme (story_pad_scheme, to-do 369; apart from the
+ * keys' above): 1 for Modern, as last applied; any thread. */
+int controls_pad_modern(void);
 /* Modern's slingshot (story_slingshot_aim = toggle): 1 when the context key
  * turns a slingshot pad's slingshot on and off instead of the aim key. */
 int controls_sling_toggle(void);
 /* Multiplayer's zoom held (mp_zoom_mode = hold): 1 when chosen, with the
  * zoom keys; the game thread zooms by the game's state (recomp_manual.c). */
 int controls_zoom_hold(ControlKeys *zoom);
+/* Multiplayer's weapon keys (to-do 63; mp_keys.c): rows with no pad output of
+ * their own, read by the game thread (and the wheel by the window hook).
+ * The crouch key is here too: in the multiplayer set mp_keys.c presses its B. */
+enum {
+    CONTROLS_MPK_SLOT1, CONTROLS_MPK_SLOT2, CONTROLS_MPK_SLOT3, CONTROLS_MPK_SLOT4,
+    CONTROLS_MPK_SLOT5, CONTROLS_MPK_GRENADE, CONTROLS_MPK_NEXT,
+    CONTROLS_MPK_PREV, CONTROLS_MPK_PRONE, CONTROLS_MPK_CROUCH,
+    CONTROLS_MPK_ABILITY,   /* to-do 356: the Abilities key, only while Ability Wheel (Hold)
+                               has a key of its own (else 0: the profile's X does both) */
+    CONTROLS_MPK_COUNT
+};
+ControlKeys controls_mp_keys(int which);
 /* The bat's aim keys: *toggle (each press turns the aim on or off) and
  * *hold (aimed while held); story_bat_aim is Classic's toggle and Modern's
  * hold, story_bat_aim_alt the other. Returns 1 for Modern. The game thread
@@ -224,6 +246,11 @@ int controls_bat_aim(ControlKeys *toggle, ControlKeys *hold);
 int controls_cam_zoom(ControlKeys *in, ControlKeys *out);
 /* The Pub Menu's Interact keys (story_interact; to-do 296). */
 ControlKeys controls_interact(void);
+/* The Weapon Selector's wheel keys, held (story_weapon_wheel; to-do 192). */
+ControlKeys controls_weapon_wheel(void);
+/* Single player's Crouch keys (story_crouch): Open Hand's punch (W-16, recomp_manual.c)
+ * keeps the right trigger they make while Classic's Attack key is its punch. */
+ControlKeys controls_crouch(void);
 
 #ifdef __cplusplus
 }

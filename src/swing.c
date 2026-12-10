@@ -428,7 +428,7 @@ static void free_hook(XBOX_INPUT_STATE *st, long t)
     }
 }
 
-static int swing_final_hook(DWORD port, XBOX_INPUT_STATE *st)
+int swing_pad_final(DWORD port, XBOX_INPUT_STATE *st)
 {
     static int raw_was, kept, swallow;
     static long fresh_until;
@@ -485,11 +485,6 @@ static int swing_final_hook(DWORD port, XBOX_INPUT_STATE *st)
         *rt = 0;
     swallow = raw && *rt == 0;
     return 0;
-}
-
-void swing_install(void)
-{
-    xbox_InputSetPadFinal(swing_final_hook);
 }
 
 /* ── Layered draws (round 3, user 2026-11-24) ─────────────────────────────

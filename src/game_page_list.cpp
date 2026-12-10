@@ -25,6 +25,9 @@ extern "C" int overlay_pad_last(void);   /* overlay.cpp: the pad was pressed las
 /* To-do 320: in a column narrower than the rows need (gp_page_column; the setup's
  * pages beside Berri) the places across close up by s_lk (list_squeeze); 1 else. */
 static float s_lk = 1.0f;
+/* To-do 354: this list's row spacing and description room (GpList.row_pitch / desc_h, set at
+ * gp_list_end's start; every use is inside it). */
+static float s_pitch = 42.0f, s_desc_h;
 #define GL_HALF_NEED    600.0f          /* half the width the rows span (labels to values) */
 #define GL_TITLE_Y      372.0f
 #define GL_TITLE_SIZE   64.0f
@@ -33,7 +36,7 @@ static float s_lk = 1.0f;
 #define GL_DESC_SIZE    24.0f
 #define GL_DESC_W       (1000.0f * s_lk)
 #define GL_ROW_SIZE     28.0f
-#define GL_ROW_PITCH    42.0f
+#define GL_ROW_PITCH    s_pitch
 #define GL_HEAD_SIZE    24.0f
 #define GL_LABEL_X      (-470.0f * s_lk)
 #define GL_INDENT       (36.0f * s_lk)
@@ -204,14 +207,26 @@ static float keycap(const char *name, float x, float y, float a, bool draw)
     t.r = t.g = t.b = 0.92f;
     const float w = gp_text_width(name, &t), pad = 12.0f * s_f.tx, bw = w + 2.0f * pad;
     if (draw) {
+        /* the box follows the nearness in force (gp_prompts' smaller prompts set it); gp_text
+         * sets its own from t.z, so the name is placed and sized by it here (2026-12-05: in
+         * the narrow Back + Start box, German at 4:3, the names sat under empty boxes) */
+        const float k = s_f.persp;
         const ImVec2 p0 = to_px(x - 0.5f * bw, y + 17.0f), p1 = to_px(x + 0.5f * bw, y - 17.0f);
         s_f.dl->AddRectFilled(p0, p1, rgba(0.08f, 0.07f, 0.05f, 0.75f * a), (p1.y - p0.y) * 0.25f);
         s_f.dl->AddRect(p0, p1, rgba(STY_RGB[0], STY_RGB[1], STY_RGB[2], 0.8f * a),
                         (p1.y - p0.y) * 0.25f, 0, 1.5f);
         t.align = GP_ALIGN_CENTRE;
-        gp_text(x, y - 0.17f * t.size, name, &t);    /* ConkerFont's capitals centred */
+        t.size *= k;
+        gp_text(x * k, (y - 0.17f * t.size / k) * k, name, &t);    /* ConkerFont's capitals centred */
     }
     return bw;
+}
+
+extern "C" float gp_keycap(const char *name, float x, float y, float a, int draw)
+{
+    if (!s_f.dl || !name)
+        return 0.0f;
+    return keycap(name, x, y, a, draw != 0);
 }
 
 /* ── Prompts ──────────────────────────────────────────────────────────── */
@@ -258,32 +273,58 @@ extern "C" void gp_prompts(const int *buttons, const char *const *words, int n)
         return;
     if (s_prompt_pad < 0)
         s_prompt_pad = overlay_pad_last() ? 1 : 0;
+    const float py = s_f.prompt_y != 0.0f ? s_f.prompt_y : GL_PROMPT_Y;   /* to-do 355: gp_prompts_y */
     GpText t = page_text(GL_PROMPT_SIZE, 1, 0.5f, 0.9f);
     t.halo = 0.4f;
-    const float gap_icon = 12.0f, gap = 54.0f;
+    /* to-do 354: gp_prompts_size (smaller, closer together) */
+    const float k0 = s_f.prompt_k > 0.0f ? s_f.prompt_k : 1.0f;
+    const float gap_icon = 12.0f, gap = s_f.prompt_gap > 0.0f ? s_f.prompt_gap : 54.0f;
+    t.size *= k0;
     float total = 0.0f;
     std::vector<float> wi((size_t)n), ww((size_t)n);
     for (int i = 0; i < n; i++) {
-        wi[i] = prompt_icon(buttons[i], 0.0f, GL_PROMPT_Y, 1.0f, false);
+        wi[i] = prompt_icon(buttons[i], 0.0f, py, 1.0f, false) * k0;
         ww[i] = gp_text_width(words[i], &t);
-        total += wi[i] + gap_icon + ww[i] + (i ? gap : 0.0f);
+        total += wi[i] + gap_icon * k0 + ww[i] + (i ? gap * k0 : 0.0f);
     }
+    /* to-do 355: placed by gp_prompts_y in a column and wider than it (Japanese, four
+     * prompts): smaller, to fit (other pages as before) */
+    const float fitw = s_f.prompt_w > 0.0f ? s_f.prompt_w   /* to-do 354: gp_prompts_fit */
+                     : s_f.col && s_f.prompt_y != 0.0f ? 1.9f * page_half_width() : 0.0f;
+    if (fitw > 0.0f && total > fitw) {
+        const float k = fitw / total;
+        t.size *= k;
+        total = 0.0f;
+        for (int i = 0; i < n; i++) {
+            wi[i] *= k;
+            ww[i] = gp_text_width(words[i], &t);
+            total += wi[i] + gap_icon * k0 * k + ww[i] + (i ? gap * k0 * k : 0.0f);
+        }
+    }
+    const float kk = t.size < GL_PROMPT_SIZE ? t.size / GL_PROMPT_SIZE : 1.0f;   /* = k0 x the fit's */
     float x = -0.5f * total;
     s_prompt_boxes.clear();
     for (int i = 0; i < n; i++) {
         const float x0 = x;
-        prompt_icon(buttons[i], x, GL_PROMPT_Y, s_f.alpha, true);
-        x += wi[i] + gap_icon;
+        if (kk < 1.0f) {
+            /* the pictures smaller too: drawn as prompt_icon does, at the smaller size */
+            const float save = s_f.persp;
+            s_f.persp = kk;
+            prompt_icon(buttons[i], x / kk, py / kk, s_f.alpha, true);
+            s_f.persp = save;
+        } else
+            prompt_icon(buttons[i], x, py, s_f.alpha, true);
+        x += wi[i] + gap_icon * kk;
         t.align = GP_ALIGN_LEFT;
         /* the pen offset (24 x s) brought back: the word starts where asked */
-        gp_text(x + STY_PEN * GL_PROMPT_SIZE / GP_TEXT_DIV, GL_PROMPT_Y + 2.0f, words[i], &t);
+        gp_text(x + STY_PEN * t.size / GP_TEXT_DIV, py + 2.0f, words[i], &t);
         x += ww[i];
         PromptBox b;
         b.btn = buttons[i];
-        b.mn = to_px(x0, GL_PROMPT_Y + 28.0f);
-        b.mx = to_px(x, GL_PROMPT_Y - 28.0f);
+        b.mn = to_px(x0, py + 28.0f);
+        b.mx = to_px(x, py - 28.0f);
         s_prompt_boxes.push_back(b);
-        x += gap;
+        x += gap * kk;
     }
 }
 
@@ -351,6 +392,34 @@ extern "C" void gp_list_row(GpList *l, const GpRow *r)
     c.value_off = r->value_off ? r->value_off : "";
     c.desc = r->desc ? r->desc : "";
     s_lrows.push_back(std::move(c));
+}
+
+/* To-do 354 (the centred descriptions of the Back + Start list and the cheat menu): lines of
+ * even length, no word alone on the last (a narrow box's "the F2 / menu."): the narrowest width
+ * that still wraps to as few lines as `width` does. The last answer kept (a description
+ * changes only with the cursor); one line: `width`, worked out each time. */
+static float balanced_width(const std::string &d, const GpText *t, float width)
+{
+    static std::string s_text;
+    static float s_w, s_size, s_res;
+    const int n = gp_text_lines(width, d.c_str(), t);
+    if (n <= 1)
+        return width;
+    if (d == s_text && s_w == width && s_size == t->size)
+        return s_res;
+    float lo = 0.3f * width, hi = width;
+    for (int i = 0; i < 14; i++) {
+        const float mid = 0.5f * (lo + hi);
+        if (gp_text_lines(mid, d.c_str(), t) > n)
+            lo = mid;
+        else
+            hi = mid;
+    }
+    s_text = d;
+    s_w = width;
+    s_size = t->size;
+    s_res = hi;
+    return hi;
 }
 
 /* The pad or the keys pressed this frame: the prompts follow the last. */
@@ -455,7 +524,8 @@ static ListGeo list_geo(void)
     if (s_ltabs.size() > 1)
         y -= 64.0f;
     g.desc_y = y;
-    y -= s_lk < 1.0f ? 110.0f : 84.0f;  /* two lines of description (to-do 320: a narrow
+    y -= s_desc_h > 0.0f ? s_desc_h     /* to-do 354: the list's own */
+       : s_lk < 1.0f ? 110.0f : 84.0f;  /* two lines of description (to-do 320: a narrow
                                            column's, up to four smaller ones) */
     g.top = y;
     g.visible = (int)((g.top - GL_LIST_BOTTOM) / GL_ROW_PITCH);
@@ -578,6 +648,19 @@ static void draw_row(GpList *l, int i, float yc, float a, RowHit *hit)
     }
     gp_text(lx + STY_PEN * t.size / GP_TEXT_DIV, yc + STY_MOVE[1] * L * 0.5f, rc.label.c_str(), &t);
     s_f.persp = 1.0f;
+    /* to-do 59: a wide choice's value from the label's end (as lit: 1/8 bigger) to the
+     * right chevron, which stays where every choice has it */
+    float vx = GL_VALUE_X, cdx = GL_CHEV_DX, vw = GL_VALUE_W;
+    if (r.kind == GP_ROW_CHOICE && r.wide) {
+        const float x0 = lx + STY_PEN * t.size / GP_TEXT_DIV
+                         + 1.15f * gp_text_width(rc.label.c_str(), &t) + 30.0f * s_lk;
+        const float x1 = GL_VALUE_X + GL_CHEV_DX;
+        if (x1 - x0 > 2.0f * GL_CHEV_DX) {
+            vx = 0.5f * (x0 + x1);
+            cdx = 0.5f * (x1 - x0);
+            vw = 2.0f * cdx - 60.0f * s_lk;
+        }
+    }
 
     /* the value, right */
     GpText v = row_look(GL_ROW_SIZE * 0.88f, L, a, r.greyed != 0);
@@ -585,11 +668,11 @@ static void draw_row(GpList *l, int i, float yc, float a, RowHit *hit)
     v.align = GP_ALIGN_CENTRE;
     const float chev_a = a * (r.greyed ? 0.25f : 0.45f + 0.45f * L);
     if (r.kind == GP_ROW_CHOICE) {
-        fit_size(rc.value.c_str(), &v, GL_VALUE_W);
-        gp_text(GL_VALUE_X, yc, rc.value.c_str(), &v);
-        chevron(GL_VALUE_X - GL_CHEV_DX, yc, -1, 22.0f, v.r, v.g, v.b, chev_a);
-        chevron(GL_VALUE_X + GL_CHEV_DX, yc, 1, 22.0f, v.r, v.g, v.b, chev_a);
-        hit->value_cx = to_px(GL_VALUE_X, yc).x;
+        fit_size(rc.value.c_str(), &v, vw);
+        gp_text(vx, yc, rc.value.c_str(), &v);
+        chevron(vx - cdx, yc, -1, 22.0f, v.r, v.g, v.b, chev_a);
+        chevron(vx + cdx, yc, 1, 22.0f, v.r, v.g, v.b, chev_a);
+        hit->value_cx = to_px(vx, yc).x;
     } else if (r.kind == GP_ROW_TEXT) {  /* to-dos 341 / 342: the value alone, as a choice's */
         fit_size(rc.value.c_str(), &v, GL_VALUE_W + 2.0f * GL_CHEV_DX - 60.0f * s_lk);
         gp_text(GL_VALUE_X, yc, rc.value.c_str(), &v);
@@ -684,10 +767,26 @@ extern "C" GpEvent gp_list_end(GpList *l)
     s_word_off = gp_tr("Off");
     s_word_on = gp_tr("On");
     list_squeeze();
+    s_pitch = l->row_pitch > 0.0f ? l->row_pitch : 42.0f;
+    s_desc_h = l->desc_h;
+    /* to-do 354: the widest action row's label, unlit and fitted as draw_row fits it */
+    l->rows_w = 0.0f;
+    for (const RowCopy &rc : s_lrows) {
+        if (rc.r.kind != GP_ROW_ACTION || rc.label.empty())
+            continue;
+        GpText lt = row_look(GL_ROW_SIZE, 0.0f, 1.0f, rc.r.greyed != 0);
+        fit_size(rc.label.c_str(), &lt, 2.0f * -GL_LABEL_X);
+        l->rows_w = fmaxf(l->rows_w, gp_text_width(rc.label.c_str(), &lt));
+    }
     input_kind(l);
     l->alpha = approach(l->alpha, 1.0f, dt / GP_FADE_SEC);
     const float A = l->alpha * s_f.alpha;
-    const ListGeo g = list_geo();
+    ListGeo g = list_geo();
+    if (l->max_rows > 0 && g.visible > l->max_rows)
+        g.visible = l->max_rows;        /* to-do 355: a short list */
+    /* the lowest shown row's lower edge, in the whole picture's units (a column scales y too) */
+    l->bottom = (g.top - (float)(n < g.visible ? n : g.visible) * GL_ROW_PITCH)
+                * (s_f.ky0 > 0.0f ? s_f.ky / s_f.ky0 : 1.0f);
 
     /* the cursor on a row that takes it */
     if (n && (l->cursor < 0 || l->cursor >= n || !row_stop(s_lrows[(size_t)l->cursor].r)))
@@ -801,15 +900,19 @@ extern "C" GpEvent gp_list_end(GpList *l)
         t.g = 0.84f;
         t.b = 0.72f;
         const std::string &d = s_lrows[(size_t)l->cursor].desc;
+        const float dw = GL_DESC_W;
         /* two lines; a longer one gets smaller letters (three lines at most) */
-        const float lines = gp_text_width(d.c_str(), &t) / GL_DESC_W;
+        const float lines = gp_text_width(d.c_str(), &t) / dw;
         if (s_lk < 1.0f) {              /* to-do 320: a narrow column, four lines at most */
             if (lines > 2.0f)
                 t.size *= fmaxf(0.62f, fminf(0.9f, 3.6f / lines));
         } else if (lines > 1.8f) {
             t.size *= lines > 2.6f ? 0.78f : 0.88f;
         }
-        gp_text_wrapped(-0.5f * GL_DESC_W, g.desc_y, GL_DESC_W, d.c_str(), &t, 1.0f);
+        if (l->desc_centre)
+            t.align = GP_ALIGN_CENTRE;  /* to-do 354: each line about the middle */
+        gp_text_wrapped(l->desc_centre ? 0.0f : -0.5f * dw, g.desc_y,
+                        l->desc_centre ? balanced_width(d, &t, dw) : dw, d.c_str(), &t, 1.0f);
     }
 
     /* the rows */
@@ -1088,6 +1191,7 @@ static std::string opt_reason(const OptImpl *im, const OptCopy &c)
 /* The rows of tab t: an F2 tab (all of it, or one heading's rows), or keys. */
 static void opt_pick(OptImpl *im, const GpOptTab &t)
 {
+    const std::string skip = str(t.skip);
     im->shown.clear();
     if (t.keys && *t.keys) {
         std::string keys = t.keys;
@@ -1100,6 +1204,10 @@ static void opt_pick(OptImpl *im, const GpOptTab &t)
             /* "#Heading": that F2 heading (of t.f2_tab when given: "Main menu" is in two
              * tabs) as a heading row (to-do 321: Advanced's tabs of several headings). */
             const bool head = k.size() > 1 && k[0] == '#';
+            if (!head && !skip.empty() && in_list(k.c_str(), skip)) {
+                a = b + 1;
+                continue;
+            }
             for (size_t i = 0; i < im->rows.size(); i++) {
                 const OptCopy &c = im->rows[i];
                 if (head ? c.kind == OPT_SECTION && c.label == k.substr(1)
@@ -1118,6 +1226,8 @@ static void opt_pick(OptImpl *im, const GpOptTab &t)
         const OptCopy &c = im->rows[i];
         if (c.kind == OPT_TAB || c.tab != tab)
             continue;
+        if (!skip.empty() && !c.key.empty() && in_list(c.key.c_str(), skip))
+            continue;                   /* shown on another page (to-do 370) */
         if (!sec.empty()) {
             /* one heading: its rows, and a group row of that name (its switch) first */
             if (c.kind == OPT_SECTION)
@@ -1418,7 +1528,11 @@ extern "C" int gp_options(GpOptions *o, const GpOptSpec *spec)
 
 /* ── The on-screen keyboard (to-do 342: the boss rush's name) ──────────────
  * Keys 0-39 a grid of 10 across (A-J, K-T, U-Z - _ . !, 0-9), 40-43 a row of words
- * (Shift, Space, Delete, Done) under it. */
+ * (Shift, Space, Delete, Done) under it.
+ * To-do 355 (the Enter Cheat keyboard, the user 2026-12-05: "Test both Qwerty and
+ * alphabetical keyboard with our gold letters, white when highighted, with typed cheat
+ * above"): the letters-only layouts (GpKeyboard.layout), keys 0-25 the letters row by row,
+ * 26 Delete and 27 Done under them; the letters typed as capitals, nothing else typed. */
 #define GK_COLS      10
 #define GK_DX        86.0f              /* the grid's pitch across (page units) */
 #define GK_DY        66.0f              /* and down */
@@ -1427,11 +1541,69 @@ extern "C" int gp_options(GpOptions *o, const GpOptSpec *spec)
 #define GK_KEY_SIZE  34.0f
 #define GK_WORD_SIZE 27.0f
 #define GK_WORD_DX   250.0f             /* the words' row pitch */
+#define GK_L_TOP     78.0f              /* the letter layouts' first row (room above for the note) */
+#define GK_NOTE_Y    146.0f             /* their note ("Wrong code"), between the line and the letters */
 enum { GK_SHIFT = 40, GK_SPACE, GK_DELETE, GK_DONE };
 static const char GK_CHARS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ-_.!0123456789";
+static const char *const GK_ABC[3] = { "ABCDEFGHI", "JKLMNOPQR", "STUVWXYZ" };
+enum { GK_K_CHAR, GK_K_SHIFT, GK_K_SPACE, GK_K_DELETE, GK_K_DONE };
+/* Where each key was drawn last frame (pixels: x0 y0 x1 y1), for the mouse. */
+static struct {
+    float px[GP_KEYS_N][4];
+    int n, layout;
+} s_gk_boxes = { {{0}}, -1, -1 };
 
-static void gk_place(int i, float *x, float *y)
+static bool gk_letters(const GpKeyboard *k)
 {
+    return k->layout == GP_KEYS_ABC;
+}
+
+static int gk_n(const GpKeyboard *k)
+{
+    return gk_letters(k) ? 28 : GP_KEYS_N;
+}
+
+static int gk_kind(const GpKeyboard *k, int i)
+{
+    if (gk_letters(k))
+        return i < 26 ? GK_K_CHAR : i == 26 ? GK_K_DELETE : GK_K_DONE;
+    return i < GK_SHIFT ? GK_K_CHAR : i == GK_SHIFT ? GK_K_SHIFT : i == GK_SPACE ? GK_K_SPACE
+         : i == GK_DELETE ? GK_K_DELETE : GK_K_DONE;
+}
+
+/* A letter layout's key: its row (3 = the words) and place in the row. */
+static void gk_rc(const GpKeyboard *k, int i, int *row, int *col)
+{
+    const char *const *rows = GK_ABC;
+    for (int r = 0; r < 3; r++) {
+        const int n = (int)strlen(rows[r]);
+        if (i < n) {
+            *row = r;
+            *col = i;
+            return;
+        }
+        i -= n;
+    }
+    *row = 3;
+    *col = i;
+}
+
+static void gk_place(const GpKeyboard *k, int i, float *x, float *y)
+{
+    if (gk_letters(k)) {
+        int row, col;
+        gk_rc(k, i, &row, &col);
+        if (row < 3) {
+            const float n = (float)strlen(GK_ABC[row]);
+            const float at = (float)col - 0.5f * (n - 1.0f);   /* each row centred */
+            *x = at * GK_DX * s_lk;
+            *y = GK_L_TOP - (float)row * GK_DY;
+        } else {
+            *x = ((float)col - 0.5f) * GK_WORD_DX * s_lk;
+            *y = GK_L_TOP - 3.0f * GK_DY - 14.0f;
+        }
+        return;
+    }
     if (i < GK_SHIFT) {
         *x = ((float)(i % GK_COLS) - 4.5f) * GK_DX * s_lk;
         *y = GK_TOP - (float)(i / GK_COLS) * GK_DY;
@@ -1443,15 +1615,47 @@ static void gk_place(int i, float *x, float *y)
 
 static char gk_char(const GpKeyboard *k, int i)
 {
+    if (gk_letters(k)) {
+        int row, col;
+        gk_rc(k, i, &row, &col);
+        return row < 3 ? GK_ABC[row][col] : 0;
+    }
     const char c = GK_CHARS[i];
     return !k->caps && c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
 }
 
 /* The cursor's next key from `from` going dx across or dy down (the grid wraps
  * across; down from the digits lands on the nearest word, up from a word on the
- * digit row above it). */
-static int gk_step(int from, int dx, int dy)
+ * digit row above it). The letter layouts: across wraps in the row, up / down go to
+ * the nearest key of the next row (the words under the letters, round to the top). */
+static int gk_step(const GpKeyboard *k, int from, int dx, int dy)
 {
+    if (gk_letters(k)) {
+        int row, col;
+        gk_rc(k, from, &row, &col);
+        if (dx) {
+            const int start = from - col;
+            const int n = row < 3 ? (int)strlen(GK_ABC[row]) : 2;
+            return start + (col + dx + n) % n;
+        }
+        const int to_row = (row + dy + 4) % 4;
+        float fx, fy, best = FLT_MAX;
+        int pick = from;
+        gk_place(k, from, &fx, &fy);
+        for (int i = 0; i < 28; i++) {
+            int r, c;
+            float x, y;
+            gk_rc(k, i, &r, &c);
+            if (r != to_row)
+                continue;
+            gk_place(k, i, &x, &y);
+            if (fabsf(x - fx) < best) {
+                best = fabsf(x - fx);
+                pick = i;
+            }
+        }
+        return pick;
+    }
     if (from < GK_SHIFT) {
         int row = from / GK_COLS, col = from % GK_COLS;
         if (dx)
@@ -1487,10 +1691,17 @@ extern "C" void gp_keyboard_open(GpKeyboard *k, const char *text, int max)
     k->pad_last = -1;
 }
 
-/* Adds c (printable ASCII); 0 when the text is full. */
+/* Adds c (printable ASCII; the letter layouts: letters only, as capitals); 0 when the
+ * text is full or c isn't taken. */
 static int gk_add(GpKeyboard *k, char c)
 {
     const size_t n = strlen(k->text);
+    if (gk_letters(k)) {
+        if (c >= 'a' && c <= 'z')
+            c = (char)(c - 'a' + 'A');
+        if (c < 'A' || c > 'Z')
+            return 0;
+    }
     if ((int)n >= k->max || c < 0x20 || c >= 0x7F || (c == ' ' && n == 0))
         return 0;
     k->text[n] = c;
@@ -1518,8 +1729,11 @@ extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
     const float dt = io.DeltaTime > 0.0f && io.DeltaTime < 0.5f ? io.DeltaTime : 1.0f / 60.0f;
     const float A = fminf(1.0f, (float)(now - k->opened_at) / GP_FADE_SEC) * s_f.alpha;
     const bool armed = now - k->opened_at >= GP_ARM_SEC;
+    const bool letters = gk_letters(k);
+    const int nkeys = gk_n(k);
     int res = GP_KEYS_NONE;
 
+    InterlockedExchange(&s_typing_at, (LONG)GetTickCount());   /* to-do 355: keys that type are typing */
     list_squeeze();
     /* the pad or the keys pressed last: the prompts follow */
     {
@@ -1529,7 +1743,7 @@ extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
         input_kind(&tmp);
         k->pad_last = tmp.pad_last;
     }
-    if (k->cursor < 0 || k->cursor >= GP_KEYS_N)
+    if (k->cursor < 0 || k->cursor >= nkeys)
         k->cursor = 0;
 
     /* input: the pad and the arrows move, letters type */
@@ -1548,27 +1762,41 @@ extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
                  || key_rep(ImGuiKey_DownArrow))
             dy = 1;
         if (dx || dy) {
-            k->cursor = gk_step(k->cursor, dx, dy);
+            k->cursor = gk_step(k, k->cursor, dx, dy);
             gp_sound(dx ? GP_CUE_HORIZ : GP_CUE_VERT);
         }
         for (int i = 0; i < io.InputQueueCharacters.Size; i++) {
             const ImWchar c = io.InputQueueCharacters[i];
-            if (c >= 0x20 && c < 0x7F)
-                gp_sound(gk_add(k, (char)c) ? GP_CUE_HORIZ : GP_CUE_CANT);
+            if (c >= 0x20 && c < 0x7F) {
+                const int ok = gk_add(k, (char)c);
+                gp_sound(ok ? GP_CUE_HORIZ : GP_CUE_CANT);
+                if (ok && letters)
+                    k->note[0] = 0;     /* a new code: the last one's note goes */
+            }
         }
         int press = -1;
         const ImVec2 m = io.MousePos;
-        if (ImGui::IsMousePosValid(&m) && k->last_mx != -FLT_MAX && (m.x != k->last_mx || m.y != k->last_my)) {
-            const ImVec2 p = from_px(m);
-            for (int i = 0; i < GP_KEYS_N; i++) {
-                float x, y;
-                gk_place(i, &x, &y);
-                const float hw = (i < GK_SHIFT ? 0.5f * GK_DX : 0.5f * GK_WORD_DX) * s_lk;
-                if (fabsf(p.x - x) < hw && fabsf(p.y - y) < 0.5f * GK_DY) {
-                    k->cursor = i;
-                    break;
+        if (ImGui::IsMousePosValid(&m) && k->last_mx != -FLT_MAX && (m.x != k->last_mx || m.y != k->last_my)
+            && s_gk_boxes.layout == k->layout && s_gk_boxes.n == nkeys) {
+            /* the key under the pointer: where each key was drawn last frame (its letters'
+             * box), a pitch wide and tall round it (2026-12-05: places worked out from the grid
+             * sat half a key right of the letters: the page style moves a text's pen left and
+             * up, the letters are italic and drawn at their nearness) */
+            float best = FLT_MAX;
+            int hit = -1;
+            for (int i = 0; i < nkeys; i++) {
+                const float *b = s_gk_boxes.px[i];
+                const float cx = 0.5f * (b[0] + b[2]), cy = 0.5f * (b[1] + b[3]);
+                const float hw = (gk_kind(k, i) == GK_K_CHAR ? 0.5f * GK_DX : 0.5f * GK_WORD_DX) * s_lk * s_f.kx;
+                const float hh = 0.5f * GK_DY * s_f.ky;
+                const float dx = fabsf(m.x - cx) / hw, dy = fabsf(m.y - cy) / hh;
+                if (dx < 1.0f && dy < 1.0f && dx + dy < best) {
+                    best = dx + dy;
+                    hit = i;
                 }
             }
+            if (hit >= 0)
+                k->cursor = hit;
         }
         k->last_mx = m.x;
         k->last_my = m.y;
@@ -1582,16 +1810,20 @@ extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
             gp_sound(GP_CUE_BACK);
             res = GP_KEYS_BACK;
         } else if (key_rep(ImGuiKey_Backspace) || key(ImGuiKey_GamepadFaceRight))
-            press = GK_DELETE;
+            press = letters ? 26 : GK_DELETE;
         if (press >= 0 && res == GP_KEYS_NONE) {
-            if (press < GK_SHIFT)
-                gp_sound(gk_add(k, gk_char(k, press)) ? GP_CUE_SELECT : GP_CUE_CANT);
-            else if (press == GK_SHIFT) {
+            const int kind = gk_kind(k, press);
+            if (kind == GK_K_CHAR) {
+                const int ok = gk_add(k, gk_char(k, press));
+                gp_sound(ok ? GP_CUE_SELECT : GP_CUE_CANT);
+                if (ok && letters)
+                    k->note[0] = 0;
+            } else if (kind == GK_K_SHIFT) {
                 k->caps = !k->caps;
                 gp_sound(GP_CUE_SELECT);
-            } else if (press == GK_SPACE)
+            } else if (kind == GK_K_SPACE)
                 gp_sound(gk_add(k, ' ') ? GP_CUE_SELECT : GP_CUE_CANT);
-            else if (press == GK_DELETE) {
+            else if (kind == GK_K_DELETE) {
                 const size_t n = strlen(k->text);
                 if (n) {
                     k->text[n - 1] = 0;
@@ -1611,7 +1843,7 @@ extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
         t.g = GOLD[1];
         t.b = GOLD[2];
         t.align = GP_ALIGN_CENTRE;
-        fit_size(title, &t, 1100.0f);
+        fit_size(title, &t, s_f.col ? fminf(1100.0f, 1.9f * page_half_width()) : 1100.0f);
         gp_text(0.0f, GL_TITLE_Y, title, &t);
     }
     {
@@ -1620,6 +1852,8 @@ extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
         t.align = GP_ALIGN_CENTRE;
         const bool caret = fmodf(s_f.clock, 1.0f) < 0.6f && (int)strlen(k->text) < k->max;
         std::string s = k->text;
+        if (s_f.col)                    /* a long code in a column: smaller letters */
+            fit_size(s.empty() ? "M" : s.c_str(), &t, 1.7f * page_half_width());
         const float w = gp_text_width(s.empty() ? "M" : s.c_str(), &t);
         gp_text(0.0f, GK_TEXT_Y, s.c_str(), &t);
         if (caret) {
@@ -1631,23 +1865,57 @@ extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
         s_f.dl->AddLine(to_px(-360.0f * s_lk, GK_TEXT_Y - 58.0f), to_px(360.0f * s_lk, GK_TEXT_Y - 58.0f),
                         line, 2.0f);
     }
-    for (int i = 0; i < GP_KEYS_N; i++) {
+    if (letters && k->note[0]) {        /* the caller's line above the letters */
+        GpText t = page_text(GL_DESC_SIZE * 1.25f, 0, 0.0f, A * 0.95f);
+        t.font = GP_FONT_TEXT;
+        t.halo = 0.0f;
+        t.align = GP_ALIGN_CENTRE;
+        if (k->note_bad) {
+            t.r = 1.0f;
+            t.g = 0.42f;
+            t.b = 0.36f;
+        } else {
+            t.r = 0.86f;
+            t.g = 0.84f;
+            t.b = 0.72f;
+        }
+        fit_size(k->note, &t, 1.8f * page_half_width());
+        gp_text(0.0f, GK_NOTE_Y, k->note, &t);
+    }
+    for (int i = 0; i < nkeys; i++) {
         k->lit[i] = approach(k->lit[i], i == k->cursor ? 1.0f : 0.0f, dt * 8.0f);
         float x, y;
-        gk_place(i, &x, &y);
-        char one[2] = { (char)(i < GK_SHIFT ? gk_char(k, i) : 0), 0 };   /* (clang: no narrowing) */
-        const char *word = i < GK_SHIFT ? one
-                         : i == GK_SHIFT ? (k->caps ? gp_tr(N_("abc")) : gp_tr(N_("Shift")))
-                         : i == GK_SPACE ? gp_tr(N_("Space"))
-                         : i == GK_DELETE ? gp_tr(N_("Delete")) : gp_tr(N_("Done"));
-        GpText t = row_look(i < GK_SHIFT ? GK_KEY_SIZE : GK_WORD_SIZE, k->lit[i], A, false);
+        gk_place(k, i, &x, &y);
+        const int kind = gk_kind(k, i);
+        char one[2] = { (char)(kind == GK_K_CHAR ? gk_char(k, i) : 0), 0 };   /* (clang: no narrowing) */
+        const char *word = kind == GK_K_CHAR ? one
+                         : kind == GK_K_SHIFT ? (k->caps ? gp_tr(N_("abc")) : gp_tr(N_("Shift")))
+                         : kind == GK_K_SPACE ? gp_tr(N_("Space"))
+                         : kind == GK_K_DELETE ? gp_tr(N_("Delete")) : gp_tr(N_("Done"));
+        GpText t = row_look(kind == GK_K_CHAR ? GK_KEY_SIZE : GK_WORD_SIZE, k->lit[i], A, false);
+        if (letters)                    /* gold, white with the cursor */
+            for (int c = 0; c < 3; c++)
+                (&t.r)[c] = GOLD[c] + (1.0f - GOLD[c]) * k->lit[i];
         t.align = GP_ALIGN_CENTRE;
-        if (i >= GK_SHIFT)
+        if (kind != GK_K_CHAR)
             fit_size(word, &t, (GK_WORD_DX - 30.0f) * s_lk);
+        /* gp_text's steps, keeping where it went (the mouse's hit boxes, next frame) */
+        Run run;
         s_f.persp = persp_of(t.z);
-        gp_text(x, y + 14.0f + STY_MOVE[1] * k->lit[i] * 0.5f, word, &t);
+        place(&run, &t, x, y + 14.0f + STY_MOVE[1] * k->lit[i] * 0.5f, word);
+        draw_run(run, &t);
+        ImVec2 mn, mx;
+        run_box(run, &mn, &mx);
         s_f.persp = 1.0f;
+        if (mn.x <= mx.x) {
+            s_gk_boxes.px[i][0] = mn.x;
+            s_gk_boxes.px[i][1] = mn.y;
+            s_gk_boxes.px[i][2] = mx.x;
+            s_gk_boxes.px[i][3] = mx.y;
+        }
     }
+    s_gk_boxes.n = nkeys;
+    s_gk_boxes.layout = k->layout;
 
     /* the prompts: the pad's (A types, B deletes, Y done) or the keys' (Enter done, Esc back) */
     s_prompt_pad = k->pad_last;
@@ -1661,6 +1929,84 @@ extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
         gp_prompts(b, w, 2);
     }
     return res;
+}
+
+/* ── To-do 356: a picture of the game's from the asset cache, plain fills ──── */
+
+/* Each picture asked for, decoded once (its mip chain) for the device it was made on. */
+struct CachePic {
+    std::string rel;
+    ID3D11ShaderResourceView *srv;
+    ID3D11Device *dev;
+};
+static std::vector<CachePic> s_cpics;
+
+static ID3D11ShaderResourceView *cache_pic(const char *rel)
+{
+    for (size_t i = 0; i < s_cpics.size(); i++) {
+        if (s_cpics[i].rel != rel)
+            continue;
+        if (s_cpics[i].dev == s_f.dev)
+            return s_cpics[i].srv;
+        if (s_cpics[i].srv)             /* another device (a reset): made again below */
+            s_cpics[i].srv->Release();
+        s_cpics.erase(s_cpics.begin() + (long)i);
+        break;
+    }
+    CachePic c;
+    char path[MAX_PATH * 2], why[200] = "";
+    CaffPkg *k = NULL;
+    TexkitPkg tp;
+    bool read = false;
+    c.rel = rel;
+    c.srv = NULL;
+    c.dev = s_f.dev;
+    memset(&tp, 0, sizeof tp);
+#ifdef _WIN32
+    snprintf(path, sizeof path, "%s\\assets\\%s", settings_save_dir(), rel);
+#else
+    snprintf(path, sizeof path, "%s/assets/%s", settings_save_dir(), rel);
+    for (char *p = path; *p; p++)
+        if (*p == '\\')
+            *p = '/';
+#endif
+    if (caff_open(path, NULL, &k) == CAFF_OK && texkit_read(k, rel, &tp, why, sizeof why) == CAFF_OK) {
+        read = true;
+        uint8_t *px = NULL;
+        uint32_t w = 0, h = 0;
+        if (tp.nimg > 0 && texkit_decode(&tp, 0, &px, &w, &h, why, sizeof why) == CAFF_OK && w && h)
+            c.srv = rgba_mips_texture(px, w, h);
+        free(px);
+    }
+    if (read)
+        texkit_free(&tp);
+    if (k)
+        caff_close(k);
+    fprintf(stderr, "[GPAGE] picture %s: %s\n", rel, c.srv ? "loaded" : why[0] ? why : "not carved");
+    s_cpics.push_back(c);
+    return c.srv;
+}
+
+extern "C" int gp_cache_picture(const char *rel, float x0, float y0, float x1, float y1, float u0,
+                                float v0, float u1, float v1, float r, float g, float b, float a)
+{
+    if (!s_f.dl || !rel)
+        return 0;
+    ID3D11ShaderResourceView *srv = cache_pic(rel);
+    if (!srv)
+        return 0;
+    s_f.dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)srv), to_px(x0, y0), to_px(x1, y1),
+                     ImVec2(u0, v0), ImVec2(u1, v1), rgba(r, g, b, a * s_f.alpha));
+    return 1;
+}
+
+extern "C" void gp_fill(float x0, float y0, float x1, float y1, float r, float g, float b,
+                        float a_top, float a_bottom)
+{
+    if (!s_f.dl)
+        return;
+    const ImU32 top = rgba(r, g, b, a_top * s_f.alpha), bot = rgba(r, g, b, a_bottom * s_f.alpha);
+    s_f.dl->AddRectFilledMultiColor(to_px(x0, y0), to_px(x1, y1), top, top, bot, bot);
 }
 
 #endif /* GAME_PAGE_INTERNAL */

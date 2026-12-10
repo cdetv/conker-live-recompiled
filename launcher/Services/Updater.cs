@@ -43,10 +43,43 @@ public sealed class Updater(GameFolder folder)
 
     private string CleanupList => Path.Combine(folder.Root, "update.cleanup");
 
-    /// <summary>The running launcher's version (major.minor.patch, as the VERSION file).</summary>
+    /// <summary>The running launcher's version (major.minor.patch, as the VERSION file; a beta's number part).</summary>
     public static Version Current { get; } = Assembly.GetExecutingAssembly().GetName().Version is { } v
         ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0))
         : new Version(0, 0, 0);
+
+    /// <summary>
+    /// The VERSION file's whole text: "1.0.0", or "1.0.0b1" for a beta build (the project's InformationalVersion;
+    /// the assembly version holds numbers only).
+    /// </summary>
+    public static string CurrentText { get; } =
+        Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            .Split('+')[0] is { Length: > 0 } text ? text : Current.ToString();
+
+    /// <summary>
+    /// A beta build (to-do 414, SPEC 9.3 "Beta builds never update"; the user 2026-12-09: "make sure and bX copies of
+    /// the game we make in the future have updating disabled in the launcher to prevent automatic updating from the
+    /// github"): its version carries a bN mark (1.0.0b1 = beta 1 of 1.0.0). It never asks GitHub for a release, never
+    /// offers or installs one (Auto Update included), whatever the release feed or launcher.ini say.
+    /// </summary>
+    public static bool IsBeta { get; } = BetaNumber(CurrentText) is not null;
+
+    /// <summary>A version text's numbers ("1.0.0" and "1.0.0b1" = 1.0.0), or null when it is neither.</summary>
+    public static Version? NumberPart(string text)
+    {
+        System.Text.RegularExpressions.Match m =
+            System.Text.RegularExpressions.Regex.Match(text, @"^(\d+\.\d+\.\d+)(b\d+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        return m.Success && Version.TryParse(m.Groups[1].Value, out Version? v) ? v : null;
+    }
+
+    /// <summary>The beta number of a version text ("1.0.0b1" = 1), or null for a release's ("1.0.0").</summary>
+    public static int? BetaNumber(string text)
+    {
+        System.Text.RegularExpressions.Match m =
+            System.Text.RegularExpressions.Regex.Match(text, @"^\d+\.\d+\.\d+b(\d+)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        return m.Success && int.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.None,
+                                         System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : null;
+    }
 
     /// <summary>The latest release, from GitHub or the development override.</summary>
     public static Task<ReleaseInfo> GetLatestAsync(CancellationToken cancel) =>
@@ -68,13 +101,21 @@ public sealed class Updater(GameFolder folder)
     public static Version? TagVersion(string tag) =>
         Version.TryParse(tag.TrimStart('v', 'V'), out Version? v) ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0)) : null;
 
-    /// <summary>True when <paramref name="release"/> is newer than this launcher and has a zip.</summary>
+    /// <summary>
+    /// True when <paramref name="release"/> is newer than this launcher and has a zip; never for a beta build. A beta's
+    /// tag ("v1.0.0b1") names no version here, so a release's launcher never takes one either.
+    /// </summary>
     public static bool IsNewer(ReleaseInfo release) =>
-        release.AssetUrl is not null && TagVersion(release.Tag) is { } v && v > Current;
+        !IsBeta && release.AssetUrl is not null && TagVersion(release.Tag) is { } v && v > Current;
 
     /// <summary>Downloads <paramref name="release"/> and puts its files in place of ours.</summary>
     public async Task ApplyAsync(ReleaseInfo release, IProgress<JobProgress> progress, CancellationToken cancel)
     {
+        if (IsBeta)
+        {
+            throw new ImportException(S("Beta test build: updates are off"));
+        }
+
         if (release.AssetUrl is null)
         {
             throw new ImportException(S("Release {0} has no zip to download.", release.Tag));

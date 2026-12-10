@@ -14,6 +14,7 @@ enum {
     PRECOMPILE_BOOT,        /* starting up, waiting for the front end */
     PRECOMPILE_LEVELS,      /* the soak test's map pass */
     PRECOMPILE_CHAPTERS,    /* its chapter pass (every task) */
+    PRECOMPILE_MPMAPS,      /* a short bot match on each multiplayer map (to-do 313) */
     PRECOMPILE_FINISH,      /* waiting for the last compiles */
     PRECOMPILE_DONE
 };
@@ -23,6 +24,7 @@ typedef struct {
     int levels, levels_total;
     int chapter, chapters;  /* chapter counts from 1 once begun */
     int task, tasks;        /* in the current chapter */
+    int mpmap, mpmaps;      /* multiplayer map, from 1 once begun; of how many */
     float progress;         /* 0-1, the whole run */
     unsigned seconds;       /* since the start */
     unsigned shaders;       /* shaders compiled this run */

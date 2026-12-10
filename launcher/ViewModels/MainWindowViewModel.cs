@@ -97,7 +97,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Asks the window to close (Play closes the launcher).</summary>
     public event EventHandler? CloseRequested;
 
-    public static string VersionText => $"v{Updater.Current}";
+    // A beta build shows its whole version ("v1.0.0b1"; to-do 414), a release its numbers.
+    public static string VersionText => Updater.IsBeta ? $"v{Updater.CurrentText}" : $"v{Updater.Current}";
+
+    /// <summary>Update and Auto Update show: not in a beta build, which never updates (to-do 414).</summary>
+    public static bool UpdatesOn => !Updater.IsBeta;
 
     /// <summary>The version, and what the update check found or an update is doing.</summary>
     public string VersionLine => UpdateNote is null ? VersionText : $"{VersionText} · {UpdateNote}";
@@ -504,6 +508,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Said? quiet = justUpdated ? S("Updated") : null;
         UpdateNoteSaid = quiet;
         _ = updater.CleanAfterUpdateAsync();
+        if (Updater.IsBeta)
+        {
+            // To-do 414: a beta build never asks GitHub, never offers or installs an update (Auto Update included).
+            UpdateNoteSaid = S("Beta test build: updates are off");
+            NewRelease = null;
+            LoadPrefs();
+            return;
+        }
+
         try
         {
             using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
@@ -573,7 +586,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanUpdate))]
     private async Task UpdateAsync()
     {
-        if (NewRelease is not { } release)
+        if (NewRelease is not { } release || Updater.IsBeta)
         {
             return;
         }
@@ -617,7 +630,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Pad.Start();
     }
 
-    private bool CanUpdate() => NewRelease is not null && !IsUpdating && !Files.IsBusy && !Files.IsPrecompiling && !UserFiles.IsBusy;
+    private bool CanUpdate() => NewRelease is not null && !Updater.IsBeta && !IsUpdating && !Files.IsBusy && !Files.IsPrecompiling && !UserFiles.IsBusy;
 }
 
 /// <summary>A release in the Version History window (made again after a language switch: its date line is words).</summary>
@@ -631,7 +644,7 @@ public sealed class HistoryEntry(ReleaseInfo release)
     public string DateLine { get; } = string.Join(" · ", new[]
     {
         release.Published is { } p ? Lang.Day(p.ToLocalTime().DateTime) : null,
-        Updater.TagVersion(release.Tag) == Updater.Current ? T("installed") : null,
+        !Updater.IsBeta && Updater.TagVersion(release.Tag) == Updater.Current ? T("installed") : null,
     }.Where(s => s is not null));
 
     public string Body { get; } = release.Body;

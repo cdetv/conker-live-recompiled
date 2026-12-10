@@ -138,10 +138,24 @@ public sealed partial class KeyItem(ControlsViewModel owner, MenuEntry entry, st
 
     /// <summary>The keys' settings.ini value: up to three names, "space, mouse4" (to-do 38).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(KeyLabel), nameof(KeysNow), nameof(IsChanged), nameof(ResetTip))]
+    [NotifyPropertyChangedFor(nameof(KeyLabel), nameof(KeysNow), nameof(IsChanged), nameof(ResetTip),
+                              nameof(KeyResetShown))]
     public partial string Value { get; set; } = defaultKey;
 
-    public string KeyLabel => owner.KeyLabel(Value);
+    public string KeyLabel => KeysActive ? owner.KeyLabel(Value) : "-";
+
+    /// <summary>
+    /// False for a row shown only for the controller's scheme (to-do 369: its Modern Aim while the keys
+    /// are Classic): the keys' cell is greyed, with no reset and no clash.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(KeyLabel), nameof(KeyResetShown), nameof(KeyTip))]
+    public partial bool KeysActive { get; set; } = true;
+
+    public bool KeyResetShown => KeysActive && IsChanged;
+
+    /// <summary>The keys' cell's tip: the clashes, or why it is greyed.</summary>
+    public string? KeyTip => KeysActive ? ClashTip : T("Not in the keyboard's {0} scheme", T("Classic"));
 
     /// <summary>"Press a key"'s line with the keys it has now (key names stay English, as in F3).</summary>
     public string KeysNow => T("Keys now: {0}", Value == "none" ? T("none") : owner.KeyLabel(Value));
@@ -152,7 +166,7 @@ public sealed partial class KeyItem(ControlsViewModel owner, MenuEntry entry, st
 
     /// <summary>What the row's keys do to other rows' (a shared key, a combo's side effects), or null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsClash), nameof(ClashTip))]
+    [NotifyPropertyChangedFor(nameof(IsClash), nameof(ClashTip), nameof(KeyTip))]
     public partial string? Notes { get; set; }
 
     public bool IsClash => Notes is not null;
@@ -192,18 +206,29 @@ public sealed partial class KeyItem(ControlsViewModel owner, MenuEntry entry, st
 
     public string PadLabel => owner.PadButtonLabel(PadValue);
 
-    public bool PadChanged => HasPad && !PadValue.Equals(owner.PadDefault(this), StringComparison.OrdinalIgnoreCase);
+    /// <summary>False when the controller's scheme has no such action (to-do 369: Aim in Classic): greyed "-".</summary>
+    public bool PadActive { get; private set; } = true;
+
+    public bool PadChanged => HasPad && PadActive && !PadValue.Equals(owner.PadDefault(this), StringComparison.OrdinalIgnoreCase);
 
     public string PadResetTip => T("Back to the default ({0})", owner.PadButtonLabel(owner.PadDefault(this)));
 
+    /// <summary>The controller button's tip: how to change it, or why it is greyed.</summary>
+    public string PadTip => PadActive
+        ? T("Click, then press a button on a controller (or pick one)")
+        : T("Not in the controller's {0} scheme", owner.PadSchemeName);
+
     /// <summary>Shows the bind's value (also after the scheme changed: the default may be another).</summary>
-    internal void RefreshPad(string value)
+    internal void RefreshPad(string value, bool active = true)
     {
         PadValue = value;
+        PadActive = active;
         OnPropertyChanged(nameof(PadValue));
         OnPropertyChanged(nameof(PadLabel));
+        OnPropertyChanged(nameof(PadActive));
         OnPropertyChanged(nameof(PadChanged));
         OnPropertyChanged(nameof(PadResetTip));
+        OnPropertyChanged(nameof(PadTip));
     }
 
     [RelayCommand]

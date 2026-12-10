@@ -14,8 +14,12 @@
     <RootNamespace>ConkerLauncher</RootNamespace>
     <AssemblyName>conker-launcher</AssemblyName>
     <Product>Conker: Live &amp; Recompiled launcher</Product>
-    <!-- Same version as conker.exe: the repo's VERSION file. -->
-    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\VERSION').Trim())</Version>
+    <!-- Same version as conker.exe: the repo's VERSION file. A beta build's text ("1.0.0b1", to-do 414) goes whole
+         into InformationalVersion (Updater.CurrentText, IsBeta); the assembly and file versions take its numbers. -->
+    <ConkerVersionText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\VERSION').Trim())</ConkerVersionText>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match('$(ConkerVersionText)', '^\d+\.\d+\.\d+').Value)</Version>
+    <InformationalVersion>$(ConkerVersionText)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>

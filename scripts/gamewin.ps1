@@ -39,6 +39,9 @@
 param(
     [string]$Keys = "",
     [string]$Click = "",
+    [string]$Move = "",             # "x,y": the pointer there, no click (a hover; to-dos 354 / 355)
+    [string]$RClick = "",           # "x,y": a right click there
+    [string]$Wheel = "",            # "x,y,notches": the wheel there (+ up, - down)
     [string]$Drag = "",
     [string]$Shot = "",
     [int]$DelayMs = 150,
@@ -103,6 +106,31 @@ if ($Click) {
     [void][GW]::PostMessageA($h, 0x201, [IntPtr]1, $l)   # WM_LBUTTONDOWN (MK_LBUTTON)
     Start-Sleep -Milliseconds 60
     [void][GW]::PostMessageA($h, 0x202, [IntPtr]0, $l)   # WM_LBUTTONUP
+    Start-Sleep -Milliseconds $DelayMs
+}
+if ($Move) {                     # the pointer moved there, no click (a hover)
+    $x, $y = $Move -split ',' | ForEach-Object { [int]$_ }
+    $l = [IntPtr](($y -shl 16) -bor ($x -band 0xFFFF))
+    [void][GW]::PostMessageA($h, 0x200, [IntPtr]0, $l)   # WM_MOUSEMOVE
+    Start-Sleep -Milliseconds $DelayMs
+}
+if ($RClick) {
+    $x, $y = $RClick -split ',' | ForEach-Object { [int]$_ }
+    $l = [IntPtr](($y -shl 16) -bor ($x -band 0xFFFF))
+    [void][GW]::PostMessageA($h, 0x200, [IntPtr]0, $l)   # WM_MOUSEMOVE
+    Start-Sleep -Milliseconds 150
+    [void][GW]::PostMessageA($h, 0x204, [IntPtr]2, $l)   # WM_RBUTTONDOWN (MK_RBUTTON)
+    Start-Sleep -Milliseconds 60
+    [void][GW]::PostMessageA($h, 0x205, [IntPtr]0, $l)   # WM_RBUTTONUP
+    Start-Sleep -Milliseconds $DelayMs
+}
+if ($Wheel) {                    # "x,y,notches": + away from you (up), - towards you
+    $x, $y, $n = $Wheel -split ',' | ForEach-Object { [int]$_ }
+    $l = [IntPtr](($y -shl 16) -bor ($x -band 0xFFFF))
+    [void][GW]::PostMessageA($h, 0x200, [IntPtr]0, $l)
+    Start-Sleep -Milliseconds 120
+    $w = [IntPtr]((120 * $n) -shl 16)                    # WM_MOUSEWHEEL's delta in the high word
+    [void][GW]::PostMessageA($h, 0x20A, $w, $l)
     Start-Sleep -Milliseconds $DelayMs
 }
 if ($Drag) {

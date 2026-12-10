@@ -14,9 +14,16 @@ cmake_minimum_required(VERSION 3.20)
 
 # The version shown in the .exe's properties and used by the launcher's
 # update check: the VERSION file at the repo root (SPEC 9.1).
+# A beta build's VERSION carries a bN mark (1.0.0b1, to-do 414): project() takes numbers only, so it
+# gets the number part; the whole text goes into CONKER_VERSION_STR and the .exe's version strings.
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" CONKER_VERSION LIMIT_COUNT 1)
+string(STRIP "${CONKER_VERSION}" CONKER_VERSION)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION)
-project(conker_lr_recomp VERSION ${CONKER_VERSION} LANGUAGES C CXX)
+if(NOT CONKER_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)(b[0-9]+)?$")
+    message(FATAL_ERROR "VERSION holds '${CONKER_VERSION}': not major.minor.patch, nor a beta's major.minor.patchbN")
+endif()
+set(CONKER_VERSION_NUM "${CMAKE_MATCH_1}")
+project(conker_lr_recomp VERSION ${CONKER_VERSION_NUM} LANGUAGES C CXX)
 
 # The C runtime linked in (/MT), so a player needs no Visual C++
 # redistributable (SPEC 9.2). Before any target, so the toolkit, ImGui and
@@ -154,6 +161,21 @@ set(GAME_SOURCES
     src/caff_cache.c
     src/caff_inventory.c
     src/caff_guard.c
+    src/net_xnet.c
+    src/net_proof.c
+    src/net_watch.c
+    src/follow_cam.c
+    src/mp_keys.c
+    src/online_menus.c
+    src/online_dumbots.c
+    src/net_bots.c
+    src/net_claims.c
+    src/net_rules.c
+    src/mp_earned.c
+    src/name_filter.c
+    src/mp_prompt_key.c
+    src/mp_shared_config.c
+    src/tree_check.c
     src/texkit.c
     src/texkit_pixels.c
     src/texkit_tool.c
@@ -171,9 +193,29 @@ set(GAME_SOURCES
     src/save_list.c
     src/menu_layout.c
     src/advanced_menu.cpp
+    src/controls_menu.cpp
+    src/quick_options.c
+    src/quick_options_page.cpp
+    src/mp_profile_menu.c
+    src/mp_options_menu.c
+    src/mp_options_rows.cpp
+    src/mp_profiles.c
+    src/aim_assist.c
     src/play_page.cpp
+    src/online_overlay.cpp
     src/setup_pages.c
     src/boss_rush.c
+    src/outfit.c
+    src/outfit_menu.c
+    src/outfit_cam.c
+    src/outfit_acc.c
+    src/mp_detail.c
+    src/outfit_suit.c
+    src/cheat_menu.c
+    src/weapon_select.c
+    src/weapon_models.c
+    src/weapon_wheel.cpp
+    src/grenade_picker.cpp
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c
@@ -200,7 +242,8 @@ if(NOT WIN32)
     # backdrop, Advanced, Play) draw with it too.
     set(CONKER_UI_CXX src/overlay.cpp src/menu_mouse.cpp src/ui_text.cpp
         src/game_page.cpp src/setup_backdrop.cpp src/advanced_menu.cpp
-        src/play_page.cpp)
+        src/controls_menu.cpp src/quick_options_page.cpp src/mp_options_rows.cpp src/play_page.cpp
+        src/online_overlay.cpp src/weapon_wheel.cpp src/grenade_picker.cpp)
     if(XBOXRECOMP_DXVK)
         list(APPEND GAME_SOURCES src/compat/winui_posix.cpp)
         set_source_files_properties(${CONKER_UI_CXX} src/compat/winui_posix.cpp PROPERTIES
@@ -282,7 +325,7 @@ endif()
 # The version, for what the game writes for the launcher (src/precompile.c)
 # and the bug report (src/bug_report.c).
 # Those files only: on the whole target a version bump would rebuild everything.
-set_source_files_properties(src/precompile.c src/bug_report.c PROPERTIES
+set_source_files_properties(src/precompile.c src/bug_report.c src/net_xnet.c PROPERTIES
     COMPILE_DEFINITIONS "CONKER_VERSION_STR=\"${CONKER_VERSION}\"")
 
 # Link against the xboxrecomp umbrella target (all 6 runtime libraries)
@@ -315,6 +358,12 @@ else()
     set_target_properties(${PROJECT_NAME} PROPERTIES
         BUILD_RPATH "$ORIGIN;$ORIGIN/lib" INSTALL_RPATH "$ORIGIN/lib")
 endif()
+
+# Online play MP-5 (to-do 66): router ports (miniupnpc + libnatpmp, BSD-3, pinned
+# submodules) and STUN for src/net_router.c; room codes (src/room_code.c).
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/net_router.cmake)
+target_sources(${PROJECT_NAME} PRIVATE src/net_router.c src/room_code.c)
+net_router_link(${PROJECT_NAME})
 
 # Include paths for generated recomp headers. Our pipeline puts all of them
 # (recomp_types.h, recomp_funcs.h) in src/recomp/gen/ next to the C files.
@@ -377,6 +426,9 @@ if(WIN32)
 target_link_libraries(${PROJECT_NAME} PRIVATE
     d3d11
     dxgi
+    # System Link's host UDP socket and the networks it searches (src/net_xnet.c).
+    ws2_32
+    iphlpapi
     dxguid
     xinput
     winmm

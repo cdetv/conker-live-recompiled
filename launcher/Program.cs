@@ -6,8 +6,17 @@ namespace ConkerLauncher;
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args) =>
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    public static int Main(string[] args)
+    {
+        // The firewall rule for LAN play, run elevated by the launcher itself (Services/Firewall.cs):
+        // no window, an exit code.
+        if (args.Length > 0 && args[0] == "--firewall")
+        {
+            return Services.Firewall.RunCommand(args);
+        }
+
+        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
 
     // Also used by the Avalonia previewer.
     public static AppBuilder BuildAvaloniaApp()

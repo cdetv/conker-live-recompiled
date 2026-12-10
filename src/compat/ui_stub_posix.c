@@ -65,8 +65,18 @@ int overlay_dev_shot_result(long seq, char *msg, size_t size)
 
 int  game_page_open(GamePageFn fn, void *user, const char *name)
 { (void)fn; (void)user; (void)name; return 0; }
+int  game_page_open_over(GamePageFn fn, void *user, const char *name)
+{ (void)fn; (void)user; (void)name; return 0; }
 int  game_page_up(void)                    { return 0; }
+int  game_page_is(GamePageFn fn)           { (void)fn; return 0; }
 void game_page_close(void)                 {}
+int  game_page_building(void)              { return 0; }
+int  game_page_typing(void)                { return 0; }
+int  overlay_pad_list_open(void)           { return 0; }
+void  gp_backdrop_box(float x0, float y0, float x1, float y1, float fade, float alpha)
+{ (void)x0; (void)y0; (void)x1; (void)y1; (void)fade; (void)alpha; }
+void  gp_prompts_y(float y)                { (void)y; }
+void  gp_page_lift(float dy)               { (void)dy; }
 int  game_page_demo(void)                  { return 0; }
 float gp_text(float x, float y, const char *utf8, const GpText *t)
 { (void)x; (void)y; (void)utf8; (void)t; return 0.0f; }
@@ -109,6 +119,14 @@ void  overlay_dump_rows(FILE *f)           { (void)f; }
 void  setup_vignette_draw(float closed, unsigned w, unsigned h) { (void)closed; (void)w; (void)h; }
 int   advanced_menu_ok(void)               { return 0; }
 int   advanced_menu_open(const char *from) { (void)from; return 0; }
+int   advanced_menu_open_mp(const char *from) { (void)from; return 0; }   /* to-dos 375 / 376 */
+void  qo_post(int row, int dir, unsigned seq) { (void)row; (void)dir; (void)seq; }  /* to-do 376 */
+int   qo_snapshot(void *out)               { (void)out; return 0; }
+int   advanced_menu_open_mp_cat(int cat, const char *from) { (void)cat; (void)from; return 0; } /* 375 */
+void  mpo_want(int cat, int sub)           { (void)cat; (void)sub; }      /* to-do 375 (mp_options_rows.cpp) */
+int   mpo_copy(void *out, unsigned have_gen) { (void)out; (void)have_gen; return 0; }
+void  mpo_set(const char *key, const char *value) { (void)key; (void)value; }
+const char *mpo_cat_title(int cat)         { (void)cat; return ""; }
 int   advanced_menu_word16(int game_lang, uint16_t *out, int max)
 { (void)game_lang; (void)max; if (out && max > 0) out[0] = 0; return 0; }
 #endif /* !CONKER_HAVE_UI */

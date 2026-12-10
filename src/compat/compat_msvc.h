@@ -27,6 +27,7 @@
 #include <errno.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/random.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -246,6 +247,13 @@ static inline errno_t localtime_s(struct tm *out, const time_t *t)
 static inline errno_t gmtime_s(struct tm *out, const time_t *t)
 {
     return gmtime_r(t, out) ? 0 : EINVAL;
+}
+/* rand_s: the system's random numbers (MSVC's comes from RtlGenRandom;
+ * src/net_xnet.c's peer ids; to-do 390; <sys/random.h> above) */
+static inline errno_t rand_s(unsigned int *v)
+{
+    if (!v) return EINVAL;
+    return getrandom(v, sizeof *v, 0) == (ssize_t)sizeof *v ? 0 : EINVAL;
 }
 
 /* scanf_s: a size (unsigned) follows each %s / %c / %[ pointer. */

@@ -60,6 +60,9 @@ static const struct {
     { "water", "RECOMP_WATER_LOG", "[WATER] better water: per level its refraction meshes and "
       "copy texture, the camera going under / above water, every 10 s the views, copies and "
       "water passes marked and why not", 1 },
+    { "weapon", "RECOMP_WEAPON_LOG", "[WEAPON] the Weapon Selector: each level's own B weapon, "
+      "the pick written over it (the draws and missing kits are always logged); 2 = also the "
+      "game's own walking clips and rates with a weapon out, and every walking clip asked", 2 },
 };
 
 static volatile LONG s_level[DLOG_COUNT];

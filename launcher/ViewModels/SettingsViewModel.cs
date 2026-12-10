@@ -306,6 +306,7 @@ public sealed partial class SettingsViewModel : ObservableObject, ISettingsOwner
         }
 
         ShowChildren();
+        ShowSystemLink();
         FollowLanguage();
         ShowSetup(file, fresh);
     }
@@ -358,6 +359,83 @@ public sealed partial class SettingsViewModel : ObservableObject, ISettingsOwner
 
         presetRow?.Update(values);
     }
+
+    // ---- LAN play (System Link, online play MP-3; to-do 66) -------------------------------------
+    // Not an F2 entry: settings.ini's system_link (off by default, user 2026-11-22), shown above F2's
+    // tabs with the Windows Firewall rule it needs (Services/Firewall.cs).
+
+    private bool showingSystemLink;
+
+    /// <summary>The game described system_link (a build with System Link).</summary>
+    [ObservableProperty]
+    public partial bool HasSystemLink { get; set; }
+
+    [ObservableProperty]
+    public partial bool SystemLinkOn { get; set; }
+
+    /// <summary>Windows' firewall matters here and this conker.exe has no rule yet.</summary>
+    [ObservableProperty]
+    public partial bool FirewallNeeded { get; set; }
+
+    [ObservableProperty]
+    public partial string? FirewallText { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AllowFirewallCommand))]
+    public partial bool FirewallBusy { get; set; }
+
+    private void ShowSystemLink()
+    {
+        HasSystemLink = schema?.ByKey.ContainsKey("system_link") == true;
+        showingSystemLink = true;
+        SystemLinkOn = values.TryGetValue("system_link", out string? v) && v != "0";
+        showingSystemLink = false;
+        _ = CheckFirewallAsync();
+    }
+
+    partial void OnSystemLinkOnChanged(bool value)
+    {
+        if (!showingSystemLink)
+        {
+            Changed("system_link", value ? "1" : "0");
+        }
+    }
+
+    private async Task CheckFirewallAsync()
+    {
+        if (!HasSystemLink || !Firewall.Applies)
+        {
+            FirewallNeeded = false;
+            FirewallText = null;
+            return;
+        }
+
+        Firewall.State state = await Firewall.GetStateAsync(folder.GameExe);
+        FirewallNeeded = state != Firewall.State.Allowed;
+        FirewallText = state switch
+        {
+            Firewall.State.Allowed => T("Windows' firewall lets LAN play through."),
+            Firewall.State.Missing => T("LAN play needs Windows' firewall to let the game through (UDP {0}, "
+                + "home and work networks). Allow asks Windows once; without it, "
+                + "Windows asks when you pick System Link in the game.", Firewall.Ports),
+            _ => T("Windows' firewall rules couldn't be read."),
+        };
+    }
+
+    [RelayCommand(CanExecute = nameof(CanAllowFirewall))]
+    private async Task AllowFirewallAsync()
+    {
+        FirewallBusy = true;
+        string? why = await Firewall.AllowAsync(folder.GameExe);
+        FirewallBusy = false;
+        await CheckFirewallAsync();
+        if (why is not null)
+        {
+            FirewallText = T("Not allowed: {0}. {1}", why, FirewallText);
+        }
+    }
+
+    private bool CanAllowFirewall() => !FirewallBusy;
 
     /// <summary>A choice's value now: its row's, else the file's (null: not known).</summary>
     private string? ChoiceValue(string key) =>

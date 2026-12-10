@@ -27,6 +27,7 @@
 #include <io.h>
 #ifndef _WIN32
 #include <sys/stat.h>   /* open_log: is stderr a plain file */
+#include "game_window_posix.h"  /* roomcode / replycode: the clipboard (to-do 390) */
 #endif
 
 #include "cheats.h"
@@ -34,6 +35,9 @@
 #include "warp.h"
 #include "edit_save.h"
 #include "photo_mode.h"
+#include "follow_cam.h"
+#include "net_xnet.h"
+#include "net_claims.h"
 #include "settings.h"
 #include "controls.h"
 #include "debug_tools.h"
@@ -50,8 +54,18 @@
 #include "menu_layout.h"
 #include "boss_rush.h"          /* bossrush (to-do 243) */
 #include "first_setup.h"       /* the first-time setup (to-do 320): setup */
+#include "menu_page.h"         /* the game's on-screen keyboard: type (to-do 66 tests) */
+#include "online_menus.h"      /* the online Join's keypad: type (to-do 66 tests) */
+#include "outfit.h"            /* outfit (to-do 59) */
+#include "weapon_select.h"     /* weapon (to-do 192) */
+#include "cheat_menu.h"        /* cheatmenu (to-do 355) */
+#include "aim_assist.h"        /* aimassist (to-do 378) */
+#include "mp_detail.h"         /* mpdetail (to-do 314) */
+#include "net_rules.h"         /* to-do 405: the console in an online game */
+#include "name_filter.h"       /* namefilter (to-do 406) */
 
 int xbox_PadLiveLine(const char *line);
+void xbox_KbmKey(unsigned input, int down);     /* the toolkit's keyboard-and-mouse pad (key) */
 long overlay_dev_shot(const char *path, char *why, size_t why_size);
 int overlay_dev_shot_result(long seq, char *msg, size_t size);
 double overlay_fps_now(void);
@@ -428,7 +442,7 @@ int console_page_step(int page, int dir)
 
 /* ---- the commands ----------------------------------------------------------- */
 
-#define MAX_ARGS 8
+#define MAX_ARGS 12     /* outfit glasses takes 8 numbers (to-do 59) */
 
 typedef struct {
     const char *name;
@@ -1538,6 +1552,361 @@ static void cmd_timescale(int argc, char **argv)
     reply("Timescale %d%%", to);
 }
 
+/* To-dos 313 / 240: a Dumbots match with no menus (recomp_manual.c
+ * conker_MpStart). From the multiplayer menus (Mp_Frontend) or a match. */
+extern void conker_MpStartAsk(int map, int bots, int minutes);   /* game thread does it */
+extern void conker_MpStartClass(int k);
+
+static void cmd_mpstart(int argc, char **argv)
+{
+    int map, bots = 11, minutes = 0, alone = 0, shc = 0, cls = -1;
+    /* A last word "class=<k>": the player's class, the k-th (0-7) of the Tediz side's classes
+     * of the map's era, not the first (to-do 63's tests: every class's keys). */
+    if (argc >= 2 && _strnicmp(argv[argc - 1], "class=", 6) == 0) {
+        cls = atoi(argv[argc - 1] + 6);
+        if (cls < 0 || cls > 7) {
+            complain("mpstart: class=0 to class=7 (the k-th Tediz class of the map's era)");
+            return;
+        }
+        argc--;
+    }
+    /* A last word "shc": the player on the SHC side, class=<k> then counts SHC classes (to-do 314's
+     * looks at the SHC classes). */
+    if (argc >= 2 && _stricmp(argv[argc - 1], "shc") == 0) {
+        shc = 1;
+        argc--;
+    }
+    /* A last word "alone": every bot on the other side (the follow cam's killer test, to-do 241). */
+    if (argc >= 2 && _stricmp(argv[argc - 1], "alone") == 0) {
+        alone = 1;
+        argc--;
+    }
+    if (argc < 2) {
+        complain("mpstart <map 0-7> [bots 1-15] [minutes] [alone]");
+        return;
+    }
+    map = atoi(argv[1]);
+    if (argc >= 3)
+        bots = atoi(argv[2]);
+    if (argc >= 4)
+        minutes = atoi(argv[3]);
+    if (map < 0 || map > 7 || bots < 0 || bots > 15 || minutes < 0 || minutes > 99) {
+        complain("mpstart <map 0-7> [bots 0-15] [minutes 0-99] [alone] [shc] [class=<k>]");
+        return;
+    }
+    conker_MpStartClass(cls);
+    conker_MpStartAsk(map, bots | (alone ? 0x80 : 0) | (shc ? 0x40 : 0), minutes);   /* MP_START_ALONE, _SHC */
+    reply("Asked: map %d with %d bots%s%s%s (the [MPSTART] line says if it started)", map, bots,
+          minutes ? "" : ", 20 min", alone ? ", all on the other side" : "", shc ? ", the player on SHC" : "");
+}
+
+/* MP-5 (to-do 66): this host's room code to the clipboard (a code holds the
+ * address, so it is printed only with RECOMP_NET_LOG_IPS=1, a test switch). */
+static void cmd_roomcode(int argc, char **argv)
+{
+    char code[96];
+    const char *why = "";
+    (void)argc;
+    (void)argv;
+    if (!net_xnet_room_code(code, sizeof code, &why)) {
+        complain("No room code: %s", why);
+        return;
+    }
+#ifdef _WIN32
+    if (OpenClipboard(NULL)) {
+        size_t len = strlen(code) + 1;
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, len);
+        EmptyClipboard();
+        if (h) {
+            memcpy(GlobalLock(h), code, len);
+            GlobalUnlock(h);
+            if (!SetClipboardData(CF_TEXT, h))
+                GlobalFree(h);
+        }
+        CloseClipboard();
+    }
+#else
+    xbox_FramebufferWindowSetClipboard(code);
+#endif
+    if (getenv("RECOMP_NET_LOG_IPS") && *getenv("RECOMP_NET_LOG_IPS") == '1') {
+        reply("Room code (copied): %s", code);
+    } else {
+        int digits = 0;
+        const char *c;
+        for (c = code; *c; c++)
+            digits += *c >= '0' && *c <= '9';
+        reply("Room code copied to the clipboard (%d digits)", digits);
+    }
+}
+
+/* To-do 66, the reply code (docs/research/mp/66-reply-code-plan.md): the joiner's reply code to the
+ * clipboard (shown only with RECOMP_NET_LOG_IPS=1: it holds this PC's outside address). */
+static void cmd_replycode(int argc, char **argv)
+{
+    char code[96];
+    (void)argc;
+    (void)argv;
+    if (!net_xnet_reply_code(code, sizeof code)) {
+        complain("No reply code: join by a room code first (the code comes once STUN answered)");
+        return;
+    }
+#ifdef _WIN32
+    if (OpenClipboard(NULL)) {
+        size_t len = strlen(code) + 1;
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, len);
+        const char *e = getenv("RECOMP_ONLINE_NOCLIP");
+        if (!(e && *e == '1')) {        /* test copies leave the PC's clipboard alone */
+            EmptyClipboard();
+            if (h) {
+                memcpy(GlobalLock(h), code, len);
+                GlobalUnlock(h);
+                if (SetClipboardData(CF_TEXT, h))
+                    h = NULL;
+            }
+        }
+        if (h)
+            GlobalFree(h);
+        CloseClipboard();
+    }
+#else
+    {
+        const char *e = getenv("RECOMP_ONLINE_NOCLIP");
+        if (!(e && *e == '1'))          /* test copies leave the PC's clipboard alone */
+            xbox_FramebufferWindowSetClipboard(code);
+    }
+#endif
+    if (getenv("RECOMP_NET_LOG_IPS") && *getenv("RECOMP_NET_LOG_IPS") == '1')
+        reply("Reply code: %s", code);
+    else
+        reply("Reply code copied to the clipboard (%u characters)", (unsigned)strlen(code));
+}
+
+/* The host takes a reply code, as a paste in the lobby does (the lobby's line shows how it goes). */
+static void cmd_reply(int argc, char **argv)
+{
+    char text[64] = "";
+    int i;
+    for (i = 1; i < argc; i++) {
+        strncat_s(text, sizeof text, argv[i], _TRUNCATE);
+    }
+    if (!text[0]) {
+        complain("reply <the joiner's reply code>");
+        return;
+    }
+    online_menus_reply_take(text, "console");
+    switch (online_menus_lobby_reply()) {
+    case ONLINE_REPLY_CONNECTING: reply("Reply code taken: keepalives to the player for 60 s"); break;
+    case ONLINE_REPLY_OTHER_ROOM: complain("That reply code is for another room"); break;
+    case ONLINE_REPLY_OWN_CODE:   complain("That is your own room code"); break;
+    case ONLINE_REPLY_BAD:        complain("That is not a reply code"); break;
+    default:                      complain("Not taken (host a game first)"); break;
+    }
+}
+
+/* To-do 66 (tests of the online Join's code box): text into the game's on-screen keyboard as if
+ * typed on the PC's keyboard (a profile name too); "enter" / "esc" alone press Create / Cancel. */
+static void cmd_type(int argc, char **argv)
+{
+    int i, n = 0;
+    const char *c;
+    if (argc < 2) {
+        complain("Usage: type <text> | enter | esc");
+        return;
+    }
+    if (online_keypad_up()) {           /* the online Join's keypad page (online_overlay.cpp) */
+        char text[96];
+        size_t len = 0;
+        if (argc == 2 && !strcmp(argv[1], "enter")) {
+            online_keypad_enter();
+            reply("Keypad: Join");
+            return;
+        }
+        text[0] = 0;
+        for (i = 1; i < argc && len + 1 < sizeof text; i++)
+            len += (size_t)snprintf(text + len, sizeof text - len, "%s", argv[i]);
+        reply("Keypad: typed %d character(s)", online_keypad_type(text));
+        return;
+    }
+    if (!conker_NameKbSnap(NULL, NULL, NULL, NULL)) {
+        complain("The game's keyboard is not on screen");
+        return;
+    }
+    if (argc == 2 && (!strcmp(argv[1], "enter") || !strcmp(argv[1], "esc"))) {
+        conker_NameKbType(argv[1][0] == 'e' && argv[1][1] == 'n' ? NAMEKB_CREATE : NAMEKB_CANCEL);
+        reply("Pressed %s", argv[1]);
+        return;
+    }
+    for (i = 1; i < argc; i++) {
+        if (i > 1) {
+            conker_NameKbType(' ');
+            n++;
+        }
+        for (c = argv[i]; *c; c++, n++)
+            conker_NameKbType((unsigned char)*c);
+    }
+    reply("Typed %d character(s)", n);
+}
+
+/* To-do 241: the follow cam's state for each local player (follow_cam.c). */
+static void cmd_follow(int argc, char **argv)
+{
+    char line[512];
+    (void)argc; (void)argv;
+    follow_status(line, (int)sizeof line);
+    reply("%s", line);
+}
+
+/* aimassist [on|off|auto] (to-do 378, tests): the multiplayer aim assist forced on / off for every player, or each
+ * player's own setting again; alone it says what each local player has now and why. */
+static void cmd_aimassist(int argc, char **argv)
+{
+    char line[512];
+    if (argc >= 3 && (!strcmp(argv[1], "keys") || !strcmp(argv[1], "pad"))
+        && (!strcmp(argv[2], "on") || !strcmp(argv[2], "off"))) {
+        if (aim_assist_player_set(0, argv[1][0] == 'k', argv[2][1] == 'n') < 0) {
+            complain("Player 1 has no profile to keep it in");
+            return;
+        }
+    } else if (argc >= 2) {
+        if (!strcmp(argv[1], "on"))
+            aim_assist_force(1);
+        else if (!strcmp(argv[1], "off"))
+            aim_assist_force(0);
+        else if (!strcmp(argv[1], "auto"))
+            aim_assist_force(-1);
+        else {
+            complain("aimassist [on|off|auto] | aimassist keys|pad on|off");
+            return;
+        }
+    }
+    aim_assist_status(line, (int)sizeof line);
+    reply("Aim assist: %s", line);
+}
+
+/* netforge leave|rules|table|bots|drop all|nothost|<peer> (to-do 380, tests; drop: to-do 385): this copy sends
+ * one of the host's orders as a modified copy would; every receiver but one whose host this copy is drops it
+ * ([NET] lines). */
+static void cmd_netforge(int argc, char **argv)
+{
+    int n = argc >= 3 ? net_xnet_forge(argv[1], argv[2]) : -1;
+    if (n < 0) {
+        complain("netforge leave|rules|table|bots|drop all|nothost|<peer number>");
+        return;
+    }
+    if (!n)
+        complain("Sent to nobody (no such peer, or not in an online game)");
+    else
+        reply("The host's %s sent to %d peer%s as a modified copy would (see the [NET] lines)", argv[1], n,
+              n > 1 ? "s" : "");
+}
+
+/* netclaim <kind> [a] [b] [rounds] (to-do 389, tests): this copy sends the game's own messages with claims no real
+ * copy makes, a round a second (net_claims.c, from the game thread); the receivers drop them ([NET] "claimed")
+ * and the host puts this copy out after four within 30 s. Kinds with two numbers take them before the rounds. */
+/* netrules [unlocks on|off] [debug none|host|all] (to-dos 404 / 405, tests): this copy's own rules as host (what X
+ * Configure's Allow MP Unlocks and Debug rows set), and the rules in force here. */
+static void cmd_netrules(int argc, char **argv)
+{
+    static const char *const names[] = { "None", "Host", "All" };
+    int i;
+    for (i = 1; i + 1 < argc; i += 2) {
+        if (!_stricmp(argv[i], "unlocks") && (!_stricmp(argv[i + 1], "on") || !_stricmp(argv[i + 1], "off")))
+            net_rules_host_unlocks_set(!_stricmp(argv[i + 1], "on"));
+        else if (!_stricmp(argv[i], "debug") && !_stricmp(argv[i + 1], "none"))
+            net_rules_host_debug_set(NET_DEBUG_NONE);
+        else if (!_stricmp(argv[i], "debug") && !_stricmp(argv[i + 1], "host"))
+            net_rules_host_debug_set(NET_DEBUG_HOST);
+        else if (!_stricmp(argv[i], "debug") && !_stricmp(argv[i + 1], "all"))
+            net_rules_host_debug_set(NET_DEBUG_ALL);
+        else {
+            complain("netrules [unlocks on|off] [debug none|host|all]");
+            return;
+        }
+    }
+    reply("As host: Allow MP Unlocks %s, Debug %s. Here now: %s game, Multiplayer unlocks cheat %s, debug tools %s",
+          net_rules_host_unlocks() ? "on" : "off", names[net_rules_host_debug() % 3],
+          net_rules_networked() ? "an online" : "a local", net_rules_unlocks_ok() ? "allowed" : "held back",
+          net_rules_debug_ok() ? "allowed" : "off");
+}
+
+/* namefilter <text> (to-do 406, tests): the text as the name filter shows another player's name. */
+static void cmd_namefilter(int argc, char **argv)
+{
+    char out[96];
+    const char *text = line_rest();
+    (void)argv;
+    if (argc < 2 || !*text) {
+        complain("namefilter <a player name to try>");
+        return;
+    }
+    if (name_filter_censor(text, out, sizeof out))
+        reply("Hidden: %s (the name filter is %s)", out, name_filter_on() ? "on" : "off: names show as they are");
+    else
+        reply("Shown as it is: %s", out);
+}
+
+static void cmd_netclaim(int argc, char **argv)
+{
+    int a = 0, b = 0, rounds = 1, two = 0, one = 0;
+    if (argc >= 2) {
+        two = !strcmp(argv[1], "stats") || !strcmp(argv[1], "team") || !strcmp(argv[1], "end");
+        one = !strcmp(argv[1], "event") || !strcmp(argv[1], "hit") || !strcmp(argv[1], "flood")
+              || !strcmp(argv[1], "level");
+    }
+    if (argc >= 3 && (two || one))
+        a = atoi(argv[2]);
+    if (argc >= 4 && two)
+        b = atoi(argv[3]);
+    if (argc >= 2 + two * 2 + one + 1)
+        rounds = atoi(argv[1 + two * 2 + one + 1]);
+    if (argc < 2 || !net_claim_forge_ask(argv[1], a, b, rounds)) {
+        complain("netclaim stats <kills> <score>|team <a> <b>|death|steal|event <n>|hit <kind>|flood <kind>|"
+                 "end <a> <b>|assign|level <0|1> [rounds]");
+        return;
+    }
+    reply("Forged %s claims: %d round%s a second apart, as a modified copy would (see the [NET] lines)", argv[1],
+          rounds, rounds == 1 ? "" : "s");
+}
+
+/* mpdetail [all|<n>|off|load on|off] (to-do 314, step 1: the preview): a match's characters drawn
+ * with their class-select models; alone it says what is loaded and built. */
+static void cmd_mpdetail(int argc, char **argv)
+{
+    char line[900];
+    if (argc >= 3 && !strcmp(argv[1], "load")
+        && (!strcmp(argv[2], "on") || !strcmp(argv[2], "off") || !strcmp(argv[2], "auto"))) {
+        mp_detail_set_load(!strcmp(argv[2], "auto") ? -1 : argv[2][1] == 'n');
+        reply("Select models: %s", !strcmp(argv[2], "auto") ? "load as the option says"
+              : argv[2][1] == 'n' ? "load with the next match" : "not loaded with the next match");
+        return;
+    }
+    if (argc >= 2 && (!strcmp(argv[1], "log") || !strcmp(argv[1], "helmet") || !strcmp(argv[1], "head")
+                      || !strcmp(argv[1], "headshot"))) {
+        if (mp_detail_research(argv[1], argc >= 3 ? argv[2] : NULL, line, (int)sizeof line))
+            reply("%s", line);
+        else
+            complain("%s", line);
+        return;
+    }
+    if (argc >= 2) {
+        if (!strcmp(argv[1], "all"))
+            mp_detail_want(MP_DETAIL_ALL);
+        else if (!strcmp(argv[1], "off"))
+            mp_detail_want(MP_DETAIL_NONE);
+        else if (!strcmp(argv[1], "auto"))
+            mp_detail_want(MP_DETAIL_UNSET);
+        else if (argv[1][0] >= '0' && argv[1][0] <= '9' && atoi(argv[1]) < 64)
+            mp_detail_want(atoi(argv[1]));
+        else {
+            complain("mpdetail [all|<character 0-63>|off|auto] | load on|off|auto | log on|off | helmet 0|1 "
+                     "| head 0|1 | headshot <n>|followed");
+            return;
+        }
+    }
+    mp_detail_status(line, (int)sizeof line);
+    reply("Detailed characters: %s", line);
+}
+
 static void cmd_freecam(int argc, char **argv)
 {
     int on = !photo_freecam();
@@ -1671,9 +2040,32 @@ static const char *level_name(int level)
 }
 
 /* "x y z" as the console prints a place. */
+/* Who the player is: "Conker" in the story; on a multiplayer map (flag [0x007819D5]) the class played, as
+ * "Player-<class>[S|T]" (user 2026-12-08: you never play Conker there). The class: the player's slot 0 in the
+ * match's slot table ([0x007761F4] = its record in the class table 0x00777ED0, 0x40 bytes: +8 side, 1 = Tediz,
+ * +0x14 kind 1-6, docs on branch mp2-systemlink). */
+static const char *player_name(void)
+{
+    static const char *const kinds[] = { "?", "Demolisher", "Grunt", "Thermophile", "Long Ranger", "Sky Jockey",
+                                         "Sneeker" };
+    static char name[48];
+    uint8_t mp = 0, cls = 0xFF;
+    uint32_t side = 0, kind = 0, count = 0;
+    if (!conker_Peek(0x007819D5u, &mp, 1) || !mp)
+        return "Conker";
+    conker_Peek(0x007761F4u, &cls, 1);
+    conker_Peek(0x00777EC4u, &count, 4);
+    if (cls >= count || count > 64)
+        return "Player";
+    conker_Peek(0x00777ED0u + 0x40u * cls + 8u, &side, 4);
+    conker_Peek(0x00777ED0u + 0x40u * cls + 0x14u, &kind, 4);
+    snprintf(name, sizeof name, "Player-%s[%c]", kind >= 1 && kind <= 6 ? kinds[kind] : "?", side ? 'T' : 'S');
+    return name;
+}
+
 static void say_place(const char *what, float x, float y, float z)
 {
-    reply("%s %.0f %.0f %.0f (%s)", what, x, y, z, level_name(conker_Level()));
+    reply("%s %s %.0f %.0f %.0f (%s)", player_name(), what, x, y, z, level_name(conker_Level()));
 }
 
 static void cmd_pos(int argc, char **argv)
@@ -1684,7 +2076,7 @@ static void cmd_pos(int argc, char **argv)
         complain("Not in a level (pos works where Conker is)");
         return;
     }
-    say_place("Conker is at", x, y, z);
+    say_place("is at", x, y, z);
 }
 
 static int parse_float(const char *s, float *out);
@@ -1787,7 +2179,7 @@ static void cmd_tp(int argc, char **argv)
         return;
     }
     conker_Teleport(x, y, z);
-    say_place("Conker goes to", x, y, z);
+    say_place("goes to", x, y, z);
 }
 
 /* Spots: <save dir>\spots.txt, one "<level> <name> <x> <y> <z>" a line. */
@@ -1875,7 +2267,7 @@ static void cmd_spot(int argc, char **argv)
         if (!spots_save(sp, n))
             complain("Could not write spots.txt");
         else
-            say_place("Spot saved:", x, y, z);
+            reply("Spot saved: %.0f %.0f %.0f (%s)", x, y, z, level_name(conker_Level()));
         return;
     }
     if (found < 0) {
@@ -1895,7 +2287,7 @@ static void cmd_spot(int argc, char **argv)
         return;
     }
     conker_Teleport(sp[found].x, sp[found].y, sp[found].z);
-    say_place("Conker goes to", sp[found].x, sp[found].y, sp[found].z);
+    say_place("goes to", sp[found].x, sp[found].y, sp[found].z);
 }
 
 /* set energy|lives|cash|oxygen <n> */
@@ -1927,7 +2319,17 @@ static void cmd_set(int argc, char **argv)
 
 static void cmd_kill(int argc, char **argv)
 {
+    int mp;
     (void)argc; (void)argv;
+    mp = follow_kill_local();           /* a multiplayer match: player 1 dies the game's way */
+    if (mp > 0) {
+        reply("Player 1 dies (the countdown, then the follow cam)");
+        return;
+    }
+    if (mp < 0) {
+        complain("Player 1 is not alive");
+        return;
+    }
     if (!conker_Kill()) {
         complain("Not in the story (kill works on Conker in a story level)");
         return;
@@ -2136,6 +2538,187 @@ static void cmd_pad(int argc, char **argv)
     reply("pad %s", line_rest());
 }
 
+/* key / wheel (the multiplayer branch's to-do 63 tests and main's to-do 192 kits, one command
+ * since the merge of 2026-12-09): keys of the keyboard and mouse as if typed, for a test copy
+ * without the focus (nothing reaches it from the real keyboard; a test game's window sits off
+ * every screen and never in front, where a click doesn't reach the game: this presses Mouse 1,
+ * W-16's Attack, as a held mouse would). Keys go to the toolkit's keyboard layer as the window's
+ * key messages do (xbox_KbmKey: the game's bound keys and everything that asks whether a key is
+ * held), not to the window's own hotkeys (F1, F2, ...). Two forms: "key <name|0xVK> [ms|down|up]"
+ * (one key) and "key <key>[:ms] ..." (several at once, each held its time). A timed press is let
+ * go by keys_frame. The wheel goes the window's way (overlay_wheel_as_typed: the Unlocked
+ * Camera's zoom, the multiplayer weapon wheel, the bound wheel keys). */
+void xbox_KbmKey(unsigned input, int down);
+void overlay_wheel_as_typed(int notches);
+
+#define KEY_HELD_MAX 16
+#define KEY_MS_DEFAULT 150
+static struct {
+    int input;
+    ULONGLONG until;
+} s_key_held[KEY_HELD_MAX];
+
+static void keys_frame(void)
+{
+    const ULONGLONG now = GetTickCount64();
+
+    for (int i = 0; i < KEY_HELD_MAX; i++)
+        if (s_key_held[i].input && now >= s_key_held[i].until) {
+            xbox_KbmKey((unsigned)s_key_held[i].input, 0);
+            s_key_held[i].input = 0;
+        }
+}
+
+/* A key by its name as F3 and settings.ini give it, or 0x<vk>: its input number (256 / 257 =
+ * the wheel up / down), -1 for none. */
+static int key_input(const char *name)
+{
+    char *end;
+    int input;
+
+    if (!_strnicmp(name, "0x", 2)) {
+        input = (int)strtol(name, &end, 16);
+        if (*end)
+            return -1;
+    } else
+        input = controls_parse_key(name);
+    return input <= 0 || input > 257 ? -1 : input;
+}
+
+/* A key pressed and held for ms (held already: its time starts again); 0 = no free slot. */
+static int key_hold(int input, long ms)
+{
+    int slot = -1;
+
+    for (int j = 0; j < KEY_HELD_MAX && slot < 0; j++)
+        if (s_key_held[j].input == input)
+            slot = j;
+    for (int j = 0; j < KEY_HELD_MAX && slot < 0; j++)
+        if (!s_key_held[j].input)
+            slot = j;
+    if (slot < 0)
+        return 0;
+    s_key_held[slot].until = GetTickCount64() + (ULONGLONG)ms;
+    s_key_held[slot].input = input;
+    xbox_KbmKey((unsigned)input, 1);
+    return 1;
+}
+
+static void cmd_key(int argc, char **argv)
+{
+    char *end;
+    long ms;
+    int input;
+
+    if (argc < 2) {
+        complain("key <name|0xVK> [ms | down | up], or key <key>[:ms] ... (several at once): "
+                 "default 150 ms; names as F3 and settings.ini give them (g, 1, ctrl, space, "
+                 "mouse1, wheelup ...)");
+        return;
+    }
+    /* one key with a time, down or up */
+    if (argc == 3 && !strchr(argv[1], ':')
+        && (!_stricmp(argv[2], "down") || !_stricmp(argv[2], "up")
+            || (argv[2][0] >= '0' && argv[2][0] <= '9'))) {
+        input = key_input(argv[1]);
+        if (input < 0) {
+            complain("key: no such key %s (names as F3 and settings.ini give them, or 0x<vk>)",
+                     argv[1]);
+            return;
+        }
+        if (input >= 256) {
+            complain("key: the wheel takes no time, down or up (key %s alone, or wheel <notches>)",
+                     argv[1]);
+            return;
+        }
+        for (int i = 0; i < KEY_HELD_MAX; i++)  /* a press of its own replaces a timed one */
+            if (s_key_held[i].input == input)
+                s_key_held[i].input = 0;
+        if (!_stricmp(argv[2], "up")) {
+            xbox_KbmKey((unsigned)input, 0);
+            reply("key %s up", controls_key_name(input));
+            return;
+        }
+        if (!_stricmp(argv[2], "down")) {
+            xbox_KbmKey((unsigned)input, 1);
+            reply("key %s down (key %s up lets go)", controls_key_name(input), argv[1]);
+            return;
+        }
+        ms = strtol(argv[2], &end, 0);
+        if (*end || ms < 1 || ms > 600000) {
+            complain("key: ms 1-600000, down or up");
+            return;
+        }
+        if (!key_hold(input, ms)) {
+            complain("key: %d keys held already, %s left out", KEY_HELD_MAX, argv[1]);
+            return;
+        }
+        reply("key %s for %ld ms", controls_key_name(input), ms);
+        return;
+    }
+    /* keys at once, each held its time */
+    for (int i = 1; i < argc; i++) {
+        char name[48], *colon;
+
+        ms = KEY_MS_DEFAULT;
+        snprintf(name, sizeof name, "%s", argv[i]);
+        if ((colon = strchr(name, ':')) != NULL) {
+            *colon = '\0';
+            ms = strtol(colon + 1, &end, 10);
+            if (*end || ms < 1 || ms > 600000) {
+                complain("key: %s wants its time in ms (1-600000)", argv[i]);
+                return;
+            }
+        }
+        input = key_input(name);
+        if (input < 0) {
+            complain("key: no key called %s (F3's names: mouse1, ctrl, space, q ...)", name);
+            return;
+        }
+        if (input >= 256) {                 /* wheelup / wheeldown: one notch */
+            overlay_wheel_as_typed(input == 256 ? 1 : -1);
+            continue;
+        }
+        if (!key_hold(input, ms)) {
+            complain("key: %d keys held already, %s left out", KEY_HELD_MAX, argv[i]);
+            return;
+        }
+    }
+    reply("key %s", line_rest());
+}
+
+static void cmd_wheel(int argc, char **argv)
+{
+    char *end;
+    long n = argc >= 2 ? strtol(argv[1], &end, 0) : 0;
+
+    if (argc < 2 || *end || n == 0 || n < -20 || n > 20) {
+        complain("wheel <notches>: + up (away from you), - down; -20 to 20, not 0");
+        return;
+    }
+    overlay_wheel_as_typed((int)n);
+    reply("wheel %+ld", n);
+}
+
+/* To-do 360's tests: a multiplayer cylinder list (the menus, the pause, the
+ * respawn-point pane) asked for row n, and A on it, as the mouse's hover and
+ * click ask (menu_mouse.cpp): posted mouse messages don't reach a test copy's
+ * pointer in a match. */
+void conker_MenuCylGo(int target, int press);
+static void cmd_menulist(int argc, char **argv)
+{
+    char *end;
+    long n = argc >= 2 ? strtol(argv[1], &end, 0) : -1;
+    int a = argc >= 3 && !_stricmp(argv[2], "a");
+
+    if (argc < 2 || *end || n < 0 || n > 31 || (argc >= 3 && !a)) {
+        complain("menulist <row 0-31> [a]: the list's selection to that row (and A on it)");
+        return;
+    }
+    conker_MenuCylGo((int)n, a ? 1 : 0);    /* 1 = MENU_CYL_A (menu_page.h) */
+    reply("menulist: row %ld%s asked", n, a ? ", A" : "");
+}
+
 /* A name of letters, digits, - _ . only (the file name in shots\). */
 static int shot_name_ok(const char *n)
 {
@@ -2224,7 +2807,9 @@ static void state_line(char *out, size_t size)
                               edit_save_word(st.chapter), st.part,
                               edit_save_part_name(st.chapter, st.part));
     if (n < size && conker_PlayerPos(&x, &y, &z))
-        n += (size_t)snprintf(out + n, size - n, " | pos %.0f %.0f %.0f", x, y, z);
+        n += strcmp(player_name(), "Conker")    /* a multiplayer map: who plays (user 2026-12-08) */
+             ? (size_t)snprintf(out + n, size - n, " | %s at %.0f %.0f %.0f", player_name(), x, y, z)
+             : (size_t)snprintf(out + n, size - n, " | pos %.0f %.0f %.0f", x, y, z);
     if (n < size && st.scene >= 0)
         n += (size_t)snprintf(out + n, size - n, " | cutscene %d (%.1f of %.1f s)", st.scene,
                               st.scene_s, st.scene_len);
@@ -2635,6 +3220,7 @@ void console_frame(void)
         cmd_pipe_start();
     }
     shots_frame();
+    keys_frame();
     script_frame();
     pipe_frame();
     if (conker_LevelLoading())      /* a load the console didn't start (a door, a death) */
@@ -3056,6 +3642,35 @@ static void cmd_gamepage(int argc, char **argv)
         complain("usage: gamepage demo | close");
 }
 
+/* To-do 355: the cheat menu's page (tests: as F8 opens it). Its Enter Cheat keyboard is
+ * A-Z (the user's pick, 2026-12-05; `cheatmenu keys` switched to QWERTY until then). */
+static void cmd_cheatmenu(int argc, char **argv)
+{
+    if (argc >= 2 && !_stricmp(argv[1], "close")) {
+        cheat_menu_close();
+        reply("Cheat menu closed");
+    } else if (argc >= 2) {
+        complain("usage: cheatmenu [close]");
+    } else if (cheat_menu_up()) {
+        reply("The cheat menu is up");
+    } else if (!cheat_menu_open("the console"))
+        complain("Not opened: the cheats are locked or a menu is up");
+    else
+        reply("Cheat menu opened");
+}
+
+/* To-do 354: the Back + Start list's page (tests: as the chord opens it). */
+int overlay_pad_list_open(void);        /* overlay.cpp */
+static void cmd_padmenu(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    if (overlay_pad_list_open())
+        reply("The Back + Start list is up");
+    else
+        complain("Not opened: a menu is up");
+}
+
 /* The first-time setup (first_setup.h; to-do 320). */
 static void cmd_setup(int argc, char **argv)
 {
@@ -3112,6 +3727,340 @@ static void cmd_bossrush(int argc, char **argv)
         reply("%s", msg);
 }
 
+/* outfit [default|hunter|soldier|theone|off] (to-do 59, docs/outfits.md):
+ * Conker drawn in that outfit; off = the game's own. No word: what is drawn.
+ * Step 3: unlock / lock <outfit>|all (the Outfits menu's unlocks, outfits.txt),
+ * menu (opens it). */
+/* weapon [<word> [draw]]: the Weapon Selector's pick (to-do 192). */
+static void cmd_weapon(int argc, char **argv)
+{
+    char line[700];
+    int w;
+
+    if (argc < 2) {
+        weapon_select_state(line, sizeof line);
+        reply("%s", line);
+        return;
+    }
+    if (!_stricmp(argv[1], "model")) {
+        /* weapon model <w> [r <size> | mid <x> <y> <z> | rot <x> <y> <z>]: a slot's
+         * spinning model (stage 4) tuned live. */
+        float v[3] = { 0.0f, 0.0f, 0.0f };
+        if (argc >= 3 && (!_stricmp(argv[2], "spin") || !_stricmp(argv[2], "tilt") || !_stricmp(argv[2], "solo")
+                          || !_stricmp(argv[2], "dump"))) {
+            char low[8];
+            snprintf(low, sizeof low, "%s", argv[2]);
+            for (char *q = low; *q; q++)
+                *q = (char)tolower((unsigned char)*q);
+            weapon_models_debug(low, argc >= 4 ? argv[3] : NULL, line, sizeof line);
+            reply("%s", line);
+            return;
+        }
+        const int k = argc >= 4 ? (!_stricmp(argv[3], "r") ? 1 : 3) : 0;
+        w = argc >= 3 ? weapon_select_parse(argv[2]) : -2;
+        if (w < 0 || (argc >= 4 && (_stricmp(argv[3], "r") && _stricmp(argv[3], "mid")
+                                    && _stricmp(argv[3], "rot"))) || (k && argc < 4 + k)) {
+            complain("weapon model <weapon> [r <size> | mid <x> <y> <z> | rot <x> <y> <z>]");
+            return;
+        }
+        for (int i = 0; i < k; i++)
+            v[i] = (float)atof(argv[4 + i]);
+        weapon_models_tune(w, argc >= 4 ? argv[3] : NULL, v, line, sizeof line);
+        reply("%s", line);
+        return;
+    }
+    w = weapon_select_parse(argv[1]);
+    if (w == -2) {
+        complain("weapon wants pan, bat, slingshot, flaming, knives, toilet, shotgun, smg, crossbow, bazooka, pee, open or game");
+        return;
+    }
+    if (!(cheats_active() & CHEAT_BIT(CHEAT_WEAPON)))
+        reply("(the Weapon Selector cheat is off: 'weaponwheel on' first, or the pick waits for it)");
+    weapon_select_pick(w, argc >= 3 && !_stricmp(argv[2], "draw"));
+    if (w == WSEL_GAME)
+        reply("Weapon: each level's own (from the next time nothing is out)");
+    else if (w == WSEL_OPEN)
+        reply("Weapon: open hand (none: a weapon out is put away, B does only a context pad's own)");
+    else
+        reply("Weapon: %s%s", weapon_select_word(w),
+              argc >= 3 && !_stricmp(argv[2], "draw") ? ", out at the next safe frame"
+              : " (B takes it out; 'weapon' says the kits)");
+}
+
+static void cmd_outfit(int argc, char **argv)
+{
+    char line[300];
+    int o;
+
+    if (argc < 2) {
+        outfit_state(line, sizeof line);
+        reply("%s", line);
+        outfit_acc_state(line, sizeof line);
+        reply("%s", line);
+        return;
+    }
+    if (!_stricmp(argv[1], "unlock") || !_stricmp(argv[1], "lock")) {
+        const int all = argc >= 3 && !_stricmp(argv[2], "all");
+        const int acc = argc >= 3 && !all ? outfit_acc_parse(argv[2]) : -1;
+        o = argc >= 3 && !all ? outfit_parse(argv[2]) : OUTFIT_GAME;
+        if (argc < 3 || (!all && o <= OUTFIT_DEFAULT && acc < 0)) {
+            complain("outfit %s wants hunter, soldier, theone, suit, an accessory (gasmask, minershelmet, "
+                     "wolfhat, armyhelmet, cigar, sunglasses, crown) or all", argv[1]);
+            return;
+        }
+        if (!_stricmp(argv[1], "lock")) {
+            if (all || o > OUTFIT_DEFAULT)
+                outfit_lock(o);
+            if (all || acc >= 0)
+                outfit_acc_lock(acc);
+            reply("Locked: %s (the Outfits menu hides it until it is worn again; a save past it "
+                  "unlocks it when the menu opens)", all ? "all" : acc >= 0 ? outfit_acc_word(acc) : outfit_name(o));
+            return;
+        }
+        for (int k = OUTFIT_DEFAULT + 1; k <= OUTFIT_SUIT; k++)
+            if (k != OUTFIT_CUSTOM && (all || k == o))
+                outfit_unlock(k, "the console");
+        for (int a = 0; a < ACC_COUNT; a++)
+            if (all || a == acc)
+                outfit_acc_unlock(a, "the console");
+        reply("Unlocked: %s", all ? "all" : acc >= 0 ? outfit_acc_word(acc) : outfit_name(o));
+        return;
+    }
+    /* outfit glasses <x> <y> <z> [size [rx ry rz [px py pz]]]: another place for the sunglasses (along
+     * his head bone's axes; the size and turns about the point p; this run). */
+    if (!_stricmp(argv[1], "glasses")) {
+        float v[10] = { 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 };
+        if (argc < 5) {
+            complain("outfit glasses wants <x> <y> <z> [size [rx ry rz [px py pz]]] (his head bone's axes)");
+            return;
+        }
+        for (int i = 0; i < 10 && 2 + i < argc; i++)
+            v[i] = (float)atof(argv[2 + i]);
+        outfit_acc_glasses_try(v);
+        reply("Sunglasses: move %g %g %g, size %g, turn %g %g %g about %g %g %g (this run)", v[0], v[1], v[2], v[3],
+              v[4], v[5], v[6], v[7], v[8], v[9]);
+        return;
+    }
+    /* Step 4: outfit hat <hat>|none, outfit acc <accessory> on|off (saved, as the menu's). */
+    if (!_stricmp(argv[1], "hat")) {
+        const int a = argc >= 3 && _stricmp(argv[2], "none") ? outfit_acc_parse(argv[2]) : -1;
+        if (argc < 3 || (a < 0 && _stricmp(argv[2], "none")) || (a >= 0 && !outfit_acc_is_hat(a))) {
+            complain("outfit hat wants minershelmet, wolfhat, armyhelmet, crown or none");
+            return;
+        }
+        outfit_acc_set_hat(a);
+        reply("Hat: %s (saved; %s)", a >= 0 ? outfit_acc_word(a) : "none",
+              a >= 0 && !outfit_acc_unlocked(a) ? "locked: not worn until unlocked" : "from the next frame");
+        return;
+    }
+    if (!_stricmp(argv[1], "acc")) {
+        const int a = argc >= 3 ? outfit_acc_parse(argv[2]) : -1;
+        if (argc < 3) {
+            outfit_acc_state(line, sizeof line);
+            reply("%s", line);
+            return;
+        }
+        if (a == ACC_SUNGLASSES && argc >= 4 && (!strcmp(argv[3], "1") || !strcmp(argv[3], "2"))) {
+            outfit_acc_set_glasses(argv[3][0] - '0');   /* decision 29: 1 The One's head, 2 ours */
+            outfit_acc_state(line, sizeof line);
+            reply("Sunglasses %s (saved). %s", argv[3], line);
+            return;
+        }
+        if (a < 0 || argc < 4 || (_stricmp(argv[3], "on") && _stricmp(argv[3], "off"))) {
+            complain("outfit acc wants <gasmask|cigar|a hat> on|off, or sunglasses off|1|2");
+            return;
+        }
+        outfit_acc_set(a, !_stricmp(argv[3], "on"));
+        outfit_acc_state(line, sizeof line);
+        reply("%s %s (saved). %s", outfit_acc_word(a), argv[3], line);
+        return;
+    }
+    if (!_stricmp(argv[1], "menu")) {
+        if (outfit_menu_open("the console"))
+            reply("The Outfits menu is up");
+        else
+            complain("Not now (a menu is up, or a multiplayer match)");
+        return;
+    }
+    /* Step 5 (mix and match): outfit head|body|legs <outfit|story>, outfit mix <head> <body>
+     * <legs> (this run, not saved); outfit hide <word>... | none (parts whose name holds a
+     * word left out of his draw: research), outfit parts (the drawn models' parts). */
+    if (outfit_part_parse(argv[1]) >= 0) {
+        const int p = outfit_part_parse(argv[1]);
+        o = argc >= 3 ? outfit_parse(argv[2]) : -2;
+        if (o < OUTFIT_GAME || o == OUTFIT_SUIT) {
+            complain("outfit %s wants default, hunter, soldier, theone or story", argv[1]);
+            return;
+        }
+        outfit_set_part(p, o);
+        reply("%s: %s (this run; the outfit now %s)", outfit_part_word(p), outfit_name(o), outfit_name(outfit_get()));
+        return;
+    }
+    if (!_stricmp(argv[1], "mix")) {
+        int v[OUTFIT_PART_COUNT];
+        for (int p = 0; p < OUTFIT_PART_COUNT; p++)
+            if (argc < 3 + p || (v[p] = outfit_parse(argv[2 + p])) < OUTFIT_GAME || v[p] == OUTFIT_SUIT) {
+                complain("outfit mix wants <head> <body> <legs>, each default, hunter, soldier, theone or story");
+                return;
+            }
+        for (int p = 0; p < OUTFIT_PART_COUNT; p++)
+            outfit_set_part(p, v[p]);
+        reply("Mix: head %s, body %s, legs %s (this run)", outfit_name(v[0]), outfit_name(v[1]), outfit_name(v[2]));
+        return;
+    }
+    if (!_stricmp(argv[1], "hide")) {
+        const int none = argc < 3 || !_stricmp(argv[2], "none");
+        outfit_hide_parts((const char *const *)argv + 2, none ? 0 : argc - 2);
+        if (none)
+            reply("No parts hidden");
+        else
+            reply("Parts hidden whose name holds: %s%s (this run)", argv[2], argc > 3 ? " ..." : "");
+        return;
+    }
+    if (!_stricmp(argv[1], "turn")) {   /* tests: the Outfits page's view round him, exactly */
+        const float deg = argc >= 3 ? (float)atof(argv[2]) : 0.0f;
+        if (argc < 3)
+            complain("outfit turn wants <degrees> (the Outfits page's view round him)");
+        else if (!outfit_cam_turn(deg))
+            complain("The Outfits page's camera isn't on him");
+        else
+            reply("The view turns %g degrees round him", deg);
+        return;
+    }
+    if (!_stricmp(argv[1], "waist")) {  /* research: outfit waist [<mask hex> <pull> <tuck>] [fills on|off] [push <n>] */
+        uint32_t mask;
+        float pull, tuck, push;
+        int fills, i = 2;
+        outfit_waist_get(&mask, &pull, &tuck, &fills, &push);
+        if (argc >= 5 && _stricmp(argv[2], "fills") && _stricmp(argv[2], "push")) {
+            mask = (uint32_t)strtoul(argv[2], NULL, 16);
+            pull = (float)atof(argv[3]);
+            tuck = (float)atof(argv[4]);
+            i = 5;
+        }
+        for (; i < argc; i += 2) {
+            if (i + 1 < argc && !_stricmp(argv[i], "fills"))
+                fills = _stricmp(argv[i + 1], "off") != 0;
+            else if (i + 1 < argc && !_stricmp(argv[i], "push"))
+                push = (float)atof(argv[i + 1]);
+            else {
+                complain("outfit waist wants <joint mask hex> <pull> <tuck>, fills on|off, push <units>");
+                return;
+            }
+        }
+        outfit_waist_set(mask, pull, tuck, fills, push);
+        reply("Waist: joints %08X, legs under another top pulled in to %.2f, the coats' fills tucked to %.2f, "
+              "pushed back %.1f, fills %s", mask, pull, tuck, push, fills ? "on" : "off");
+        return;
+    }
+    if (!_stricmp(argv[1], "collapse")) {   /* research: joints folded while he draws */
+        static const struct { const char *word; uint32_t mask; } s_sets[] = {
+            { "hips", 1u << 0 },
+            { "spine", (1u << 1) | (1u << 2) },
+            { "arms", (1u << 6) | (1u << 7) | (1u << 12) | (1u << 13) | (1u << 20) | (1u << 21) | (0xFu << 25) },
+            { "head", (1u << 8) | (1u << 14) | (1u << 15) | (1u << 16) },
+            { "legs", (1u << 3) | (1u << 4) | (1u << 9) | (1u << 10) | (1u << 17) | (1u << 18) | (1u << 22) | (1u << 23) },
+            { "thighs", (1u << 3) | (1u << 4) },
+            { "tail", (1u << 5) | (1u << 11) | (1u << 19) | (1u << 24) },
+        };
+        uint32_t mask = 0;
+        for (int i = 2; i < argc; i++) {
+            int found = 0;
+            for (size_t k = 0; k < sizeof s_sets / sizeof s_sets[0]; k++)
+                if (!_stricmp(argv[i], s_sets[k].word)) {
+                    mask |= s_sets[k].mask;
+                    found = 1;
+                }
+            if (!found && _stricmp(argv[i], "none")) {
+                const int j = atoi(argv[i]);
+                if (j < 0 || j > 31 || (j == 0 && argv[i][0] != '0')) {
+                    complain("outfit collapse wants joint numbers (0-28) or hips, spine, arms, head, legs, thighs, "
+                             "tail, or none");
+                    return;
+                }
+                mask |= 1u << j;
+            }
+        }
+        outfit_collapse_joints(mask);
+        reply("Joints folded while he draws: %08X (outfit collapse none: all back)", mask);
+        return;
+    }
+    if (!_stricmp(argv[1], "vis")) {    /* research: outfit vis <outfit> <range start hex> <bit> | reset */
+        if (argc >= 3 && !_stricmp(argv[2], "reset")) {
+            outfit_vis_try(OUTFIT_GAME, 0, -1);
+            reply("Every visibility node back");
+            return;
+        }
+        o = argc >= 3 ? outfit_parse(argv[2]) : -2;
+        if (argc < 5 || o < OUTFIT_GAME) {
+            complain("outfit vis wants <outfit> <range start, hex> <part bit> or reset");
+            return;
+        }
+        if (outfit_vis_try(o, (uint32_t)strtoul(argv[3], NULL, 16), atoi(argv[4])))
+            reply("%s's node at %s now follows bit %s (outfit vis reset puts it back)", outfit_name(o), argv[3], argv[4]);
+        else
+            complain("No such visibility node (outfit tree lists them)");
+        return;
+    }
+    if (!_stricmp(argv[1], "dump")) {   /* research: outfit dump <outfit> <folder> | <address> <bytes> <file> */
+        long w;
+        if (argc >= 5) {
+            uint32_t a;
+            if (!parse_addr(argv[2], &a))
+                return;
+            w = outfit_dump_mem(a, (uint32_t)strtoul(argv[3], NULL, 0), argv[4]);
+        } else {
+            o = argc >= 3 ? outfit_parse(argv[2]) : -2;
+            if (argc < 4 || o < OUTFIT_GAME) {
+                complain("outfit dump wants <outfit> <folder>, or <address> <bytes> <file>");
+                return;
+            }
+            w = outfit_dump(o, argv[3]);
+        }
+        if (w < 0)
+            complain("Nothing saved (no such model on him, or the file couldn't be made)");
+        else
+            reply("Saved (%ld bytes of memory)", w);
+        return;
+    }
+    if (!_stricmp(argv[1], "tree")) {   /* research: the model's node tree into the log */
+        o = argc >= 3 ? outfit_parse(argv[2]) : OUTFIT_GAME;
+        outfit_tree_log(o);
+        reply("The node tree of %s is in the log ([OUTFIT] tree lines)", o >= 0 ? outfit_name(o) : "his own model");
+        return;
+    }
+    if (!_stricmp(argv[1], "parts")) {
+        static char big[4000];
+        char *s = big, *e;
+        outfit_parts_line(big, sizeof big);
+        while (*s) {                    /* a reply per model */
+            e = strchr(s, ';');
+            if (e)
+                *e = 0;
+            reply("%s", s);
+            if (!e)
+                break;
+            s = e + 1;
+            while (*s == ' ')
+                s++;
+        }
+        return;
+    }
+    o = outfit_parse(argv[1]);
+    if (o < OUTFIT_GAME) {
+        complain("outfit wants default, hunter, soldier, theone, suit, off, head|body|legs, mix, hide, parts, "
+                 "unlock, lock or menu");
+        return;
+    }
+    outfit_set(o);
+    if (o == OUTFIT_GAME)
+        reply("Outfit: the game's own");
+    else if (o == OUTFIT_SUIT)
+        reply("Outfit: the Vault suit (this run; on once he is on the ground with nothing in his hands)");
+    else
+        reply("Outfit: %s (from the next frame; 'outfit' says what is drawn)", outfit_name(o));
+}
+
 static const Command s_commands[] = {
     { "help", "[command]", "what the commands do", cmd_help },
     { "setup", "[again | apply updated|original | state]",
@@ -3120,6 +4069,8 @@ static const Command s_commands[] = {
       "where it stands", cmd_setup },
     { "gamepage", "demo | close", "the 1.0.0 menus' game-style page kit: demo shows every "
       "widget on one page (look tests, shots); close closes the page that is up", cmd_gamepage },
+    { "cheatmenu", "[close]", "the cheat menu (to-do 355) as F8 opens it; close", cmd_cheatmenu },
+    { "padmenu", "", "the Back + Start list (to-do 354), as the chord opens it", cmd_padmenu },
     { "saves", "list | play <n> | new | delete <n> | frame <n> | finished",
       "story saves (to-do 322): list, play, new game, delete (backup first), show in the Play "
       "frame (0 = off), Boss Rush unlocked?", cmd_saves },
@@ -3133,7 +4084,7 @@ static const Command s_commands[] = {
       "plays a cutscene, then back to where you were; seek jumps the one playing to a time "
       "(events between are skipped or played again; the voice plays on)", cmd_cutscene },
     { "noclip", "[on|off]", "Conker flies through everything", cmd_noclip },
-    { "pos", "", "where Conker is", cmd_pos },
+    { "pos", "", "where Conker is (on a multiplayer map: the player, as Player-<class>[S|T])", cmd_pos },
     { "tp", "<x> <y> <z> | <number> | cam",
       "puts Conker there (a number from chars; cam = freecam's camera)", cmd_tp },
     { "spot", "save|go|delete <name> | list",
@@ -3143,7 +4094,8 @@ static const Command s_commands[] = {
       "where each stands and its size for this run; show: one shown wherever he is", cmd_pubtitle },
     { "set", "energy|lives|cash|oxygen <n>", "sets one of Conker's values (oxygen: seconds of air)",
       cmd_set },
-    { "kill", "", "Conker dies now: a life lost and the reload, as the game's instant kills",
+    { "kill", "", "Conker dies now: a life lost and the reload, as the game's instant kills; in a "
+      "multiplayer match player 1 dies the game's way",
       cmd_kill },
     { "chars", "[count]", "the characters in the level, nearest first (tp <number> goes there)",
       cmd_chars },
@@ -3152,6 +4104,37 @@ static const Command s_commands[] = {
       cmd_editsave },
     { "freecam", "[on|off] | at [<x> <y> <z> <yaw> <pitch>]",
       "photo mode's fly camera with the world running; at = put it there (no values: where it is)", cmd_freecam },
+    { "mpstart", "<map 0-7> [bots] [minutes] [alone] [shc] [class=<k>]",
+      "a Dumbots match on that map with no menus (from the multiplayer menus or a match)", cmd_mpstart },
+    { "roomcode", "",
+      "this host's room code (online play) to the clipboard; while hosting with system_link_upnp on", cmd_roomcode },
+    { "replycode", "",
+      "the joiner's reply code (online play, no answer from the host) to the clipboard", cmd_replycode },
+    { "reply", "<code>",
+      "the host takes a joiner's reply code, as a paste in the lobby (keepalives open the way in)", cmd_reply },
+    { "follow", "",
+      "the follow cam for each local player: held / out / off, team, whom it follows", cmd_follow },
+    { "netforge", "leave|rules|table|bots|drop all|nothost|<peer>",
+      "online tests: this copy sends one of the host's orders as a modified game would; only a copy whose host "
+      "this is takes it, every other drops it", cmd_netforge },
+    { "namefilter", "<text>", "online tests (to-do 406): the text as the name filter shows another player's name "
+      "(a word of its list as *)", cmd_namefilter },
+    { "netrules", "[unlocks on|off] [debug none|host|all]", "online tests (to-dos 404, 405): this copy's rules as "
+      "host (X Configure's Allow MP Unlocks and Debug) and the rules in force here", cmd_netrules },
+    { "netclaim", "stats <kills> <score>|team <a> <b>|death|steal|event <n>|hit <kind>|flood <kind>|end <a> <b>|assign "
+      "|level <0|1> [rounds]",
+      "online tests (to-do 389, 400): this copy sends game messages that claim what no real copy does (a score, kills, "
+      "hits, events, the match's end, the host's map pick), as a modified game would, a round a second; the others "
+      "drop them and the host puts this copy out after four", cmd_netclaim },
+    { "aimassist", "[on|off|auto] | keys|pad on|off",
+      "the multiplayer aim assist: forced on / off for every player, or each player's own setting (auto); "
+      "keys / pad: player 1's profile value for that device", cmd_aimassist },
+    { "mpdetail", "[all|<n>|off|auto] | load on|off|auto | log on|off | helmet 0|1 | head 0|1 | headshot <n>|followed",
+      "detailed multiplayer characters (to-do 314; F2's option for this run): everyone, character n (see chars), "
+      "nobody or as the option says; load: whether the select models load with the next match; research: log "
+      "lines, the Thermophile's helmet, the look after a headshot, a character's head shot off", cmd_mpdetail },
+    { "type", "<text> | enter | esc",
+      "types into the game's on-screen keyboard (a profile name, the online Join's room code box)", cmd_type },
     { "timescale", "[0-300]", "the game's speed in percent; no value swaps with the last",
       cmd_timescale },
     { "godmode", "[on|off]", "God mode", cmd_cheat },
@@ -3173,6 +4156,27 @@ static const Command s_commands[] = {
     { "mouse", "[on|off]", "Conker the Mouse (half size, higher voice)", cmd_cheat },
     { "bear", "[on|off]", "Conker the Bear (twice the size, lower voice)", cmd_cheat },
     { "batmode", "[on|off]", "Vampire Rat (then B or its controller chord: the bat from Count Batula and back)", cmd_cheat },
+    { "weaponwheel", "[on|off]", "Weapon Selector (then the wheel, D-pad left / Tab held, or the weapon command)",
+      cmd_cheat },
+    { "weapon", "[pan|bat|slingshot|flaming|knives|toilet|shotgun|smg|crossbow|bazooka|pee|open|game] [draw] | "
+      "model <weapon> [r <size> | mid <x> <y> <z> | rot <x> <y> <z>] | model spin|tilt <deg>|off | model solo <weapon>|off | model dump <file>",
+      "the Weapon Selector's pick (the cheat on): what B takes out in any level from now on; draw = "
+      "out at once, as the wheel; game = each level's own again (no word: the pick, B now, the kits); "
+      "model: a wheel slot's spinning model tuned live (its size, middle, turn; no more: its numbers); "
+      "spin / tilt: every slot held at that turn; solo: that slot alone; dump: the next model picture and the slots to a file",
+      cmd_weapon },
+    { "outfit","[default|hunter|soldier|theone|suit|off | head|body|legs <outfit>|story | mix <head> <body> <legs> | "
+      "hide <word>...|none | parts | tree [<outfit>] | vis <outfit> <start> <bit>|reset | collapse <joints>|none | "
+      "dump <outfit> <folder>|<address> <bytes> <file> | waist [<mask> <pull> <tuck>] [fills on|off] | "
+      "turn <degrees> | hat <hat>|none | acc [<accessory> on|off | sunglasses off|1|2] | "
+      "unlock|lock <outfit>|<accessory>|all | menu]",
+      "Conker drawn in that outfit, looks only, not saved (off = the game's own; no word: what is "
+      "drawn, the saved pick, the accessories and the unlocks); an outfit from another chapter comes "
+      "from the asset cache; suit = the Vault suit put on him (the character, not a look; not saved); "
+      "head / body / legs / mix = his parts from different outfits (not saved); "
+      "hide = parts whose name holds a word left out of his draw, parts = the drawn models' parts; "
+      "hat / acc = the Accessories page's choices (saved); unlock / lock = the "
+      "Outfits menu's unlocks; menu opens it", cmd_outfit },
     { "wireframe", "[models|all|off]", "draws characters and objects, or everything, as lines",
       cmd_wireframe },
     { "hud", "[stretched|4:3] | area <0-100> | bubbles <stretched|4:3> | pause <stretched|4:3> "
@@ -3272,6 +4276,14 @@ static const Command s_commands[] = {
     { "pad", "<press> ...", "presses on the game's controller: a:100, lup:2000, &rt:300 "
       "(at once, on top of a held one), p2-start, mouse:40,0 (mouse:600,0:1500: spread "
       "over 1500 ms)", cmd_pad },
+    { "key", "<name|0xVK> [ms|down|up] | <key>[:ms] ...", "keys as if typed, for a test copy "
+      "without the focus: one key for ms, down or up, or several at once, each held its time "
+      "(default 150 ms; F3's names: g, 1, ctrl, mouse1, wheelup ...); the game's keys, not the "
+      "window's own (F1, F2 ...)", cmd_key },
+    { "wheel", "<notches>", "mouse wheel notches as if turned (+ up, - down): the bound wheel "
+      "keys, the multiplayer weapon wheel, the Unlocked Camera's zoom", cmd_wheel },
+    { "menulist", "<row> [a]", "a multiplayer list's selection to that row (and A on it), as the "
+      "mouse's hover and click: the menus, the pause, the respawn-point pane", cmd_menulist },
     { "shot", "[name]", "the picture as shown, without menus, into shots\\ in the save "
       "folder (no name: shot_<date>_<time>)", cmd_shot },
     { "mark", "[note]", "a numbered [MARK] line in the log with where the game is, and a "
@@ -3358,6 +4370,12 @@ static void run_line(const char *line, int typed)
         line++;
     if (!*line)
         return;
+    /* To-do 405: in a System Link / online game the console (typed, a key bind or the command pipe) works only when
+     * the host's Debug lets this copy (net_rules.c; --debug reads as off otherwise). */
+    if (net_rules_networked() && !net_rules_debug_ok()) {
+        complain("Debug tools are off in this online game (the host's Debug in X Configure decides)");
+        return;
+    }
     if (typed)
         remember(line);
     snprintf(echo, sizeof(echo), "> %s", line);

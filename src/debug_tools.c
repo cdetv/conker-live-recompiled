@@ -627,10 +627,15 @@ static void bank_add(uint32_t m, uint32_t b)
     }
 }
 
-/* One count less; at 0 the next audio updates free it (once no cue plays on it). */
+/* One count less; at 0 the next audio updates free it (once no cue plays on it).
+ * Both calls below go into game code ending in a plain `ret`: each needs a return
+ * address pushed for it and the guest esp put back after (2026-12-08: without them
+ * a let-go left the stack 8 bytes high, and the next level change read a garbage
+ * level state from the shifted frames: the level ended as it loaded and its unload
+ * freed the world's layer list twice; conker-notes 2026-12-08). */
 static void bank_release(uint32_t m, uint32_t b)
 {
-    uint32_t r_ecx = g_ecx;
+    uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_esp = g_esp;
     if ((int32_t)MEM32(b + 0x18u) > 0)
         MEM32(b + 0x18u) -= 1u;
     if (MEM32(b + 0x18u))
@@ -641,8 +646,9 @@ static void bank_release(uint32_t m, uint32_t b)
             MEM32(m + 0xCu) -= 1u;
     }
     g_ecx = m;
+    g_esp -= 4; MEM32(g_esp) = 0;       /* return address, popped by its ret */
     sub_00017B40();
-    g_ecx = r_ecx;
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_esp = r_esp;
 }
 
 /* A bank at count 0 unloaded now (as 0x00017EF0 does, without its "nothing
@@ -650,13 +656,14 @@ static void bank_release(uint32_t m, uint32_t b)
  * XACT itself refuses while a cue uses the bank). 1 = gone. */
 static int bank_unregister(uint32_t b)
 {
-    uint32_t r_eax = g_eax;
+    uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_esp = g_esp;
     if (!MEM8(b + 0x15u) || MEM8(b + 0x14u) || MEM32(b + 0x18u))
         return !MEM8(b + 0x15u);
     if (MEM32(b + 0x1Cu)) {
         g_eax = b + 0x1Cu;
+        g_esp -= 4; MEM32(g_esp) = 0;   /* return address, popped by its ret */
         sub_00402A70();
-        g_eax = r_eax;
+        g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_esp = r_esp;
     }
     if (MEM32(b + 0x1Cu))
         return 0;
@@ -1432,7 +1439,8 @@ static struct {
     uint32_t level;
     ULONGLONG primed_at;
 } s_sb[SOUND_BANK_N] = { { "sfx_X", -2 }, { "sfx_lv_itswar", -2 }, { "hd_sfx", -2 },
-                         { "hd_sfx_looped", -2 }, { "cut_spooky", -2 } };
+                         { "hd_sfx_looped", -2 }, { "cut_spooky", -2 }, { "sfx_lv_spooky", -2 },
+                         { "cut_hungover", -2 }, { "hd_sfx_lv_sloprano", -2 } };
 
 int conker_SoundBank(int which, int want)
 {

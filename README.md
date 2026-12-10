@@ -7,7 +7,7 @@
 <p align="center">
   A native PC version of <i>Conker: Live & Reloaded</i> (Xbox, 2005) for Windows and Linux,<br>
   made by recompiling the original game's code. Higher resolutions, up to 120 fps,<br>
-  keyboard and mouse, an unlocked camera, photo mode and more.<br>
+  keyboard and mouse, online multiplayer, an unlocked camera, photo mode and more.<br>
   Also runs on the Steam Deck.
 </p>
 
@@ -35,9 +35,9 @@ Xbox's operating system, graphics chip (now Direct3D 11; on Linux through
 DXVK on Vulkan), sound chip and controllers.
 
 The whole single-player story plays from start to finish, multiplayer works
-against bots, and saving and loading work. It was checked frame by frame
-against the real game running in xemu, and on top of that comes a long list
-of PC upgrades.
+online, on a home network and against bots, and saving and loading work. It
+was checked frame by frame against the real game running in xemu, and on top
+of that comes a long list of PC upgrades.
 
 ### Made with AI tools
 
@@ -203,6 +203,99 @@ Saves, settings, photos and logs are in the `userdata` folder above (Steam
 doesn't back them up). Something wrong? **Back + Start → Report Bug** makes
 the same `.zip` as on Windows, with the Linux details included.
 
+## Multiplayer
+
+Play the game's multiplayer with friends **online** or on your **home
+network** (System Link), up to 16 players, with bots filling the empty
+places. Windows PCs, Linux PCs and Steam Decks play together. Split screen
+and matches against bots (Dumbots) work too.
+
+**Hosting**: on the main menu pick **Multiplayer**, then **Online** →
+**Host**. Pick the map and set up the match with **X Configure** as usual:
+**Max# Players** (2-16) says how many take part, and the empty places are
+filled with bots (choose them yourself on its **Dumbots** page). The player
+list shows your **room code** at its top left: click **Copy** (or press LB or
+Ctrl+C) and send it to your friends. The pause menu has **Copy Room Code**
+too.
+
+**Joining**: pick **Online** → **Join**. Games on your own network are
+listed: pick one. For a game over the internet press **X** (**Enter Code**),
+type or paste (Ctrl+V) the host's room code, then **Join**. You can join a
+match that is already running: you take the place of a bot on your team.
+
+Everyone needs the same version of the game. The first time you host or join
+on Windows, Windows asks whether the game may use the network: choose
+**Allow** (private networks are enough at home). Or click **Allow LAN play in
+Windows' firewall** on the launcher's **Settings** tab beforehand.
+
+**If nobody can join** (or no room code comes):
+
+- The host's game asks the router to open its port by itself (UPnP or
+  NAT-PMP). If the router doesn't answer, the room code still shows, with an
+  orange line under the player list: *"Your router did not open the port by
+  itself"*. Then use a **reply code**, no router settings needed: the friend
+  enters the room code as usual, and after a few seconds with no answer their
+  Join page shows a **Reply code** at the top. They copy it (**Copy**, LB or
+  Ctrl+C) and send it to the host, who clicks **Paste Reply** in the player
+  list (or presses RB or Ctrl+V): the friend joins by themselves.
+- *"No room code: this connection cannot host online"*: the internet
+  provider shares one address between many customers (most mobile hotspots
+  do too). Let someone else host, or use Tailscale or ZeroTier (below).
+- Or forward **UDP port 3074** to the host's PC in the router's settings.
+- **Tailscale** or **ZeroTier**: everyone installs it and joins the same
+  network; friends then type the host's Tailscale or ZeroTier address in the
+  Join box (for example `100.101.102.103:3074`).
+
+The games talk to each other directly. The only other server they ask is a
+public STUN server (Cloudflare's), which tells a game its own internet
+address. The original Xbox Live service is long gone: online play here
+works without it, through room codes.
+
+**What's new compared to the Xbox's multiplayer:**
+
+- **Bots online**: the host's bots fill the empty places, and a player who
+  joins takes a bot's place. When the host leaves a match of three or more,
+  the match goes on: another player's game takes over, bots included.
+- **The host's rules** (X Configure, when hosting): **Allow Aim Assist**,
+  **Allow MP Unlocks** (the Multiplayer unlocks cheat counts in System Link
+  and online games only when the host allows it) and, for a host in debug
+  mode, **Debug** (None, Host or All).
+- **Unlocks earned by play**, as on the original Xbox Live: each profile
+  counts its kills of other players (not bots) in System Link and online
+  games: **Flame Fire** at 1,500, **Purple Streak** at 3,000.
+- **Safe online games**: room codes keep strangers out; only the host can
+  change the map, the rules or the player list, and the host's kick works;
+  fake games and fake players are kept out; the host checks the scores and
+  kills each player's game reports.
+- **X Configure**: one set of settings for every map; **Gamemode** (**Map**,
+  the map's own game, or **Team Deathmatch**); **Swap After Victory**; Max#
+  Players can be changed again after the map pick.
+- **Follow cam**: after a death, once the respawn countdown ends, the
+  camera follows a living teammate (RB / LB or the arrow keys for the next
+  one; the mouse or the right stick turns it) until you press A (Space, a
+  click) for the respawn points or Y (C) to change class. Alone on your team,
+  it follows whoever killed you.
+- **Menus**: **Profile** and **Options** in the multiplayer Welcome menu,
+  **Quick Options** in the pause menu (Invert Aim, Aim Sensitivity, Aim
+  Assist, Kill List Size, Name Tag Size, Vibration, All Options). **Aim
+  assist** on or off for each profile, apart for keyboard and mouse and the
+  controller.
+- **Keyboard and mouse**: keys **1-5** pick your class's weapons and tools,
+  the **mouse wheel** steps through them, **G** throws a grenade (hold G for
+  the grenade wheel), and the Long Ranger goes prone or kneels on **C** (or
+  by holding crouch). Prompts show your keys instead of the controller's
+  buttons, and the **Mule 52** flies like the Steed: the mouse holds its nose
+  up or down. The mouse works in every multiplayer menu, split screen's class
+  select included.
+- **Looks**: **Detailed multiplayer characters** (the finer models of the
+  class select screen; F2 → Graphics, on by default), **Distant players:
+  animate every frame** (the Xbox posed far players only every 2nd to 8th
+  frame), **Kill List Size** and **Name Tag Size** (F2 → Display → HUD), the
+  pause menu's scoreboard in its shape on a wide screen, and a **Name
+  filter** (on by default) that shows offensive player names as stars.
+- **Split screen at your frame rate** (20 fps on the Xbox).
+- **Precompile Shaders** prepares the multiplayer maps too.
+
 ---
 
 ## What's new compared to the Xbox
@@ -356,14 +449,15 @@ the same `.zip` as on Windows, with the Linux details included.
   action and two-key combos such as Shift + E.
 - **Controller buttons** can be changed too: every single-player action gets
   the button you choose, with Classic and Modern each keeping their own set
-  (F3 menu or the launcher's Controls tab).
+  (F3 menu, the Advanced menu's **Controls** or the launcher's Controls tab).
 - **Mouse in menus**: point and click in the game's own menus, from the main
   menu (drag the room around by hand, and a **Back** to click on its pages)
   and the pause screen to every multiplayer menu. Touchscreens work too,
   without the mouse cursor showing
   (F2 → Display → **Show cursor for touch** brings it back).
 - Two single-player layouts: **Classic** (the controller one-to-one) and
-  **Modern** (hold the right mouse button to aim, a separate action key).
+  **Modern** (hold the right mouse button to aim, a separate action key),
+  chosen apart for the keyboard and the controller.
 - **PlayStation 4 and 5 controllers** (DualShock 4, DualSense) and **Switch
   controllers** (Pro Controller, a pair of Joy-Cons) work directly, no extra
   programs. Xbox controllers of course too.
@@ -372,9 +466,12 @@ the same `.zip` as on Windows, with the Linux details included.
 - **Rumble** as on the Xbox, and **Controller Options** for each controller:
   rumble strength, stick dead zone, camera speeds and gyro aiming.
 - **Slots**: choose which controller, or the keyboard, is which player.
-- Multiplayer keyboard and mouse controls, with a zoom key.
-- **Back + Start** opens a small menu on the controller: settings, controls,
-  photo mode, Report Bug, controller options and Close Game.
+- Multiplayer keyboard and mouse controls: keys 1-5 for your class's
+  weapons, the mouse wheel, G for grenades and a zoom key (see
+  [Multiplayer](#multiplayer)).
+- **Back + Start** (M on the keyboard) opens a menu in the game's own look:
+  cheats (once unlocked), outfits, photo mode, settings, controls,
+  controller options, Report Bug and Close Game.
 - **Chords**: the controller's button pairs for these extras (Back + Start,
   Back + LB, Back + RB...) can be changed in F3 > Slots > Chords.
 - The [launcher](#the-launcher) works fully with a controller too.
@@ -416,6 +513,13 @@ the same `.zip` as on Windows, with the Linux details included.
   pause menu's Options page. Display, Graphics, Sound, Fixes and Extras, with
   a description for every row; LT / RT change tabs. **X Cheats** is now on
   the pause screen itself (top left). F2 stays as it is.
+- **Controls** in the Advanced menu: Singleplayer, Multiplayer, Other and
+  Controller Options pages, with the keyboard and the controller each on
+  their own scheme (Classic or Modern). A **Multiplayer** page holds Kill
+  List Size, Name Tag Size, Distant Players and the Name Filter.
+- The **Back + Start** menu (M on the keyboard) and the **cheat menu** are in
+  the game's own look too; the cheat menu's **Enter Cheat** types a code on
+  an on-screen keyboard, by controller, keys or mouse.
 - **Menu Layout** (Extras → Main menu, **Updated** in the setup's Updated
   choice): the main menu's Game 1-3 boards become **Exit** (the close-game
   question), **Boss Rush** and **Play**: every save in a list (any number,
@@ -434,6 +538,18 @@ the same `.zip` as on Windows, with the Linux details included.
   **Leaderboard** (the top 10 full clears for each difficulty). A timer runs
   at the bottom right during the fights (not in cutscenes or loads). A death
   ends the rush. Your saves are never touched.
+
+### Outfits
+
+Press **O** (or **Back + Start → Outfits**) for the Outfits menu: Conker
+in any outfit he has worn in the story, in any single-player level. **Story**
+(the default) is the chapter's own outfit; then his **Everyday** clothes, the
+**Vampire Hunter**, the **Soldier**, **The One** and the **Vault suit**. Mix
+the **Head**, **Body** and **Legs** of different outfits, and add
+**Accessories**: a hat (the miner's helmet, the wolf hat, the army helmet or
+the crown), the cigar, the gas mask and sunglasses. Outfits and accessories
+join the menu as the story puts Conker in them, for every save. Looks only:
+his moves stay his own.
 
 ### Extras
 
@@ -525,9 +641,10 @@ On a wide screen, cutscenes fill it like the rest of the game, or turn on
 
 ### Cheats
 
-Nineteen cheats, from God mode and infinite oxygen to Moon Jump, Big Head,
-walking on water, Conker as a tiny mouse or a big bear, and Vampire Rat: Conker
-as Count Batula's bat in any level. How to get them?
+Twenty cheats, from God mode and infinite oxygen to Moon Jump, Big Head,
+walking on water, Conker as a tiny mouse or a big bear, Vampire Rat (Conker
+as Count Batula's bat in any level) and the Weapon Selector (a wheel of
+twelve story weapons, in any level). How to get them?
 
 > You know that fire imp? Actually, you'll find that he's, uh, context
 > sensitive. And, eh, well, actually... You hold this button, and it makes
@@ -551,7 +668,8 @@ save to any chapter), a jukebox of the game's sounds and music, Rare's own
 debug pages, every cheat without its code, and console scripts for testing
 (button presses, waits, screenshots, story flags). Everything it does is in
 [DEBUG_MODE.md](DEBUG_MODE.md). It's a testing tool: back up your saves
-first.
+first. In System Link and online games it counts as off unless the host
+allows it.
 
 <p align="center">
   <img src="images/debug-mode.png" alt="The Debug menu over Conker and the Training level drawn in wireframe"><br>
@@ -656,6 +774,9 @@ A few glitches the Xbox version has too are fixed:
 - A resizable window, or full screen with **F11** (or `--fullscreen`) for
   TVs and handhelds.
 - A **Debug** tab: [debug mode](#debug-mode) on or off, and Edit Save.
+- **Allow LAN play in Windows' firewall** (Settings tab): lets System Link
+  and online games through Windows' firewall in one click, before the game
+  would ask.
 - **Add to Steam**: the launcher in your Steam library as a non-Steam game,
   with its artwork, in one click (natively on Linux and the Steam Deck; for
   the Windows version under Proton, `add-to-steam.sh` does the same, with
@@ -695,6 +816,8 @@ A few glitches the Xbox version has too are fixed:
   USA) or the Xbox Store version
 - About 6 GB of free space
 - Optional: an Xbox, PlayStation or Switch controller (keyboard and mouse work too)
+- For hosting online: a connection that can take incoming players (most home
+  connections; see [Multiplayer](#multiplayer))
 
 Windows "N" editions need Microsoft's Media Feature Pack for the game's movies.
 
@@ -707,7 +830,8 @@ The controller's button pairs are the defaults: F3 > Slots > Chords changes them
 | F2 | Back + LB | Settings menu |
 | F3 | | Controls menu |
 | F4 | Back + RB | Photo mode |
-| | Back + Start | Menu: settings, controls, photo mode, Report Bug, controller options, Close Game |
+| M | Back + Start | Menu: cheats (once unlocked), outfits, photo mode, settings, controls, controller options, Report Bug, Close Game |
+| O | | [Outfits](#outfits) (single player) |
 | F8 | | Cheat menu, once unlocked (Debug menu in [debug mode](#debug-mode)) |
 | `~` | | Console ([debug mode](#debug-mode) only) |
 | F10 | Report Bug... button in the settings menu | Report a bug |
@@ -728,12 +852,13 @@ Ideas for future updates, in no particular order. Plans can change.
 - Frame rates above 120 fps
 - Expanded button prompts
 - Achievements
-- Working online play (via System Link emulation)
 - Expanded multiplayer features
 
 ## Known issues
 
-- Xbox Live and System Link are not available (multiplayer against bots works).
+- Some internet connections can't host online games (a provider that shares
+  one address between customers, most mobile hotspots): let someone else
+  host, or see [Multiplayer](#multiplayer).
 - The first time an area is seen, a short pause can happen while the graphics
   card prepares it; it is remembered for next time. The launcher's
   **Precompile Shaders** prepares the story's shaders ahead.
@@ -816,9 +941,10 @@ minutes.
   by picardsfish*, **[XboxDev/ghidra-xbe](https://github.com/XboxDev/ghidra-xbe)**
   and **[Ghidra](https://github.com/nationalsecurityagency/ghidra)**: knowledge
   and tools along the way.
-- Dear ImGui, SDL3, GamepadMotionHelpers, AMD FidelityFX CAS and FSR 1, NVIDIA FXAA, SMAA, .NET,
-  Avalonia, CommunityToolkit.Mvvm and SharpCompress; on Linux also DXVK, vkd3d-shader and the
-  AppImage project's runtime.
+- Dear ImGui, SDL3, GamepadMotionHelpers, AMD FidelityFX CAS and FSR 1, NVIDIA FXAA, SMAA,
+  miniupnpc and libnatpmp (the router's port for online play), .NET, Avalonia,
+  CommunityToolkit.Mvvm and SharpCompress; on Linux also DXVK, vkd3d-shader and the AppImage
+  project's runtime.
 - The Steam artwork that **Add to Steam** downloads from
   [SteamGridDB](https://www.steamgriddb.com/) (not part of this download):
   [cover](https://www.steamgriddb.com/grid/866446),

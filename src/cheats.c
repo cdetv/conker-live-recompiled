@@ -13,6 +13,7 @@
 
 #include "cheats.h"
 #include "settings.h"
+#include "ui_text.h"     /* N_: the names and help in the cheat menu's languages (to-do 355) */
 
 /* cheats_unlocked / cheats_on in settings.c take 24 bits (a float range). */
 _Static_assert(CHEAT_COUNT <= 24, "widen cheats_unlocked / cheats_on in settings.c");
@@ -25,47 +26,52 @@ typedef struct {
 } Cheat;
 
 static const Cheat s_cheats[CHEAT_COUNT] = {
-    { "God mode", "Energy never drops. Pits and scripted kills still reload.",
+    { N_("God mode"), N_("Energy never drops. Pits and scripted kills still reload."),
       "godmode", 0xEFF00FAE7B86DE53ull },
-    { "No reload", "Every story gun with a clip.",
+    { N_("No reload"), N_("Every story gun with a clip."),
       "reloading", 0x070CB6D97991B675ull },
-    { "$1,000,000", "Spending doesn't lower it; off puts the old amount back.",
+    { N_("$1,000,000"), N_("Spending doesn't lower it; off puts the old amount back."),
       "rosebud", 0xF8DF5164873E5A1Cull },
-    { "Infinite tail spin", "A held hovers; let go for a slow glide down.",
+    { N_("Infinite tail spin"), N_("A held hovers; let go for a slow glide down."),
       "inftail", 0x0CED9AA5DF7C0036ull },
-    { "Unlock all chapters", "The list shows every part; your progress stays.",
+    { N_("Unlock all chapters"), N_("The list shows every part; your progress stays."),
       "allchapters", 0x717334C164260B22ull },
-    { "Infinite oxygen", "Conker never runs out of air.",
+    { N_("Infinite oxygen"), N_("Conker never runs out of air."),
       "infoxygen", 0x0F7BBF60F4B86A90ull },
-    { "Infinite lives", "Losing a life doesn't lower the count.",
+    { N_("Infinite lives"), N_("Losing a life doesn't lower the count."),
       "inflives", 0x2194EA4B39A9DC44ull },
-    { "Multiplayer unlocks", "Potty Mouth, Flame Fire and Purple Streak. Off: back to "
-      "what was earned.", "mpunlocks", 0x6931E29F83B0DACAull },
-    { "Glass Squirrel", "One hit and Conker dies (a life lost, as any death). "
-      "God mode wins when both are on.", "glass", 0x1FFDFA46D98A9796ull },
-    { "Bullet time", "T (F3 > Shortcuts) or its controller chord (both sticks clicked "
+    { N_("Multiplayer unlocks"), N_("Potty Mouth, Flame Fire and Purple Streak. Off: back to "
+      "what was earned."), "mpunlocks", 0x6931E29F83B0DACAull },
+    { N_("Glass Squirrel"), N_("One hit and Conker dies (a life lost, as any death). "
+      "God mode wins when both are on."), "glass", 0x1FFDFA46D98A9796ull },
+    { N_("Bullet time"), N_("T (F3 > Shortcuts) or its controller chord (both sticks clicked "
       "unless changed in F3 > Slots > Chords) switch slow motion on and off; the sound "
-      "stays at normal speed.", "bullettime",
+      "stays at normal speed."), "bullettime",
       0x538C0F4EB77B41A2ull },
-    { "Moon Jump", "Jumps go about three times as high and float down; falls don't "
-      "hurt while it is on.", "moonjump", 0xAD6E19426195FCCFull },
-    { "Super Speed", "Conker runs and walks twice as fast.", "superspeed",
+    { N_("Moon Jump"), N_("Jumps go about three times as high and float down; falls don't "
+      "hurt while it is on."), "moonjump", 0xAD6E19426195FCCFull },
+    { N_("Super Speed"), N_("Conker runs and walks twice as fast."), "superspeed",
       0xAD0FFD2930257B89ull },
-    { "Big Head", "Conker's head drawn twice as big.", "bighead", 0xBA2F7FFE3F237D9Cull },
-    { "Iron Boots", "Conker doesn't swim: he sinks and walks on the bottom. He still runs out "
-      "of air.", "ironboots", 0x76B62F9BD906D12Cull },
-    { "Holy Squirrel", "Conker walks on water. Holy Squirrel wins when both are on.",
+    { N_("Big Head"), N_("Conker's head drawn twice as big."), "bighead", 0xBA2F7FFE3F237D9Cull },
+    { N_("Iron Boots"), N_("Conker doesn't swim: he sinks and walks on the bottom. He still runs out "
+      "of air."), "ironboots", 0x76B62F9BD906D12Cull },
+    { N_("Holy Squirrel"), N_("Conker walks on water. Holy Squirrel wins when both are on."),
       "holysquirrel", 0xF577732E967BE2BCull },
-    { "Dive Anywhere", "Conker can dive in any water, before he has learnt to dive too.",
+    { N_("Dive Anywhere"), N_("Conker can dive in any water, before he has learnt to dive too."),
       "diveanywhere", 0x1CBD697C597412E6ull },
-    { "Conker the Mouse", "Conker at half his size, his voice higher. Conker the Bear "
-      "goes off.", "mouse", 0xD8A32F55E6D41C39ull },
-    { "Conker the Bear", "Conker at twice his size, his voice lower. Conker the Mouse "
-      "goes off.", "bear", 0x153534EA0CE8E196ull },
-    { "Vampire Rat", "B (F3 > Shortcuts) or its controller chord (Back + Y unless changed in "
+    { N_("Conker the Mouse"), N_("Conker at half his size, his voice higher. Conker the Bear "
+      "goes off."), "mouse", 0xD8A32F55E6D41C39ull },
+    { N_("Conker the Bear"), N_("Conker at twice his size, his voice lower. Conker the Mouse "
+      "goes off."), "bear", 0x153534EA0CE8E196ull },
+    { N_("Vampire Rat"), N_("B (F3 > Shortcuts) or its controller chord (Back + Y unless changed in "
       "F3 > Slots > Chords) turn Conker into the bat from Count Batula and back, in any "
-      "level. Cutscenes turn him back for a while.",
+      "level. Cutscenes turn him back for a while."),
       "batmode", 0x101C2EE6A9C47433ull },
+    /* No code word yet (the user picks it and its sound after it works, 2026-12-07):
+     * 0 is no word's hash, so only the menu (--debug) or the master code turn it on. */
+    { N_("Weapon Selector"), N_("Hold D-pad left (Tab on the keyboard) for a wheel of the story's "
+      "weapons; let go on one and Conker takes it out, in any level."),
+      "weaponwheel", 0x6E8A4AD36AF64961ull },     /* the user's word, 2026-12-08 (to-do 192 stage 5) */
 };
 
 #define WORD_MASTER 0x8F33F9C767D23E0Dull

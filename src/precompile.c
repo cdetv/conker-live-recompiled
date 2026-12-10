@@ -27,12 +27,29 @@
  * test runs from the front end with no game loaded (checked: an empty
  * saves folder after a full pass).
  *
+ * Then the multiplayer maps (to-do 313; the soak test never reaches them:
+ * its map pass ends at level 0x4A): the multiplayer menus' level (0x46) is
+ * loaded as the soak test loads a map (its first visit registers the
+ * multiplayer packages), then a short Dumbots match on each map with no
+ * menus (conker_MpStart, the game's own match set-up; 11 bots, fewer where
+ * the map holds fewer players), each started from inside the one before.
+ * A map's step ends as a chapter's task does, after MP_STEP_MS on screen
+ * (the bots run into view; RECOMP_PRECOMPILE_MP_MS for tests). Before this
+ * pass a finished run deleted the shaders of multiplayer the player had
+ * made as stale (nothing in the pass used them); now they are made and kept.
+ *
  * Stopped (Esc, the window closed): the file also says where (the map, or
- * the chapter and task), and the next run of the same version continues
+ * the chapter and task, or the multiplayer map), and the next run of the
+ * same version continues
  * there (user 2026-11-07). The soak test takes its first mode, map and
  * chapter from three globals (SOAK_CFG_*, read when it starts), so the
  * resumed run starts in that map or chapter directly; inside a chapter it
  * races through the tasks before the stopped one (no wait at all).
+ *
+ * The menus first (to-do 423, the user 2026-12-10: "the "menu shaders not in precompile/load during first
+ * menu to visit" thing"): the boot movie is left out (skip_intro) but the main menu's walk-in plays
+ * (skip_walk_in 0), and the soak test starts once the main menu has been up MENU_SHOW_MS; the multiplayer
+ * pass shows the multiplayer menus' level before its first map.
  *
  * Finished (user 2026-11-07): .vso / .cso files older than the run's start
  * that nothing used are deleted. "Used" = a scan found it, a draw loaded it
@@ -66,6 +83,9 @@ extern void nv2a_vsh_gpu_draw_stats(uint32_t *compiled, uint32_t *failed,
                                     uint32_t *queued, double *ms);
 extern uint32_t nv2a_d3d11_ps_spec_pending(uint32_t *compiled);
 extern void xbox_InputSetBlocked(int on);
+extern void conker_MpStartAsk(int map, int bots, int minutes);
+extern void conker_MpFrontendAsk(void);
+extern int conker_SoakState(void);
 
 /* The soak test's state (soak_test_update 0x000A54B0). */
 #define SOAK_MODE    0x0077111Cu  /* 0 idle, 1 start, 2 maps, 3 chapters,
@@ -87,18 +107,44 @@ extern void xbox_InputSetBlocked(int on);
 
 #define LEVELS_TOTAL   47         /* the map pass: soak_next_map's steps */
 #define CHAPTERS_TOTAL 9
-#define LEVEL_SHARE    0.5f       /* of the progress bar: the map pass took
+#define LEVEL_SHARE    0.45f      /* of the progress bar: the map pass took
                                      half of a run (242 of 490 s) */
+#define CHAPTER_SHARE  0.45f      /* the rest: the multiplayer maps (~80 s) */
+/* The multiplayer maps (to-do 313): the game's table, registered at boot. */
+#define MP_MAPS        0x00777EC0u  /* how many (8 on the disc) */
+#define MP_MAP_LEVEL   0x00776F20u  /* + 0x28 a map: its level (0x4B + i) */
+#define MP_FRONT_LEVEL 0x46u        /* the multiplayer menus (Mp_Frontend) */
+#define LOADING        0x007819D6u  /* a level request under way */
+#define MP_BOTS        11           /* both sides, every class shows */
+#define MP_STEP_MS     10000u       /* a map on screen at least this long: by
+                                       10 s each map had made nearly all it
+                                       made in 30 s (2026-12-05, a 30 s step:
+                                       3 / 6 / 10 / 20 / 30 s marks in the log) */
+#define MP_START_MS    60000u       /* a map that never comes up: the next */
 #define MIN_STEP_MS    2500u      /* on screen at least this long: 97 % of a
                                      step's combiner setups show by 3 s */
 #define IDLE_MS        500u       /* every queue empty this long */
 #define FINISH_MAX_MS  60000u     /* the last compiles, at most */
+#define FE_STATE       0x00776574u /* the front end's state: 3 = the main menu up */
+#define MENU_SHOW_MS   6000u      /* the main menu on screen this long, then the soak test (to-do 423) */
+#define MENU_WAIT_MS   150000u    /* the walk-in not over by then: the soak test anyway */
+#define MP_MENUS_MS    8000u      /* the multiplayer menus (Welcome) on screen before the first map (to-do 423:
+                                     12 of their setups were still made on a first visit after a pass that
+                                     stayed 1 s, _work\menus423\before) */
 
 /* Where a stopped run was: PRECOMPILE_LEVELS (map, levels done counting
- * it) or PRECOMPILE_CHAPTERS (chapter 0-9, task); 0 = start over. */
+ * it), PRECOMPILE_CHAPTERS (chapter 0-9, task) or PRECOMPILE_MPMAPS (the
+ * multiplayer map 0-n; n = only the end left); 0 = start over. */
 typedef struct {
-    int stage, map, levels, chapter, task;
+    int stage, map, levels, chapter, task, mpmap;
 } Resume;
+
+/* The multiplayer pass: 0 waiting for the menus' level, 1 a map asked for,
+ * 2 on it. */
+static int s_mp_sub, s_mp_i;
+static ULONGLONG s_mp_t;            /* the ask / the arrival */
+static unsigned s_mp_made;          /* compiled when the map came up */
+static int s_mp_mark;               /* the step's compile counts logged */
 
 static int s_on;
 static char s_result[MAX_PATH];   /* shader_cache\precompiled.ini */
@@ -109,6 +155,8 @@ static ULONGLONG s_t0;
 static volatile LONG s_written;   /* the result file, once */
 static Resume s_resume;           /* from the last, stopped run */
 static ULONGLONG s_started;       /* FILETIME of the first run of a series */
+static int s_soak_asked;          /* the soak test asked for (after the main menu, to-do 423) */
+static ULONGLONG s_menu_t;        /* when the main menu came up */
 static unsigned s_prev_seconds;   /* the stopped runs' time before this one */
 
 static ULONGLONG now_ms(void)
@@ -140,6 +188,11 @@ void precompile_enable(void)
     _putenv_s("RECOMP_VSH_PRECOMPILE", "1");
     _putenv_s("RECOMP_LOADSCREEN", "off");
     _putenv_s("RECOMP_SHADER_CACHE_TOUCH", "1");
+    /* To-do 423: the main menu's walk-in and board are drawn before the soak test starts (their shaders were
+     * never made by the pass, and the clean-up at its end deleted the ones real play had made). The boot movie
+     * left out, the walk-in played. */
+    _putenv_s("RECOMP_SKIP_INTRO", "1");
+    _putenv_s("RECOMP_SKIP_WALK_IN", "0");
 }
 
 int precompile_on(void)
@@ -179,6 +232,8 @@ static void read_previous(void)
             r.chapter = atoi(val);
         else if (!strcmp(key, "resume_task"))
             r.task = atoi(val);
+        else if (!strcmp(key, "resume_mpmap"))
+            r.mpmap = atoi(val);
         else if (!strcmp(key, "started"))
             started = _strtoui64(val, NULL, 10);
         else if (!strcmp(key, "seconds"))
@@ -191,8 +246,11 @@ static void read_previous(void)
         r.stage = PRECOMPILE_LEVELS;
     else if (!strcmp(stage, "chapters"))
         r.stage = PRECOMPILE_CHAPTERS;
+    else if (!strcmp(stage, "mpmaps"))
+        r.stage = PRECOMPILE_MPMAPS;
     if (!r.stage || r.map < 0 || r.map > 255 || r.chapter < 0
-        || r.chapter > CHAPTERS_TOTAL || r.task < 0 || r.task > 255)
+        || r.chapter > CHAPTERS_TOTAL || r.task < 0 || r.task > 255
+        || r.mpmap < 0 || r.mpmap > 64)
         return;
     s_resume = r;
     if (started && started < s_started)
@@ -202,6 +260,9 @@ static void read_previous(void)
     if (r.stage == PRECOMPILE_LEVELS)
         fprintf(stderr, "[PRECOMPILE] continuing a stopped run at map %d "
                 "(level %d of %d)\n", r.map, r.levels, LEVELS_TOTAL);
+    else if (r.stage == PRECOMPILE_MPMAPS)
+        fprintf(stderr, "[PRECOMPILE] continuing a stopped run at "
+                "multiplayer map %d\n", r.mpmap + 1);
     else
         fprintf(stderr, "[PRECOMPILE] continuing a stopped run at chapter "
                 "%d, task %d\n", r.chapter + 1, r.task + 1);
@@ -292,9 +353,12 @@ static void write_result(const char *result, unsigned deleted)
             r.stage = PRECOMPILE_CHAPTERS;
             r.chapter = MEM8(SOAK_CHAPTER);
             r.task = MEM8(SOAK_TASK);
+        } else if (st.stage == PRECOMPILE_MPMAPS) {
+            r.stage = PRECOMPILE_MPMAPS;
+            r.mpmap = s_mp_i;
         } else if (st.stage >= PRECOMPILE_FINISH) {
-            r.stage = PRECOMPILE_CHAPTERS;      /* nothing left but the end */
-            r.chapter = CHAPTERS_TOTAL;
+            r.stage = PRECOMPILE_MPMAPS;        /* nothing left but the end */
+            r.mpmap = st.mpmaps;
         } else {
             r = s_resume;       /* not started yet: the same place again */
         }
@@ -310,9 +374,14 @@ static void write_result(const char *result, unsigned deleted)
             lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min);
     fprintf(f, "result = %s\n", result);
     fprintf(f, "levels = %d\n", st.levels);
-    fprintf(f, "chapters = %d\n", st.stage >= PRECOMPILE_FINISH
+    fprintf(f, "chapters = %d\n", st.stage >= PRECOMPILE_MPMAPS
                                   ? CHAPTERS_TOTAL
                                   : st.chapter > 0 ? st.chapter - 1 : 0);
+    fprintf(f, "mp_maps = %d\n", st.stage >= PRECOMPILE_FINISH
+                                 ? st.mpmaps
+                                 : st.stage == PRECOMPILE_MPMAPS ? s_mp_i : 0);
+    fprintf(f, "mp_maps_total = %d\n", st.mpmaps ? st.mpmaps
+                                       : (int)MEM32(MP_MAPS));
     fprintf(f, "seconds = %u\n", s_prev_seconds + st.seconds);
     fprintf(f, "compiled = %u\n", st.shaders);
     fprintf(f, "vertex_shaders = %u\n", scan_files(".vso", 0));
@@ -328,12 +397,15 @@ static void write_result(const char *result, unsigned deleted)
     else if (r.stage == PRECOMPILE_CHAPTERS)
         fprintf(f, "resume = chapters\nresume_chapter = %d\n"
                    "resume_task = %d\n", r.chapter, r.task);
+    else if (r.stage == PRECOMPILE_MPMAPS)
+        fprintf(f, "resume = mpmaps\nresume_mpmap = %d\n", r.mpmap);
     if (fclose(f) || !MoveFileExA(tmp, s_result, MOVEFILE_REPLACE_EXISTING))
         DeleteFileA(tmp);
     fprintf(stderr, "[PRECOMPILE] %s after %u s (%u in all): %d levels, "
-            "chapter %d, %u shaders compiled, %u stale deleted; %s\n", result,
-            st.seconds, s_prev_seconds + st.seconds, st.levels, st.chapter,
-            st.shaders, deleted, s_result);
+            "chapter %d, multiplayer map %d of %d, %u shaders compiled, %u "
+            "stale deleted; %s\n", result, st.seconds,
+            s_prev_seconds + st.seconds, st.levels, st.chapter, st.mpmap,
+            st.mpmaps, st.shaders, deleted, s_result);
 }
 
 void precompile_stop(void)
@@ -370,6 +442,46 @@ static int compilers_busy(unsigned *made)
     return busy || waiting || queued || pending;
 }
 
+static unsigned mp_step_ms(void)
+{
+    const char *e = getenv("RECOMP_PRECOMPILE_MP_MS");
+    unsigned v = e && *e ? (unsigned)strtoul(e, NULL, 10) : 0u;
+    return v >= 1000u && v <= 600000u ? v : MP_STEP_MS;
+}
+
+/* The multiplayer pass from map `from` (0-based; past the last = only the
+ * end left): the multiplayer menus' level first. */
+static void mp_enter(PrecompileStatus *st, ULONGLONG t, int from, unsigned made)
+{
+    int n = (int)MEM32(MP_MAPS);
+    if (n < 0 || n > 64)
+        n = 0;
+    st->stage = PRECOMPILE_MPMAPS;
+    st->mpmaps = n;
+    st->mpmap = from < n ? from + 1 : n;
+    s_mp_i = from;
+    s_mp_sub = 0;
+    s_mp_t = t;
+    fprintf(stderr, "[PRECOMPILE] t=%llu s: multiplayer pass (%d maps, from "
+            "map %d), %u compiled so far\n", (t - s_t0) / 1000u, n, from + 1,
+            made);
+    if (from < n)
+        conker_MpFrontendAsk();
+}
+
+/* A Dumbots match on map s_mp_i, asked from the menus' level or from the
+ * match before (conker_MpStart: the game thread does it this frame). */
+static void mp_ask_map(PrecompileStatus *st, ULONGLONG t)
+{
+    st->mpmap = s_mp_i + 1;
+    s_mp_sub = 1;
+    s_mp_t = t;
+    conker_MpStartAsk(s_mp_i, MP_BOTS, 0);
+    fprintf(stderr, "[PRECOMPILE] t=%llu s: multiplayer map %d of %d (level "
+            "0x%02X)\n", (t - s_t0) / 1000u, s_mp_i + 1, st->mpmaps,
+            MEM32(MP_MAP_LEVEL + 0x28u * (uint32_t)s_mp_i));
+}
+
 void precompile_poll(void)
 {
     static int asked, last_map = -1, cfg_set;
@@ -399,15 +511,38 @@ void precompile_poll(void)
                 MEM8(SOAK_CFG_MODE) = 2;
                 MEM8(SOAK_CFG_MAP) = (uint8_t)s_resume.map;
                 s_st.levels = s_resume.levels - 1;
-            } else {
+            } else if (s_resume.stage == PRECOMPILE_CHAPTERS) {
                 MEM8(SOAK_CFG_MODE) = 3;
                 MEM8(SOAK_CFG_CHAPTER) = (uint8_t)s_resume.chapter;
                 s_st.levels = LEVELS_TOTAL;
+            } else {
+                cfg_set = 0;            /* the soak test is not started */
+                s_st.levels = LEVELS_TOTAL;
+                s_st.chapter = CHAPTERS_TOTAL;
             }
         }
-        conker_StartSoak();             /* on the front end, at once */
     }
     t = now_ms();
+    /* To-do 423: the soak test once the main menu has been up MENU_SHOW_MS after the walk-in (front-end state 3:
+     * the walk-in over, its board up), MENU_WAIT_MS at most. */
+    if (!s_soak_asked && s_resume.stage != PRECOMPILE_MPMAPS) {
+        if (MEM8(FE_STATE) == 3u && conker_SoakState() == 1) {
+            if (!s_menu_t) {
+                s_menu_t = t;
+                fprintf(stderr, "[PRECOMPILE] t=%llu s: the main menu is up (the walk-in drawn)\n",
+                        (unsigned long long)((t - s_t0) / 1000u));
+            }
+        } else {
+            s_menu_t = 0;
+        }
+        if ((s_menu_t && t - s_menu_t >= MENU_SHOW_MS) || t - s_t0 >= MENU_WAIT_MS) {
+            s_soak_asked = 1;
+            conker_StartSoak();
+            if (!s_menu_t)
+                fprintf(stderr, "[PRECOMPILE] t=%llu s: no main menu yet: the soak test anyway\n",
+                        (unsigned long long)((t - s_t0) / 1000u));
+        }
+    }
     busy = compilers_busy(&made);
     if (busy)
         idle_t = t;
@@ -419,6 +554,12 @@ void precompile_poll(void)
 
     switch (st.stage) {
     case PRECOMPILE_BOOT:
+        if (s_resume.stage == PRECOMPILE_MPMAPS) {
+            /* Continued in the multiplayer pass: from the main menu. */
+            if (conker_SoakState() == 1)
+                mp_enter(&st, t, s_resume.mpmap, made);
+            break;
+        }
         if (mode >= 2 || MEM32(SOAK_LOOPS) != loops) {
             if (cfg_set) {
                 MEM8(SOAK_CFG_MODE) = cfg[0];
@@ -444,14 +585,10 @@ void precompile_poll(void)
         if (mode >= 4 || mode == 1 || mode == 0
             || MEM32(SOAK_LOOPS) != loops) {
             /* The chapters are done (the scene step has nothing in the
-             * retail game): stop the soak test, wait for the last ones. */
+             * retail game): stop the soak test; the multiplayer maps. */
             MEM8(SOAK_MODE) = 0;
-            st.stage = PRECOMPILE_FINISH;
             st.skipping = 0;
-            finish_t = t;
-            fprintf(stderr, "[PRECOMPILE] t=%llu s: passes done, %u "
-                    "compiled\n", (unsigned long long)((t - s_t0) / 1000u),
-                    made);
+            mp_enter(&st, t, 0, made);
             break;
         }
         if (mode == 2 && MEM8(SOAK_MAP) != last_map) {
@@ -501,6 +638,69 @@ void precompile_poll(void)
                 || (t - step_t >= MIN_STEP_MS && t - idle_t >= IDLE_MS)))
             MEM16(SOAK_TIMER) = 0x7FFFu;    /* past any limit: next step */
         break;
+    case PRECOMPILE_MPMAPS: {
+        static const unsigned marks[] = { 3000u, 6000u, 10000u, 20000u,
+                                          30000u, 60000u };
+        uint32_t lv = MEM32(LEVEL), target;
+        if (s_mp_i >= st.mpmaps) {
+            st.stage = PRECOMPILE_FINISH;
+            finish_t = t;
+            fprintf(stderr, "[PRECOMPILE] t=%llu s: passes done, %u "
+                    "compiled\n", (t - s_t0) / 1000u, made);
+            break;
+        }
+        if (s_mp_sub == 0 || s_mp_sub == 3) {   /* the menus' level */
+            if (lv != MP_FRONT_LEVEL || MEM8(LOADING)) {
+                if (t - s_mp_t >= MP_START_MS) {
+                    fprintf(stderr, "[PRECOMPILE] t=%llu s: the multiplayer "
+                            "menus never came up (level 0x%02X): the "
+                            "multiplayer maps left out\n", (t - s_t0) / 1000u,
+                            lv);
+                    s_mp_i = st.mpmaps;
+                }
+                s_mp_sub = 0;
+                break;
+            }
+            if (s_mp_sub == 0) {
+                s_mp_sub = 3;
+                s_mp_t = t;
+            } else if (t - s_mp_t >= (s_mp_i == 0 ? MP_MENUS_MS : 1000u)) {
+                mp_ask_map(&st, t);
+            }
+            break;
+        }
+        target = MEM32(MP_MAP_LEVEL + 0x28u * (uint32_t)s_mp_i);
+        if (s_mp_sub == 1) {                    /* the map asked for */
+            if (lv == target && !MEM8(LOADING) && t - s_mp_t >= 500u) {
+                s_mp_sub = 2;
+                step_t = idle_t = t;
+                s_mp_made = made;
+                s_mp_mark = 0;
+            } else if (t - s_mp_t >= MP_START_MS) {
+                fprintf(stderr, "[PRECOMPILE] t=%llu s: multiplayer map %d "
+                        "never came up (level 0x%02X): the next\n",
+                        (t - s_t0) / 1000u, s_mp_i + 1, lv);
+                if (++s_mp_i < st.mpmaps)
+                    mp_ask_map(&st, t);
+            }
+            break;
+        }
+        while (s_mp_mark < (int)(sizeof marks / sizeof marks[0])
+               && t - step_t >= marks[s_mp_mark]) {
+            fprintf(stderr, "[PRECOMPILE] multiplayer map %d: %u compiled in "
+                    "its first %u s\n", s_mp_i + 1, made - s_mp_made,
+                    marks[s_mp_mark] / 1000u);
+            s_mp_mark++;
+        }
+        if (t - step_t >= mp_step_ms() && t - idle_t >= IDLE_MS) {
+            fprintf(stderr, "[PRECOMPILE] t=%llu s: multiplayer map %d done "
+                    "after %llu s, %u compiled on it\n", (t - s_t0) / 1000u,
+                    s_mp_i + 1, (t - step_t) / 1000u, made - s_mp_made);
+            if (++s_mp_i < st.mpmaps)
+                mp_ask_map(&st, t);
+        }
+        break;
+    }
     case PRECOMPILE_FINISH:
         if ((!busy && t - idle_t >= IDLE_MS) || t - finish_t >= FINISH_MAX_MS) {
             unsigned deleted;
@@ -525,10 +725,15 @@ void precompile_poll(void)
         st.progress = LEVEL_SHARE * (st.levels > 0 ? st.levels - 1 : 0)
                     / LEVELS_TOTAL;
     else if (st.stage == PRECOMPILE_CHAPTERS)
-        st.progress = LEVEL_SHARE + (1.0f - LEVEL_SHARE)
+        st.progress = LEVEL_SHARE + CHAPTER_SHARE
                     * ((st.chapter - 1)
                        + (st.tasks ? (float)(st.task - 1) / st.tasks : 0.0f))
                     / CHAPTERS_TOTAL;
+    else if (st.stage == PRECOMPILE_MPMAPS)
+        st.progress = LEVEL_SHARE + CHAPTER_SHARE
+                    + (1.0f - LEVEL_SHARE - CHAPTER_SHARE)
+                    * (st.mpmaps && st.mpmap > 0
+                       ? (float)(st.mpmap - 1) / st.mpmaps : 0.0f);
     else
         st.progress = 1.0f;
     if (st.progress < 0.0f)

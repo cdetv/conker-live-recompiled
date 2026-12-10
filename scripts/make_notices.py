@@ -117,7 +117,14 @@ SDL_LINUX_FILES = [
 
 def read(path):
     with open(path, encoding='utf-8-sig', errors='replace') as f:
-        return f.read().replace('\r\n', '\n').strip('\n')
+        text = f.read().replace('\r\n', '\n').strip('\n')
+    # A git symbolic link checked out on Windows (core.symlinks off) is a text file holding the target's path:
+    # miniupnp's miniupnpc/LICENSE is "../LICENSE" (1.0.0's notices printed that line instead of the licence).
+    if '\n' not in text and len(text) < 200 and not text.startswith(('Copyright', 'MIT', 'BSD')):
+        target = os.path.normpath(os.path.join(os.path.dirname(path), text))
+        if os.path.isfile(target) and os.path.abspath(target) != os.path.abspath(path):
+            return read(target)
+    return text
 
 
 def git_version(path):
@@ -351,6 +358,24 @@ def launcher_sections(ln, n, runtime, skia_native, linux):
     return out, appendices
 
 
+def router_sections(n):
+    """Online play's router libraries (1.0.0), static in the game on Windows and Linux alike (cmake/net_router.cmake):
+    sections n and n + 1."""
+    miniupnp = os.path.join(REPO, 'third_party', 'miniupnp')
+    natpmp = os.path.join(REPO, 'third_party', 'libnatpmp')
+    return [
+        section(
+            f'{n}. miniupnpc (online play: the router port, UPnP)',
+            f'https://github.com/miniupnp/miniupnp ({git_version(miniupnp)}), its miniupnpc\n'
+            'part (src/net_router.c asks the router to open the UDP port while hosting).\n'
+            'BSD 3-Clause licence:\n\n' + read(os.path.join(miniupnp, 'miniupnpc', 'LICENSE'))),
+        section(
+            f'{n + 1}. libnatpmp (online play: the router port, NAT-PMP)',
+            f'https://github.com/miniupnp/libnatpmp ({git_version(natpmp)}).\n'
+            'BSD 3-Clause licence:\n\n' + read(os.path.join(natpmp, 'LICENSE'))),
+    ]
+
+
 def windows_notices():
     ln = Launcher()
     toolkit = os.path.join(REPO, 'xboxrecomp')
@@ -370,11 +395,12 @@ def windows_notices():
     parts.append(imgui_section(imgui))
     parts.append(sdl_section(sdl, '4. SDL3 (PlayStation controllers)', 'only its gamepad parts.'))
     parts += filter_and_credit_sections(lic)
+    parts += router_sections(12)
 
     # ── conker-launcher.exe ──
     parts.append('\nPART 2: conker-launcher.exe (the launcher)\n'
                  '==========================================\n')
-    sections, launcher_appendices = launcher_sections(ln, 12, runtime, skia_native, linux=False)
+    sections, launcher_appendices = launcher_sections(ln, 14, runtime, skia_native, linux=False)
     parts += sections
 
     parts.append('\n' + CREDITS)
@@ -633,7 +659,8 @@ def linux_notices(args):
                              'built from its source\nas a shared library.',
                              '\n\nOn Linux the library also holds code under the notices in Appendix E.'))
     parts += filter_and_credit_sections(lic)
-    n = 12
+    parts += router_sections(12)    # 1.0.0's Linux packages first had them only in the Windows notices
+    n = 14
     if dxvk:
         parts.append(dxvk_section(n, dxvk))
         n += 1

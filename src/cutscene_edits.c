@@ -57,6 +57,13 @@
  *      (2026-12-03, from clips of both: "Jump cut is better") over a silent
  *      pause (no jump, the stretch of the voice muted, the subtitle held:
  *      Gregg mouthed ~2.5 s with no sound).
+ * With the Weapon Selector cheat (to-do 192, W-13; whatever Update Cutscene and Weapon say):
+ *   E5 the gargoyle (the same scenes) when the hit that started scene 11 came
+ *      from a picked weapon (weapon_select_scene_kind): E3, with that weapon in
+ *      his hands for the bat: the catch-up's "now the bat" (0x6C sub 24 at 173,
+ *      its kind 0x75 fixed in the code) is dropped and done with the picked
+ *      kind (weapon_select_scene_give), so the draw at 2454 takes it out.
+ *      Not for the frying pan (W-21): its hit plays the game's own scene.
  *
  * An early end: at the dispatcher's entry the clock goes to the scene's end
  * [0x0076F0E8 + slot] (last kept), the batch runs (last, end] as a catch-up
@@ -98,8 +105,10 @@
 #include "voice_pitch.h"
 #include "dev_logs.h"
 #include "cutscene_edits.h"
+#include "weapon_select.h"
 
 #define LEVEL        0x007FA1F8u
+#define WEAPON_KIND_PAN 0x76u           /* the frying pan's B kind (W-21) */
 #define CUT_SEEK     0x0076F0A8u   /* -1, or the time the batch jumps to */
 #define CUT_START    0x007655F4u   /* u16: the scene's start tick (0x0004F8A0) */
 #define CUT_FLAG     0x0076F0D8u   /* + slot: the dispatcher has run (catch-up done) */
@@ -169,7 +178,11 @@ typedef struct {
     int follow_end_at;          /* the next part ends here (-1: at its own end) */
     int jump_at, jump_to;       /* at clock jump_at the scene goes on at jump_to (0: none) */
     const PageCut *pages;       /* subtitle pages left out (NULL: none) */
+    int give_at;                /* its "now the bat" (action 0x6C sub 24) done with the picked kind (0: no) */
 } Edit;
+
+/* weapon of a row picked by the Weapon Selector's hit, not by the Weapon setting (W-13). */
+#define CUT_PICKED (-1)
 
 /* Rack scene line 2 ("A frying pan!"): its show and hide (cat 7 = text). */
 static const EvMatch s_e1_drop[] = {
@@ -218,6 +231,8 @@ static const Edit s_edits[] = {
       s_e3_drop, 1, NULL, 0, 0, "hung_new04", 4500414u, s_e3_keep, 1, 9, 294, 0, 0, NULL },
     { "E2 gargoyle (pan)", 0x29u, 11u, ADDON_WEAPON_PAN, 0xC5Bu, -1, 0, (E2_TO - E2_CUT) / 60.0f,
       NULL, 0, NULL, 0, 0, "hung_new04", 4500414u, s_e2_keep, 2, 9, 294, E2_CUT, E2_TO, NULL },
+    { "E5 gargoyle (picked weapon)", 0x29u, 11u, CUT_PICKED, 0xC5Bu, -1, E3_START, E3_START / 60.0f,
+      s_e3_drop, 1, NULL, 0, 0, "hung_new04", 4500414u, s_e3_keep, 1, 9, 294, 0, 0, NULL, 173 },
     { "E4 Gregg's shotgun (pan)", 0x41u, 5u, ADDON_WEAPON_PAN, 0x831u, -1, 0, 0.0f,
       NULL, 0, NULL, 0, 0, "death2nd3", 1441524u, s_e4_keep, 2, -1, -1, E4_CUT, E4_TO,
       &s_e4_pages },
@@ -238,6 +253,7 @@ typedef struct {
     int ending_to;              /* ... up to this tick (0: to the end) */
     int jumped;
     int lip_pending, lip_wait;
+    uint32_t give;              /* give_at's kind (W-13), 0: none */
 } Latch;
 
 static Latch s_latch[2] = { { -1 }, { -1 } };
@@ -314,6 +330,7 @@ void cutedits_scene_start(uint32_t level, uint32_t scene, uint32_t slot, int nex
 {
     Latch *L;
     int weapon;
+    uint32_t give;
 
     if (slot > 1)
         return;
@@ -330,12 +347,27 @@ void cutedits_scene_start(uint32_t level, uint32_t scene, uint32_t slot, int nex
         }
         edit_end(slot, "another scene started", 1);
     }
-    if (!addons_update_cutscenes())
+    /* W-13: a picked weapon's hit started it (the field's scene 11): its own row. W-21 (the user
+     * 2026-12-08, of the frying pan picked: "use the frying pan version of the scene"): the pan's
+     * hit plays the game's own scene, the one the field's frying pan gets (the cheat's pan makes
+     * the Extras' Weapon act as Both, addons_weapon, so no Update Cutscene row latches). */
+    give = weapon_select_scene_kind(level, scene);
+    if (give == WEAPON_KIND_PAN) {
+        if (log_on())
+            fprintf(stderr, "[CUTEDIT] scene %u: the picked frying pan's hit plays the game's own scene (W-21)\n",
+                    scene);
         return;
-    weapon = addons_weapon();
-    /* Pan's edit only with the pan in (no pan file: the bat stays, the scene too). */
-    if (weapon == ADDON_WEAPON_PAN && addons_pan_on() != 1)
-        weapon = ADDON_WEAPON_BOTH;
+    }
+    if (give)
+        weapon = CUT_PICKED;
+    else {
+        if (!addons_update_cutscenes())
+            return;
+        weapon = addons_weapon();
+        /* Pan's edit only with the pan in (no pan file: the bat stays, the scene too). */
+        if (weapon == ADDON_WEAPON_PAN && addons_pan_on() != 1)
+            weapon = ADDON_WEAPON_BOTH;
+    }
     for (int i = 0; i < EDITS; i++) {
         const Edit *e = &s_edits[i];
         char why[160] = "";
@@ -349,6 +381,10 @@ void cutedits_scene_start(uint32_t level, uint32_t scene, uint32_t slot, int nex
         memset(L, 0, sizeof *L);
         L->row = i;
         L->level = level;
+        if (e->give_at) {
+            L->give = give;
+            snprintf(why, sizeof why, "weapon %02X for the bat at tick %d", give, e->give_at);
+        }
         if (e->bat_prop) {
             if (MEM32(NAME_PAN) == STR_PAN && str_is(STR_PAN, "FryingPanBound")
                 && str_is(STR_BAT, "BaseballBat")) {
@@ -452,6 +488,14 @@ int cutedits_drop(uint32_t slot, uint32_t rec, int time)
     /* The catch-up of a moved start: its sounds and subtitles (as a skip). */
     if (L->started > 0 && time < e->start_at && (is_sound(cat) || is_text(cat))) {
         L->dropped++;
+        return 1;
+    }
+    /* W-13: "now the bat" with the picked weapon instead. */
+    if (e->give_at && L->give && time == e->give_at && cat == 0x05 && MEM16(rec + 2) == 0x6Cu
+        && MEM8(rec + 4) == 24u) {
+        weapon_select_scene_give(L->give);
+        fprintf(stderr, "[CUTEDIT] %s: tick %d's bat is weapon %02X\n", e->name, time, L->give);
+        L->give = 0;
         return 1;
     }
     for (int i = 0; i < e->ndrop; i++) {

@@ -83,10 +83,10 @@ int swing_aim_still(uint32_t aimd);
 int swing_heading(uint32_t chr, uint32_t *heading);
 int swing_zoom_reset_off(void);
 
-/* Installs the toolkit's final pad hook (xbox_InputSetPadFinal: what the
- * game gets, keyboard merged in), which changes the right trigger while the
- * swing is ours. Once, from controls_poll. */
-void swing_install(void);
+/* swing.c's swing_pad_final (DWORD port, XBOX_INPUT_STATE *st): the swing's part of the
+ * toolkit's final pad hook (xbox_InputSetPadFinal: what the game gets, keyboard merged in;
+ * recomp_manual.c pad_final, installed once from controls_poll, declares it): changes the
+ * right trigger while the swing is ours. */
 
 /* Fast Weapon Draw: the factor for an animation request of character c,
  * index idx (0x002F1790: a full-body request; layered = 1 for 0x002F1BD0's

@@ -643,6 +643,8 @@ static const struct {
      * classic" (F3's control scheme; not in Custom's list, which holds F2's rows:
      * Custom keeps the player's scheme). */
     { "story_scheme",        "modern",  "classic" },
+    /* To-do 369: the controller's scheme apart from the keys': the same answer. */
+    { "story_pad_scheme",    "modern",  "classic" },
 };
 #define PRESET_KEYS ((int)(sizeof k_preset / sizeof k_preset[0]))
 
@@ -716,7 +718,7 @@ static int set_key(const char *key, const char *value)
     const int ok = options_set(key, value);
     if (!ok)
         fprintf(stderr, "[SETUP] %s = %s not saved\n", key, value);
-    else if (!strcmp(key, "story_scheme"))
+    else if (!strcmp(key, "story_scheme") || !strcmp(key, "story_pad_scheme"))
         controls_apply();               /* as F3's Scheme does after its save */
     live_start_key(key, value);
     return ok;

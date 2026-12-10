@@ -13,12 +13,19 @@ de: Grafik
 en: Sound
 de: Sound
 
+en: Controls
+de: Steuerung
+
+en: Multiplayer
+de: Multiplayer
+
 en: Fixes
 de: Korrekturen
 
 en: Extras
 de: Extras
 
+## cat_shown
 en: Screen
 de: Bildschirm
 
@@ -107,6 +114,147 @@ de: Schwierigkeit
 en: Start
 de: Starten
 
+## keyboard_frame
+en: Enter Cheat
+de: Cheat eingeben
+
+en: Wrong code
+de: Falscher Code
+
+## page
+en: Cheats
+de: Cheats
+
+en: All cheats unlocked.
+de: Alle Cheats freigeschaltet.
+
+en: Type a code to unlock a cheat. Story only. They stay on until turned off, for every save slot.
+de: Gib einen Code ein, um einen Cheat freizuschalten. Nur in der Geschichte. Sie bleiben an, bis du sie ausschaltest, für jeden Speicherplatz.
+
+en: No cheats unlocked yet.
+de: Noch keine Cheats freigeschaltet.
+
+## cheats.c
+en: God mode
+de: Gottmodus
+
+en: Energy never drops. Pits and scripted kills still reload.
+de: Die Energie sinkt nie. Abgründe und vorgegebene Tode laden trotzdem neu.
+
+en: No reload
+de: Kein Nachladen
+
+en: Every story gun with a clip.
+de: Jede Waffe der Geschichte mit Magazin.
+
+en: $1,000,000
+de: 1.000.000 $
+
+en: Spending doesn't lower it; off puts the old amount back.
+de: Ausgaben senken es nicht; aus stellt den alten Betrag wieder her.
+
+en: Infinite tail spin
+de: Endloser Schwanzpropeller
+
+en: A held hovers; let go for a slow glide down.
+de: A gedrückt halten schwebt; loslassen für einen langsamen Gleitflug nach unten.
+
+en: Unlock all chapters
+de: Alle Kapitel freischalten
+
+en: The list shows every part; your progress stays.
+de: Die Liste zeigt jeden Teil; dein Fortschritt bleibt erhalten.
+
+en: Infinite oxygen
+de: Unendlich Sauerstoff
+
+en: Conker never runs out of air.
+de: Conker geht nie die Luft aus.
+
+en: Infinite lives
+de: Unendlich Leben
+
+en: Losing a life doesn't lower the count.
+de: Ein verlorenes Leben senkt die Anzahl nicht.
+
+en: Multiplayer unlocks
+de: Mehrspieler-Freischaltungen
+
+en: Potty Mouth, Flame Fire and Purple Streak. Off: back to what was earned.
+de: Potty Mouth, Flame Fire und Purple Streak. Aus: zurück zu dem, was verdient wurde.
+
+en: Glass Squirrel
+de: Gläsernes Eichhörnchen
+
+en: One hit and Conker dies (a life lost, as any death). God mode wins when both are on.
+de: Ein Treffer und Conker stirbt (ein Leben weg, wie bei jedem Tod). Bei beiden an gewinnt der Gottmodus.
+
+en: Bullet time
+de: Bullet Time
+
+en: T (F3 > Shortcuts) or its controller chord (both sticks clicked unless changed in F3 > Slots > Chords) switch slow motion on and off; the sound stays at normal speed.
+de: T (F3 > Kurzbefehle) oder sein Controller-Chord (beide Sticks gedrückt, sofern nicht in F3 > Slots > Chords geändert) schalten die Zeitlupe ein und aus; der Ton bleibt in normaler Geschwindigkeit.
+
+en: Moon Jump
+de: Mondsprung
+
+en: Jumps go about three times as high and float down; falls don't hurt while it is on.
+de: Sprünge gehen etwa dreimal so hoch und schweben herab; Stürze schaden nicht, solange es an ist.
+
+en: Super Speed
+de: Supertempo
+
+en: Conker runs and walks twice as fast.
+de: Conker rennt und geht doppelt so schnell.
+
+en: Big Head
+de: Großer Kopf
+
+en: Conker's head drawn twice as big.
+de: Conkers Kopf doppelt so groß.
+
+en: Iron Boots
+de: Eisenstiefel
+
+en: Conker doesn't swim: he sinks and walks on the bottom. He still runs out of air.
+de: Conker schwimmt nicht: Er sinkt und geht auf dem Grund. Die Luft geht ihm trotzdem aus.
+
+en: Holy Squirrel
+de: Heiliges Eichhörnchen
+
+en: Conker walks on water. Holy Squirrel wins when both are on.
+de: Conker geht über Wasser. Bei beiden an gewinnt das Heilige Eichhörnchen.
+
+en: Dive Anywhere
+de: Überall tauchen
+
+en: Conker can dive in any water, before he has learnt to dive too.
+de: Conker kann in jedem Wasser tauchen, auch bevor er Tauchen gelernt hat.
+
+en: Conker the Mouse
+de: Conker die Maus
+
+en: Conker at half his size, his voice higher. Conker the Bear goes off.
+de: Conker in halber Größe, seine Stimme höher. Conker der Bär geht aus.
+
+en: Conker the Bear
+de: Conker der Bär
+
+en: Conker at twice his size, his voice lower. Conker the Mouse goes off.
+de: Conker in doppelter Größe, seine Stimme tiefer. Conker die Maus geht aus.
+
+en: Vampire Rat
+de: Vampirratte
+
+en: B (F3 > Shortcuts) or its controller chord (Back + Y unless changed in F3 > Slots > Chords) turn Conker into the bat from Count Batula and back, in any level. Cutscenes turn him back for a while.
+de: B (F3 > Kurzbefehle) oder sein Controller-Chord (Back + Y, sofern nicht in F3 > Slots > Chords geändert) verwandeln Conker in jedem Level in die Fledermaus aus Graf Batula und zurück. Zwischensequenzen verwandeln ihn für eine Weile zurück.
+
+en: Weapon Selector
+de: Waffenwahl
+
+en: Hold D-pad left (Tab on the keyboard) for a wheel of the story's weapons; let go on one and Conker takes it out, in any level.
+de: Halte Steuerkreuz links (Tab auf der Tastatur) für ein Rad mit den Waffen der Geschichte; lass auf einer los und Conker zieht sie, in jedem Level.
+
 ## chords.c
 en: D-pad Up
 de: Steuerkreuz oben
@@ -166,9 +314,6 @@ de: Bullet Time
 
 en: Bullet time on and off, while its cheat is on
 de: Bullet Time ein/aus, solange der Cheat aktiv ist
-
-en: Vampire Rat
-de: Vampirratte
 
 en: Conker into the bat and back, while its cheat is on
 de: Conker wird zur Fledermaus und zurück, solange der Cheat aktiv ist
@@ -289,6 +434,12 @@ de: Steuerkreuz oben + rechter Stick unten
 en: Interact (Pub Crawl)
 de: Interagieren (Kneipentour)
 
+en: Weapon wheel (hold)
+de: Waffenrad (halten)
+
+en: D-pad left
+de: Steuerkreuz links
+
 en: Pause
 de: Pause
 
@@ -300,9 +451,6 @@ de: Steuerkreuz oben
 
 en: D-pad down
 de: Steuerkreuz unten
-
-en: D-pad left
-de: Steuerkreuz links
 
 en: D-pad right
 de: Steuerkreuz rechts
@@ -361,6 +509,18 @@ de: Zielen (halten)
 en: Left trigger held
 de: Linker Trigger gehalten
 
+en: Move Forward
+de: Vorwärts bewegen
+
+en: Move Backward
+de: Rückwärts bewegen
+
+en: Move Left
+de: Nach links bewegen
+
+en: Move Right
+de: Nach rechts bewegen
+
 en: Left stick click
 de: Linker Stick gedrückt
 
@@ -370,25 +530,64 @@ de: Feuer
 en: Zoom
 de: Zoom
 
-en: Interact (terminals)
-de: Benutzen (Terminals)
+en: Interact
+de: Benutzen
 
-en: Weapon mode
+en: Weapon Mode
 de: Waffenmodus
 
-en: Abilities (tap) / abilities wheel (hold, aim with the mouse)
-de: Fähigkeiten (tippen) / Fähigkeitenrad (halten, mit der Maus zielen)
+en: Abilities
+de: Fähigkeiten
 
-en: Next weapon (tap) / weapon wheel (hold, aim with the mouse)
-de: Nächste Waffe (tippen) / Waffenrad (halten, mit der Maus zielen)
+en: Ability Wheel (Hold)
+de: Fähigkeitenrad (halten)
 
-en: Crouch / prone
-de: Hocke / Bauchlage
+en: X held
+de: X gehalten
+
+en: Cycle Weapon
+de: Waffe wechseln
+
+en: Crouch/Prone
+de: Hocke/Bauchlage
+
+en: Main weapon
+de: Hauptwaffe
+
+en: Upgrade Weapon
+de: Aufrüstwaffe
+
+en: Grenades
+de: Granaten
+
+en: Utility
+de: Werkzeug
+
+en: Open Hand
+de: Offene Hand
+
+en: Throw Grenade
+de: Granate werfen
+
+en: Next Weapon
+de: Nächste Waffe
+
+en: Previous Weapon
+de: Vorherige Waffe
+
+en: Y held (weapon wheel)
+de: Y halten (Waffenrad)
+
+en: Prone
+de: Bauchlage
+
+en: B held (Long Ranger)
+de: B halten (Long Ranger)
 
 en: Vote
 de: Abstimmen
 
-en: Radio mode
+en: Radio Mode
 de: Funkmodus
 
 en: Pause / options
@@ -460,6 +659,12 @@ de: LS + RS gedrückt
 en: Vampire Rat (cheat)
 de: Vampirratte (Cheat)
 
+en: Outfits
+de: Outfits
+
+en: Menu
+de: Menü
+
 en: Mark (log line + shot)
 de: Markieren (Logzeile + Foto)
 
@@ -520,6 +725,388 @@ de: Foto-Einstellungen
 en: Cutscene blur on / off
 de: Zwischensequenz-Unschärfe ein / aus
 
+## controls_menu.cpp
+en: Singleplayer
+de: Einzelspieler
+
+en: Other
+de: Sonstiges
+
+en: Controller Options
+de: Controller-Optionen
+
+en: Your keys and controller buttons for the story, Classic or Modern.
+de: Deine Tasten und Controller-Tasten für die Story, Klassisch oder Modern.
+
+en: Your keys for multiplayer, and each multiplayer profile's controller scheme.
+de: Deine Tasten für Multiplayer und das Controller-Schema jedes Multiplayer-Profils.
+
+en: The photo mode keys, and the keys that open our menus and extras.
+de: Die Tasten des Fotomodus und die Tasten, die unsere Menüs und Extras öffnen.
+
+en: Which controller is which player, each controller's rumble, sticks and gyro, and the controller chords.
+de: Welcher Controller welcher Spieler ist, Vibration, Sticks und Gyro jedes Controllers und die Chords.
+
+en: Keyboard
+de: Tastatur
+
+en: Controller
+de: Controller
+
+en: Shortcuts
+de: Kurzbefehle
+
+en: Slots
+de: Slots
+
+en: Chords
+de: Chords
+
+en: Emily
+de: Emily
+
+en: Victoria
+de: Victoria
+
+en: Samantha
+de: Samantha
+
+en: Elspeth
+de: Elspeth
+
+en: A tap crouches. The Long Ranger with the Widowmaker out: held, he lies down (kneels when already lying).
+de: Antippen: hocken. Long Ranger mit der Widowmaker in der Hand: gehalten legt er sich hin (kniet, wenn er schon liegt).
+
+en: The Long Ranger with the Widowmaker out lies down at once (kneels when already lying).
+de: Der Long Ranger mit der Widowmaker in der Hand legt sich sofort hin (kniet, wenn er schon liegt).
+
+en: Terminals and the like (the controller's A, as Reload).
+de: Terminals und Ähnliches (A am Controller, wie Nachladen).
+
+en: A tap uses the class's ability. On the same key as Ability Wheel (Hold), holding it opens the wheel.
+de: Antippen nutzt die Fähigkeit der Klasse. Auf derselben Taste wie Fähigkeitenrad (halten) öffnet Halten das Rad.
+
+en: Held: the ability wheel, the mouse picks. On its own key the Abilities key only taps.
+de: Gehalten: das Fähigkeitenrad, die Maus wählt. Auf eigener Taste tippt die Fähigkeiten-Taste nur an.
+
+en: A tap throws the class's grenade and goes back to the weapon before; held, pick the kind it throws (the weapon stays in hand).
+de: Tippen wirft die Granate der Klasse und wechselt zurück zur Waffe davor; halten: die Granatenart wählen, die geworfen wird (die Waffe bleibt in der Hand).
+
+en: A tap: the next weapon. Held: the weapon wheel, the mouse picks.
+de: Antippen: die nächste Waffe. Gehalten: das Waffenrad, die Maus wählt.
+
+## shortcut_row
+en: Cheat menu
+de: Cheat-Menü
+
+## clashes
+en: Also used for: %s
+de: Auch genutzt für: %s
+
+## button_name
+en: None
+de: Keine
+
+## key_row
+en: Controller: %s
+de: Controller: %s
+
+en: Classic
+de: Klassisch
+
+en: Modern
+de: Modern
+
+en: Hold
+de: Halten
+
+## scheme_rows
+en: Scheme
+de: Schema
+
+en: Classic: the game's own controls. Modern: aim with a held trigger or key, the weapon put away when let go.
+de: Klassisch: die Steuerung des Spiels. Modern: Zielen mit gehaltenem Trigger oder gehaltener Taste, beim Loslassen wird die Waffe weggesteckt.
+
+en: For the controller; the keyboard has its own on the Keyboard tab.
+de: Für den Controller; die Tastatur hat ihr eigenes im Tab Tastatur.
+
+en: For the keyboard and mouse; the controller has its own on the Controller tab.
+de: Für Tastatur und Maus; der Controller hat sein eigenes im Tab Controller.
+
+en: Slingshot Aim
+de: Schleuder-Zielen
+
+en: On a slingshot pad. One setting for the keyboard and the controller (when Modern).
+de: Auf einem Schleuder-Feld. Eine Einstellung für Tastatur und Controller (bei Modern).
+
+## reset_row
+en: Reset the controller buttons
+de: Controllertasten zurücksetzen
+
+en: Reset all chords
+de: Alle Chords zurücksetzen
+
+en: Reset all %s controls
+de: Alle %s-Steuerungen zurücksetzen
+
+## single_keyboard
+en: Mouse (looking around)
+de: Maus (Umsehen)
+
+en: Sensitivity left and right
+de: Empfindlichkeit links und rechts
+
+en: Sensitivity up and down
+de: Empfindlichkeit oben und unten
+
+en: Invert up and down
+de: Oben und unten umkehren
+
+en: Keys
+de: Tasten
+
+en: single player
+de: Einzelspieler
+
+## single_controller
+en: Buttons
+de: Tasten
+
+en: The controller's own: not rebindable
+de: Fest am Controller: nicht änderbar
+
+en: A: press its new button on slot 1's controller.
+de: A: die neue Taste am Controller von Slot 1 drücken.
+
+## multi_keyboard_profile
+en: Make a profile in the multiplayer menu first.
+de: Lege zuerst ein Profil im Multiplayer-Menü an.
+
+en: Profile
+de: Profil
+
+en: Which multiplayer profile Aim Assist below is for. A change is saved into the profile.
+de: Für welches Multiplayer-Profil die Zielhilfe unten gilt. Eine Änderung wird im Profil gespeichert.
+
+en: Aim Assist
+de: Zielhilfe
+
+en: With the keyboard and mouse in multiplayer: while you move, the aim is pulled toward an enemy near the crosshair. In System Link and online games only if the host allows it.
+de: Mit Tastatur und Maus im Multiplayer: Während du dich bewegst, wird das Zielen zu einem Gegner nahe dem Fadenkreuz gezogen. In System-Link- und Online-Spielen nur, wenn der Host es erlaubt.
+
+## multi_keyboard
+en: Invert Aim
+de: Zielen umkehren
+
+en: Moving the mouse forward looks down. The controller's is Invert Y Look on the Controller tab.
+de: Maus nach vorne bewegen blickt nach unten. Für den Controller: Y-Blick umkehren im Tab Controller.
+
+en: multiplayer
+de: Multiplayer
+
+## prof_load
+en: Xbox Live
+de: Xbox Live
+
+en: Pause/Options
+de: Pause/Optionen
+
+en: Cycle Equipped
+de: Ausrüstung wechseln
+
+en: Posture
+de: Haltung
+
+## multi_controller
+en: Which multiplayer profile these are for. A change is saved into the profile, as its own Controller Options page saves it.
+de: Für welches Multiplayer-Profil diese gelten. Eine Änderung wird im Profil gespeichert, wie es seine eigene Seite Controller-Optionen tut.
+
+en: The controller layout this profile uses in multiplayer. The keyboard and mouse keep their own keys whatever it is.
+de: Die Controller-Belegung dieses Profils im Multiplayer. Tastatur und Maus behalten immer ihre eigenen Tasten.
+
+en: Invert Y Look
+de: Y-Blick umkehren
+
+en: Pushing the controller's stick forward looks down (the mouse has Invert Aim on the Keyboard tab).
+de: Den Stick des Controllers nach vorne drücken blickt nach unten (die Maus hat Zielen umkehren im Tab Tastatur).
+
+en: With a controller in multiplayer: the aim slows over an enemy near the crosshair and, while you move, is pulled toward it. In System Link and online games only if the host allows it.
+de: Mit einem Controller im Multiplayer: Das Zielen wird über einem Gegner nahe dem Fadenkreuz langsamer und, während du dich bewegst, zu ihm gezogen. In System-Link- und Online-Spielen nur, wenn der Host es erlaubt.
+
+en: Vibration
+de: Vibration
+
+en: The controller rumbles in multiplayer with this profile.
+de: Der Controller vibriert im Multiplayer mit diesem Profil.
+
+## other_tab
+en: shortcut
+de: Kurzbefehl
+
+en: photo mode
+de: Fotomodus
+
+## pads_slots
+en: Slot %d
+de: Slot %d
+
+en: Left / right: this player's controller. A: its rumble, sticks and gyro.
+de: Links / rechts: der Controller dieses Spielers. A: seine Vibration, Sticks und Gyro.
+
+en: Use keyboard and mouse
+de: Tastatur und Maus verwenden
+
+en: Off
+de: Aus
+
+en: The mouse turns the camera directly only on slot 1; on another slot it works as that player's right stick.
+de: Die Maus dreht die Kamera nur bei Slot 1 direkt; bei einem anderen Slot wirkt sie als rechter Stick dieses Spielers.
+
+en: Control when out of focus
+de: Steuern ohne Fokus
+
+en: Controllers keep playing the game while another window is in front. Off: they do nothing until the game window is in front again (the keyboard always waits).
+de: Controller spielen weiter, während ein anderes Fenster vorne ist. Aus: sie tun nichts, bis das Spielfenster wieder vorne ist (die Tastatur wartet immer).
+
+## slot_page_rows
+en: This controller has no gyro. PlayStation controllers (DualShock 4, DualSense) and Switch controllers have one: these settings are used when one is in this slot.
+de: Dieser Controller hat keinen Gyro. PlayStation-Controller (DualShock 4, DualSense) und Switch-Controller haben einen: Diese Einstellungen gelten, wenn einer in diesem Slot steckt.
+
+en: Rumble
+de: Vibration
+
+en: This controller rumbles (when the game's own Vibration option is on too); off: never
+de: Dieser Controller vibriert (wenn auch die Vibration-Option des Spiels an ist); aus: nie
+
+en: Rumble strength
+de: Vibrationsstärke
+
+en: Sticks
+de: Sticks
+
+en: Stick dead zone
+de: Stick-Totzone
+
+en: How far a stick tilts before it moves anything: lower responds sooner, higher helps a stick that drifts (14 % is the game's own).
+de: Wie weit ein Stick kippt, bevor er etwas bewegt: niedriger reagiert früher, höher hilft bei einem driftenden Stick (14 % ist der Wert des Spiels).
+
+en: Single player camera speed
+de: Kameratempo Einzelspieler
+
+en: Multiplayer camera speed
+de: Kameratempo Multiplayer
+
+en: Gyro aiming
+de: Gyro-Zielen
+
+en: Aim with the gyro in single player
+de: Mit dem Gyro zielen (Einzelspieler)
+
+en: Turning the controller aims while a weapon is out and the left trigger is held
+de: Den Controller zu drehen zielt, solange eine Waffe gezückt und der linke Trigger gehalten ist
+
+en: Aim with the gyro in multiplayer
+de: Mit dem Gyro zielen (Multiplayer)
+
+en: Turning the controller aims all match long
+de: Den Controller zu drehen zielt das ganze Match über
+
+en: Gyro speed left / right
+de: Gyro-Tempo links / rechts
+
+en: Gyro speed up / down
+de: Gyro-Tempo oben / unten
+
+en: Invert gyro up / down
+de: Gyro oben / unten umkehren
+
+en: Tilting the controller up aims down
+de: Den Controller nach oben zu neigen zielt nach unten
+
+en: Correct gyro drift automatically
+de: Gyro-Drift automatisch korrigieren
+
+en: While a controller is held still, its gyro's slow drift is measured and taken off (every controller). Off: only the Calibrate button does it.
+de: Solange ein Controller still gehalten wird, wird die langsame Drift seines Gyros gemessen und abgezogen (jeder Controller). Aus: nur die Kalibrieren-Taste tut das.
+
+en: Calibrate
+de: Kalibrieren
+
+en: Calibrating: keep it still...
+de: Kalibrierung: ruhig halten...
+
+en: Held still
+de: Still gehalten
+
+en: left
+de: links
+
+en: right
+de: rechts
+
+en: down
+de: unten
+
+en: up
+de: oben
+
+en: Lay the controller down, still, and press: its gyro is measured for 2 seconds
+de: Controller still ablegen und drücken: sein Gyro wird 2 Sekunden lang gemessen
+
+## reset_now
+en: Put every %s controller button back to its default?
+de: Alle %s-Controllertasten auf den Standard zurücksetzen?
+
+en: Put every chord back to its default?
+de: Alle Chords auf den Standard zurücksetzen?
+
+## box_frame
+en: Holding %s: press another key for a combo, or let go
+de: %s gehalten: andere Taste für eine Kombination drücken oder loslassen
+
+en: Press a key or a mouse button for:
+de: Taste oder Maustaste drücken für:
+
+en: Keys now: %s
+de: Tasten jetzt: %s
+
+en: none
+de: keine
+
+en: Esc or the controller's B: no change. Delete or the controller's Y: no key.
+de: Esc oder B am Controller: keine Änderung. Entf oder Y am Controller: keine Taste.
+
+en: On slot 1's controller, press the button for:
+de: Auf dem Controller von Slot 1 die Taste drücken für:
+
+en: Button now: %s
+de: Taste jetzt: %s
+
+en: Back or Esc: no change. Delete: no button. A button another action has swaps with it.
+de: Back oder Esc: keine Änderung. Entf: keine Taste. Eine Taste, die eine andere Aktion hat, wird getauscht.
+
+en: On slot 1's controller, hold two buttons together for:
+de: Auf dem Controller von Slot 1 zwei Tasten zusammen halten für:
+
+en: Chord now: %s
+de: Chord jetzt: %s
+
+en: Hold one button and press the other. B alone or Esc: no change. Delete: no chord.
+de: Eine Taste halten und die andere drücken. B allein oder Esc: keine Änderung. Entf: kein Chord.
+
+en: %s is %s's: pick another
+de: %s gehört zu %s: andere wählen
+
+en: Yes
+de: Ja
+
+en: No
+de: Nein
+
+## controls_menu_page
+en: Slot %d controller
+de: Controller von Slot %d
+
 ## page_question
 en: Yeah, alright
 de: Na gut
@@ -535,6 +1122,25 @@ de: Willkommen zurück
 
 en: You can run this setup again any time: tick Set Up Wizard in the launcher's Settings tab
 de: Du kannst diese Einrichtung jederzeit wiederholen: Hake im Launcher unter Einstellungen den Einrichtungsassistenten an
+
+## draw_hint
+en: Left / Right
+de: Links / Rechts
+
+en: Next player
+de: Nächster Spieler
+
+en: Space / Click
+de: Leertaste / Klick
+
+en: Respawn
+de: Respawn
+
+en: Change class
+de: Klasse wechseln
+
+en: No teammates alive
+de: Keine Teamkameraden am Leben
 
 ## game_page_closed
 en: Water
@@ -604,6 +1210,294 @@ de: Beenden
 
 en: Play
 de: Spielen
+
+## gp_mode_kind
+en: Frag Grenade
+de: Splittergranate
+
+en: Stick Grenade
+de: Stielgranate
+
+en: Stun Grenade
+de: Blendgranate
+
+en: Smoke Grenade
+de: Rauchgranate
+
+en: Magnova Grenade
+de: Magnova-Granate
+
+en: Napalm Grenade
+de: Napalmgranate
+
+en: Gas Grenade
+de: Gasgranate
+
+en: Grenade
+de: Granate werfen
+
+## mp_profile_menu.c
+en: Change Profile
+de: Profil wechseln
+
+## online_menus.c
+en: Enter Code
+de: Code eingeben
+
+en: Room code or address
+de: Raumcode oder Adresse
+
+en: Looking for the game...
+de: Spiel wird gesucht...
+
+en: No game found at that code
+de: Kein Spiel unter diesem Code gefunden
+
+en: That is not a room code or an address
+de: Das ist weder ein Raumcode noch eine Adresse
+
+en: That game has another room code
+de: Dieses Spiel hat einen anderen Raumcode
+
+en: That game runs another version
+de: Dieses Spiel läuft mit einer anderen Version
+
+en: Copy Room Code
+de: Raumcode kopieren
+
+en: Copied
+de: Kopiert
+
+en: Room code
+de: Raumcode
+
+en: No answer yet: send the host your reply code
+de: Noch keine Antwort: dem Host deinen Antwortcode schicken
+
+en: Gamemode
+de: Spielmodus
+
+en: Map
+de: Karte
+
+en: The host lowered the player limit
+de: Der Host hat die Spielerzahl gesenkt
+
+en: Swap After Victory
+de: Wechsel nach Sieg
+
+en: Quick Options
+de: Schnelloptionen
+
+en: Allow Aim Assist
+de: Zielhilfe erlauben
+
+en: That game needs its room code
+de: Dieses Spiel braucht seinen Raumcode
+
+en: That game has blocked this connection
+de: Dieses Spiel hat diese Verbindung gesperrt
+
+en: Allow MP Unlocks
+de: MP-Freischaltungen erlauben
+
+en: Debug
+de: Debug
+
+en: Host
+de: Host
+
+en: All
+de: Alle
+
+## draw_closed_warning
+en: Your router did not open the port by itself: if friends can't join, forward UDP %u or use Tailscale
+de: Der Router hat den Port nicht selbst geöffnet: Wenn Freunde nicht beitreten können, UDP %u weiterleiten oder Tailscale nutzen
+
+## draw_reply_line
+en: Reply code taken: connecting to the player...
+de: Antwortcode übernommen: Verbindung zum Spieler wird hergestellt...
+
+en: No answer to the reply code: ask for a new one, or use Tailscale
+de: Keine Antwort auf den Antwortcode: um einen neuen bitten oder Tailscale nutzen
+
+en: That reply code is for another room
+de: Dieser Antwortcode gehört zu einem anderen Raum
+
+en: That is your own room code
+de: Das ist dein eigener Raumcode
+
+en: That is not a reply code
+de: Das ist kein Antwortcode
+
+## draw_button
+en: Ctrl+C
+de: Strg+C
+
+en: Ctrl+V
+de: Strg+V
+
+## draw_line
+en: Reply code
+de: Antwortcode
+
+en: Copy
+de: Kopieren
+
+en: Getting the room code...
+de: Raumcode wird geholt...
+
+en: No room code: this connection cannot host online (try Tailscale or ZeroTier)
+de: Kein Raumcode: Diese Verbindung kann online nicht hosten (Tailscale oder ZeroTier versuchen)
+
+en: No room code: the router gave no outside address
+de: Kein Raumcode: Der Router hat keine äußere Adresse geliefert
+
+en: Paste Reply
+de: Antwort einfügen
+
+## kp_page
+en: Join
+de: Beitreten
+
+en: Backspace
+de: Löschen
+
+en: Paste
+de: Einfügen
+
+en: Move cursor
+de: Cursor bewegen
+
+## outfit_get_part
+en: Head
+de: Kopf
+
+en: Body
+de: Körper
+
+en: Legs
+de: Beine
+
+## outfit_parse
+en: Story
+de: Geschichte
+
+en: Everyday
+de: Alltag
+
+en: Vampire Hunter
+de: Vampirjäger
+
+en: Soldier
+de: Soldat
+
+en: The One
+de: The One
+
+en: Custom
+de: Benutzerdefiniert
+
+en: Vault Suit
+de: Tresoranzug
+
+## outfit_acc.c
+en: Gas Mask
+de: Gasmaske
+
+en: Miner's Helmet
+de: Grubenhelm
+
+en: Wolf Hat
+de: Wolfsmütze
+
+en: Army Helmet
+de: Armeehelm
+
+en: Cigar
+de: Zigarre
+
+en: Sunglasses
+de: Sonnenbrille
+
+en: Crown
+de: Krone
+
+## column
+en: His own clothes, everywhere.
+de: Seine eigenen Klamotten, überall.
+
+en: The Vampire Hunter from Spooky, everywhere.
+de: Der Vampirjäger aus Spooky, überall.
+
+en: The Soldier from It's War, everywhere.
+de: Der Soldat aus It's War, überall.
+
+en: The One from the Heist, everywhere.
+de: The One aus Heist, überall.
+
+en: His head, body and legs come from different outfits.
+de: Kopf, Körper und Beine stammen aus verschiedenen Outfits.
+
+en: The Vault suit from the Heist's last fight, everywhere. B punches; context pads don't work in it.
+de: Der Tresoranzug aus dem letzten Kampf in Heist, überall. B schlägt zu; B-Felder funktionieren darin nicht.
+
+en: The outfit the story gives him in each chapter.
+de: Das Outfit, das ihm die Geschichte in jedem Kapitel gibt.
+
+en: The head from any outfit.
+de: Der Kopf aus einem beliebigen Outfit.
+
+en: The top half and hands from any outfit; a long coat comes with it.
+de: Oberkörper und Hände aus einem beliebigen Outfit; ein langer Mantel gehört dazu.
+
+en: The legs and feet from any outfit.
+de: Beine und Füße aus einem beliebigen Outfit.
+
+## step_pick
+en: The Soldier's own cigar.
+de: Die eigene Zigarre des Soldaten.
+
+en: A lit cigar. Not with the gas mask.
+de: Eine brennende Zigarre. Nicht mit der Gasmaske.
+
+en: Not with the cigar or the sunglasses.
+de: Nicht mit der Zigarre oder der Sonnenbrille.
+
+en: Not with the gas mask.
+de: Nicht mit der Gasmaske.
+
+## acc_page
+en: Accessories
+de: Accessoires
+
+en: Hats
+de: Hüte
+
+en: One hat at a time.
+de: Immer nur ein Hut.
+
+en: This outfit wears its own headgear.
+de: Dieses Outfit hat seine eigene Kopfbedeckung.
+
+en: The One's head with his goggles. Not with the gas mask.
+de: Der Kopf von The One mit seiner Schutzbrille. Nicht mit der Gasmaske.
+
+en: Sunglasses over his eyes. Not with the gas mask.
+de: Sonnenbrille über seinen Augen. Nicht mit der Gasmaske.
+
+en: More accessories join as the story puts them on Conker.
+de: Weitere Accessoires kommen hinzu, sobald die Geschichte sie Conker anlegt.
+
+## page
+en: Outfit
+de: Outfit
+
+en: Hats, the cigar, the gas mask and the sunglasses.
+de: Hüte, die Zigarre, die Gasmaske und die Sonnenbrille.
+
+en: More outfits join as the story puts Conker in them.
+de: Weitere Outfits kommen hinzu, sobald die Geschichte sie Conker anzieht.
 
 ## lim_window
 en: a lower frame rate helps most; a lower resolution a little
@@ -781,12 +1675,6 @@ de: Spiel schließen
 en: Do you want to close the game?
 de: Möchtest du das Spiel schließen?
 
-en: Yes
-de: Ja
-
-en: No
-de: Nein
-
 ## display_tab
 en: Auto (monitor shape, max 1440p)
 de: Auto (Monitorformat, max. 1440p)
@@ -844,9 +1732,6 @@ de: VSync
 
 en: HDR
 de: HDR
-
-en: Off
-de: Aus
 
 en: On (HDR10)
 de: Ein (HDR10)
@@ -928,6 +1813,24 @@ de: Pausenbildschirm
 
 en: On a picture wider than 4:3: Widescreen fills the screen (with HUD Shape Correct its pictures and words keep their own shape); 4:3 keeps its original shape, with black bars at the sides
 de: Bei einem Bild breiter als 4:3: Breitbild füllt den Bildschirm (mit HUD-Form Korrekt behalten seine Bilder und Wörter ihre eigene Form); 4:3 behält seine ursprüngliche Form, mit schwarzen Balken an den Seiten
+
+en: Kill list size
+de: Größe der Abschussliste
+
+en: Multiplayer: the list of who killed whom in the top left corner. 100 % is the game's size
+de: Mehrspieler: die Liste, wer wen besiegt hat, oben links. 100 % ist die Größe des Spiels
+
+en: Name tag size
+de: Größe der Namensschilder
+
+en: Multiplayer: the names and icons over other players. 100 % is the game's size; Off hides them (the energy bars stay)
+de: Mehrspieler: die Namen und Symbole über anderen Spielern. 100 % ist die Größe des Spiels; Aus blendet sie aus (die Energiebalken bleiben)
+
+en: Name filter
+de: Namensfilter
+
+en: Multiplayer: other players' names with a slur or hateful words in them show those letters as * (the lobby, scoreboards, kill list and name tags; swearing is left alone)
+de: Mehrspieler: In den Namen anderer Spieler werden Beleidigungen und hasserfüllte Wörter als * gezeigt (Lobby, Punktetafeln, Abschussliste und Namen über Spielern; Fluchen bleibt stehen)
 
 en: Sharper Text and Buttons
 de: Schärfere Schrift und Tasten
@@ -1161,6 +2064,18 @@ de: Zurück zum Standard (100 %)
 
 en: Texture filtering
 de: Texturfilterung
+
+en: Distant players: animate every frame
+de: Ferne Spieler: jedes Bild animieren
+
+en: Multiplayer: players far away move as smoothly as near ones (the Xbox posed far players only every 2nd to 8th frame)
+de: Mehrspieler: ferne Spieler bewegen sich so flüssig wie nahe (die Xbox hat ferne Spieler nur jedes 2. bis 8. Bild bewegt)
+
+en: Detailed multiplayer characters
+de: Detaillierte Mehrspieler-Figuren
+
+en: Multiplayer: players near you are drawn with the finer, furred models of the class select (turned on during a match: from the next match)
+de: Mehrspieler: Spieler in deiner Nähe werden mit den feineren, felligen Modellen der Klassenauswahl gezeigt (während eines Spiels eingeschaltet: ab dem nächsten Spiel)
 
 en: Lighting & shadows
 de: Licht & Schatten
@@ -1700,6 +2615,18 @@ de: Kein Schleuder-Fadenkreuz
 en: The slingshot's view has no crosshair, as on the N64. Single player; other weapons keep theirs. Changes at once
 de: Die Schleuder-Ansicht hat kein Fadenkreuz, wie auf dem N64. Einzelspieler; andere Waffen behalten ihres. Gilt sofort
 
+en: Glow
+de: Leuchten
+
+en: Crosshair
+de: Fadenkreuz
+
+en: Wheel Highlight
+de: Markierung im Rad
+
+en: How the weapon wheel marks the weapon you point at: a soft glow round it, or the multiplayer wheel's crosshair. Changes at once
+de: Wie das Waffenrad die Waffe markiert, auf die du zeigst: ein weiches Leuchten darum oder das Fadenkreuz des Mehrspieler-Rads. Gilt sofort
+
 en: Which texture packs are on, and their order
 de: Welche Texturpakete an sind, und ihre Reihenfolge
 
@@ -1726,9 +2653,6 @@ de: Stellt Render-Skalierung, Texturfilterung, Kantenglättung, Schatten, weiche
 en: Quality preset
 de: Qualitätsvoreinstellung
 
-en: Custom
-de: Benutzerdefiniert
-
 en: Could not save the %s preset (see the log)
 de: Die Voreinstellung %s konnte nicht gespeichert werden (siehe Log)
 
@@ -1748,9 +2672,6 @@ de: Spiel anhalten (%s)
 en: Controller: the game. Click this menu (or F2 twice) to use it.
 de: Controller: das Spiel. Dieses Menü anklicken (oder F2 zweimal), um es zu nutzen.
 
-en: Controls
-de: Steuerung
-
 en: Keyboard and mouse (F3)
 de: Tastatur und Maus (F3)
 
@@ -1763,16 +2684,7 @@ de: (F2, Esc, B oder Start)
 en: Report Bug...
 de: Fehler melden...
 
-## build_pad_menu
-en: Menu
-de: Menü
-
-en: Controller Options
-de: Controller-Optionen
-
-en: Cheats
-de: Cheats
-
+## pad_list_page
 en: Close Game
 de: Spiel schließen
 
@@ -1793,20 +2705,8 @@ de: Solange %s gehalten wird, ist %s %s, nicht dies
 en: Set a key
 de: Taste festlegen
 
-en: Press a key or a mouse button for:
-de: Taste oder Maustaste drücken für:
-
-en: Keys now: %s
-de: Tasten jetzt: %s
-
-en: none
-de: keine
-
 en: A key it doesn't have is added (up to 3), a key it has is taken off. For a combo hold one key and press another. Clicking here (not on a button) is that mouse button. Esc cancels.
 de: Eine Taste, die fehlt, wird hinzugefügt (bis zu 3), eine vorhandene wird entfernt. Für eine Kombination eine Taste halten und eine andere drücken. Ein Klick hier (nicht auf eine Schaltfläche) ist diese Maustaste. Esc bricht ab.
-
-en: Holding %s: press another key for a combo, or let go
-de: %s gehalten: andere Taste für eine Kombination drücken oder loslassen
 
 en: Already 3 keys: press one to remove it first
 de: Schon 3 Tasten: erst eine drücken, um sie zu entfernen
@@ -1816,19 +2716,6 @@ de: Keine Taste
 
 en: Cancel
 de: Abbrechen
-
-## row_on_tab
-en: multiplayer
-de: Multiplayer
-
-en: photo mode
-de: Fotomodus
-
-en: shortcut
-de: Kurzbefehl
-
-en: single player
-de: Einzelspieler
 
 ## ask_reset
 en: Reset controls
@@ -1843,12 +2730,6 @@ de: Alle %s-Tasten und die Maus auf die Standardwerte zurücksetzen?
 ## begin_keys
 en: Action
 de: Aktion
-
-en: Keys
-de: Tasten
-
-en: Controller
-de: Controller
 
 ## set_pad_bind
 en: %s needs a button
@@ -1870,79 +2751,39 @@ de: eine wählen
 en: Set a controller button
 de: Controller-Taste festlegen
 
-en: On slot 1's controller, press the button for:
-de: Auf dem Controller von Slot 1 die Taste drücken für:
-
-en: Modern
-de: Modern
-
-en: Classic
-de: Klassisch
-
-en: Button now: %s
-de: Taste jetzt: %s
-
 en: A button another action uses at the same moment swaps with this one. Back, Esc or Cancel: no change. Back and the D-pad can't be bound.
 de: Eine Taste, die eine andere Aktion gleichzeitig nutzt, wird mit dieser getauscht. Back, Esc oder Abbrechen: keine Änderung. Back und das Steuerkreuz können nicht belegt werden.
-
-en: None
-de: Keine
 
 en: %s  (%s's)
 de: %s  (von %s)
 
-## row_hidden
-en: Cheat menu
-de: Cheat-Menü
-
-## keys_table
-en: Also used for: %s
-de: Auch genutzt für: %s
-
-en: Back to the default (%s)
-de: Zurück zum Standard (%s)
-
-en: The controller's own: not rebindable
-de: Fest am Controller: nicht änderbar
+## pad_cells
+en: Not in the controller's %s scheme
+de: Nicht im %s-Schema des Controllers
 
 en: Click, then press a button on slot 1's controller (or pick one)
 de: Anklicken, dann eine Taste am Controller von Slot 1 drücken (oder eine wählen)
 
-## reset_binds_button
-en: Put every %s controller button back to its default?
-de: Alle %s-Controllertasten auf den Standard zurücksetzen?
+en: Back to the default (%s)
+de: Zurück zum Standard (%s)
 
+## pad_only_row
+en: Not in the keyboard's %s scheme
+de: Nicht im %s-Schema der Tastatur
+
+## reset_binds_button
 en: Yes##binds_reset
 de: Ja##binds_reset
 
 en: No##binds_reset
 de: Nein##binds_reset
 
-en: Reset the controller buttons
-de: Controllertasten zurücksetzen
-
-## reset_button
-en: Reset all %s controls
-de: Alle %s-Steuerungen zurücksetzen
-
 ## controls_tab
-en: Mouse (looking around)
-de: Maus (Umsehen)
-
-en: Sensitivity left and right
-de: Empfindlichkeit links und rechts
-
-en: Sensitivity up and down
-de: Empfindlichkeit oben und unten
-
-en: Invert up and down
-de: Oben und unten umkehren
-
 en: Keys and controller
 de: Tasten und Controller
 
-en: Click an action's keys to add or remove one (up to 3). Click its controller button to change it: slot 1's controller, for the scheme above (Classic and Modern each have their own). Button names are an Xbox controller's: on a PlayStation controller A / B / X / Y = Cross / Circle / Square / Triangle, LB / RB / LT / RT = L1 / R1 / L2 / R2, Start = Options.
-de: Die Tasten einer Aktion anklicken, um eine hinzuzufügen oder zu entfernen (bis zu 3). Ihre Controller-Taste anklicken, um sie zu ändern: Controller von Slot 1, für das Schema oben (Klassisch und Modern haben je ein eigenes). Die Tastennamen sind die eines Xbox-Controllers: Auf einem PlayStation-Controller sind A / B / X / Y = Kreuz / Kreis / Quadrat / Dreieck, LB / RB / LT / RT = L1 / R1 / L2 / R2, Start = Options.
+en: Click an action's keys to add or remove one (up to 3). Click its controller button to change it: slot 1's controller, for the controller scheme above (Classic and Modern each have their own). Button names are an Xbox controller's: on a PlayStation controller A / B / X / Y = Cross / Circle / Square / Triangle, LB / RB / LT / RT = L1 / R1 / L2 / R2, Start = Options.
+de: Die Tasten einer Aktion anklicken, um eine hinzuzufügen oder zu entfernen (bis zu 3). Ihre Controller-Taste anklicken, um sie zu ändern: Controller von Slot 1, für das Schema des Controllers oben (Klassisch und Modern haben je ein eigenes). Die Tastennamen sind die eines Xbox-Controllers: Auf einem PlayStation-Controller sind A / B / X / Y = Kreuz / Kreis / Quadrat / Dreieck, LB / RB / LT / RT = L1 / R1 / L2 / R2, Start = Options.
 
 en: Click an action's keys to add or remove one (up to 3). In brackets: the controller button it presses.
 de: Die Tasten einer Aktion anklicken, um eine hinzuzufügen oder zu entfernen (bis zu 3). In Klammern: die Controller-Taste, die sie auslöst.
@@ -1979,121 +2820,24 @@ en: Any controller
 de: Beliebiger Controller
 
 ## slot_options
-en: Rumble
-de: Vibration
-
-en: This controller rumbles (when the game's own Vibration option is on too); off: never
-de: Dieser Controller vibriert (wenn auch die Vibration-Option des Spiels an ist); aus: nie
-
-en: Rumble strength
-de: Vibrationsstärke
-
 en: Back to the default (100 %: as the game asks)
 de: Zurück zum Standard (100 %: wie vom Spiel verlangt)
-
-en: Sticks
-de: Sticks
-
-en: How far a stick tilts before it moves anything: lower responds sooner, higher helps a stick that drifts (14 % is the game's own).
-de: Wie weit ein Stick kippt, bevor er etwas bewegt: niedriger reagiert früher, höher hilft bei einem driftenden Stick (14 % ist der Wert des Spiels).
-
-en: Stick dead zone
-de: Stick-Totzone
 
 en: Back to the default (10 %)
 de: Zurück zum Standard (10 %)
 
-en: Single player camera speed
-de: Kameratempo Einzelspieler
-
-en: Multiplayer camera speed
-de: Kameratempo Multiplayer
-
-en: Gyro aiming
-de: Gyro-Zielen
-
-en: This controller has no gyro. PlayStation controllers (DualShock 4, DualSense) and Switch controllers have one: these settings are used when one is in this slot.
-de: Dieser Controller hat keinen Gyro. PlayStation-Controller (DualShock 4, DualSense) und Switch-Controller haben einen: Diese Einstellungen gelten, wenn einer in diesem Slot steckt.
-
-en: Aim with the gyro in single player
-de: Mit dem Gyro zielen (Einzelspieler)
-
-en: Turning the controller aims while a weapon is out and the left trigger is held
-de: Den Controller zu drehen zielt, solange eine Waffe gezückt und der linke Trigger gehalten ist
-
-en: Aim with the gyro in multiplayer
-de: Mit dem Gyro zielen (Multiplayer)
-
-en: Turning the controller aims all match long
-de: Den Controller zu drehen zielt das ganze Match über
-
-en: Gyro speed left / right
-de: Gyro-Tempo links / rechts
-
 en: Back to the default (200 %: the aim turns twice as far as the controller)
 de: Zurück zum Standard (200 %: Das Ziel dreht sich doppelt so weit wie der Controller)
 
-en: Gyro speed up / down
-de: Gyro-Tempo oben / unten
-
-en: Invert gyro up / down
-de: Gyro oben / unten umkehren
-
-en: Tilting the controller up aims down
-de: Den Controller nach oben zu neigen zielt nach unten
-
-en: Correct gyro drift automatically
-de: Gyro-Drift automatisch korrigieren
-
-en: While a controller is held still, its gyro's slow drift is measured and taken off (every controller). Off: only the Calibrate button does it.
-de: Solange ein Controller still gehalten wird, wird die langsame Drift seines Gyros gemessen und abgezogen (jeder Controller). Aus: nur die Kalibrieren-Taste tut das.
-
-en: Calibrate
-de: Kalibrieren
-
-en: Lay the controller down, still, and press: its gyro is measured for 2 seconds
-de: Controller still ablegen und drücken: sein Gyro wird 2 Sekunden lang gemessen
-
-en: Calibrating: keep it still...
-de: Kalibrierung: ruhig halten...
-
-en: Held still
-de: Still gehalten
-
 en: Turn the controller: the dot follows
 de: Controller drehen: der Punkt folgt
-
-en: left
-de: links
-
-en: right
-de: rechts
-
-en: down
-de: unten
-
-en: up
-de: oben
-
-## slot_options_window
-en: Slot %d controller
-de: Controller von Slot %d
 
 ## ask_chord
 en: Set a chord
 de: Chord festlegen
 
-en: On slot 1's controller, hold two buttons together for:
-de: Auf dem Controller von Slot 1 zwei Tasten zusammen halten für:
-
-en: Chord now: %s
-de: Chord jetzt: %s
-
 en: Hold one button and press the other: Back or RB with another button, a D-pad direction with A, B, X, Y, LB, Start, RB or Back, or both sticks clicked. B alone, Esc or Cancel: no change.
 de: Eine Taste halten und die andere drücken: Back oder RB mit einer anderen Taste, eine Steuerkreuz-Richtung mit A, B, X, Y, LB, Start, RB oder Back, oder beide Sticks gedrückt. B allein, Esc oder Abbrechen: keine Änderung.
-
-en: %s is %s's: pick another
-de: %s gehört zu %s: andere wählen
 
 en: No chord
 de: Kein Chord
@@ -2118,17 +2862,11 @@ de: Controller-Chords###chords
 en: Two buttons held together for our own extras, on slot 1's controller; one set for every controller, apart from its normal controls. Button names are an Xbox controller's: on a PlayStation controller Back = Share / Create, Start = Options, LB / RB = L1 / R1, A / B / X / Y = Cross / Circle / Square / Triangle.
 de: Zwei Tasten zusammen gehalten für unsere eigenen Extras, am Controller von Slot 1; ein Satz für alle Controller, getrennt von der normalen Steuerung. Die Tastennamen sind die eines Xbox-Controllers: Auf einem PlayStation-Controller ist Back = Share / Create, Start = Options, LB / RB = L1 / R1, A / B / X / Y = Kreuz / Kreis / Quadrat / Dreieck.
 
-en: Put every chord back to its default?
-de: Alle Chords auf den Standard zurücksetzen?
-
 en: Yes##chords_reset
 de: Ja##chords_reset
 
 en: No##chords_reset
 de: Nein##chords_reset
-
-en: Reset all chords
-de: Alle Chords zurücksetzen
 
 ## ports_tab
 en: Which controller is each player: slot 1 is player 1 (controller port 1 on the Xbox). The list shows the connected controllers by their names; PlayStation controllers (DualShock 4, DualSense) and Switch controllers (Pro Controller, a pair of Joy-Cons) work without other programs. A slot with no controller and no keyboard is empty, as if nothing were plugged in there; the game sees the change after a second.
@@ -2140,12 +2878,6 @@ de: Welcher Controller ist welcher Spieler: Slot 1 ist Spieler 1 (Controller-Ans
 en: Slot
 de: Slot
 
-en: Keyboard
-de: Tastatur
-
-en: Slot %d
-de: Slot %d
-
 en: The keyboard and mouse are this player
 de: Tastatur und Maus sind dieser Spieler
 
@@ -2155,30 +2887,15 @@ de: Tastatur und Maus zu diesem Spieler machen
 en: Rumble, sticks and gyro aiming for slot %d's controller
 de: Vibration, Sticks und Gyro-Zielen für den Controller von Slot %d
 
-en: Chords
-de: Chords
-
 en: Two buttons held together for the menus, photo mode and cheats (every controller)
 de: Zwei Tasten zusammen gehalten für die Menüs, den Fotomodus und Cheats (jeder Controller)
 
-en: The mouse turns the camera directly only on slot 1; on another slot it works as that player's right stick.
-de: Die Maus dreht die Kamera nur bei Slot 1 direkt; bei einem anderen Slot wirkt sie als rechter Stick dieses Spielers.
-
-en: Control when out of focus
-de: Steuern ohne Fokus
-
-en: Controllers keep playing the game while another window is in front. Off: they do nothing until the game window is in front again (the keyboard always waits).
-de: Controller spielen weiter, während ein anderes Fenster vorne ist. Aus: sie tun nichts, bis das Spielfenster wieder vorne ist (die Tastatur wartet immer).
-
 ## story_tab
-en: Scheme
-de: Schema
+en: Keyboard scheme
+de: Schema der Tastatur
 
-en: Hold
-de: Halten
-
-en: Slingshot Aim
-de: Schleuder-Zielen
+en: Controller scheme
+de: Schema des Controllers
 
 ## mp_tab
 en: Toggle (press to zoom in, press again to zoom out)
@@ -2186,9 +2903,6 @@ de: Umschalten (drücken zum Hineinzoomen, nochmal zum Herauszoomen)
 
 en: Hold (zoomed in while the key is held)
 de: Halten (hineingezoomt, solange die Taste gehalten wird)
-
-en: These keys follow the game's "Emily" control scheme: choose Emily in the multiplayer controller options.
-de: Diese Tasten folgen dem Steuerschema "Emily" des Spiels: Emily in den Multiplayer-Controller-Optionen wählen.
 
 en: Zoom key
 de: Zoom-Taste
@@ -2212,22 +2926,10 @@ de: Pausebildschirm Einzelspieler
 en: Single player
 de: Einzelspieler
 
-en: Multiplayer
-de: Multiplayer
-
 en: Photo mode
 de: Fotomodus
 
-en: Shortcuts
-de: Kurzbefehle
-
-en: Slots
-de: Slots
-
 ## build_controls
-en: Use keyboard and mouse
-de: Tastatur und Maus verwenden
-
 en: In use now: the single player keys.
 de: Jetzt aktiv: die Einzelspieler-Tasten.
 
@@ -2443,6 +3145,9 @@ de: Kapitel: %d von %d (Teil %d von %d)%s
 en: , skipping to where it stopped
 de: , übersprungen bis dorthin, wo es endete
 
+en: Multiplayer maps: %d of %d
+de: Multiplayer-Karten: %d von %d
+
 en: Finishing the last shaders...
 de: Letzte Shader werden fertiggestellt...
 
@@ -2451,6 +3156,10 @@ de: Shader kompiliert: %u    Zeit: %u:%02u
 
 en: The game runs every level and chapter behind this screen with the sound off, so their shaders are ready before you play. The game closes by itself when it is done. Esc or B on a controller stops it; what is compiled so far is kept, and the next run continues from there.
 de: Das Spiel führt hinter diesem Bildschirm jedes Level und Kapitel ohne Ton aus, damit ihre Shader vor dem Spielen bereit sind. Das Spiel schließt sich selbst, wenn es fertig ist. Esc oder B am Controller stoppt es; das bisher Kompilierte bleibt erhalten, und der nächste Lauf macht dort weiter.
+
+## overlay_draw
+en: Starting a quick match...
+de: Schnelles Match wird gestartet...
 
 ## pad_binds_parse
 en: Context action
@@ -2472,6 +3181,19 @@ de: Neues Spiel
 ## delete_ask
 en: Do you want to\ndelete %s?
 de: Möchtest du\n%s löschen?
+
+## quick_options.c
+en: Aim Sensitivity
+de: Zielempfindlichkeit
+
+en: Kill List Size
+de: Größe der Abschussliste
+
+en: Name Tag Size
+de: Größe der Namensschilder
+
+en: All Options
+de: Alle Optionen
 
 ## qp_words
 en: Do you want to\nclose the game?
@@ -2496,6 +3218,12 @@ de: Wie Texturen in der Ferne oder im schrägen Winkel gezeichnet werden: origin
 en: How many ambient particles popin_particles adds beyond the game's\nown box round the camera, 0 to 100 percent (default 15; fewer the\nfurther away; 0 = only the game's own).
 de: Wie viele Umgebungspartikel popin_particles über den eigenen Bereich des Spiels um die Kamera hinaus hinzufügt, 0 bis 100 Prozent (Standard 15; weniger, je weiter weg; 0 = nur die des Spiels).
 
+en: Multiplayer: players far away move as smoothly as near ones (the\nXbox posed far players only every 2nd to 8th frame). 1 = on (default),\n0 = as on the Xbox. Wins over Low character & foliage detail.
+de: Mehrspieler: ferne Spieler bewegen sich so flüssig wie nahe (die Xbox hat ferne Spieler nur jedes 2. bis 8. Bild bewegt). 1 = an (Standard), 0 = wie auf der Xbox. Gilt auch bei Figuren- & Pflanzendetails Niedrig.
+
+en: Multiplayer: players near you are drawn with the finer, furred models\nof the class select. 1 = on (default), 0 = the match models. Turned on\nduring a match, it starts with the next match.
+de: Mehrspieler: Spieler in deiner Nähe werden mit den feineren, felligen Modellen der Klassenauswahl gezeigt. 1 = an (Standard), 0 = die üblichen Spielmodelle. Während eines Spiels eingeschaltet, gilt es ab dem nächsten Spiel.
+
 en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90 or 120 (for fast monitors; best when the PC holds the\nrate steadily: some animations step unevenly when it dips). With\nVSync on no rate goes above the monitor's refresh, with vrr 3 under\nit. The game keeps its speed at every rate. Applies at once. 240 and\nuncapped are for testing (the F2 menu shows them with --debug; some\nthings still run too fast there).
 de: Bilder pro Sekunde, mit denen das Spiel läuft: 30 (das Original), 60 (Standard; flüssiger), 90 oder 120 (für schnelle Monitore; am besten, wenn der PC die Rate stabil hält: Manche Animationen ruckeln, wenn sie einbricht). Mit VSync an geht keine Rate über die Bildwiederholrate des Monitors, mit vrr 3 darunter. Das Spiel behält bei jeder Rate sein Tempo. Gilt sofort. 240 und uncapped sind zum Testen (das F2-Menü zeigt sie mit --debug; manches läuft dort noch zu schnell).
 
@@ -2504,6 +3232,15 @@ de: VSync: on (Standard; kein Tearing, jedes Bild wartet auf die Bildwiederholun
 
 en: Field of view: how much of the world the camera shows, in degrees\nfrom the top of the picture to the bottom, 40 to 75: 50 = the\noriginal (default), higher = wider. Weapon views and their zoom\nwiden with it and keep their zoom; story cutscenes keep their own\nview. Applies at once.
 de: Sichtfeld: wie viel von der Welt die Kamera zeigt, in Grad vom oberen bis zum unteren Bildrand, 40 bis 75: 50 = das Original (Standard), höher = weiter. Waffenansichten und ihr Zoom werden mit breiter und behalten ihren Zoom; Story-Zwischensequenzen behalten ihre eigene Ansicht. Gilt sofort.
+
+en: Multiplayer kill list size in percent: 0 = off, 50 to 150 (100 = the\ngame's size, the default).
+de: Größe der Mehrspieler-Abschussliste in Prozent: 0 = aus, 50 bis 150 (100 = die Größe des Spiels, Standard).
+
+en: Size of the names and icons over other players in multiplayer, in\npercent: 0 = off (the energy bars stay), 50 to 150 (100 = the game's\nsize, the default).
+de: Größe der Namen und Symbole über anderen Spielern im Mehrspielermodus, in Prozent: 0 = aus (die Energiebalken bleiben), 50 bis 150 (100 = die Größe des Spiels, Standard).
+
+en: Multiplayer: other players' names with a slur or hateful words in\nthem show those letters as * (the lobby, scoreboards, kill list and\nname tags; swearing is left alone). 1 = on (default), 0 = off.
+de: Mehrspieler: In den Namen anderer Spieler werden Beleidigungen und\nhasserfüllte Wörter als * gezeigt (Lobby, Punktetafeln, Abschussliste\nund Namen über Spielern; Fluchen bleibt stehen). 1 = an (Standard), 0 = aus.
 
 en: With hud_shape = 4:3: where the pieces at the sides of the HUD go,\n0 to 100 percent: 100 (default) = at the screen's edges, 0 = inside\nthe 4:3 area in the middle, as on a 4:3 screen. Applies at once.
 de: Mit hud_shape = 4:3: wohin die Teile des HUD an den Seiten kommen, 0 bis 100 Prozent: 100 (Standard) = an die Bildschirmränder, 0 = in den 4:3-Bereich in der Mitte, wie auf einem 4:3-Bildschirm. Gilt sofort.
@@ -2654,6 +3391,37 @@ de: Los geht's
 en: All sorted! Your game\nis set up and ready.
 de: Alles erledigt! Dein Spiel\nist eingerichtet und bereit.
 
+## weapon_select.c
+en: Baseball Bat
+de: Baseballschläger
+
+en: Slingshot
+de: Steinschleuder
+
+en: Flaming Slingshot
+de: Brennende Steinschleuder
+
+en: Throwing Knives
+de: Wurfmesser
+
+en: Toilet Paper
+de: Klopapier
+
+en: Shotgun
+de: Schrotflinte
+
+en: SMG
+de: Maschinenpistole
+
+en: Crossbow
+de: Armbrust
+
+en: Bazooka
+de: Bazooka
+
+en: Pee
+de: Pinkeln
+
 ## launcher/Views/FileBrowserView.axaml
 en: Up one folder
 de: Einen Ordner nach oben
@@ -2695,9 +3463,6 @@ en: Files
 de: Dateien
 
 ## launcher/Views/MainWindow.axaml
-en: Click, then press a button on a controller (or pick one)
-de: Klicken, dann eine Taste am Controller drücken (oder eine wählen)
-
 en: Rumble, sticks and gyro aiming for this slot's controller
 de: Vibration, Sticks und Gyro-Zielen für den Controller dieses Slots
 
@@ -2830,6 +3595,18 @@ de: Einrichtungsassistent
 en: Runs the first-time setup again at the next start. Ticked and locked until the setup has run once
 de: Startet die Ersteinrichtung beim nächsten Spielstart erneut. Angehakt und gesperrt, bis die Einrichtung einmal gelaufen ist
 
+en: LAN play (System Link)
+de: LAN-Spiel (System Link)
+
+en: The multiplayer menu's System Link: play with copies of the game on this network
+de: System Link im Mehrspielermenü: mit Kopien des Spiels in diesem Netzwerk spielen
+
+en: Allow LAN play in Windows' firewall
+de: LAN-Spiel in der Windows-Firewall zulassen
+
+en: Windows asks once (Yes needs an administrator); adds a rule for this game's UDP ports
+de: Windows fragt einmal (Ja braucht einen Administrator); fügt eine Regel für die UDP-Ports dieses Spiels hinzu
+
 en: CONTROLS
 de: STEUERUNG
 
@@ -2941,6 +3718,9 @@ de: Keine Hinweise zu diesem Release.
 en: {0} key
 de: Taste für {0}
 
+en: Not in the keyboard's {0} scheme
+de: Nicht im {0}-Schema der Tastatur
+
 en: Keys now: {0}
 de: Tasten jetzt: {0}
 
@@ -2949,6 +3729,12 @@ de: Zurück zum Standard ({0})
 
 en: {0} controller button
 de: Controller-Taste für {0}
+
+en: Click, then press a button on a controller (or pick one)
+de: Klicken, dann eine Taste am Controller drücken (oder eine wählen)
+
+en: Not in the controller's {0} scheme
+de: Nicht im {0}-Schema des Controllers
 
 en: {0}  ({1}'s)
 de: {0}  (von {1})
@@ -3353,6 +4139,9 @@ de: Keine Releases gefunden.
 en: Couldn't load the version history: {0}
 de: Der Versionsverlauf konnte nicht geladen werden: {0}
 
+en: Beta test build: updates are off
+de: Beta-Testversion: Updates sind aus
+
 en: v{0} is out
 de: v{0} ist erschienen
 
@@ -3400,6 +4189,18 @@ de: {0} stumm
 ## launcher/ViewModels/SettingsViewModel.cs
 en: The settings couldn't be read from conker.exe: {0}
 de: Die Einstellungen konnten nicht aus conker.exe gelesen werden: {0}
+
+en: Windows' firewall lets LAN play through.
+de: Die Windows-Firewall lässt das LAN-Spiel durch.
+
+en: LAN play needs Windows' firewall to let the game through (UDP {0}, home and work networks). Allow asks Windows once; without it, Windows asks when you pick System Link in the game.
+de: Für das LAN-Spiel muss die Windows-Firewall das Spiel durchlassen (UDP {0}, Heim- und Arbeitsnetzwerke). Zulassen fragt Windows einmal; sonst fragt Windows, wenn du im Spiel System Link wählst.
+
+en: Windows' firewall rules couldn't be read.
+de: Die Regeln der Windows-Firewall konnten nicht gelesen werden.
+
+en: Not allowed: {0}. {1}
+de: Nicht zugelassen: {0}. {1}
 
 ## launcher/ViewModels/SteamViewModel.cs
 en: In Game Mode Steam can't close to add the game: switch to Desktop Mode, start the launcher there and click Add to Steam.
@@ -3604,6 +4405,16 @@ de: Das neueste Decensor-Release ({0}) hat keine .7z oder .zip zum Herunterladen
 en: Downloading the decensor patch {0}
 de: Decensor-Patch {0} wird heruntergeladen
 
+## launcher/Services/Firewall.cs
+en: Windows did not start it
+de: Windows hat es nicht gestartet
+
+en: Windows' firewall refused it (code {0})
+de: Die Windows-Firewall hat es abgelehnt (Code {0})
+
+en: Windows' question was answered No
+de: Die Frage von Windows wurde mit Nein beantwortet
+
 ## launcher/Services/GameImporter.cs
 en: USA disc
 de: USA-Disc
@@ -3703,6 +4514,9 @@ de: ganz am Ende
 
 en: chapter {0} of 9
 de: Kapitel {0} von 9
+
+en: multiplayer map {0} of {1}
+de: Multiplayer-Karte {0} von {1}
 
 ## launcher/Services/SteamShortcut.cs
 en: Downloading the artwork from SteamGridDB ...
@@ -3811,6 +4625,126 @@ de: Das Disc-Image endet zu früh; es ist vielleicht beschädigt oder unvollstä
 
 
 ## no longer in the code (kept for their translations)
+en: A tap throws the class's grenade and goes back to the weapon before; held, the grenade wheel.
+de: Antippen wirft die Granate der Klasse und wechselt zur vorherigen Waffe zurück; gehalten: das Granatenrad.
+
+en: QUICK MATCH
+de: SCHNELLES MATCH
+
+en: Straight into a bot match on a random multiplayer map, 10 minutes, with your multiplayer profile
+de: Direkt in ein Match gegen Bots auf einer zufälligen Multiplayer-Karte, 10 Minuten, mit deinem Multiplayer-Profil
+
+en: Weapon 6
+de: Waffe 6
+
+en: Your controller's aiming speed in multiplayer (slot %d)
+de: Zieltempo deines Controllers im Multiplayer (Slot %d)
+
+en: This profile's own: pushing the stick forward aims down (the mouse has its own in Controls)
+de: Gilt für dieses Profil: Stick nach vorne zielt nach unten (die Maus hat eine eigene Einstellung unter Steuerung)
+
+en: The mouse's aiming speed in multiplayer (up and down keep their share)
+de: Zieltempo der Maus im Multiplayer (oben und unten behalten ihr Verhältnis)
+
+en: The list of kills at the top of the screen (Off hides it)
+de: Die Liste der Abschüsse oben am Bildschirm (Aus blendet sie aus)
+
+en: The names and icons over other players (Off hides them; the energy bars stay)
+de: Die Namen und Symbole über anderen Spielern (Aus blendet sie aus; die Energieleisten bleiben)
+
+en: This profile's own: the controller rumbles
+de: Gilt für dieses Profil: der Controller vibriert
+
+en: Display, Graphics, Sound, Controls and Multiplayer
+de: Anzeige, Grafik, Sound, Steuerung und Multiplayer
+
+en: These keys follow the game's "Emily" control scheme: choose Emily in the multiplayer controller options.
+de: Diese Tasten folgen dem Steuerschema "Emily" des Spiels: Emily in den Multiplayer-Controller-Optionen wählen.
+
+en: Interact (terminals)
+de: Benutzen (Terminals)
+
+en: Weapon mode
+de: Waffenmodus
+
+en: Abilities (tap) / abilities wheel (hold, aim with the mouse)
+de: Fähigkeiten (tippen) / Fähigkeitenrad (halten, mit der Maus zielen)
+
+en: Next weapon (tap) / weapon wheel (hold, aim with the mouse)
+de: Nächste Waffe (tippen) / Waffenrad (halten, mit der Maus zielen)
+
+en: Crouch / prone
+de: Hocke / Bauchlage
+
+en: Weapon 1
+de: Waffe 1
+
+en: Weapon 2
+de: Waffe 2
+
+en: Weapon 3
+de: Waffe 3
+
+en: Weapon 4
+de: Waffe 4
+
+en: Weapon 5
+de: Waffe 5
+
+en: Grenade (tap: throw, hold: grenade wheel)
+de: Granate (tippen: werfen, halten: Granatenrad)
+
+en: Next weapon
+de: Nächste Waffe
+
+en: Previous weapon
+de: Vorherige Waffe
+
+en: Prone / kneel (Long Ranger)
+de: Bauchlage / knien (Long Ranger)
+
+en: Radio mode
+de: Funkmodus
+
+en: Watch bot matches (spectator)
+de: Bot-Matches zuschauen (Zuschauer)
+
+en: In a Dumbots match on one screen you watch instead of play: at your first spawn you leave the match and fly the free camera around the bots. The match ends by its own rules (lives, timer, goal)
+de: In einem Dumbots-Match auf einem Bildschirm schaust du zu, statt zu spielen: beim ersten Erscheinen verlässt du das Match und fliegst mit der freien Kamera um die Bots. Das Match endet nach seinen eigenen Regeln (Leben, Zeit, Ziel)
+
+en: Watch Dumbots matches instead of playing: at your first spawn you\nleave the match and fly the free camera (one screen only). The match\nends by its own rules. 1 = on, 0 = off (default).
+de: Dumbots-Matches zuschauen statt spielen: beim ersten Erscheinen verlässt du das Match und fliegst mit der freien Kamera (nur ein Bildschirm). Das Match endet nach seinen eigenen Regeln. 1 = an, 0 = aus (Standard).
+
+en: Picture, sound, display and game settings: the F2 menu.
+de: Bild-, Ton-, Anzeige- und Spieleinstellungen: das F2-Menü.
+
+en: Keys, controller buttons and chords: the F3 menu.
+de: Tasten, Controller-Knöpfe und Chords: das F3-Menü.
+
+en: This controller's rumble, stick dead zone, camera speeds and gyro.
+de: Vibration, Stick-Totzone, Kamerageschwindigkeiten und Gyro dieses Controllers.
+
+en: Freezes the game for pictures, with a free camera and picture filters.
+de: Hält das Spiel für Fotos an, mit freier Kamera und Bildfiltern.
+
+en: Conker's outfit, mixed from any outfit's head, body and legs, and his accessories.
+de: Conkers Outfit, gemischt aus Kopf, Körper und Beinen beliebiger Outfits, und seine Accessoires.
+
+en: Turn the unlocked cheats on and off, or enter a code.
+de: Freigeschaltete Cheats ein- und ausschalten oder einen Code eingeben.
+
+en: A report of a problem: a picture of this moment, your words and the game's logs in a zip.
+de: Eine Fehlermeldung: ein Bild dieses Moments, deine Beschreibung und die Protokolle des Spiels in einer Zip-Datei.
+
+en: Closes the game. It asks first.
+de: Schließt das Spiel. Es fragt vorher nach.
+
+en: Default
+de: Standard
+
+en: The One wears his own goggles.
+de: The One trägt seine eigene Schutzbrille.
+
 en: All of it at once: Weapon Frying Pan with Update Cutscene, and Milk Fix, No Key Goblings and Free Swing on. Untick to put them back to the original
 de: Alles auf einmal: Waffe Bratpfanne mit Zwischensequenz anpassen, dazu Milch-Korrektur, Keine Schlüssel-Goblings und Freier Schlag an. Abwählen setzt sie auf das Original zurück
 

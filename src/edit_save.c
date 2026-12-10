@@ -324,6 +324,16 @@ static int sign(uint8_t *d, uint32_t total)
     return hmac_sha1(d, 12, d + 12) && hmac_sha1(d, total - 20, d + total - 20);
 }
 
+int edit_save_signed_ok(const uint8_t *d, uint32_t total)
+{
+    return total > 32 && signed_ok(d, total);
+}
+
+int edit_save_sign(uint8_t *d, uint32_t total)
+{
+    return total > 32 && sign(d, total);
+}
+
 typedef struct {
     uint8_t *d;
     uint32_t count;

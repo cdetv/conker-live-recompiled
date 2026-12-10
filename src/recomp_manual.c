@@ -44,22 +44,42 @@
 #include "pad_binds.h"
 #include "warp.h"
 #include "edit_save.h"
+#include "net_claims.h"
 #include "debug_tools.h"
 #include "speedrun.h"
 #include "audio_fx.h"
 #include "speaker_test.h"
 #include "room_reverb.h"
 #include "dev_logs.h"
+#include "net_xnet.h"
 #include "motion_blur.h"       /* camera motion blur (to-do 235) */
 #include "water.h"             /* better water (to-do 55) */
 #include "addons.h"            /* Recomp Addons (0.6.0) */
 #include "cutscene_edits.h"    /* Extras: Update Cutscene (to-do 47) */
 #include "swing.h"             /* Extras: the swing piece (to-dos 42, 233, 234) */
 #include "ui_text.h"           /* the quit question's words in the game's language (to-do 298) */
+#include "follow_cam.h"        /* to-do 241: the follow cam */
+#include "online_menus.h"      /* to-do 66: online play in the game's menus */
+#include "online_dumbots.h"    /* to-do 364: the online Dumbots page in X Configure */
+#include "net_bots.h"          /* to-do 66: Dumbots in online matches */
+#include "net_rules.h"         /* to-do 404: Multiplayer unlocks in online games */
+#include "mp_earned.h"         /* to-do 407: the unlocks earned by online kills */
+#include "name_filter.h"       /* to-do 406: other players' names */
+#include "mp_prompt_key.h"     /* to-do 402: keys on the use prompts */
+#include "mp_shared_config.h"  /* to-do 324: one X config for every map */
+#include "tree_check.h"        /* to-do 66: the online crash at 120 fps (RECOMP_TREE_CHECK) */
 #include "first_setup.h"       /* the first-time setup holds the boot (to-do 320) */
 #include "menu_layout.h"       /* Menu Layout Updated, any number of saves (to-do 322) */
 #include "advanced_menu.h"     /* the Advanced menu's two ways in (to-do 321) */
+#include "quick_options.h"     /* to-do 376: Quick Options in the multiplayer pause */
+#include "mp_profile_menu.h"   /* to-do 374: Welcome's Profile */
+#include "mp_options_menu.h"   /* to-do 375: Welcome's Options */
+#include "mp_keys.h"           /* to-do 63: multiplayer keys 1-5, G, wheel, prone */
+#include "aim_assist.h"        /* to-do 378: the multiplayer aim assist on / off */
 #include "boss_rush.h"         /* the boss rush (to-do 243) */
+#include "outfit.h"            /* the outfit picker (to-do 59) */
+#include "mp_detail.h"         /* detailed multiplayer characters (to-do 314) */
+#include "weapon_select.h"     /* the Weapon Selector cheat (to-do 192) */
 
 int overlay_cheat_keys_free(void);
 int conker_CheatScreen(void);
@@ -95,6 +115,8 @@ static int wide_scene_hides_id(uint32_t id);
 static int menu_hides_char_id(uint32_t id);
 static int pub_walkin_boot(uint32_t rec);
 static int pub_menu_on(void);
+static volatile LONG g_qm;              /* to-do 240: the quick match's step (qm_frame); 0 none */
+static int qm_pending(void);
 static int pub_page_closing(float *cap);
 static int pub_page_up(void);
 static void pub_walkin_level_load(void);
@@ -591,15 +613,24 @@ static float hud_area(void)
     return (float)g_hud_area * 0.01f;
 }
 
+/* The pause screen over a scene of the main menu's own level (the cutscene
+ * viewer's MainMenu scenes, user 2026-12-07): the pause flag, not a photo-mode
+ * freeze, in level 0x1D. Its pause screen is the story's, so it is stretched
+ * as in a level (sub_003FB030_enter) and its pieces are shaped as there. */
+static int front_end_pause(void)
+{
+    return MEM8(0x007FA275u) && !photo_frozen() && MEM32(0x007FA1F8u) == 0x1Du;
+}
+
 /* A picture wider than 4:3 in play (not a 4:3 cutscene, not the front ends,
- * whose menus are widened already). Game thread only. */
+ * whose menus are widened already, but their pause screen). Game thread only. */
 static int hud_wide(void)
 {
     uint32_t lv;
     if (display_widen43() <= 1.001f)
         return 0;
     lv = MEM32(0x007FA1F8u);
-    return lv != 0x1Du && lv != 0x46u;
+    return (lv != 0x1Du && lv != 0x46u) || front_end_pause();
 }
 
 /* This frame's HUD pieces get their 4:3 shape. */
@@ -937,19 +968,42 @@ static int detail_low_here(void)
     return detail_level() == DETAIL_LOW && lv != 0x1Du && lv != 0x46u;
 }
 
+/* Distant players keep animating (to-do 65; settings.ini mp_full_anim, F2
+ * Graphics "Distant players: animate every frame", RECOMP_MP_FULL_ANIM; on
+ * by default): the first threshold below 0 means no player is ever small
+ * enough to skip (r3: poked live, 60 fps kept with 15 bots). Wins over Low. */
+static volatile int g_mp_full_anim = -1;
+
+void conker_SetMpFullAnim(int on)
+{
+    g_mp_full_anim = on ? 1 : 0;
+}
+
+static int mp_full_anim(void)
+{
+    if (g_mp_full_anim < 0) {
+        const char *e = getenv("RECOMP_MP_FULL_ANIM");
+        g_mp_full_anim = !(e && *e == '0');
+    }
+    return g_mp_full_anim;
+}
+
 /* Multiplayer's pose skip thresholds by on-screen size (every 2nd / 4th /
  * 8th frame at or below them), written when the choice changes. */
 static void detail_pose_skip(void)
 {
     static int written = -1;
-    int low = detail_level() == DETAIL_LOW;
+    int low = detail_level() == DETAIL_LOW, full = mp_full_anim();
+    int state = full ? 2 : low;
     float k = low ? 2.0f : 1.0f;
-    if (written == low)
+    if (written == state)
         return;
-    written = low;
-    MEMF(0x0075E9E0u) = 15.0f * k;
+    written = state;
+    MEMF(0x0075E9E0u) = full ? -1.0f : 15.0f * k;
     MEMF(0x0075E9DCu) = 12.0f * k;
     MEMF(0x0075E9D8u) = 10.0f * k;
+    fprintf(stderr, "[DETAIL] multiplayer pose skip: %s\n",
+            full ? "off (distant players animate every frame)" : low ? "x2 (Low)" : "original");
 }
 
 /* ── Field of view and the character model-detail pick (to-do 257) ────────
@@ -1084,6 +1138,9 @@ void conker_AspectRefresh(unsigned cam)
  * menu's backdrop is drawn for 4:3 and leaves a black strip when widened,
  * and stretched it looks as it did on a 16:9 TV (user: keep it as it is).
  * 0x00202AC0 writes 4/3 again before every build, so this never stacks.
+ * The pause screen over a main menu scene (level 0x1D too, the cutscene
+ * viewer's MainMenu scenes) is that pause menu: not widened (user 2026-12-07:
+ * the frame stayed narrow and a black strip showed on the right).
  *
  * RECOMP_ASPECT_LOG=1 also lists the fixed 4:3 builds: return address (for
  * 0x00202AC0 its caller's, at esp+0x44) and camera, the first time each pair
@@ -1140,7 +1197,17 @@ void sub_003FB030_enter(void)
         return;
     fixed_camera_log(cam);
     if (MEM32(g_esp) == 0x00202BE7u                  /* built by 0x00202AC0 */
-        && MEM32(0x007FA1F8) == CONKER_LEVEL_FRONT_END)
+        && MEM32(0x007FA1F8) == CONKER_LEVEL_FRONT_END && !front_end_pause())
+        MEMF(cam + 0x108) *= display_widen43();
+    /* To-do 310: the multiplayer pause (pane, scoreboard, the cylinder) is one
+     * model drawn with its own fixed-4:3 camera (0x0021F9C0 for 0x007767F0,
+     * built here from 0x0021FBAD; docs/research/mp/242-310-hooks.md). Widened
+     * like the main menu's, it keeps its 4:3 shape in the middle with the game
+     * at both sides (HUD Shape Correct; Stretched: as the original). One model:
+     * HUD Placement cannot move its parts. The mouse boxes follow (cy_project
+     * reads this camera's matrix). */
+    if (MEM32(g_esp) == 0x0021FBADu && cam == MEM32(0x007768C4u)
+        && MEM8(0x007819D5u) && hud_squeeze())
         MEMF(cam + 0x108) *= display_widen43();
 }
 
@@ -1908,6 +1975,8 @@ static void snd_update(void)
     gain = m * m;
     if (cut)
         gain *= (g_snd_cut / 100.0f) * (g_snd_cut / 100.0f);
+    if (qm_pending())                   /* to-do 240: no menu sounds under the quick match's cover */
+        gain = 0.0f;
     xbox_ApuSetOutputGain(gain);
 }
 
@@ -3828,6 +3897,9 @@ static void attach_line(const char *what, uint32_t a)
 void sub_002B37D0_enter(void)
 {
     uint32_t ch = MEM32(g_esp + 4);
+    /* To-do 59 step 4: the game puts its own piece on him: an accessory of ours of
+     * that type comes off first (one of a kind per character), so the game's goes on. */
+    outfit_acc_game_adds(ch, MEM32(g_esp + 8));
     if (attach_log_on())
         fprintf(stderr, "[ATTACH] t=%ld ms add type %u to char %08X (id %02X, anim %u) "
                 "frames %u (ret %08X)\n", attach_ms(), MEM32(g_esp + 8), ch,
@@ -4131,6 +4203,7 @@ void sub_001A7F50(void)
     for (i = 0; i < 8; i++)
         if (owner && s_cflash[i].c == owner)
             cutscene_flash_end(i, "the game's own shot");
+    net_bots_probe_weapon(2, owner, MEM32(g_esp)); /* RECOMP_BOTS_LOG=1: a shot and its caller (item 49) */
     sub_001A7F50_gen();
 }
 
@@ -4261,6 +4334,18 @@ void sub_002F1790_enter(void)
             MEM32(g_esp + 8), MEM32(g_esp + 0xC), MEM32(g_esp + 0x14), char_f(g_esp + 0x18),
             MEM32(g_esp + 0x20), char_f(c + 0x78), char_f(c + 0x7C), char_f(c + 0x80),
             MEM32(g_esp), MEM32(g_esp) == 0x002F16F7u ? MEM32(g_esp + 0x30) : 0);
+    /* log char 2: the code addresses on the guest stack above the request, for who
+     * asked it further up (to-do 396: who runs the idle routine 0x0030FFA0). */
+    if (char_log_on() >= 2) {
+        uint32_t i;
+        fprintf(stderr, "         stack:");
+        for (i = 0; i < 0x200u; i += 4) {
+            uint32_t v = MEM32(g_esp + i);
+            if (v >= 0x00011000u && v < 0x00500000u)
+                fprintf(stderr, " +%X=%08X", i, v);
+        }
+        fprintf(stderr, "\n");
+    }
 }
 
 /* Fast Weapon Draw (to-do 234, swing.c) for a weapon drawn while moving:
@@ -4270,8 +4355,18 @@ void sub_002F1790_enter(void)
  * full-body request's. */
 void sub_002F1BD0_enter(void)
 {
-    uint32_t c = MEM32(g_esp + 4u);
-    float k;
+    uint32_t c = MEM32(g_esp + 4u), clip;
+    float k, rate;
+    /* The legs' walk under a full-body action clip while he moves (0x003118C0's call returning
+     * to 0x00311AEF: slot 1, the legs' bone list 0x0074818C, [esp+8] the rate): a picked
+     * slingshot, knives or toilet paper walks with the Weapon Selector's clip (stage 3, to-do
+     * 192), as their own data has none: else he slid in the throw's pose. */
+    if (MEM32(g_esp) == 0x00311AEFu && MEM32(g_esp + 0x14u) == 1u
+        && weapon_select_walk_layer(c, &clip, &rate)) {
+        g_ebx = clip;
+        MEMF(g_esp + 8u) = rate;
+        return;
+    }
     if (MEM32(g_esp + 0x14u) != 3u || !xact_va_ok(c))
         return;
     k = swing_draw_factor(c, g_ebx, 1);
@@ -4369,6 +4464,7 @@ void sub_0031A520(void)
     uint32_t c = g_esi;                 /* the character (mov esi, ebp at 0x0032A4DE) */
     uint32_t ret = MEM32(g_esp);
     sub_0031A520_gen();
+    net_bots_probe_weapon(0, c, g_eax); /* RECOMP_BOTS_LOG=1: a bot's weapon update (item 49) */
     if (s_air_chr && c == s_air_chr && ret == 0x0032A4E5u && (g_eax & 0xFFu) != 1u
         && !s_air_hidden && MEMF(c + 0xDCu) != 0.0f) {
         s_air_h = MEMF(c + 0xDCu);
@@ -4956,12 +5052,35 @@ static struct {
     long born_ms[256];
 } s_shot30 = { -1, -1, 0 };
 
+/* The toilet paper outside PooBoss (W-7 of the Weapon Selector's round 2; the user 2026-12-07:
+ * "When thrown it will always go the same direction, regardless of where you are aiming."). The
+ * throw (0x0031A920 from the bog roll's animation event, 0x0032ADF6) builds the roll (kind 0xF,
+ * 0x003030C0) heading along the aim: +0x174 = +0x170 = the aim's yaw. Then this update, at the
+ * end of a call, re-aims a roll at the character whose id [+0x10B] is 6, the Poo in PooBoss
+ * (0x002DCD9D: heading +0x170 at him, horizontal speed +0x110 = 40, up +0xD0 = 38, +0xD4 = 5,
+ * once, while the byte [0x007FDCA8 + his record] is set). Anywhere else there is no Poo: the
+ * search ends on no character (address 0), whose zero position gave every roll one fixed
+ * heading; a character that has id 6 in another level would be aimed at instead. Outside
+ * PooBoss (level 0x35) that re-aim's heading is put back to the throw's own (+0x174, which it
+ * leaves alone; +0x114 the same in degrees), its lob kept: the roll flies where he aimed.
+ * RECOMP_ROLL_AIM=0 = as the game. Seen: _work\w1suit\proj2.py, the field 2026-12-07. */
+static int roll_aim_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_ROLL_AIM");
+        on = !(e && *e == '0');
+    }
+    return on;
+}
+
 extern void sub_002DB350_gen(void);
 void sub_002DB350(void)
 {
     uint32_t c = MEM32(g_esp + 4);
     uint8_t id, b17d, b17c, b17b, b179;
-    uint16_t b1b8;
+    uint16_t b1b8, aim, head;
+    int roll;
 
     if (s_shot30.on < 0) {
         const char *e = getenv("RECOMP_SHOT30_FIX");
@@ -4982,7 +5101,17 @@ void sub_002DB350(void)
     b17b = MEM8(c + 0x17B);
     b179 = MEM8(c + 0x179);
     b1b8 = MEM16(c + 0x1B8);
+    roll = MEM16(c + 0x476) == 0x0Fu && MEM32(0x007FA1F8u) != 0x35u && roll_aim_on();
+    aim = MEM16(c + 0x174);
+    head = MEM16(c + 0x170);
     sub_002DB350_gen();
+    if (roll && MEM32(c + 0x64) == 4u && MEM16(c + 0x170) != head && MEMF(c + 0x110) == 40.0f
+        && MEMF(c + 0xD0) == 38.0f && MEMF(c + 0xD4) == 5.0f) {
+        fprintf(stderr, "[WEAPON] toilet paper %08X: the Poo's re-aim (heading %u) put back to the throw's %u\n",
+                c, MEM16(c + 0x170), aim);
+        MEM16(c + 0x170) = aim;
+        MEMF(c + 0x114) = (float)((int)aim + 0x4000) * 0.005493164f;
+    }
     if (!s_shot30.seen) {
         s_shot30.seen = 1;
         fprintf(stderr, "[SHOT30] projectile timers count 30 Hz frames: %s\n",
@@ -5164,15 +5293,18 @@ extern void sub_00331A80_gen(void);
 void sub_00331A80(void)
 {
     float d30 = fire30_dt(), dt;
+    uint32_t base = g_edx;              /* the weapon slots (probe: a bot's ammo check, item 49) */
 
     if (d30 < 0.0f) {
         sub_00331A80_gen();
+        net_bots_probe_weapon(1, base, g_eax);
         return;
     }
     dt = MEMF(0x007FA21Cu);
     MEMF(0x007FA21Cu) = d30;
     sub_00331A80_gen();
     MEMF(0x007FA21Cu) = dt;
+    net_bots_probe_weapon(1, base, g_eax);
 }
 
 /* The same for the inventory's per-frame weapon timers 0x00331D90 (cdecl,
@@ -5196,6 +5328,314 @@ void sub_00331D90(void)
     MEMF(0x007FA21Cu) = d30;
     sub_00331D90_gen();
     MEMF(0x007FA21Cu) = dt;
+}
+
+/* Vehicles above 60 fps (2026-12-04, the online crash at 120 fps, to-do 66; branch mp2-systemlink,
+ * progress item 42). Six vehicle physics steps scale everything they do by the 60 Hz ticks of the
+ * frame, ticks = [0x007F9F5C] (60) x dt [0x007FA21C], kept in a stack slot, but clamp it to 1..10
+ * first: on the Xbox a frame was never shorter than 1/60 s. At 120 fps the clamp makes 0.5 a 1, so
+ * every vehicle ran at twice the speed; online, where the other machine's corrections pull it back
+ * in real time (0x00390C50 -> 0x0038EE80, which scales by the unclamped ticks), the overshoot grew
+ * each frame until the vehicle's position left the float range and the collision tree's nearest-
+ * child pick (0x00354610) found no child: the crash in sub_00355430 (conker-notes 2026-12-04). The
+ * steps' own code takes any ticks (a whole-tick loop then the fraction, products, 1 / ticks), so the
+ * entry of the first call after each clamp puts the real value back into the slot when it is below
+ * 1: physics step (its first call after the clamp; return address; the slot from the callee's esp):
+ *   0x00398780 (the Fortress Deux vehicle)  0x0038F8B0  0x003988B1  +0xB0
+ *   0x003A3460                              0x0038F8B0  0x003A351D  +0x30
+ *   0x003ABA60                              0x0038F8B0  0x003ABB7B  +0x80
+ *   0x00399880 (Toad MkII, R-Hog)           0x0038A5D0  0x00399AB1  +0xEC (9 pushes)
+ *   0x003A4B00 (Steed)                      0x0038B3F0  0x003A4D59  +0x98 (6 pushes; the clamp's +0x7C)
+ *   0x003ACCE0                              0x0038B3F0  0x003ACDBF  +0x54 (6 pushes)
+ * Nothing reads a slot between its clamp and that call. At 60 fps and below (ticks >= 1) untouched.
+ * RECOMP_VEHICLE_TICKS=0 = original. */
+static int s_veh_ticks_on = -1;
+
+static void vehicle_ticks_fix(uint32_t slot)
+{
+    static uint32_t seen[8], odd[8];
+    uint32_t ret = MEM32(g_esp);
+    float t;
+    int i;
+    if (s_veh_ticks_on < 0) {
+        const char *e = getenv("RECOMP_VEHICLE_TICKS");
+        s_veh_ticks_on = !(e && *e == '0');
+        fprintf(stderr, "[VEHICLE] physics steps take the frame's real 60 Hz ticks above 60 fps: %s\n",
+                s_veh_ticks_on ? "on" : "off (RECOMP_VEHICLE_TICKS=0)");
+    }
+    if (!s_veh_ticks_on)
+        return;
+    t = MEMF(0x007F9F5Cu) * MEMF(0x007FA21Cu);
+    if (!(t < 1.0f))
+        return;                         /* 60 fps and below */
+    if (MEMF(slot) != 1.0f) {           /* not the clamp's 1: a wrong slot, left alone (once a site) */
+        for (i = 0; i < 8 && odd[i] && odd[i] != ret; i++)
+            ;
+        if (i < 8 && !odd[i]) {
+            odd[i] = ret;
+            fprintf(stderr, "[VEHICLE] step at %08X: its slot holds %g, not the clamp's 1: left alone\n", ret,
+                    MEMF(slot));
+        }
+        return;
+    }
+    MEMF(slot) = t > 0.05f ? t : 0.05f;
+    for (i = 0; i < 8 && seen[i] && seen[i] != ret; i++)
+        ;
+    if (i < 8 && !seen[i]) {            /* the first time a site is corrected */
+        seen[i] = ret;
+        fprintf(stderr, "[VEHICLE] step at %08X: %.3f ticks in place of the clamp's 1\n", ret, MEMF(slot));
+    }
+}
+
+/* The vehicle's "controlled here?" (edx = vehicle). Nothing may follow "(void)" on the definition's
+ * line: the pipeline's scan (manual_scan.py _ENTER_RE) then misses the hook and never calls it
+ * (2026-12-04: a trailing comment here kept the Fortress Deux fix off). */
+void sub_0038F8B0_enter(void)
+{
+    uint32_t ret = MEM32(g_esp);
+    if (ret == 0x003988B1u)
+        vehicle_ticks_fix(g_esp + 0xB0u);
+    else if (ret == 0x003A351Du)
+        vehicle_ticks_fix(g_esp + 0x30u);
+    else if (ret == 0x003ABB7Bu)
+        vehicle_ticks_fix(g_esp + 0x80u);
+}
+
+void sub_0038A5D0_enter(void)
+{
+    if (MEM32(g_esp) == 0x00399AB1u)
+        vehicle_ticks_fix(g_esp + 0xECu);
+}
+
+void sub_0038B3F0_enter(void)
+{
+    uint32_t ret = MEM32(g_esp);
+    if (ret == 0x003A4D59u)
+        vehicle_ticks_fix(g_esp + 0x98u);  /* was +0x9C: "slot holds -1165, left alone" (2026-12-04) */
+    else if (ret == 0x003ACDBFu)
+        vehicle_ticks_fix(g_esp + 0x54u);
+}
+
+/* Bots above 30 fps (2026-12-04, the user hosting at 120: "bots are jumping and spinning a lot ...
+ * They spin really fast"; branch mp2-systemlink, progress item 43). Two per-frame steps of the
+ * multiplayer bots that the original only ever ran at 30 fps:
+ * - Stuck test: the bot's state update 0x0033B8F0 (fastcall: ecx = index in the team, eax = the
+ *   team; slot = [eax + 0x20 + ecx]) writes the distance moved forward this frame into its AI record
+ *   +0x188 ([0x0084B330] + 0x38 + 0x8CC x slot); the movement 0x003719F0 counts the record's +0x178
+ *   up by dt while that is under 1.0 and bot_think 0x0036D6D0 jumps once +0x178 passes 0.2 s. At 120
+ *   a running bot moves a quarter as far a frame, so it often "got stuck" and jumped. The wrapper
+ *   gives +0x188 as a 30 fps frame's distance (/ step [0x007FA24C]); its only other reader
+ *   (0x0033D270) compares two bots' values, which scale alike. RECOMP_BOT_STUCK30=0 = original.
+ * - Turn: a bot turns by its torso twist (ctl +0x4D8, set from ctl +0x18 by 0x003719F0, which eases
+ *   it toward the angle to its goal with dt); the twist update 0x002FB960 (eax = character) clamps it
+ *   to +-50 and turns the body (+0x174, copied to +0x170) by the overflow every call, a whole 30 fps
+ *   frame's worth: at 120 the body turned 4x as fast and overshot, the bot swinging back and forth.
+ *   For a bot (ctl +0xBC = 1) the wrapper scales that call's body turn and the turn it reports
+ *   (ctl +0x20) by the step. Humans' and remote players' twists are their camera's / the record's,
+ *   not a rate: left alone. RECOMP_BOT_TURN30=0 = original.
+ * Both only below a 30 fps frame (step < 1). */
+static int s_bot_stuck30 = -1, s_bot_turn30 = -1;
+
+static int bot30_switch(int *on, const char *name, const char *what)
+{
+    if (*on < 0) {
+        const char *e = getenv(name);
+        *on = !(e && *e == '0');
+        fprintf(stderr, "[BOT30] %s: %s\n", what, *on ? "on" : "off");
+    }
+    return *on;
+}
+
+extern void sub_0033B8F0_gen(void);
+void sub_0033B8F0(void)
+{
+    uint32_t team = g_eax, idx = g_ecx, rec;
+    float step = MEMF(0x007FA24Cu);
+    int slot = -1;
+
+    if (xact_va_ok(team))
+        slot = (int8_t)MEM8(team + 0x20u + idx);
+    sub_0033B8F0_gen();
+    if (!bot30_switch(&s_bot_stuck30, "RECOMP_BOT_STUCK30",
+                      "bots' stuck test on 30 fps frames (RECOMP_BOT_STUCK30=0 = original)")
+        || !(step > 0.0f && step < 0.999f) || slot < 0 || slot >= 16)
+        return;
+    rec = MEM32(0x0084B330u) + (uint32_t)slot * 0x8CCu + 0x38u;
+    if (xact_va_ok(rec))
+        MEMF(rec + 0x188u) /= step;
+}
+
+extern void sub_002FB960_gen(void);
+void sub_002FB960(void)
+{
+    uint32_t c = g_eax, ctl = 0;
+    float step = MEMF(0x007FA24Cu);
+    uint16_t yaw0 = 0;
+    int bot = 0;
+
+    if (xact_va_ok(c) && xact_va_ok(ctl = MEM32(c + 0x568u)) && MEM32(ctl + 0xBCu) == 1u
+        && step > 0.0f && step < 0.999f
+        && bot30_switch(&s_bot_turn30, "RECOMP_BOT_TURN30",
+                        "bots' body turn on 30 fps frames (RECOMP_BOT_TURN30=0 = original)")) {
+        bot = 1;
+        yaw0 = MEM16(c + 0x174u);
+    }
+    sub_002FB960_gen();
+    if (bot) {
+        int16_t d = (int16_t)(uint16_t)(MEM16(c + 0x174u) - yaw0);
+        if (d) {
+            uint16_t yaw = (uint16_t)(yaw0 + (int16_t)lrintf((float)d * step));
+            MEM16(c + 0x174u) = yaw;
+            MEM16(c + 0x170u) = yaw;
+            MEM16(ctl + 0x20u) = (uint16_t)(int16_t)lrintf((float)(int16_t)MEM16(ctl + 0x20u) * step);
+        }
+    }
+}
+
+/* To-do 378: the multiplayer aim assist (aim_assist.c; conker-notes "the multiplayer aim assist"). 0x002F9FC0 (esi =
+ * the look record + 0x84, [esi] = the character; plain ret) holds an enemy near the aim line and writes the target
+ * (+0xC), the slow-down (+0x34), the pull's strength and angle (+0x38, +0x3C) and half the pitch angle (+0x40), which
+ * the look 0x002F99A0 applies right after. Off for this character's player: none of it, as the game's own "no
+ * assist" path (0x002FA77E) leaves them. */
+extern void sub_002F9FC0_gen(void);
+void sub_002F9FC0(void)
+{
+    const uint32_t a = g_esi;
+    if (!MEM8(0x007819D5u) || !xact_va_ok(a)) {    /* single player: the game's */
+        sub_002F9FC0_gen();
+        return;
+    }
+    if (aim_assist_frame(MEM32(a))) {
+        sub_002F9FC0_gen();
+        aim_assist_pull_xbox(a);        /* the pull at the Xbox's 30 fps strength (the user: "Keep the xbox strength.") */
+        return;
+    }
+    MEM32(a + 0xCu) = 0;
+    MEMF(a + 0x34u) = 0.0f;
+    MEMF(a + 0x38u) = 0.0f;
+    MEMF(a + 0x3Cu) = 0.0f;
+    MEMF(a + 0x40u) = 0.0f;
+    g_esp += 4;                         /* its ret, as the game's body would */
+}
+
+/* To-do 378: the profile's Controller Options page (0x00273FF0, the options engine's state 0x23) gets a fourth row,
+ * Aim Assist (mp_profile_menu.c): our cursor and input around the page, the row added to its list (0x0020C570,
+ * called from 0x002742E8 with eax 0x26). */
+extern void sub_00273FF0_gen(void);
+void sub_00273FF0(void)
+{
+    mp_profile_ctrl_before();
+    sub_00273FF0_gen();
+    mp_profile_ctrl_after();
+}
+
+extern void sub_0020C570_gen(void);
+void sub_0020C570(void)
+{
+    mp_profile_ctrl_list();
+    sub_0020C570_gen();
+}
+
+/* To-do 378: the details panel's end (esi = the panel; from mp_map_details_draw at return 0x002210EC): the lobby's
+ * X panel gets the host's Aim Assist line first (online_menus.c). */
+extern void sub_00201560_gen(void);
+void sub_00201560(void)
+{
+    online_menus_panel_end();
+    sub_00201560_gen();
+}
+
+/* ... and the panel's start (edi = the panel): the lobby's brief starts higher, room for that line. */
+extern void sub_00200DB0_gen(void);
+void sub_00200DB0(void)
+{
+    const uint32_t ret = MEM32(g_esp), panel = g_edi;
+    sub_00200DB0_gen();
+    online_menus_panel_start(ret, panel);
+}
+
+/* The bots' sight test, logged (2026-12-04, progress item 44: the host's bots never "see" a client's player:
+ * its sight bits stay 0 while the host's own player's are set). 0x00370D80 ([esp+4] = the looker's slot, edi =
+ * the target's) casts a ray (0x002A0580) from the looker's eye to the target's aim point and sets both sight bits
+ * when nothing nearer was hit; right after the ray it clears the "last hit" globals [0x00780AB0], [0x006C0210],
+ * [0x0084B538], [0x0074FA2C]. RECOMP_SIGHT_LOG=1: per target kind (local human 0, remote 2) the tests, how many
+ * set the bit, and the first few rays' result and those globals. Reads only. */
+static int s_sight_log = -1;
+static int s_sight_kind = -1;           /* the target's ctl +0xBC inside a logged test, -1 none */
+static uint32_t s_sight_n[3], s_sight_ok[3], s_sight_ray[3];
+
+extern void sub_002A0580_gen(void);
+void sub_002A0580(void)
+{
+    uint32_t r;
+    sub_002A0580_gen();
+    if (s_sight_kind < 0 || s_sight_kind > 2)
+        return;
+    r = g_eax;
+    if (s_sight_ray[s_sight_kind]++ < 6)
+        fprintf(stderr, "[SIGHT] ray to a target of kind %d: hit %u, globals %08X %08X %02X %08X\n",
+                s_sight_kind, r, MEM32(0x00780AB0u), MEM32(0x006C0210u), MEM8(0x0084B538u),
+                MEM32(0x0074FA2Cu));
+    g_eax = r;
+}
+
+extern void sub_00370D80_gen(void);
+void sub_00370D80(void)
+{
+    uint32_t looker = MEM32(g_esp + 4u), target = g_edi, chars, mask1, st;
+    int kind = -1;
+    if (s_sight_log < 0) {
+        const char *e = getenv("RECOMP_SIGHT_LOG");
+        s_sight_log = e && *e == '1';
+    }
+    chars = MEM32(0x0084A5F8u);
+    if (s_sight_log && target < 128u) {   /* every test's target, and the loop's bounds, now and then */
+        static uint32_t calls, by_target[128];
+        by_target[target]++;
+        if ((++calls & 4095u) == 0u) {
+            uint32_t st0 = MEM32(0x0084B330u);
+            char line[512];
+            int len = 0, i;
+            for (i = 0; i < 20 && len < (int)sizeof line - 16; i++)
+                len += sprintf(line + len, " %d:%u", i, by_target[i]);
+            fprintf(stderr, "[SIGHT] %u tests; first bot %d, players %d, player count [0x006BCFEB] %d; by target%s\n",
+                    calls, (int8_t)MEM8(st0 + 0xCu), (int8_t)MEM8(st0 + 0xDu), (int8_t)MEM8(0x006BCFEBu), line);
+            /* the strategy's test of a target (0x00371405-0x00371434): a team pointer, another team, type
+             * +0x64 = 1 and its bit clear in the out-of-lives mask [0x007FCB54]: as read inside the test */
+            len = 0;
+            for (i = 0; chars && i < 16 && len < (int)sizeof line - 32; i++) {
+                uint32_t c = chars + 0x6D0u * (uint32_t)i, tp = MEM32(c + 0x238u);
+                len += sprintf(line + len, " %d:%d/%d", i, tp ? (int)MEM32(tp) : -1, (int)MEM32(c + 0x64u));
+            }
+            fprintf(stderr, "[SIGHT] out-of-lives [0x007FCB54] %08X, cursors 1D %d 1E %d; slot team/type%s\n",
+                    MEM32(0x007FCB54u), (int8_t)MEM8(st0 + 0x1Du), (int8_t)MEM8(st0 + 0x1Eu), line);
+        }
+    }
+    if (s_sight_log && chars && target < 16u && looker < 16u) {
+        /* a bot and a human, either way round (the host's player is tested as the looker against the bots,
+         * a remote player as the target): kind = the human's ctl +0xBC */
+        uint32_t c1 = MEM32(chars + 0x6D0u * looker + 0x568u), c2 = MEM32(chars + 0x6D0u * target + 0x568u);
+        uint32_t k1 = c1 ? MEM32(c1 + 0xBCu) : 9u, k2 = c2 ? MEM32(c2 + 0xBCu) : 9u;
+        if (k1 == 1u && (k2 == 0u || k2 == 2u))
+            kind = (int)k2;
+        else if (k2 == 1u && (k1 == 0u || k1 == 2u))
+            kind = (int)k1;
+    }
+    if (kind < 0) {
+        sub_00370D80_gen();
+        return;
+    }
+    st = MEM32(0x0084B330u);            /* its only caller, bots_team_strategy, clears both bits first */
+    s_sight_kind = kind;
+    sub_00370D80_gen();
+    s_sight_kind = -1;
+    mask1 = MEM32(st + 0x8CF8u + 8u * looker);
+    s_sight_n[kind]++;
+    if (mask1 & (1u << target))         /* both bits are set together: the looker's is enough */
+        s_sight_ok[kind]++;
+    if ((s_sight_n[kind] & (s_sight_n[kind] - 1u)) == 0u)       /* 1, 2, 4, 8 ... */
+        fprintf(stderr, "[SIGHT] targets of kind %d (0 local human, 2 remote): %u tests, %u saw (last: looker %u "
+                "-> target %u)\n", kind, s_sight_n[kind], s_sight_ok[kind], looker, target);
 }
 
 /* Tail spin above 30 fps (2026-11-05, user: the first part of the spin far
@@ -7829,17 +8269,36 @@ static int cy_grid(void)
 }
 
 /* Class select (to-do 40 step 5c; conker-notes 2026-11-15): the waiting room
- * (state [0x00849B84] = 0x1E) with one player ([0x00849B80] = 0), whose
- * step [0x00862D32] & 0xDF is 1 and not yet chosen ([0x008758A4] = 0): the
- * model stands in the cylinder, the list empty. 0x0028EBD0 takes the
- * player's own pad bits [0x0077623C] (8 next class, 4 the one before, 0x10
- * A), so the mouse presses the pad. The class shown, else -1. */
-static int cy_class_select(void)
+ * (state [0x00849B84] = 0x1E), whose player p's step [0x00862D32 + p] & 0xDF
+ * is 1 and not yet chosen ([0x008758A4 + p] = 0): the model stands in the
+ * cylinder, the list empty. 0x0028EBD0(p) takes the pad bits of port p
+ * [0x0077623C + 4p] (8 next class, 4 the one before, 0x10 A), so the mouse
+ * presses the keyboard's pad. One player: p = 0. Two on one screen
+ * ([0x00849B80], to-do 249, the user: "Mouse at Split Screen Class Select"):
+ * the keyboard's player, p = its port (0 or 1; port 0 = player 1, the model
+ * at the back left, seen 2026-12-06 `_work\mp6\sp249`), when that port is
+ * signed in ([0x0086E980] bit p). The class shown (*who = p, -1 one player),
+ * else -1. */
+static int cy_class_select(int *who)
 {
-    if (MEM32(0x00849B84u) != 0x1Eu || MEM8(0x00849B80u) || cy_count() != 0
-        || (MEM8(0x00862D32u) & 0xDFu) != 1u || MEM8(0x008758A4u))
+    int p = 0;
+    *who = -1;
+    if (MEM32(0x00849B84u) != 0x1Eu)
         return -1;
-    return (int)MEM8(0x00864EBFu);
+    /* one player: the list is empty; two: it holds the players' ✓ / ✗ marks (0x0028EBD0(0) adds
+     * them every frame, 0x0020C570), which the mouse leaves alone (n = 0 in the snap) */
+    if (!MEM8(0x00849B80u) && cy_count() != 0)
+        return -1;
+    if (MEM8(0x00849B80u)) {
+        p = controls_keyboard_port();
+        if (p < 0 || p > 1 || !(MEM8(0x0086E980u) & (1u << p)))
+            return -1;
+    }
+    if ((MEM8(0x00862D32u + (uint32_t)p) & 0xDFu) != 1u || MEM8(0x008758A4u + (uint32_t)p))
+        return -1;
+    if (MEM8(0x00849B80u))
+        *who = p;
+    return (int)MEM8(0x00864EBFu + (uint32_t)p);
 }
 
 /* The rows' texts hashed (the first 16 characters of each): which list. */
@@ -7952,11 +8411,115 @@ static uint32_t cy_presses(uint32_t up_bit, uint32_t down_bit, uint32_t a_bit)
 extern void sub_00235450_gen(void);
 void sub_00235450(void)
 {
-    uint32_t bits = cy_presses(1u, 2u, 0x10u);
+    uint32_t bits = cy_presses(1u, 2u, 0x10u), pad_at = 0;
     s_cy_fe_at = GetTickCount();
     MEM32(0x00776238u) |= bits;
+    /* To-do 373: the profile's Controller Options page (state 0x14, 0x0023AB30) runs the match's pause
+     * menu engine (0x0026AE10), which reads the player's own pad word [0x0077623C + 4 x [0x00862D13]]
+     * (1 up, 2 down, 4 left, 8 right, 0x10 A: the same bits), not the menu bits: ours go there too. */
+    if (bits && MEM32(0x00849B84u) == 0x14u && MEM8(0x00862D13u) < 4u) {
+        pad_at = 0x0077623Cu + 4u * MEM8(0x00862D13u);
+        MEM32(pad_at) |= bits;
+    }
+    online_menus_frame();               /* to-do 66: Online / Join / Host (System Link on) */
+    mp_profile_menu_before();           /* to-do 374: Welcome's Profile */
+    mp_options_menu_before();           /* to-do 375: Welcome's Options */
     sub_00235450_gen();
+    mp_options_menu_after();            /* (our states run here: the mouse's presses still in) */
     MEM32(0x00776238u) &= ~bits;
+    if (pad_at)
+        MEM32(pad_at) &= ~bits;
+    mp_profile_menu_after();
+    online_menus_after();               /* to-do 66: the Join page's band (code box status) */
+    online_dumbots_after();             /* to-do 364: the online Dumbots page opened / closed */
+}
+
+/* To-do 374 (mp_profile_menu.c): 0x00240570, the multiplayer menus' table list (cdecl: the table of
+ * {key, handler, next state}, &cursor, ...): Profile Options' rows in the user's order. */
+extern void sub_00240570_gen(void);
+void sub_00240570(void)
+{
+    const uint32_t esp = g_esp, tab = mp_profile_menu_table(MEM32(esp), MEM32(esp + 4u));
+    if (tab) {
+        const uint32_t old = MEM32(esp + 4u);
+        MEM32(esp + 4u) = tab;
+        sub_00240570_gen();
+        MEM32(esp + 4u) = old;
+        return;
+    }
+    sub_00240570_gen();
+}
+
+/* To-do 66 (online_menus.c): the lobby roster's draw; Configure's row builder (Max# Players
+ * 2..16). */
+void sub_00218F60_enter(void)
+{
+    online_menus_roster_drawn();
+}
+
+void sub_00244870_enter(void)
+{
+    online_menus_row_built();
+}
+
+/* To-do 363 (online_menus.c): the picker's draw (vtable 0x005FA124 [0]; thiscall, the row's item
+ * at [esp+4], ret 4): our Gamemode picker's value as words. */
+extern void sub_00233F80_gen(void);
+void sub_00233F80(void)
+{
+    const uint32_t self = g_ecx, item = MEM32(g_esp + 4u);
+    sub_00233F80_gen();
+    online_menus_picker_drawn(self, item);
+    mp_options_menu_picker_drawn(self, item);   /* to-do 375: our Options rows' values */
+    quick_options_picker_drawn(self, item);     /* to-do 376: Quick Options' values */
+}
+
+/* To-do 362 (online_menus.c): Max# Players' "may change" callback (cdecl, the settings block;
+ * the game: no session yet), mp_settings_load, and the waiting room / lobby. */
+extern void sub_00290930_gen(void);
+void sub_00290930(void)
+{
+    sub_00290930_gen();
+    if (!(g_eax & 0xFFu) && online_menus_players_row_open())
+        g_eax = 1u;
+}
+
+extern void sub_00292990_gen(void);
+void sub_00292990(void)
+{
+    sub_00292990_gen();
+    online_menus_settings_loaded();
+}
+
+extern void sub_0028CAF0_gen(void);
+void sub_0028CAF0(void)
+{
+    const int out = online_menus_lobby_before();
+    sub_0028CAF0_gen();
+    online_menus_lobby_after(out);
+}
+
+/* To-do 364 (online_dumbots.c): the Dumbot Configure row's A (it queues the page by name; our online
+ * Dumbots row's opens the page after the dispatcher instead), and a new setup's default teams (the
+ * online setup's from the solo setup). */
+extern void sub_00290A40_gen(void);
+void sub_00290A40(void)
+{
+    if (online_dumbots_pressed()) {
+        g_esp += 4;                     /* its ret, as the game's body would */
+        return;
+    }
+    sub_00290A40_gen();
+}
+
+extern void sub_0023E5D0_gen(void);
+void sub_0023E5D0(void)
+{
+    if (online_dumbots_defaults()) {
+        g_esp += 4;
+        return;
+    }
+    sub_0023E5D0_gen();
 }
 
 /* 0x002161C0: from the multiplayer pause menu just after it read its pad. */
@@ -7966,6 +8529,28 @@ void sub_002161C0(void)
     if (MEM32(g_esp) == 0x001F7F31u) {
         s_cy_pause_at = GetTickCount();
         MEM32(0x007761F0u) |= cy_presses(1u, 2u, 0x100u);
+        /* To-do 376: Quick Options' rows take their presses (B stays the game's). */
+        quick_options_pause_input();
+    } else if (MEM32(g_esp) == 0x001FF409u) {
+        /* To-do 360 (the user 2026-12-05: "Make respawn points clickable when respawning"):
+         * the respawn-point pane (state 0xE, 0x001FF3B0; edi = the character, esi = its
+         * pad) reads after this call its up / down from [0x0077623C + pad] (bits 1 / 2) and
+         * its A from the pad record's presses ([[0x008470FC + pad*4] + 8] +8, 0x100). Only
+         * for the first view's player on the keyboard's port (the pointer's), so a second
+         * player's pane in split screen never takes the mouse's presses. */
+        const uint32_t cam = MEM32(0x008470DCu), pad = g_esi & 0xFFFFu;
+        if (xact_va_ok(cam) && g_edi == MEM32(cam + 0x3E0u) && controls_keyboard_port() == 0
+            && pad < 2u) {
+            uint32_t bits, rec;
+            s_cy_pause_at = GetTickCount();
+            bits = cy_presses(1u, 2u, 0x100u);
+            MEM8(0x0077623Cu + pad) |= (uint8_t)(bits & 3u);
+            rec = MEM32(MEM32(0x008470FCu + 4u * pad) + 8u);
+            if ((bits & 0x100u) && xact_va_ok(rec))
+                MEM32(rec + 8u) |= 0x100u;
+            if (bits && s_cy_log > 0)
+                fprintf(stderr, "[MCYL] respawn pane: presses %X (pad %u)\n", bits, pad);
+        }
     }
     sub_002161C0_gen();
 }
@@ -7991,16 +8576,64 @@ static void pl_text(void);
  * third said right and its name went off its picture): round the middle
  * too, not by thirds. While the pause screen is up (pause flag, not a
  * photo-mode freeze) its texts go with it. 1 = a bracket begun. */
+/* To-do 242: the kill list's names (queued by 0x001F25F0 inside the list's
+ * draw, drawn later by this text pass) go round the list's own anchor (piece
+ * 18's, the view's left edge) like its pictures, not each by its own third:
+ * at 150 % or after a long killer name the victim's name would leave its
+ * picture. The list's last two draws' (x, y) pairs and anchors
+ * (docs/research/mp/242-310-hooks.md, step 4). */
+#define KF_NOTES 24
+static struct { int16_t x, y; } s_kf_note[2][KF_NOTES];
+static int s_kf_nn[2], s_kf_cur, s_kf_gx_ok[2];
+static float s_kf_gx[2];
+
+static void kf_begin_draw(int anchored, float gx)
+{
+    s_kf_cur ^= 1;
+    s_kf_nn[s_kf_cur] = 0;
+    s_kf_gx[s_kf_cur] = gx;
+    s_kf_gx_ok[s_kf_cur] = anchored;
+}
+
+static void kf_note(int32_t x, int32_t y)
+{
+    int n = s_kf_nn[s_kf_cur];
+    if (n < KF_NOTES) {
+        s_kf_note[s_kf_cur][n].x = (int16_t)x;
+        s_kf_note[s_kf_cur][n].y = (int16_t)y;
+        s_kf_nn[s_kf_cur] = n + 1;
+    }
+}
+
+static int kf_text_anchor(float x, float y, float *gx)
+{
+    int16_t ix = (int16_t)lrintf(x), iy = (int16_t)lrintf(y);
+    int g, i;
+    for (g = 0; g < 2; g++) {
+        if (!s_kf_gx_ok[g])
+            continue;
+        for (i = 0; i < s_kf_nn[g]; i++)
+            if (s_kf_note[g][i].x == ix && s_kf_note[g][i].y == iy) {
+                *gx = s_kf_gx[g];
+                return 1;
+            }
+    }
+    return 0;
+}
+
 static int hud_text_item(uint32_t text)
 {
     uint32_t item = text - 0x28u;
     int centred = MEM8(0x008076B0u) != 0;
-    float x = centred ? MEMF(0x008076A4u) : MEMF(0x00807650u);
+    float x = centred ? MEMF(0x008076A4u) : MEMF(0x00807650u), kgx;
     int b;
 
     if (MEM8(0x007FA275u) && !photo_frozen())
         b = pause_at_middle();
-    else if (MEM32(item))
+    else if (!centred && hud_squeeze() && kf_text_anchor(x, MEMF(0x00807654u), &kgx)) {
+        hud_begin(kgx, 1u);             /* NV_HOST_LAYOUT_ABS: the kill list's anchor */
+        b = 1;
+    } else if (MEM32(item))
         b = hud_at_x(x);
     else if (!(x >= 0.0f && x <= 640.0f) || (centred && MEM8(0x007819D5u)))
         b = hud_at_share(0.5f);
@@ -8036,12 +8669,28 @@ static int hud_text_item(uint32_t text)
 }
 
 static void text_draw(void);
+static void results_press_text(void);   /* below: to-do 420, the results board's "Press A to Continue" */
+/* To-do 422 (the user's look 2026-12-10 (day)): the footer just drawn with the key in place of its "*"
+ * (mp_prompt_key_results_text): the A picture the board then draws there is skipped (sub_00357CF0). */
+static int s_rb_keyed;
+#define RB_RET_PICTURE  0x002284CBu     /* 0x00228440's call of the picture draw 0x00357CF0 returns here */
+#define RB_RET_BUTTON   0x0022B4F2u     /* the board's call of 0x00228440 (the A by the footer) returns here */
 
 /* 0x003D3E60 (a text, its letters through 0x003D30C0). */
 extern void sub_003D3E60_gen(void);
 void sub_003D3E60(void)
 {
     uint32_t ret = MEM32(g_esp);
+    if (ret == 0x0022B429u) {           /* RB_RET_PRESS */
+        const uint32_t own = MEM32(g_esp + 4u), keyed = mp_prompt_key_results_text(own);
+        s_rb_keyed = keyed != 0;
+        if (keyed)
+            MEM32(g_esp + 4u) = keyed;  /* "Press E to Continue": measured (the click's box) and drawn */
+        results_press_text();
+        text_draw();
+        MEM32(g_esp + 4u) = own;
+        return;
+    }
     if (ret == 0x001F2F97u || ret == 0x001F2FB9u) {
         int b = hud_text_item(MEM32(g_esp + 4u));
         text_draw();
@@ -8050,6 +8699,37 @@ void sub_003D3E60(void)
         return;
     }
     text_draw();
+    if (ret == 0x002019E1u)
+        online_menus_panel_label_drawn();   /* the Details panel's line: its text scale back */
+}
+
+/* To-do 419 (the user 2026-12-10: "In the multiplayer in games options menu, the options that have 2 lines of text are
+ * cut off at the top by the selector box that highlights the selected action. Can we make the text for the options
+ * smaller/more centered?"; their shot "Frame rate / 120 fps"). The list's draw 0x0020C870 puts a two-line row (item
+ * +0x100: the label, then the picker's value at +0x80 one line pitch [0x006BD4C4] = 27.5 lower) with the label at
+ * size 0.8, and the selector's bars round the row in hand; the label's tops touch the upper bar. The game's own fix
+ * for its taller Japanese letters (XGetLanguage 2), a little changed, on our Options pages and Quick Options in every
+ * language: the label at 0.75 and TWO_LINE_DOWN texture units lower, the value TWO_LINE_DOWN2 (the game moves both
+ * 8; ours keeps the value clear of the lower bar). Japanese has the game's own already.
+ * RECOMP_TWO_LINE_FIT=0: as before. */
+#define TWO_LINE_DOWN  6.0f            /* the label */
+#define TWO_LINE_DOWN2 3.0f            /* the value (8 put it into the lower bar: _work\mp6\o419_fix1) */
+#define TWO_LINE_LABEL (0.75f / 0.8f)
+static void two_line_fit(uint32_t row, int second)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_TWO_LINE_FIT");
+        on = !(e && *e == '0');
+    }
+    if (!on || !MEM8(row + 0x100u) || MEM32(0x007FA1DCu) == 2u
+        || !(mp_options_menu_plain_pickers() || quick_options_plain_pickers()))
+        return;
+    MEMF(0x00807654u) += second ? TWO_LINE_DOWN2 : TWO_LINE_DOWN;
+    if (!second) {
+        MEMF(0x0080765Cu) *= TWO_LINE_LABEL;
+        MEMF(0x00807660u) *= TWO_LINE_LABEL;
+    }
 }
 
 /* Inside the list's draw, the row it belongs to and its letters' box on
@@ -8072,6 +8752,7 @@ static void text_draw(void)
         sub_003D3E60_gen();
         return;
     }
+    two_line_fit(it + CY_ITEM * (uint32_t)i, (p - it) % CY_ITEM != 0);
     x = MEMF(0x00807650u);
     y = MEMF(0x00807654u);
     s_mt_glyph = 1;
@@ -8181,6 +8862,27 @@ void sub_002170E0(void)
     sub_002170E0_gen();
 }
 
+/* To-do 373 (the user 2026-12-05 night: the arrows of "< Emily >" on the profile's Controller Options page
+ * "are not clickable"): that row's own text holds the "<" and ">" (its value is changed by the list's left
+ * / right; no side icons, +0x108 clear). 1 = row item it's first line is "<", text, ">". */
+static int cy_text_arrows(uint32_t it)
+{
+    static int logged;
+    int k, last = -1;
+    if (MEM16(it) != '<')
+        return 0;
+    for (k = 1; k < 0x80 && MEM16(it + 2u * (uint32_t)k); k++)
+        if (MEM16(it + 2u * (uint32_t)k) != ' ')
+            last = k;
+    if (last < 2 || MEM16(it + 2u * (uint32_t)last) != '>')
+        return 0;
+    if (!logged) {
+        logged = 1;
+        fprintf(stderr, "[MCYL] a row with its own < > arrows (%d letters): clickable\n", last + 1);
+    }
+    return 1;
+}
+
 /* 0x0020C870: the list's draw (texture, then the cylinder). The frame's
  * rows and cylinder, kept for the executor. */
 extern void sub_0020C870_gen(void);
@@ -8202,10 +8904,26 @@ void sub_0020C870(void)
     s_cy_frames++;
     s_cy_log_frame = s_cy_log > 0 && (s_cy_frames % 30u == 0u || s_cy_sel != s_cy_log_sel);
     s_cy_log_sel = s_cy_sel;
-    s_cy_draw = 1;
-    sub_0020C870_gen();
-    s_cy_draw = 0;
-    s->cls = cy_class_select();
+    {
+        /* Our Options pages (to-do 375) and Quick Options (376): the pickers' values without the game's side
+         * pictures (the triggers, 0x0020C760 for an item with +0x108); the flag is back before the rows are read
+         * below, so the mouse's ◄ ► still come (the user 2026-12-06: "remove the triggers"). */
+        uint8_t icons[MENU_CYL_ROWS];
+        int plain = (mp_options_menu_plain_pickers() || quick_options_plain_pickers()) && cy_items(), n = 0;
+        if (plain) {
+            n = cy_count() < MENU_CYL_ROWS ? cy_count() : MENU_CYL_ROWS;
+            for (i = 0; i < n; i++) {
+                icons[i] = MEM8(cy_items() + CY_ITEM * (uint32_t)i + 0x108u);
+                MEM8(cy_items() + CY_ITEM * (uint32_t)i + 0x108u) = 0;
+            }
+        }
+        s_cy_draw = 1;
+        sub_0020C870_gen();
+        s_cy_draw = 0;
+        for (i = 0; i < n; i++)
+            MEM8(cy_items() + CY_ITEM * (uint32_t)i + 0x108u) = icons[i];
+    }
+    s->cls = cy_class_select(&s->cls_player);
     if (!s->grid_ok || (!cy_items() && s->cls < 0))
         return;
     now = GetTickCount();
@@ -8217,6 +8935,8 @@ void sub_0020C870(void)
     s->scrolls = cy_scrolls();
     s->grid = cy_grid();
     s->n = !cy_items() ? 0 : cy_count() < MENU_CYL_ROWS ? cy_count() : MENU_CYL_ROWS;
+    if (s->cls >= 0)
+        s->n = 0;                       /* split screen's class select: its ✓ / ✗ marks are no rows */
     s->sel = s_cy_sel;
     s->centre = (int)MEM32(CY_CENTRE);
     s->pitch = MEMF(0x006BD4C4u) * 1.25f;
@@ -8225,6 +8945,7 @@ void sub_0020C870(void)
         uint32_t it = cy_items() + CY_ITEM * (uint32_t)i;
         s->row[i].grey = MEM8(it + 0x103u) != 0;
         s->row[i].picker = MEM8(it + 0x108u) != 0;
+        s->row[i].tarrows = !s->row[i].picker && cy_text_arrows(it);
     }
     if (s_cy_log_frame) {
         fprintf(stderr, "[MCYL] from %08X sig %08X id %08X input %d still %d scrolls %d grid %d"
@@ -8294,13 +9015,36 @@ void conker_MenuCylHold(int centre, uint32_t sig)
  * only its own prompts take clicks (the screen behind it none, its list no
  * hover either: MenuPlateSnap.popup).
  *
- * The hovered prompt glows: its words eased towards warm white. A halo as
- * the pause screen's (rings of faint gold copies first) comes out as a dark
- * smudge here: what the text draw leaves see-through in the texture is
- * darkened when the plate shows it, so it is off (RECOMP_PLATE_GLOW=
- * <radius>,<alpha> tries one: the inner ring's radius as a share of the
- * letters' height, an inner copy's alpha; RECOMP_PROMPT_GLOW=0 turns both
- * glows off). */
+ * The hovered prompt glows (to-do 248): a gold halo as the pause screen's
+ * (rings of faint gold copies of its words round them), then the words
+ * eased towards warm white. Why copies drawn into the plate's texture (the
+ * first try) were a dark smudge: (1) each copy brought the text's drop
+ * shadow (0x003D4590, black at alpha 0.5, on while [0x008086D5] is set);
+ * (2) the text setup 0x003D2EF0 blends SRCALPHA / INVSRCALPHA for colour
+ * and alpha alike (the NV2A has no separate alpha blend): a faint copy
+ * leaves colour x a over the cleared black; (3) the plate's display
+ * (0x0020E5C0, 4 combiner stages) shows the texture's alpha x 0.17 (vertex)
+ * x the "globaleffects" noise alpha x 4 x 4 x 4, clamped: about 11 x alpha,
+ * so anything above ~0.09 is opaque (the words' hard hologram edges) and a
+ * faint halo became a gold box or vanished with the noise. So the halo is
+ * drawn on the screen instead, under the plate (ph_draw): pl_text keeps the
+ * words and their pen, and as the display begins (a 3D plate: the
+ * SetVertexShader hook at 0x0020E967; a flat square: sub_0021AE40) the
+ * text draw runs again with its matrix taking texture units through that
+ * plate's or square's own plane onto the screen: 24 copies, no shadow, no
+ * depth or alpha writes; the display then shows the words over them. The
+ * bands (wrapped round a cylinder: no flat plane to map through) keep the
+ * halo in their texture, in two passes through the game's state setter
+ * 0x00537990 (shadows kept, all put back after): (1) colour only (write
+ * mask RGB), blend MAX: the brighter of gold (the text shader is vertex x
+ * the font's Y8 texel) and what is there, so cleared black becomes gold and
+ * an earlier repeat keeps its colour; (2) alpha only, ONE / INVSRCALPHA:
+ * the copies pile up "over" each other. RECOMP_PLATE_GLOW=0 no halo (the
+ * words still turn warm white); =<radius>,<texture alpha>,<screen alpha>,
+ * <band alpha> tries others (the inner ring's radius as a share of the
+ * letters' height; an inner copy's alpha: in a plate's texture when the
+ * screen alpha is 0 (the first try, 1/255 steps), on the screen, in a
+ * band's texture); RECOMP_PROMPT_GLOW=0 turns both glows off. */
 #define PL_MAX 8
 #define PL_MS 150u                      /* a prompt not drawn for this long: gone */
 
@@ -8324,11 +9068,37 @@ static float s_pl_x0;                   /* where the words start (x, texture uni
 static PlEntry s_pl[PL_MAX];            /* written on the game thread under the lock */
 static SRWLOCK s_pl_lock = SRWLOCK_INIT;
 static int s_pl_log = -1;
-static float s_pl_glow_r = 0.13f;       /* the inner ring's radius: a share of the letters' height */
-static float s_pl_glow_a = 0.0f;        /* an inner copy's alpha at full glow: 0 = no halo (copies
-                                         * partly see-through come out dark on the plate) */
+static float s_pl_glow_r = 0.12f;       /* the inner ring's radius: a share of the letters' height */
+static float s_pl_glow_a = 0.004f;      /* an inner copy's alpha in a plate's texture (only with the
+                                         * screen halo off: one 1/255 step, the plate shows ~11x) */
+
+/* The halo on the screen: pl_text keeps what it needs, ph_draw draws it as
+ * the plate's (SetVertexShader hook) or square's (sub_0021AE40) display begins. */
+static struct {
+    int plate;                          /* inside a prompt plate's 0x0020E5C0 (3D, not flat) */
+    int ok;                             /* words want a halo, not drawn yet: 1 on a 3D plate
+                                         * (the SetVertexShader hook), 2 on a flat square
+                                         * (sub_0021AE40) */
+    uint32_t mat, words;                /* the 3D plate's matrix, the words' text */
+    float pos[3], scl[3];               /* 0x0020E5C0's position and scale */
+    float x, y, ls, rad, lv;            /* pen, line start, the inner ring's radius, glow level */
+    uint8_t own_a;                      /* the words' alpha */
+} s_ph;
+static int s_pl_band;                   /* inside a band's draw (0x0020DC60 / 0x002162C0, below) */
+static int s_pl_hint;                   /* that is the hint line over a list (s_pl_band: below) */
+/* A band's halo in its texture: an inner copy's alpha. 0 since to-do 359 (the user 2026-12-05:
+ * "X Configure on map screen is glitchy/blocky"): the band's small texture stretched over the
+ * curved band showed the faint gold copies as blotches and blocks round the words; a hovered band
+ * prompt shows its warm white words alone. RECOMP_PLATE_GLOW=r,t,s,0.11 = the halo again. */
+static float s_pl_band_a = 0.0f;
+static float s_ph_a = 0.11f;            /* an inner copy's alpha on the screen (the pause screen's) */
+static int s_ph_checked;
 
 static void pl_begin(int button, uint32_t text);
+static void pl_env(void);
+extern void sub_00537990(void);
+extern void sub_003D2EF0(void);
+extern void sub_00539960(void);
 
 static PlEntry *pl_find(uint32_t key, int button)
 {
@@ -8369,42 +9139,231 @@ static int pl_store(MenuPlatePrompt *pr)
     return log;
 }
 
+/* To-do 420 (the user 2026-12-10: "Make the "Press A to continue" at the end of match screen clickable."). The
+ * results board (front-end state [0x00776574] 0xE, 0x001FA4D0; shown once [0x00849ACC] = 0xB, 10 while its pane
+ * comes in) is drawn by 0x0022AD60 piece by piece into the pool texture [0x0087A1AC] (256 x 256, the pen in
+ * texture px - 128): its footer "Press * to Continue" (PT_PRESS_A_TO_EXIT, the "*" where 0x00228440 puts the A) by
+ * 0x003D3E60 returning to 0x0022B429, the line centred, its top at the texture's top. 0x0022CBA0 then shows that
+ * texture on a square of the pause model's "left_side" bone (0x0020C150("left_side", out); the MPPause model
+ * [0x00849AA4]): corners (X0, Y0) .. (X0 + 5200, Y0 - 5200), X0 -4678, Y0 558 (constants [0x0075E3CC] / D0),
+ * 20.3125 units a texture px, z 0, seen by the pause camera [0x00776AE0] (put back into [0x0084B868] for the
+ * display). So as the footer is drawn its box (the line's measure) goes through that bone and camera onto the
+ * screen as an A prompt of the board's (a popup's: nothing behind it takes clicks); a click presses A, which the
+ * board reads from the pad (0x001FA210). The board's own A takes the same way. */
+#define RB_RET_PRESS  0x0022B429u
+#define RB_STATE      0x00849ACCu
+#define RB_CAM        0x00776AE0u
+#define RB_X0         (-4678.0f)
+#define RB_Y0         558.0f
+#define RB_UNIT       20.3125f
+#define PL_RESULTS_KEY 0xE022B429u
+extern void sub_0020C150(void);         /* (cdecl name, out) a bone matrix of the MPPause model */
+extern void sub_003D4F60(void);         /* a text's size (eax = text; cdecl max, &w, &h, tail) */
+extern void sub_0024EDF0(void);         /* the game's malloc (cdecl size) */
+static uint32_t s_rb_buf;               /* guest: "left_side" (+0), the matrix (+0x10), the measure (+0x50 w, +0x54 h) */
+
+static void results_press_text(void)
+{
+    const uint32_t text = MEM32(g_esp + 4u), cam = MEM32(RB_CAM);
+    const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    const uint32_t r_esi = g_esi, r_edi = g_edi, r_ebp = g_ebp, r_esp = g_esp;
+    static const int cu[4] = { 0, 1, 1, 0 }, cv[4] = { 0, 0, 1, 1 };
+    MenuPlatePrompt pr;
+    float w, h, px[2], py[2];
+    int k, ok = 1;
+    if (MEM32(RB_STATE) != 0xBu || !xact_va_ok(text) || !xact_va_ok(cam) || !xact_va_ok(MEM32(0x00849AA4u)))
+        return;
+    if (!s_rb_buf) {
+        g_esp -= 4; MEM32(g_esp) = 0x60u;
+        g_esp -= 4; MEM32(g_esp) = 0;
+        sub_0024EDF0();
+        s_rb_buf = g_eax;
+        g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+        g_esi = r_esi; g_edi = r_edi; g_ebp = r_ebp; g_esp = r_esp;
+        if (!xact_va_ok(s_rb_buf))
+            return;
+        for (k = 0; k < 10; k++)
+            MEM8(s_rb_buf + (uint32_t)k) = (uint8_t)"left_side"[k];
+    }
+    /* the line's size as drawn (the game narrowed it to 200 px at most just before) */
+    MEMF(s_rb_buf + 0x50u) = 0.0f;
+    MEMF(s_rb_buf + 0x54u) = 0.0f;
+    g_eax = text;
+    g_esp -= 4; MEM32(g_esp) = 0x005F59F0u;
+    g_esp -= 4; MEM32(g_esp) = s_rb_buf + 0x54u;
+    g_esp -= 4; MEM32(g_esp) = s_rb_buf + 0x50u;
+    g_esp -= 4; MEM32(g_esp) = 0x7FFFFFFFu;
+    g_esp -= 4; MEM32(g_esp) = 0;
+    sub_003D4F60();
+    g_esp = r_esp;
+    /* the pane's bone */
+    g_esp -= 4; MEM32(g_esp) = s_rb_buf + 0x10u;
+    g_esp -= 4; MEM32(g_esp) = s_rb_buf;
+    g_esp -= 4; MEM32(g_esp) = 0;
+    sub_0020C150();
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_ebp = r_ebp; g_esp = r_esp;
+    w = MEMF(s_rb_buf + 0x50u);
+    h = MEMF(s_rb_buf + 0x54u);
+    if (!(w > 4.0f && w < 256.0f))
+        return;
+    h = h > 17.0f && h < 64.0f ? h : 24.0f;
+    px[0] = 128.0f - w * 0.5f - 4.0f;
+    px[1] = 128.0f + w * 0.5f + 4.0f;
+    py[0] = 0.0f;
+    py[1] = h;
+    memset(&pr, 0, sizeof pr);
+    for (k = 0; k < 4 && ok; k++) {
+        float p[3], q[3];
+        p[0] = RB_X0 + RB_UNIT * px[cu[k]];
+        p[1] = RB_Y0 - RB_UNIT * py[cv[k]];
+        p[2] = 0.0f;
+        mat_coord(s_rb_buf + 0x10u, p, q);
+        ok = cy_project(cam, q, &pr.pt[k][0], &pr.pt[k][1]);
+    }
+    if (!ok)
+        return;
+    pr.n = 4;
+    s_pl_on = 1;                        /* A */
+    s_pl_key = PL_RESULTS_KEY;
+    s_pl_popup = 1;
+    s_pl_popup_at = GetTickCount();
+    s_pl_g[0] = -w * 0.5f;
+    s_pl_g[1] = -128.0f;
+    s_pl_g[2] = w * 0.5f;
+    s_pl_g[3] = -128.0f + h;
+    if (pl_store(&pr))
+        fprintf(stderr, "[MPROMPT] A results board 'Press A to Continue' %.1f x %.1f px screen (%.3f %.3f) (%.3f %.3f)"
+                " (%.3f %.3f) (%.3f %.3f)\n", w, h, pr.pt[0][0], pr.pt[0][1], pr.pt[1][0], pr.pt[1][1], pr.pt[2][0],
+                pr.pt[2][1], pr.pt[3][0], pr.pt[3][1]);
+    s_pl_on = 0;
+    s_pl_popup = 0;
+}
+
+/* A D3D render state through the game's setter 0x00537990 (fastcall: ecx
+ * the pushbuffer method, edx the value), its shadow written as the game's
+ * callers do. */
+static void pl_rs(uint32_t method, uint32_t shadow, uint32_t value)
+{
+    uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+    g_ecx = method;
+    g_edx = value;
+    g_esp -= 4; MEM32(g_esp) = 0;       /* return address, popped by the callee */
+    sub_00537990();
+    MEM32(shadow) = value;
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+}
+
+/* The halo's 24 copies of the words (3 rings of GLOW_COPIES), gold; the
+ * text's registers as the call got them (r: eax ecx edx ebx esi edi esp).
+ * x, y: the pen [0x00807650] / [0x00807654]; x0: the line's start
+ * [0x00807658] (the text centres itself only while the pen is there), moved
+ * with the copy. */
+static void pl_copies(const uint32_t r[7], float x, float y, float x0, float rad, float lv, uint8_t own_a,
+                      float a0)
+{
+    uint8_t shadow = MEM8(0x008086D5u);
+    int ring, k, i;
+    MEM8(0x008086D5u) = 0;              /* no drop shadow for the copies (0x003D4590) */
+    for (ring = 1; ring <= GLOW_RINGS; ring++)
+        for (k = 0; k < GLOW_COPIES; k++) {
+            float ang = (float)k * (6.2831853f / GLOW_COPIES) + (ring & 1 ? 0.0f : 0.3927f);
+            float a = a0 * s_glow_ring_a[ring - 1] * lv * (float)own_a;
+            float dx = cosf(ang) * rad * (float)ring;
+            MEMF(0x00807650u) = x + dx;
+            MEMF(0x00807654u) = y + sinf(ang) * rad * (float)ring;
+            MEMF(0x00807658u) = x0 + dx;
+            for (i = 0; i < 3; i++)
+                MEM8(0x00807664u + (uint32_t)i) = (uint8_t)(s_glow_rgb[i] * 255.0f + 0.5f);
+            MEM8(0x00807667u) = (uint8_t)(a > 255.0f ? 255.0f : a + 0.5f);
+            g_eax = r[0]; g_ecx = r[1]; g_edx = r[2]; g_ebx = r[3];
+            g_esi = r[4]; g_edi = r[5]; g_esp = r[6];
+            sub_003D3E60_gen();
+        }
+    MEM8(0x008086D5u) = shadow;
+}
+
 /* The prompt's words into its texture (in place of 0x003D3E60's call): a
- * hovered prompt's gold halo first, then the words (eased towards warm
- * white); the words' letters' box kept. */
+ * hovered prompt's gold halo kept for the screen (ph_draw) or, in a band,
+ * drawn first into the texture (two passes, see above); then the words
+ * (eased towards warm white); the words' letters' box kept. */
 static void pl_text(void)
 {
     uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
     uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
-    float x = MEMF(0x00807650u), y = MEMF(0x00807654u), z = MEMF(0x00807658u);
+    float x = MEMF(0x00807650u), y = MEMF(0x00807654u), ls = MEMF(0x00807658u);   /* pen, line start */
     float lv = s_glow_on > 0 ? glow_level(s_pl_key) : 0.0f;
     uint8_t own[4], lit[3] = { 0, 0, 0 };
-    int i, ring, k;
+    int i;
+    pl_env();
     for (i = 0; i < 4; i++)
         own[i] = MEM8(0x00807664u + (uint32_t)i);
     s_pl_x0 = x;
     if (lv > 0.0f) {
         const PlEntry *e = pl_find(s_pl_key, s_pl_on - 1);
-        float h = e && e->h > 2.0f ? e->h : 20.0f, r = s_pl_glow_r * h;
-        for (ring = 1; ring <= GLOW_RINGS && s_pl_glow_a > 0.0f; ring++)
-            for (k = 0; k < GLOW_COPIES; k++) {
-                float ang = (float)k * (6.2831853f / GLOW_COPIES) + (ring & 1 ? 0.0f : 0.3927f);
-                float a = s_pl_glow_a * s_glow_ring_a[ring - 1] * lv * (float)own[3];
-                MEMF(0x00807650u) = x + cosf(ang) * r * (float)ring;
-                MEMF(0x00807654u) = y + sinf(ang) * r * (float)ring;
-                MEMF(0x00807658u) = z;
-                for (i = 0; i < 3; i++)
-                    MEM8(0x00807664u + (uint32_t)i) = (uint8_t)(s_glow_rgb[i] * 255.0f + 0.5f);
-                MEM8(0x00807667u) = (uint8_t)(a > 255.0f ? 255.0f : a + 0.5f);
-                g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
-                g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
-                sub_003D3E60_gen();
+        float h = e && e->h > 2.0f ? e->h : 20.0f, rad = s_pl_glow_r * h;
+        if (!s_pl_band && s_ph_a > 0.0f && rad > 0.0f) {
+            /* the halo goes on the screen under the plate or square (ph_draw) */
+            if (!s_ph_checked) {
+                /* The text's matrix [0x008072B0] is (view x projection)
+                 * transposed (the plate's camera): ph_draw writes its own so. */
+                uint32_t cam = MEM32(0x0084B868u);
+                float d = 0.0f;
+                int r, c, q;
+                s_ph_checked = 1;
+                if (xact_va_ok(cam)) {
+                    for (r = 0; r < 4; r++)
+                        for (c = 0; c < 4; c++) {
+                            float m = 0.0f;
+                            for (q = 0; q < 4; q++)
+                                m += MEMF(cam + 0x10u + 4u * (uint32_t)(r * 4 + q))
+                                   * MEMF(cam + 0x90u + 4u * (uint32_t)(q * 4 + c));
+                            d = fmaxf(d, fabsf(m - MEMF(0x008072B0u + 4u * (uint32_t)(c * 4 + r))));
+                        }
+                    fprintf(stderr, "[MPROMPT] halo: text matrix = (view x projection) transposed, off by"
+                            " %g at most\n", d);
+                }
             }
+            s_ph.ok = s_ph.plate ? 1 : 2;
+            s_ph.words = MEM32(r_esp + 4u);
+            s_ph.x = x;
+            s_ph.y = y;
+            s_ph.ls = ls;
+            s_ph.rad = rad;
+            s_ph.lv = lv;
+            s_ph.own_a = own[3];
+        } else if ((s_pl_band ? s_pl_band_a : s_pl_glow_a) > 0.0f && rad > 0.0f) {
+            /* a band (a cylinder: no square to map through) or the screen way off: in the texture */
+            const uint32_t regs[7] = { r_eax, r_ecx, r_edx, r_ebx, r_esi, r_edi, r_esp };
+            float ta = s_pl_band ? s_pl_band_a : s_pl_glow_a;
+            uint32_t sb = MEM32(0x00549AF0u), db = MEM32(0x00549AF4u);   /* SRCBLEND, DESTBLEND */
+            uint32_t be = MEM32(0x00549AE4u), cm = MEM32(0x00549B04u);   /* ALPHABLENDENABLE, COLORWRITEENABLE */
+            uint32_t eq = MEM32(0x00549B20u);                            /* BLENDOP */
+            /* (1) colour: the brighter of gold and what is there (MAX; cleared = black) */
+            /* (the copies skip the text's drop shadow: pl_copies) */
+            pl_rs(0x40358u, 0x00549B04u, 0x00010101u);  /* write R G B */
+            pl_rs(0x40304u, 0x00549AE4u, 1u);
+            pl_rs(0x40350u, 0x00549B20u, 0x8008u);       /* MAX */
+            pl_copies(regs, x, y, ls, rad, lv, own[3], ta);
+            /* (2) alpha: the copies piled up "over" each other */
+            pl_rs(0x40358u, 0x00549B04u, 0x01000000u);  /* write A */
+            pl_rs(0x40350u, 0x00549B20u, 0x8006u);       /* ADD */
+            pl_rs(0x40344u, 0x00549AF0u, 1u);            /* ONE */
+            pl_rs(0x40348u, 0x00549AF4u, 0x303u);        /* INV_SRC_ALPHA */
+            pl_copies(regs, x, y, ls, rad, lv, own[3], ta);
+            pl_rs(0x40358u, 0x00549B04u, cm);
+            pl_rs(0x40350u, 0x00549B20u, eq);
+            pl_rs(0x40344u, 0x00549AF0u, sb);
+            pl_rs(0x40348u, 0x00549AF4u, db);
+            pl_rs(0x40304u, 0x00549AE4u, be);
+        }
         g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
         g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
         MEMF(0x00807650u) = x;
         MEMF(0x00807654u) = y;
-        MEMF(0x00807658u) = z;
+        MEMF(0x00807658u) = ls;
         for (i = 0; i < 3; i++) {
             float c = (float)own[i] + (s_glow_lit[i] * 255.0f - (float)own[i]) * lv;
             lit[i] = (uint8_t)(c + 0.5f);
@@ -8412,11 +9371,29 @@ static void pl_text(void)
         }
         MEM8(0x00807667u) = own[3];
     }
-    s_mt_glyph = 1;
-    s_mt_g[0] = s_mt_g[1] = 1e9f;
-    s_mt_g[2] = s_mt_g[3] = -1e9f;
-    sub_003D3E60_gen();
-    s_mt_glyph = 0;
+    {
+        /* To-do 422: the hint line over a list ("X Configure") has its button's letter in its words, which the
+         * picture covers; with the menus' keys shown in its place this draw gets the words with blanks as wide as
+         * the key's name for the letter (the text argument swapped for the call). */
+        const uint32_t t = MEM32(r_esp + 4u);
+        uint32_t swap = 0;
+        float dx = 0.0f;
+        if (s_pl_hint && s_pl_on >= 1 && s_pl_on <= 4 && xact_va_ok(t)
+            && MEM16(t) == (uint16_t)"ABXY"[s_pl_on - 1] && MEM16(t + 2u) == ' ')
+            swap = mp_prompt_key_menu_hint_words(s_pl_on, t, &dx);
+        if (swap) {
+            MEM32(r_esp + 4u) = swap;
+            MEMF(0x00807650u) -= dx;        /* the longer line still centred */
+            MEMF(0x00807658u) -= dx;
+        }
+        s_mt_glyph = 1;
+        s_mt_g[0] = s_mt_g[1] = 1e9f;
+        s_mt_g[2] = s_mt_g[3] = -1e9f;
+        sub_003D3E60_gen();
+        s_mt_glyph = 0;
+        if (swap)
+            MEM32(r_esp + 4u) = t;
+    }
     if (lv > 0.0f)
         for (i = 0; i < 3; i++)
             if (MEM8(0x00807664u + (uint32_t)i) == lit[i])
@@ -8424,6 +9401,128 @@ static void pl_text(void)
     if (s_mt_g[2] > s_mt_g[0] && s_mt_g[3] > s_mt_g[1]) {
         memcpy(s_pl_g, s_mt_g, sizeof s_pl_g);
         s_pl_text_ok = 1;
+    }
+}
+
+/* 4 x 4 row-major, row vectors (D3DX): c = a x b. */
+static void ph_mul(const float a[16], const float b[16], float c[16])
+{
+    int r, k, q;
+    for (r = 0; r < 4; r++)
+        for (k = 0; k < 4; k++) {
+            float s = 0.0f;
+            for (q = 0; q < 4; q++)
+                s += a[r * 4 + q] * b[q * 4 + k];
+            c[r * 4 + k] = s;
+        }
+}
+
+/* To-do 248: the hovered words' halo on the screen, under their plate or
+ * square, as its display begins (the screen is the target again, stage 0
+ * holds the words' texture): the text draw run once more with its matrix
+ * [0x008072B0] taking texture units (A: onto the plate's or square's own
+ * plane) through the matrix mat and the camera: 24 faint gold copies as
+ * the pause screen's (blended on the screen: no texture alpha, no display
+ * gain), no drop shadow, no depth or alpha writes. Then the display shows
+ * the words over them. What the text setup 0x003D2EF0 changed that the
+ * displays do not set themselves is put back (stage 0's texture, the colour
+ * mask, depth writes, the text globals). */
+static void ph_draw(const float A[16], uint32_t mat)
+{
+    uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp, r_ebp = g_ebp, r_seh = g_seh_ebp;
+    uint32_t dev = MEM32(0x005499E8u), cam = MEM32(0x0084B868u), tex, keep[16], clip[4];
+    uint32_t cnt = MEM32(0x008072F0u), zw = MEM32(0x00549AF8u), cm = MEM32(0x00549B04u);
+    uint32_t scratch = (g_esp - 0x80u) & ~0xFu;
+    float W[16], V[16], P[16], t1[16], t2[16], M[16], pen[3];
+    uint8_t col[4], shadow = MEM8(0x008086D5u);
+    int i, ring, k;
+    if (!xact_va_ok(dev) || !xact_va_ok(cam) || !xact_va_ok(mat) || !s_ph.words)
+        return;
+    tex = MEM32(dev + 4u * 0x3E2u);     /* stage 0's texture (D3DDevice_SetTexture's slot) */
+    for (i = 0; i < 16; i++) {
+        W[i] = MEMF(mat + 4u * (uint32_t)i);
+        V[i] = MEMF(cam + 0x10u + 4u * (uint32_t)i);
+        P[i] = MEMF(cam + 0x90u + 4u * (uint32_t)i);
+    }
+    ph_mul(A, W, t1);
+    ph_mul(t1, V, t2);
+    ph_mul(t2, P, M);
+    for (i = 0; i < 16; i++)
+        keep[i] = MEM32(0x008072B0u + 4u * (uint32_t)i);
+    for (i = 0; i < 4; i++)
+        clip[i] = MEM32(0x00807640u + 4u * (uint32_t)i);
+    for (i = 0; i < 3; i++)
+        pen[i] = MEMF(0x00807650u + 4u * (uint32_t)i);
+    for (i = 0; i < 4; i++)
+        col[i] = MEM8(0x00807664u + (uint32_t)i);
+    for (i = 0; i < 16; i++)
+        MEMF(0x008072B0u + 4u * (uint32_t)i) = M[(i & 3) * 4 + (i >> 2)];   /* transposed */
+
+    g_esp = scratch;
+    g_esp -= 4; MEM32(g_esp) = 0;       /* return address */
+    sub_003D2EF0();                     /* the text's states, its matrix into the vertex program */
+    for (i = 0; i < 4; i++)             /* letters past the texture's edges culled as for the */
+        MEM32(0x00807640u + 4u * (uint32_t)i) = clip[i];   /* words (min y, max y, min x, max x) */
+    pl_rs(0x4035Cu, 0x00549AF8u, 0u);           /* no depth writes */
+    pl_rs(0x40358u, 0x00549B04u, 0x00010101u);  /* colour only */
+    MEM8(0x008086D5u) = 0;                      /* no drop shadow */
+    for (ring = 1; ring <= GLOW_RINGS; ring++)
+        for (k = 0; k < GLOW_COPIES; k++) {
+            float ang = (float)k * (6.2831853f / GLOW_COPIES) + (ring & 1 ? 0.0f : 0.3927f);
+            float a = s_ph_a * s_glow_ring_a[ring - 1] * s_ph.lv * (float)s_ph.own_a;
+            float dx = cosf(ang) * s_ph.rad * (float)ring;
+            MEMF(0x00807650u) = s_ph.x + dx;
+            MEMF(0x00807654u) = s_ph.y + sinf(ang) * s_ph.rad * (float)ring;
+            MEMF(0x00807658u) = s_ph.ls + dx;
+            for (i = 0; i < 3; i++)
+                MEM8(0x00807664u + (uint32_t)i) = (uint8_t)(s_glow_rgb[i] * 255.0f + 0.5f);
+            MEM8(0x00807667u) = (uint8_t)(a > 255.0f ? 255.0f : a + 0.5f);
+            g_esp = scratch;
+            g_esp -= 4; MEM32(g_esp) = 0;               /* 0x003D3E60 (cdecl): the words, 0 */
+            g_esp -= 4; MEM32(g_esp) = s_ph.words;
+            g_esp -= 4; MEM32(g_esp) = 0;               /* return address */
+            sub_003D3E60_gen();
+        }
+    pl_rs(0x40358u, 0x00549B04u, cm);
+    pl_rs(0x4035Cu, 0x00549AF8u, zw);
+    MEM8(0x008086D5u) = shadow;
+    MEM32(0x008072F0u) = cnt;
+    for (i = 0; i < 16; i++)
+        MEM32(0x008072B0u + 4u * (uint32_t)i) = keep[i];
+    for (i = 0; i < 4; i++)
+        MEM32(0x00807640u + 4u * (uint32_t)i) = clip[i];
+    for (i = 0; i < 3; i++)
+        MEMF(0x00807650u + 4u * (uint32_t)i) = pen[i];
+    for (i = 0; i < 4; i++)
+        MEM8(0x00807664u + (uint32_t)i) = col[i];
+    g_esp = scratch;
+    g_esp -= 4; MEM32(g_esp) = tex;     /* SetTexture (eax the stage, stdcall): the plate's back */
+    g_esp -= 4; MEM32(g_esp) = 0;
+    g_eax = 0;
+    sub_00539960();
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+    g_ebp = r_ebp; g_seh_ebp = r_seh;
+}
+
+/* 0x0020E5C0's display begins (SetVertexShader, returning to 0x0020E967):
+ * the hovered words' halo first, through the plate's square (texture units:
+ * u 0..1 = x + 3600..5600, v 0..1 = y + 2380 down to y + 380, z + 75,
+ * times the scale; the box code's mapping). From sub_00536930_enter. */
+static void ph_vs_enter(void)
+{
+    if (s_ph.ok == 1 && MEM32(g_esp) == 0x0020E967u) {
+        float A[16], k8 = 2000.0f / 256.0f;
+        s_ph.ok = 0;
+        memset(A, 0, sizeof A);
+        A[0] = k8 * s_ph.scl[0];
+        A[5] = -k8 * s_ph.scl[1];
+        A[12] = s_ph.scl[0] * (s_ph.pos[0] + 4600.0f);
+        A[13] = s_ph.scl[1] * (s_ph.pos[1] + 1380.0f);
+        A[14] = s_ph.scl[2] * (s_ph.pos[2] + 75.0f);
+        A[15] = 1.0f;
+        ph_draw(A, s_ph.mat);
     }
 }
 
@@ -8451,6 +9550,22 @@ void sub_0021AE40(void)
             }
             s_pl_flat_ok = ok;
         }
+    }
+    if (s_ph.ok == 2 && xact_va_ok(g_eax)) {
+        /* to-do 248: hovered words shown flat (a popup's plate, the corner B
+         * Back, a question's words): their halo first, through this square
+         * (texture units: x + w (tx + 128) / 256, y - h (ty + 128) / 256, z 0) */
+        uint32_t sz = g_eax;
+        float A[16], w = MEMF(0x006BD590u) * MEMF(sz), h = MEMF(0x006BD594u) * MEMF(sz + 4u);
+        float x = MEMF(0x00849B58u) + MEMF(g_esp + 8u), y = MEMF(0x00849B5Cu) + MEMF(g_esp + 12u);
+        s_ph.ok = 0;
+        memset(A, 0, sizeof A);
+        A[0] = w / 256.0f;
+        A[5] = -h / 256.0f;
+        A[12] = x + w * 0.5f;
+        A[13] = y - h * 0.5f;
+        A[15] = 1.0f;
+        ph_draw(A, MEM32(g_esp + 4u));
     }
     sub_0021AE40_gen();
 }
@@ -8500,7 +9615,16 @@ void sub_0020E5C0(void)
     s_pl_text_ok = 0;
     s_pl_flat_ok = 0;
     s_pl_x0 = 0.0f;
+    s_ph.plate = !flat && xact_va_ok(mat);   /* a halo goes on the screen (ph_draw) */
+    s_ph.ok = 0;
+    s_ph.mat = mat;
+    for (k = 0; k < 3; k++) {
+        s_ph.pos[k] = pos[k];
+        s_ph.scl[k] = scl[k];
+    }
     sub_0020E5C0_gen();
+    s_ph.plate = 0;
+    s_ph.ok = 0;
     s_pl_draw = 0;
     if (!s_pl_text_ok || (flat && !s_pl_flat_ok))
         return;
@@ -8591,6 +9715,11 @@ void sub_0021D4B0(void)
             }
         }
     }
+    /* To-do 422: a menu prompt's picture with the keyboard and mouse used last: the menus' key there instead. */
+    if (s_pl_on >= 1 && s_pl_on <= 4 && mp_prompt_key_menu_picture(s_pl_on, s_pl_hint, s_cb_on)) {
+        g_esp += 4;                     /* as its ret (the caller pops the arguments) */
+        return;
+    }
     sub_0021D4B0_gen();
 }
 
@@ -8651,6 +9780,189 @@ void sub_00222B10(void)
                     " flat square %s\n", s_pl_text_ok ? "yes" : "no", s_pl_flat_ok ? "yes" : "no");
         }
     }
+    s_ph.ok = 0;                        /* a halo not shown by now: dropped */
+    s_pl_on = 0;
+    s_pl_popup = 0;
+}
+
+/* To-do 325: the question box's prompts ("Do you want to save your
+ * changes?" with A Yes / B No: Dumbot Configure's B, Profile Options' B
+ * after Unlockables; menu state 0x26). Both put in panel slot 10 a 0x1C-byte
+ * object (0x002307B0, vtable 0x005F9D20) whose draw (slot 2, 0x00230800)
+ * runs its popup panel's (0x44 bytes, 0x00223F00, vtable 0x005F7784) draw
+ * 0x00224630, and that the prompt row 0x00224170 ([esp+4] the popup):
+ * up to four prompts, texts at +0x10 / +0x18 / +0x20 / +0x28 (A, X, Y, B:
+ * the picture 0x00200EE0 eax = 1, 3, 4, 2), each skipped when empty. A
+ * prompt is two flat squares side by side: the button picture (0x002237B0:
+ * 0x0021D4B0 into a plate texture, shown whole by 0x0021AE40) and its words
+ * (0x00223370, [esp+0xC] the text: 0x003D3E60 into another, shown the same
+ * way). None of the plate routines, so the mouse never saw them. Inside the
+ * row, the picture's rectangle and the words' box are each carried through
+ * their own square and joined into one prompt, offered as a popup's in
+ * state 0x26 (only its prompts while it shows: the screen's B Back behind
+ * it would answer No). Every panel of this kind gets them (its prompts
+ * press their own buttons, as the pad would). */
+#define PL_QUESTION_KEY 0xD0224170u     /* + the slot: a question's prompts' names */
+static void controls_list_drawn(void);  /* below: a menu is up (the key set) */
+static const int s_qb_btn[4] = { 1, 3, 4, 2 };  /* slot -> button (1 A 2 B 3 X 4 Y) */
+static uint32_t s_qb_obj;               /* inside 0x00224170: its popup; 0 = not */
+static int s_qb_k;                      /* the slot whose picture came last (-1 none) */
+static int s_qb_pic_ok;
+static float s_qb_pic[4];               /* that picture on the screen, normalised: x0 y0 x1 y1 */
+
+/* The popup's prompt text in slot k (0..3), 0 when none or empty. */
+static uint32_t qb_text(uint32_t obj, int k)
+{
+    uint32_t t = MEM32(obj + 0x10u + 8u * (uint32_t)k);
+    return t && xact_va_ok(t) && MEM16(t) ? t : 0u;
+}
+
+/* A box in a flat square's texture units (x0 y0 x1 y1, y down) onto the
+ * screen: its corners' outer box, normalised (x0 y0 x1 y1, y up). */
+static void qb_flat_box(const float b[4], float out[4])
+{
+    float p[2];
+    int k;
+    out[0] = out[1] = 1e9f;
+    out[2] = out[3] = -1e9f;
+    for (k = 0; k < 4; k++) {
+        pl_flat_pt(k == 1 || k == 2 ? b[2] : b[0], k >= 2 ? b[3] : b[1], p);
+        if (p[0] < out[0]) out[0] = p[0];
+        if (p[1] < out[1]) out[1] = p[1];
+        if (p[0] > out[2]) out[2] = p[0];
+        if (p[1] > out[3]) out[3] = p[1];
+    }
+}
+
+/* A question prompt's draw begins: slot k's button and name; a popup's in
+ * the question's menu state (0x26). The same panel class (0x00223F00) is
+ * made by four more routines: shown elsewhere, its prompts are ordinary
+ * ones and block nothing behind them. */
+static void qb_begin(int k)
+{
+    pl_begin(s_qb_btn[k], PL_QUESTION_KEY + (uint32_t)k);
+    s_pl_slot = 0u;
+    /* To-do 361: in a paused match too (the pause's Quit question, "Any Progress Will be
+     * lost..."): the pause list behind it takes no mouse, or a click on the box's right
+     * side was A on a row of the list, the question's Yes. */
+    s_pl_popup = MEM32(0x00849B84u) == 0x26u || (MEM8(0x007819D5u) && MEM8(0x007FA275u));
+    if (s_pl_popup)
+        s_pl_popup_at = GetTickCount();
+    s_pl_draw = 1;
+    s_pl_text_ok = 0;
+    s_pl_flat_ok = 0;
+    s_pl_x0 = 0.0f;
+}
+
+/* 0x00224170 ([esp+4] the popup; caller pops): a question box's prompts. */
+extern void sub_00224170_gen(void);
+void sub_00224170(void)
+{
+    uint32_t obj = MEM32(g_esp + 4u);
+    if (s_pl_on || s_pl_draw || s_qb_obj || !xact_va_ok(obj)) {
+        sub_00224170_gen();
+        return;
+    }
+    s_qb_obj = obj;
+    s_qb_k = -1;
+    s_qb_pic_ok = 0;
+    /* To-do 361 (the user 2026-12-05: "The Quit pop up when quitting the game from the pause
+     * menu"): that question is no list, so the key set went back to the match's and the
+     * pointer to the game (controls_poll); a question in a paused match keeps the menu keys. */
+    if (MEM8(0x007819D5u) && MEM8(0x007FA275u))
+        controls_list_drawn();
+    sub_00224170_gen();
+    s_qb_obj = 0;
+    s_pl_on = 0;
+    s_pl_popup = 0;
+}
+
+/* 0x002237B0 (al small; [esp+4] / +8 where, +0xC / +0x10 the panel's size,
+ * +0x14 the picture, +0x18 lit; caller pops): a button picture shown flat.
+ * Inside a question's prompt row: the next prompt's picture, its box kept. */
+extern void sub_002237B0_gen(void);
+void sub_002237B0(void)
+{
+    int k;
+    if (!s_qb_obj || s_pl_draw) {
+        sub_002237B0_gen();
+        return;
+    }
+    for (k = s_qb_k + 1; k < 4 && !qb_text(s_qb_obj, k); k++)
+        ;
+    if (k >= 4) {
+        sub_002237B0_gen();
+        return;
+    }
+    s_qb_k = k;
+    qb_begin(k);
+    s_cb_on = 1;
+    s_cb_pic_ok = 0;
+    sub_002237B0_gen();
+    s_cb_on = 0;
+    s_pl_draw = 0;
+    s_pl_on = 0;
+    s_qb_pic_ok = s_cb_pic_ok && s_pl_flat_ok;
+    if (s_qb_pic_ok)
+        qb_flat_box(s_cb_pic, s_qb_pic);
+}
+
+/* 0x00223370 ([esp+4] / +8 where, +0xC the text, ... ; caller pops): a
+ * text shown flat. Inside a question's prompt row: a prompt's words, which
+ * with the picture before them make the prompt. */
+extern void sub_00223370_gen(void);
+void sub_00223370(void)
+{
+    uint32_t text = MEM32(g_esp + 12u);
+    MenuPlatePrompt pr;
+    float b[4], s[4];
+    int k;
+    if (!s_qb_obj || s_pl_draw) {
+        sub_00223370_gen();
+        return;
+    }
+    k = s_qb_k;
+    if (k < 0 || qb_text(s_qb_obj, k) != text) {   /* not the picture's prompt */
+        for (k = 0; k < 4 && qb_text(s_qb_obj, k) != text; k++)
+            ;
+        s_qb_pic_ok = 0;
+        if (k >= 4) {
+            sub_00223370_gen();
+            return;
+        }
+    }
+    qb_begin(k);
+    sub_00223370_gen();
+    s_ph.ok = 0;                        /* a halo not shown by now: dropped */
+    s_pl_draw = 0;
+    if (s_pl_text_ok && s_pl_flat_ok) {
+        for (k = 0; k < 4; k++)
+            b[k] = s_pl_g[k] < -128.0f ? -128.0f : s_pl_g[k] > 128.0f ? 128.0f : s_pl_g[k];
+        qb_flat_box(b, s);
+        if (s_qb_pic_ok) {
+            if (s_qb_pic[0] < s[0]) s[0] = s_qb_pic[0];
+            if (s_qb_pic[1] < s[1]) s[1] = s_qb_pic[1];
+            if (s_qb_pic[2] > s[2]) s[2] = s_qb_pic[2];
+            if (s_qb_pic[3] > s[3]) s[3] = s_qb_pic[3];
+        }
+        if (s[2] > s[0] + 0.002f && s[3] > s[1] + 0.002f) {
+            memset(&pr, 0, sizeof pr);
+            pr.pt[0][0] = s[0]; pr.pt[0][1] = s[3];        /* top left (y up) */
+            pr.pt[1][0] = s[2]; pr.pt[1][1] = s[3];
+            pr.pt[2][0] = s[2]; pr.pt[2][1] = s[1];
+            pr.pt[3][0] = s[0]; pr.pt[3][1] = s[1];
+            pr.n = 4;
+            if (pl_store(&pr)) {
+                char txt[40];
+                mt_str(text, txt, (int)sizeof txt);
+                fprintf(stderr, "[MPROMPT] %c question '%s' words (%.1f %.1f)-(%.1f %.1f) picture %s"
+                        " screen (%.3f %.3f)-(%.3f %.3f)\n", "ABXY"[pr.button], txt, s_pl_g[0],
+                        s_pl_g[1], s_pl_g[2], s_pl_g[3], s_qb_pic_ok ? "yes" : "no", s[0], s[1],
+                        s[2], s[3]);
+            }
+        }
+    }
+    s_qb_pic_ok = 0;
     s_pl_on = 0;
     s_pl_popup = 0;
 }
@@ -8665,8 +9977,6 @@ void sub_00222B10(void)
  * wraps v 0..0.25 of it round part of a cylinder by 0x00217970 (args as the
  * lists' 0x002170E0: centre, R, H, arc, columns, rows, u / v scales,
  * matrix ...). The prompt is the band's whole width at its words' height. */
-static int s_pl_band;                   /* inside a band's draw */
-static int s_pl_hint;                   /* that is the hint line over a list */
 
 /* The band item's button (1..4) when it shows one, else 0. */
 static int pl_band_button(uint32_t item)
@@ -8692,9 +10002,38 @@ static void pl_band_urange(float u[2])
     }
 }
 
+/* To-do 421 (the user 2026-12-10: "X configure on the map screen is still a bit blocky/flickery [...] you can see it
+ * best on the X prompt"). 0x00217970 draws a band (the top one 0x0020DC60, the bottom one and the hint line over a
+ * list 0x002162C0) as 32 columns, each with its own vertex alpha, new every frame: 0x003E2480() % 11 + [esp+0x44]
+ * (0x40 top, 0x10 bottom / hint) at 0x00217C3C. The hint line's display multiplies alpha by 4 twice (its stages 2
+ * and 3), so where its texture is not opaque (the glassy X picture, the backdrop) the columns flicker +-63 % as
+ * vertical blocks; the opaque words clamp and stay steady (frames of `_work\mp6\x421_pic`). While a band is drawn
+ * the random call still runs (the shared generator, 0x008814C0, advances exactly as before) but answers the
+ * middle of its range: every column the same alpha, steady. RECOMP_BAND_STEADY=0: as the game had it. */
+static int s_band_steady;
+extern void sub_003E2480_gen(void);
+void sub_003E2480(void)
+{
+    sub_003E2480_gen();
+    if (s_band_steady)
+        g_eax = 5u;                     /* 5 % 11 = 5: 0x15 on the bottom band and the hint line */
+}
+
 /* 0x00217970 (cdecl, as 0x002170E0): inside a band with its words drawn,
  * the band's outline at their height carried onto the screen. */
 extern void sub_00217970_gen(void);
+static void band_draw_gen(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_BAND_STEADY");
+        on = !(e && *e == '0');
+    }
+    s_band_steady = on;
+    sub_00217970_gen();
+    s_band_steady = 0;
+}
+
 void sub_00217970(void)
 {
     if (s_pl_band && s_pl_on && s_pl_text_ok) {
@@ -8741,7 +10080,7 @@ void sub_00217970(void)
             }
         }
     }
-    sub_00217970_gen();
+    band_draw_gen();
 }
 
 /* A band's draw with its prompt (item, button 1..4) bracketed. */
@@ -8813,8 +10152,13 @@ static void pl_env(void)
     if (s_pl_log < 0) {
         const char *e = getenv("RECOMP_MENU_TEXT_LOG"), *g = getenv("RECOMP_PLATE_GLOW");
         s_pl_log = e && *e == '1';
-        if (g)
-            sscanf(g, "%f,%f", &s_pl_glow_r, &s_pl_glow_a);
+        if (g && g[0] == '0' && g[1] == 0) {
+            s_pl_glow_a = 0.0f;         /* RECOMP_PLATE_GLOW=0: no halo */
+            s_ph_a = 0.0f;
+            s_pl_band_a = 0.0f;
+        } else if (g) {
+            sscanf(g, "%f,%f,%f,%f", &s_pl_glow_r, &s_pl_glow_a, &s_ph_a, &s_pl_band_a);
+        }
     }
 }
 
@@ -9754,6 +11098,8 @@ void sub_0053AE30_enter(void)
         if ((w & 3u) == 1u) {                   /* a jump inside the buffer */
             uint32_t t = (w & 0x0FFFFFFCu) | (data & 0xF0000000u);
             if (imp_block_va(t)) { va += 8; continue; }   /* imp_fix's splice */
+            if (outfit_ht_block(t)) { va += 8; continue; } /* the hunter's trousers (outfit.c): over the
+                                                              old strip's BEGIN_END word pair */
             if (t < data || t > end) { bad = va; break; }
             va = t;
             continue;
@@ -9773,10 +11119,35 @@ void sub_0053AE30_enter(void)
     model_log_callers();
 }
 
-/* character draw (index, pass) */
-void sub_0007F4D0_enter(void)
+/* character draw (cdecl index, pass; eax = the viewer). A wrapper since to-do 314: the kind 8
+ * pass draws the model here itself, so the select model's swap (begun at its 0x0007F850
+ * call, sub_0007F850) ends when the body returns. */
+extern void sub_0007F4D0_gen(void);
+void sub_0007F4D0(void)
 {
     s_model_draw_idx = MEM32(g_esp + 4);
+    sub_0007F4D0_gen();
+    mp_detail_kind8_end();
+}
+
+/* 0x0007F850 (cdecl pass, eax = the character): from 0x0007F4D0's kind 8 pass (return
+ * 0x0007F592: after the LOD pick, before its own draw of the slot) and from inside the
+ * character draw 0x0007FB00 (whose wrapper swaps already). To-do 314. */
+extern void sub_0007F850_gen(void);
+void sub_0007F850(void)
+{
+    if (MEM32(g_esp) == 0x0007F592u)
+        mp_detail_kind8_begin(g_eax);
+    sub_0007F850_gen();
+}
+
+/* 0x002B6690 (cdecl: al, bl and four stack bytes = the classes in use): a match's class
+ * packages into the level's list (from 0x002AABB0). To-do 314: their select models' after. */
+extern void sub_002B6690_gen(void);
+void sub_002B6690(void)
+{
+    sub_002B6690_gen();
+    mp_detail_queue();
 }
 
 /* character destroy (char, mode, flag) */
@@ -9784,6 +11155,9 @@ void sub_002F50C0_enter(void)
 {
     uint32_t c = MEM32(g_esp + 4), base = MEM32(0x0084A5F8u);
     bat_char_removed(c);                /* to-do 60 */
+    tree_check_char_free(c, MEM32(g_esp));   /* to-do 66: the online crash at 120 fps */
+    outfit_char_removed(c);             /* to-do 59 */
+    mp_detail_char_removed(c);          /* to-do 314 */
     if (!model_log_on())
         return;
     fprintf(stderr, "[MDESTROY] t=%ld char %08X idx %d type %08X mode %u\n", attach_ms(),
@@ -11081,6 +12455,15 @@ void sub_000D9950(void)
         }
         last_mode = mode;
     }
+    if (layer == 2u && weapon_models_wanted()) {
+        /* The Weapon Selector's slot models (to-do 192 stage 4, weapon_models.c): after
+         * the world draw's attachment loop, into the toolkit's offscreen picture
+         * (NV_HOST_FX_OFFSCREEN = 16), which the wheel lays over its slots. */
+        static const uint32_t off_on = 1u, off_off = 0u;
+        host_fx_mark(16u, &off_on, 1);
+        weapon_models_draw(MEM32(g_esp + 8u));
+        host_fx_mark(16u, &off_off, 1);
+    }
     sub_000D9950_gen();
 }
 
@@ -11737,6 +13120,10 @@ static void skip_cover_poll(void)
     if (t0 <= 0.0 || g_cover_t1 > 0.0)
         return;
     now = skip_ms();
+    if (qm_pending()) {                 /* the quick match lets go itself (qm_end) */
+        s_cover_ready = 0;
+        return;
+    }
     if ((cutview_active() || warp_spot_active() || pub_menu_pending()) && now - t0 < 30000.0) {
         s_cover_ready = 0;              /* it comes off once he is back at his spot */
         return;
@@ -12283,11 +13670,30 @@ static int frame_rate(void)
  * scene) counts as play although the boot it holds asked for the intro
  * movie's interval 1 (to-do 350, the user 2026-12-03: "stuck at 60fps despite
  * being set at 120"; the setup ran at 60 on any monitor). */
+/* Split screen at the chosen frame rate (to-do 311; the multiplayer release;
+ * docs/research/mp/313-311-plan.md "311"): level_change (0x002A96E0 at
+ * 0x002A9DC5) asks interval 3 (20 fps) when [0x0084A144] != 0, else 2. Only
+ * frame_timer_update reads the interval, its step is vblanks / 2, so split
+ * screen at interval 2 / 1 runs the same clock as one view at 30 / 60
+ * (bot matches at 60 checked in r5). So 3 counts as 2 here: split screen
+ * follows Frame Rate like one view (at 30 it runs 30, not the original 20:
+ * Claude's call). RECOMP_SPLIT_20FPS=1 keeps the original 20 fps. */
+static uint32_t asked_norm(uint32_t asked)
+{
+    static int full = -1;
+    if (full < 0) {
+        const char *e = getenv("RECOMP_SPLIT_20FPS");
+        full = !(e && *e == '1');
+    }
+    return asked == 3u && full ? 2u : asked;
+}
+
 static int clock_rate(void)
 {
     int r = frame_rate(), cap = xbox_VsyncCapHz();
 
-    if ((g_asked_interval != 2u && !(g_asked_interval == 1u && first_setup_backdrop_on()))
+    if ((asked_norm(g_asked_interval) != 2u
+         && !(g_asked_interval == 1u && first_setup_backdrop_on()))
         || r <= 60)
         return 60;
     if (cap && r > cap)
@@ -12355,6 +13761,67 @@ static void pupil_bone(uint32_t esi, uint32_t obj, uint32_t name, uint32_t ebx, 
     g_esp += 16;                        /* cdecl: the caller drops the arguments */
 }
 
+/* The outfit picker's other heads (to-do 59; user 2026-12-07: drunk, only the Story /
+ * Default head's pupils spun): 0x0008DCA0 sets a pupil as its eye material's colour
+ * transform ("xfcolour" + "right_pupil", per model copy), and the call's loop reaches
+ * only his own copies ([c+0x4C4+4i]). Another outfit's head is a copy of ours
+ * (outfit.c), so it kept its pupils at rest. Each copy of ours now gets the same two
+ * calls from his four values, after every call of 0x0008CDF0 (the bones are set from
+ * them at its end whenever it gets that far). RECOMP_OUTFIT_PUPILS=0 = as before. */
+static int s_pupil_outfit = -1;
+static unsigned s_pupil_outfit_log;     /* RECOMP_OUTFIT_PUPILS_LOG=1: [PUPIL] lines, one a second or so */
+
+static void pupil_outfits(uint32_t c)
+{
+    uint32_t inst[OUTFIT_COUNT], copy[OUTFIT_COUNT];
+    uint32_t r_eax, r_ebx, r_ecx, r_edx, r_esi, r_edi, r_esp;
+    const float u = 2.170139e-05f;
+    int n;
+
+    if (s_pupil_outfit < 0) {
+        const char *e = getenv("RECOMP_OUTFIT_PUPILS");
+        s_pupil_outfit = !(e && *e == '0');
+        e = getenv("RECOMP_OUTFIT_PUPILS_LOG");
+        s_pupil_outfit_log = e && *e == '1';
+    }
+    if (!s_pupil_outfit || !xact_va_ok(c) || !MEM32(c + 0x3C8u)
+        || (n = outfit_pupil_copies(c, inst, copy, OUTFIT_COUNT)) <= 0)
+        return;
+    r_eax = g_eax; r_ebx = g_ebx; r_ecx = g_ecx; r_edx = g_edx;
+    r_esi = g_esi; r_edi = g_edi; r_esp = g_esp;
+    for (int i = 0; i < n; i++) {
+        const uint32_t m = MEM32(inst[i] + 0x24u);
+        uint32_t right, left;
+        if (!xact_va_ok(m))
+            continue;
+        pupil_bone(MEM32(m + 8u), copy[i], 0x005F0D0Cu, 0x005F0CF8u,           /* right_pupil */
+                   (float)-(int)(int16_t)MEM16(c + 0x47Au) * u, (float)(int)(int16_t)MEM16(c + 0x47Eu) * u);
+        right = g_eax;                  /* the matrix written (0: a lookup failed) */
+        pupil_bone(MEM32(m + 8u), copy[i], 0x005F0CECu, 0x005F0CDCu,           /* left_pupil */
+                   (float)-(int)(int16_t)MEM16(c + 0x478u) * u, (float)(int)(int16_t)MEM16(c + 0x47Cu) * u);
+        left = g_eax;
+        if (s_pupil_outfit_log && s_pupil_outfit_log++ % 60 == 1) {
+            uint32_t his = 0;
+            const uint32_t hm = MEM32(MEM32(c + 0x4B0u) + 0x24u);
+            if (xact_va_ok(hm)) {       /* his slot 0 the same way, for comparison (the game set it already) */
+                pupil_bone(MEM32(hm + 8u), MEM32(c + 0x4C4u), 0x005F0D0Cu, 0x005F0CF8u,
+                           (float)-(int)(int16_t)MEM16(c + 0x47Au) * u, (float)(int)(int16_t)MEM16(c + 0x47Eu) * u);
+                his = g_eax;
+            }
+            fprintf(stderr, "[PUPIL] outfit copy %08X (instance %08X, model %08X): right -> %08X, left -> %08X"
+                    " | his slot 0 copy %08X: right -> %08X | values %d %d %d %d\n", copy[i], inst[i], m, right,
+                    left, MEM32(c + 0x4C4u), his, (int16_t)MEM16(c + 0x478u), (int16_t)MEM16(c + 0x47Au),
+                    (int16_t)MEM16(c + 0x47Cu), (int16_t)MEM16(c + 0x47Eu));
+            if (xact_va_ok(right))
+                fprintf(stderr, "[PUPIL]   ours right %.4f %.4f %.4f %.4f / %.4f %.4f %.4f %.4f / ... %.4f %.4f\n",
+                        MEMF(right), MEMF(right + 4u), MEMF(right + 8u), MEMF(right + 12u), MEMF(right + 16u),
+                        MEMF(right + 20u), MEMF(right + 24u), MEMF(right + 28u), MEMF(right + 48u), MEMF(right + 52u));
+        }
+    }
+    g_eax = r_eax; g_ebx = r_ebx; g_ecx = r_ecx; g_edx = r_edx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+}
+
 extern void sub_0008CDF0_gen(void);
 void sub_0008CDF0(void)
 {
@@ -12369,6 +13836,7 @@ void sub_0008CDF0(void)
 
     if ((!pupil_fix_on() && !s_pupil_log) || !xact_va_ok(c)) {
         sub_0008CDF0_gen();
+        pupil_outfits(c);
         return;
     }
     mode = MEM8(c + 0x474u);
@@ -12394,8 +13862,10 @@ void sub_0008CDF0(void)
                 mode, MEM16(c + 0x480u), k, s0[0], s0[1], s0[2], s0[3], s1[0], s1[1], s1[2], s1[3],
                 b1[0], b1[1], b1[2], b1[3]);
     }
-    if (!s_pupil_fix || k == 1.0f || !MEM32(c + 0x3C8u) || !xact_va_ok(MEM32(c + 0x74u)))
+    if (!s_pupil_fix || k == 1.0f || !MEM32(c + 0x3C8u) || !xact_va_ok(MEM32(c + 0x74u))) {
+        pupil_outfits(c);
         return;                         /* the original's frame, or no pupils drawn */
+    }
     /* Set from the wobble bytes this call (+0x478 = +0x482 << 8, +0x47A = +0x484, +0x47C
      * = +0x483, +0x47E = +0x485)? */
     {
@@ -12441,6 +13911,7 @@ void sub_0008CDF0(void)
                        (float)-(int)sb[0] * u, (float)(int)sb[2] * u);    /* left_pupil */
         }
     }
+    pupil_outfits(c);
     g_eax = r_eax; g_ebx = r_ebx; g_ecx = r_ecx; g_edx = r_edx;
     g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
 }
@@ -12499,6 +13970,7 @@ void conker_SetDipFix(int on)
  * above. */
 static uint32_t frame_interval(uint32_t asked)
 {
+    asked = asked_norm(asked);          /* split screen as one view (to-do 311) */
     return asked == 2u && fps60_on() ? 1u : asked;
 }
 
@@ -12868,6 +14340,56 @@ static uint32_t mp_vehicle(uint32_t chr, int *type)
     return 0;
 }
 
+/* To-do 403 (the user 2026-12-08: "Change the Mule 52 keyboard controls to control the same as the steed. At the
+ * moment flight is incredibly clunky and hard to control with mouse and keyboard, requiring a lot of finagling to get
+ * it in the air/fly correctly"). The Mule's movement 0x0039E240 reads its pad record (0x0076338C + 0x1B0 a pad): the
+ * left stick moves (+0x04 forward, +0x00 sideways), the right stick's x turns (+0x0C), its y (+0x14) climbs while it
+ * flies slowly (lift - 2.5 y: pushed up = down, as a flight stick) and, once fast (+0x1348, above speed 20), tilts its
+ * character's pitch +0x1C0 (1.5 y a frame, smoothed; -85..85, smaller = nose up), which springs back (x 0.975 a frame)
+ * when let go, and the flight follows the nose. With the mouse, up / down reached the right stick only as short
+ * pulses: no steady climb, a nose that fell back. Now, as the Steed: mouse up / down moves a nose angle of ours that
+ * stays where the mouse leaves it (-60..60), written into +0x1C0 every frame (the model and a fast flight follow it),
+ * and held on the right stick's y as a steady climb (nose up = climb, 45 degrees = full) for the slow flight; the
+ * left / right stays the facing as before. Reset to level on getting in. RECOMP_MULE_STEED=0: the mouse's up / down
+ * to the right stick as before. */
+#define MULE_NOSE_MAX  60.0f
+#define MULE_NOSE_FULL 45.0f
+static uint32_t s_mule_obj, s_mule_frame;
+static float s_mule_nose;
+static volatile LONG s_mule_stick;      /* the right stick's y for pad_filter (port 0) */
+
+static int mule_steed(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_MULE_STEED");
+        on = !(e && *e == '0');
+        fprintf(stderr, "[CONTROLS] Mule 52 with the mouse: %s\n", on ? "up / down as the Steed (to-do 403)"
+                : "up / down to the right stick (RECOMP_MULE_STEED=0)");
+    }
+    return on;
+}
+
+static void mule_nose(uint32_t mule, uint32_t chr, float d)
+{
+    float s;
+    if (mule != s_mule_obj) {
+        s_mule_obj = mule;
+        s_mule_nose = 0.0f;
+        fprintf(stderr, "[CONTROLS] t=%ld Mule 52: the nose level, held by the mouse (to-do 403)\n", attach_ms());
+    }
+    s_mule_nose += d;
+    if (s_mule_nose > MULE_NOSE_MAX)
+        s_mule_nose = MULE_NOSE_MAX;
+    if (s_mule_nose < -MULE_NOSE_MAX)
+        s_mule_nose = -MULE_NOSE_MAX;
+    MEMF(chr + 0x1C0u) = s_mule_nose;
+    s = s_mule_nose / MULE_NOSE_FULL;   /* nose up (negative) = the stick pulled back = climb */
+    s = s > 1.0f ? 1.0f : s < -1.0f ? -1.0f : s;
+    InterlockedExchange(&s_mule_stick, (LONG)(s * 32767.0f));
+    s_mule_frame = s_ctl_frame;
+}
+
 /* Unlocked Camera (below, by pad_filter): its view test and tilt range. */
 static int ucam_view(uint32_t cam);
 #define UCAM_LO_M (-85.0f)
@@ -12951,7 +14473,8 @@ static void look_find(int player, int set, Look *L)
             L->mpv = mp_vehicle(MEM32(cam + 0x3E0u), &L->mpvt);
             if (L->mpv)
                 L->direct = XBOX_KBM_DIRECT_X
-                          | (L->mpvt == MPV_MULE ? 0 : XBOX_KBM_DIRECT_Y);
+                          | (L->mpvt == MPV_MULE && !(mule_steed() && controls_player_kbm(0))
+                             ? 0 : XBOX_KBM_DIRECT_Y);
         }
         if (ctl && mode == 0x80u && set == CONTROLS_SWIM_UNDER) {
             uint32_t chr = MEM32(cam + 0x3E0u);
@@ -13041,8 +14564,11 @@ static void look_turn(const Look *L, float yaw, float up, int spread)
         y = MEMF(c + 0x114u) + a;
         y = y >= 360.0f ? y - 360.0f : y < 0.0f ? y + 360.0f : y;
         MEMF(c + 0x114u) = y;
-        if (mpvt == MPV_MULE)
+        if (mpvt == MPV_MULE) {
+            if (mule_steed() && controls_player_kbm(0))
+                mule_nose(mpv, c, b);   /* to-do 403: up / down as the Steed's (the mouse used last) */
             return;
+        }
         q = MEMF(c + 0x1C0u) + b;
         MEMF(c + 0x1C0u) = q < s_mpv[mpvt].lo ? s_mpv[mpvt].lo
                          : q > s_mpv[mpvt].hi ? s_mpv[mpvt].hi : q;
@@ -13207,6 +14733,134 @@ static void look_turn(const Look *L, float yaw, float up, int spread)
 
 static void gyro_look(int set);
 
+/* To-do 417 probe (RECOMP_SCOPE_LOG=1): a multiplayer aim's yaw values each frame
+ * they change, with the mouse counts of the frame, to see what the scope does to
+ * them (the Long Ranger's snap to the left). */
+static void scope_probe(const Look *L, long dx)
+{
+    static int on = -1;
+    static float last[15];
+    float v[15];
+    uint32_t chr, ad;
+    int i, diff = 0;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_SCOPE_LOG");
+        on = e && *e && *e != '0';
+    }
+    if (!on || !L->cam || !L->ctl || !L->aim)
+        return;
+    chr = MEM32(L->cam + 0x3E0u);
+    ad = MEM32(L->aim + 0x4D4u);        /* the aim data (L->aimd only while aiming unscoped) */
+    v[0] = MEMF(L->aim + 0x14u);
+    v[1] = ad ? MEMF(ad + 4u) : 0.0f;
+    v[2] = MEMF(L->ctl + 0x5Cu);
+    v[3] = MEMF(L->ctl + 0x60u);
+    v[4] = chr ? MEMF(chr + 0x114u) : 0.0f;
+    v[5] = chr ? (float)MEM16(chr + 0x174u) : 0.0f;
+    v[6] = MEMF(L->aim + 0x4D8u);
+    v[7] = (float)MEM32(L->cam + 0x5D0u);
+    v[8] = (float)MEM32(L->aim + 0x2B0u);
+    /* To-do 417's pitch: the aim data's (unscoped), the scope's springs and the aim's copies. */
+    v[9] = ad ? MEMF(ad + 0x40u) : 0.0f;
+    v[10] = MEMF(L->ctl + 0x34u);
+    v[11] = MEMF(L->ctl + 0x38u);
+    v[12] = MEMF(L->aim + 0x25Cu);
+    v[13] = MEMF(L->aim + 0x264u);
+    v[14] = MEMF(L->ctl + 0x8ECu);
+    for (i = 0; i < 15; i++)
+        if (v[i] - last[i] > 0.05f || last[i] - v[i] > 0.05f)
+            diff = 1;
+    if (!diff && !dx)
+        return;
+    memcpy(last, v, sizeof(last));
+    fprintf(stderr, "[SCOPE] t=%ld kind %d dx %ld | aim14 %.2f body %.2f ctl5C %.2f ctl60 %.2f chr114 %.2f "
+            "chr174 %.0f aim4D8 %.2f state5D0 %.0f scope2B0 %.0f ctl8B8 %u aim8 %d | pitch ad40 %.2f ctl34 %.2f "
+            "ctl38 %.2f aim25C %.2f aim264 %.2f ctl8EC %.2f\n", attach_ms(), L->kind, dx,
+            v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], MEM32(L->ctl + 0x8B8u),
+            (int)(int16_t)MEM16(L->aim + 8u), v[9], v[10], v[11], v[12], v[13], v[14]);
+}
+
+/* To-do 417 (the user 2026-12-10: "The sniper aiming is weird. When you zoom down the scope, the aim snaps to left. If
+ * you shoot without aiming you will end up shooting where intended, but it automatically zooms when you shoot
+ * (intended) and does the same snapping to the left (unintended)"). Seen with RECOMP_SCOPE_LOG (`_work\mp6\s417_probe`,
+ * the Long Ranger on Beach Dead): unscoped the camera's yaw ctl +0x5C = the aim's (aim data +4) - 180, and the aim =
+ * the facing (char +0x114) - aim +0x4D8 (the game's copy of aim +0x14, which our mouse turns, kept within +-50; past
+ * that the facing turns). As the scope comes on the game writes ctl +0x60 from a yaw the scope kept from the last
+ * time it was up, and the aim follows it (ctl +0x5C = aim - 90 scoped): the second scope-in after a mouse turn
+ * went from -19.7 (unscoped) to 151.1 (the first scope's), 80.8 degrees off; the stick's turn keeps that yaw in step
+ * (its scope-in landed where it pointed), the mouse's doesn't. So once the scope has come on and settled (ctl +0x5C
+ * = +0x60), the scoped view is turned back by the difference to the last unscoped yaw + 90, with every value the
+ * scoped turn moves (look_turn). RECOMP_SCOPE_KEEP=0: as before.
+ * The pitch the same way (the user's look 2026-12-10 (day): "it snaps up or down depending where you are aiming, to
+ * the center vertical position when aiming down the scope"; `_work\mp6\s417v_probe`): unscoped the mouse's pitch is
+ * aim data +0x40 (up larger, +-27; ctl +0x34 follows it a frame later), scoped ctl +0x34 / +0x38 (up smaller, +-80)
+ * with aim +0x25C / +0x264 in step. A scope-in may restore the pitch kept from the last scope (aim +0x264): aimed 19
+ * degrees down, the trigger's scope came on 27 up, the first scope's. So once ctl +0x34 = +0x38 the scoped pitch is
+ * set to minus the last unscoped one, with every value the scoped pitch turn moves. */
+static void scope_keep(const Look *L)
+{
+    static int on = -1, was_kind, fix_frames, yaw_done, pitch_done;
+    static float last_yaw;              /* the unscoped camera yaw (ctl +0x5C) last frame */
+    static float last_pitch;            /* the unscoped aim pitch (aim data +0x40) last frame */
+    static uint32_t last_ctl;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_SCOPE_KEEP");
+        on = !(e && *e == '0');
+    }
+    if (!on || !L->ctl || !L->aim)
+        return;
+    if (L->kind == LOOK_AIM && !L->scope) {
+        const uint32_t ad = MEM32(L->aim + 0x4D4u);
+        last_yaw = MEMF(L->ctl + 0x5Cu);
+        last_pitch = ad ? MEMF(ad + 0x40u) : 0.0f;
+        last_ctl = L->ctl;
+        fix_frames = 0;
+    } else if (L->scope && was_kind == LOOK_AIM && last_ctl == L->ctl) {
+        fix_frames = 6;                 /* just scoped: settle, then turn (a few frames at most) */
+        yaw_done = pitch_done = 0;
+    }
+    if (L->scope && fix_frames > 0) {
+        const float c5c = MEMF(L->ctl + 0x5Cu), c60 = MEMF(L->ctl + 0x60u);
+        const float c34 = MEMF(L->ctl + 0x34u), c38 = MEMF(L->ctl + 0x38u);
+        fix_frames--;
+        if (!yaw_done && c5c - c60 < 0.01f && c60 - c5c < 0.01f) {
+            float d = last_yaw + 90.0f - c5c, y;
+            while (d > 180.0f) d -= 360.0f;
+            while (d < -180.0f) d += 360.0f;
+            yaw_done = 1;
+            if (d > 0.5f || d < -0.5f) {
+                y = MEMF(L->scope + 4u) + d;
+                MEMF(L->scope + 4u) = y >= 360.0f ? y - 360.0f : y < 0.0f ? y + 360.0f : y;
+                MEMF(L->aim + 0x14u) -= d;
+                MEMF(L->aim + 0x258u) += d;
+                MEMF(L->aim + 0x260u) += d;
+                MEMF(L->cam + 0x3BCu) += d;
+                MEMF(L->ctl + 0x5Cu) += d;
+                MEMF(L->ctl + 0x60u) += d;
+                fprintf(stderr, "[CONTROLS] t=%ld the scope came on %.1f degrees off the aim: turned back (to-do 417)\n",
+                        attach_ms(), -d);
+            }
+        }
+        if (!pitch_done && c34 - c38 < 0.01f && c38 - c34 < 0.01f) {
+            float want = -last_pitch, d;
+            want = want < -SCOPE_PITCH_MAX ? -SCOPE_PITCH_MAX : want > SCOPE_PITCH_MAX ? SCOPE_PITCH_MAX : want;
+            d = want - c34;
+            pitch_done = 1;
+            if (d > 0.5f || d < -0.5f) {
+                MEMF(L->ctl + 0x34u) += d;
+                MEMF(L->ctl + 0x38u) += d;
+                MEMF(L->aim + 0x25Cu) += d;
+                MEMF(L->aim + 0x264u) += d;
+                fprintf(stderr, "[CONTROLS] t=%ld the scope came on %.1f degrees %s the aim: tilted back (to-do 417)\n",
+                        attach_ms(), fabsf(d), d < 0.0f ? "below" : "above");
+            }
+        }
+        if (yaw_done && pitch_done)
+            fix_frames = 0;
+    }
+    was_kind = L->scope ? 7 : L->kind;
+}
+
 static void mouse_look(int set)
 {
     static int was = -1;
@@ -13245,6 +14899,24 @@ static void mouse_look(int set)
         }
     }
 
+    /* To-do 241: player 1 dead in the follow cam, which shows someone: the
+     * mouse turns and tilts that camera (its own sensitivity and invert), not
+     * the dead player's own. */
+    if (set == CONTROLS_MP && controls_keyboard_port() == 0 && follow_mouse_wanted()) {
+        float sx, sy, k = mouse_deg_per_count();
+        int inv;
+        if (was != 99) {
+            fprintf(stderr, "[CONTROLS] t=%ld mouse look: the follow cam\n", attach_ms());
+            was = 99;
+        }
+        xbox_KbmMouseDirect(XBOX_KBM_DIRECT_X | XBOX_KBM_DIRECT_Y);
+        if (!xbox_KbmTakeMouse(&dx, &dy))
+            dx = dy = 0;
+        controls_mouse(set, &sx, &sy, &inv);
+        follow_mouse_look((float)dx * k * sx, (float)(inv ? dy : -dy) * k * sy);
+        return;
+    }
+
     /* The camera is the first player's (the only one in single player):
      * with the keyboard on another controller port (F3 > Slots) the mouse
      * stays the right stick of that port's pad. */
@@ -13262,12 +14934,23 @@ static void mouse_look(int set)
     xbox_KbmMouseDirect(L.direct);
     if (!L.direct || !xbox_KbmTakeMouse(&dx, &dy))
         dx = dy = 0;
+    /* The Weapon Selector's wheel held open by its keys (to-do 192): the mouse
+     * points at a weapon there and the camera holds still. */
+    if ((dx || dy) && weapon_wheel_mouse(dx, dy))
+        dx = dy = 0;
+    /* To-do 416: G held in a match, our grenade picker: the mouse steers it, the camera holds still. */
+    if ((dx || dy) && set == CONTROLS_MP && mp_keys_gpick_mouse(dx, dy))
+        dx = dy = 0;
     if (L.direct) {
         float sx, sy, k = mouse_deg_per_count();
         int inv;
         controls_mouse(set, &sx, &sy, &inv);
         look_turn(&L, (float)dx * k * sx,
                   (float)(inv ? dy : -dy) * k * sy, 1);
+    }
+    if (set == CONTROLS_MP) {
+        scope_keep(&L);
+        scope_probe(&L, dx);
     }
     gyro_look(set);
 }
@@ -13489,6 +15172,7 @@ const char *conker_BKindName(int k)
 }
 
 #define KIND_SHOTGUN   0x37u
+#define KIND_CROSSBOW  0x3Bu /* Van Helsing's: the shotgun's laser and fire (W-10) */
 #define KIND_SLING     0x02u /* a slingshot pad (0x13 too: both 0x0032B260) */
 #define KIND_SLING2    0x13u
 #define LEVEL_VERTEX   0x36u /* Heist, "Enter the Vertex" */
@@ -13518,6 +15202,11 @@ static volatile LONG s_pad_out_b, s_pad_out_rt, s_pad_out_lt;
  * left trigger; Modern: Aim's button). From pad_filter. */
 static volatile LONG s_pad_in_bat_toggle, s_pad_in_bat_hold, s_pad_gyro_lt;
 static volatile LONG s_pad_in_crouch;      /* Modern on foot: Crouch's button */
+/* W-16, Open Hand's punch (open_hand_poll): on now (game thread) and our B press's end
+ * (attach_ms); from pad_filter: the controller's Reload button (X, after the binds) and its
+ * right trigger. */
+static volatile LONG s_oh_on, s_oh_b_until;
+static volatile LONG s_oh_pad_x, s_oh_pad_rt;
 /* Single player's on-foot state for the binds (game thread, controls_poll):
  * on foot (story set, no vehicle) and a weapon out. */
 static volatile LONG s_bind_foot, s_bind_weapon_out;
@@ -14322,6 +16011,11 @@ void sub_00046490(void)
     float dx, dz, eye[3], at[3];
     int i;
 
+    if (follow_camera(cam)) {           /* to-do 241: the follow cam sets the controller's own view */
+        sub_00046490_gen();
+        return;
+    }
+
     if (pubcam_fix_view(cam, eye, at)) {  /* the Pub Menu's locked shots (to-do 296, round 4) */
         float was[3], wat[3];
         for (i = 0; i < 3; i++) {
@@ -14375,6 +16069,140 @@ void sub_00305250(void)
         return;
     }
     sub_00305250_gen();
+}
+
+/* player_b_kind_update (cdecl: character, ?, the put-away recursion's flag; each
+ * character each frame): with no context pad (+0x97) and no level weapon (+0xAC) B falls
+ * back to the bat, or the frying pan in levels 0x29 / 0x2E, when char +0x250, ctl +0xA9,
+ * char +0x180 and the drink amount ctl +8 are all 0 and he isn't swimming
+ * (conker-notes 2026-12-07 evening). The Weapon Selector's Open Hand (W-2) is no weapon
+ * at all: for its call the drink amount reads 1, so the fallback is skipped and B does
+ * only a context pad's own; put back right after (the drunk walk is elsewhere). */
+extern void sub_002F48A0_gen(void);
+void sub_002F48A0(void)
+{
+    const uint32_t chr = MEM32(g_esp + 4u);
+    uint32_t ctl;
+
+    if (!weapon_select_open_hand(chr) || !xact_va_ok(ctl = MEM32(chr + 0x568u)) || MEM16(ctl + 8u)) {
+        sub_002F48A0_gen();
+        return;
+    }
+    MEM16(ctl + 8u) = 1;
+    sub_002F48A0_gen();
+    if (MEM16(ctl + 8u) == 1)
+        MEM16(ctl + 8u) = 0;
+}
+
+/* Standing still, the player's update (0x002D5B30 at 0x002D6011; fastcall, edx = the character)
+ * asks whether B's weapon has a holstered stance (the SMG, shotgun, crossbow, bat, pan): yes runs
+ * the idle routine every frame through 0x00311E60. To-do 396: for the Weapon Selector's own bat,
+ * pan or crossbow pick the answer is no, or Rock Solid's dance stepped every frame
+ * (weapon_select_idle_plain). RECOMP_IDLE_PICK_FIX=0 = as the game. */
+extern void sub_002D5A60_gen(void);
+void sub_002D5A60(void)
+{
+    static int on = -1;
+    const uint32_t chr = g_edx;
+
+    if (on < 0) {
+        const char *e = getenv("RECOMP_IDLE_PICK_FIX");
+        on = !(e && *e == '0');
+    }
+    sub_002D5A60_gen();
+    if (g_eax && on && weapon_select_idle_plain(chr))
+        g_eax = 0;
+}
+
+/* The weapon walk (eax = the character; once a frame while a weapon is out): the stick to his
+ * walk +0x640 / +0x644, only when his no-run count +0x180 is 0 and the weapon out is one that
+ * walks (the SMG, the walking bazooka, the crossbow, the pee, the bat, the pan, the shotgun, the
+ * suit). The Weapon Selector's stage 3 (to-do 192): a picked slingshot, knives or toilet paper
+ * walks too, so for this call the gate sees the shotgun's kind and no no-run count; both put back
+ * after (the call writes neither). conker-notes 2026-12-07 (night). */
+extern void sub_00311100_gen(void);
+void sub_00311100(void)
+{
+    const uint32_t chr = g_eax;
+    uint32_t ctl, kind;
+    uint8_t norun;
+
+    /* To-do 415: the keyboard's multiplayer player walks with the weapon / ability wheel open (mp_keys.c). */
+    mp_keys_wheel_walk(chr, 1);
+    if (!weapon_select_walk_kind(chr)) {
+        sub_00311100_gen();
+        mp_keys_wheel_walk(chr, 0);
+        return;
+    }
+    ctl = MEM32(chr + 0x568u);
+    kind = MEM32(ctl + 0xA0u);
+    norun = MEM8(chr + 0x180u);
+    MEM32(ctl + 0xA0u) = 0x37u;
+    MEM8(chr + 0x180u) = 0;
+    /* The multiplayer clips it walks with carry root motion: on such a frame (char +0x3FC bit 1
+     * ahead, 0x10 sideways, set by 0x002C5500 from the clip) this call takes the clip's push for
+     * the stick's, which read as a stop (a frame of the standing clip every 0.3 s while he ran
+     * back). The stick always drives him here, as with the story's own walking weapons. */
+    MEM8(chr + 0x3FCu) &= (uint8_t)~0x11u;
+    sub_00311100_gen();
+    mp_keys_wheel_walk(chr, 0);
+    MEM32(ctl + 0xA0u) = kind;
+    if (!MEM8(chr + 0x180u))
+        MEM8(chr + 0x180u) = norun;
+}
+
+/* To-do 415: a pad record emptied (fastcall, edx = the record); from 0x002D66B9 the character update found the player
+ * busy (an open wheel among the reasons): the keyboard player's left stick kept through it (mp_keys.c). */
+extern void sub_0004DAE0_gen(void);
+void sub_0004DAE0(void)
+{
+    const uint32_t rec = g_edx;
+    if (MEM32(g_esp) != 0x002D66BEu) {
+        sub_0004DAE0_gen();
+        return;
+    }
+    mp_keys_wheel_pad(rec, 1);
+    sub_0004DAE0_gen();
+    mp_keys_wheel_pad(rec, 0);
+}
+
+/* To-do 415: the inventory update (eax = the inventory, [esp+4] = its pad record), before its wheels pick from the
+ * record's copy of the left stick: the keyboard player's mouse point there (mp_keys.c). */
+void sub_0032E6F0_enter(void)
+{
+    mp_keys_wheel_stick(MEM32(g_esp + 4u));
+}
+
+/* The weapon walk's clip pick (cdecl: the character, then out words for the clip index, its
+ * rate, its blend and one more; from the movement clip pick 0x002FCC30 for a weapon out). The
+ * Weapon Selector's stage 3: the walking clip for a picked slingshot, knives or toilet paper,
+ * whose own animation data has none. */
+extern void sub_003120D0_gen(void);
+void sub_003120D0(void)
+{
+    const uint32_t chr = MEM32(g_esp + 4u), anim_p = MEM32(g_esp + 8u);
+    const uint32_t speed_p = MEM32(g_esp + 0xCu), blend_p = MEM32(g_esp + 0x10u);
+
+    sub_003120D0_gen();
+    weapon_select_walk_anim(chr, anim_p, speed_p, blend_p);
+}
+
+/* A context pad's zone (fastcall: ecx = the character, edx = the zone's kind, [esp+4] = 1 for
+ * ctl +0x97, 0 for +0x96; eax = the zone record; plain ret): the character zone check
+ * 0x003C41C0 clears his context bytes each frame (0x002CAEE0) and calls this for each context
+ * zone he stands in (its case 0xB), which writes the pad's kind (+0x97, B's first choice in
+ * player_b_kind_update) and the zone's index (+0xA8); the pad's light bulb shows from them.
+ * W-1 (the user 2026-12-07: "Context Pads don't work while the suit is on. Disable the context
+ * pad light bulb from showing up while the suit is on as well."): skipped for the player in the
+ * Vault suit outfit, so he never stands on a pad (the game's own suit in The Vault keeps its). */
+extern void sub_002CAE00_gen(void);
+void sub_002CAE00(void)
+{
+    if (outfit_suit_worn(g_ecx)) {
+        g_esp += 4;                     /* ret: the generated body is skipped */
+        return;
+    }
+    sub_002CAE00_gen();
 }
 
 /* The B handler (cdecl: character, ?, the put-away recursion's flag, kind,
@@ -14535,7 +16363,7 @@ static void binds_filter(XBOX_INPUT_STATE *st)
              : set == CONTROLS_SWIM_UNDER ? PADB_UNDER
              : set == CONTROLS_BAT_GROUND ? PADB_BAT_GROUND
              : set == CONTROLS_BAT_AIR ? PADB_BAT_AIR : PADB_ON_FOOT;
-    in.modern = controls_modern(NULL, NULL, NULL);
+    in.modern = controls_pad_modern();      /* the controller's scheme (to-do 369) */
     in.modern_foot = s_pad_mode == PAD_FOOT;
     in.foot = (int)s_bind_foot;
     in.weapon_out = (int)s_bind_weapon_out;
@@ -14567,12 +16395,26 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
 {
     BYTE *a = st->Gamepad.bAnalogButtons;
 
+    /* To-do 368: this port's controller used (the keyboard's player's scheme follows
+     * the input used last; mp_keys.c). */
+    {
+        const XBOX_GAMEPAD *g = &st->Gamepad;
+        int used = (g->wButtons & 0xFF) != 0 || g->sThumbLX > 12000 || g->sThumbLX < -12000
+                   || g->sThumbLY > 12000 || g->sThumbLY < -12000 || g->sThumbRX > 12000
+                   || g->sThumbRX < -12000 || g->sThumbRY > 12000 || g->sThumbRY < -12000;
+        for (int i = 0; i < 8 && !used; i++)
+            used = a[i] > XBOX_ANALOG_BUTTON_THRESHOLD;
+        mp_keys_pad_seen((int)port, used);
+    }
     if (port == 0)
         memcpy((void *)&s_input_seen, &st->Gamepad, sizeof s_input_seen);
     if (port != 0) {
         start_held_back(port, st);
         return 0;
     }
+    /* To-do 403: the Mule 52 flown with the mouse: its nose held on the right stick's y (mule_nose) */
+    if (s_mule_frame && s_mule_frame + 2u >= s_ctl_frame)
+        st->Gamepad.sThumbRY = (SHORT)s_mule_stick;
     /* Unlocked Camera with a weapon of ours out: D-pad up + the right stick's
      * up / down zooms, so the game doesn't get that up / down (the aim stays
      * put; s_input_seen above keeps it for the zoom). */
@@ -14580,6 +16422,9 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
          || (s_ucam_wtframe && s_ucam_wtframe + 2u >= s_ctl_frame))   /* under water, to-do 256 */
         && (st->Gamepad.wButtons & XBOX_GAMEPAD_DPAD_UP))
         st->Gamepad.sThumbRY = 0;
+    /* The Weapon Selector's wheel (to-do 192, weapon_select.c): D-pad left held opens it,
+     * the right stick points; the game gets neither while it is open. */
+    weapon_wheel_pad(&st->Gamepad.wButtons, &st->Gamepad.sThumbRX, &st->Gamepad.sThumbRY);
     /* RB held on the Options screen or the pause menu: the cheat unlock code,
      * and the game gets nothing (cheats.c, SPEC 10.3). */
     {
@@ -14678,6 +16523,10 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
     /* Free Swing's controller button: Reload's (the game's X after the
      * binds); swing.c's final hook keeps it from the game where it applies. */
     swing_pad_x(a[XBOX_BUTTON_X] > XBOX_ANALOG_BUTTON_THRESHOLD);
+    /* W-16: with Open Hand picked X is its punch (open_hand_poll), kept from the game. */
+    InterlockedExchange(&s_oh_pad_x, a[XBOX_BUTTON_X] > XBOX_ANALOG_BUTTON_THRESHOLD);
+    if (s_oh_on)
+        a[XBOX_BUTTON_X] = 0;
     start_held_back(port, st);
     /* Modern on foot: B and, while aiming, RT are modern_poll's answer
      * (Context, Aim and Attack went to it from the binds); not aiming,
@@ -14705,7 +16554,39 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
         else
             InterlockedExchange(&s_pub_b_block, 0);
     }
+    /* To-do 63: the Long Ranger's B held = prone (mp_keys.c presses it). */
+    if (controls_mode() == CONTROLS_MP)
+        mp_keys_pad_b(&a[XBOX_BUTTON_B]);
+    InterlockedExchange(&s_oh_pad_rt, a[XBOX_BUTTON_RTRIGGER] > XBOX_ANALOG_BUTTON_THRESHOLD);
     return 0;
+}
+
+/* The toolkit's final pad hook (xbox_InputSetPadFinal: keys and pad merged, what the game
+ * gets). W-1: in the Vault suit on the Pub Crawl walk he can only walk (the user 2026-12-07:
+ * "save for the main menu where you can only walk"): the game gets the sticks, the D-pad,
+ * Start and Back, no face buttons, triggers or stick clicks (no punch, block or jump; the
+ * Pub Menu reads its Interact key before this). Then the swing's (swing.c). */
+extern int swing_pad_final(DWORD port, XBOX_INPUT_STATE *st);
+static int pad_final(DWORD port, XBOX_INPUT_STATE *st)
+{
+    if (port == 0 && outfit_suit_walk_only()) {
+        memset(st->Gamepad.bAnalogButtons, 0, sizeof st->Gamepad.bAnalogButtons);
+        st->Gamepad.wButtons &= (WORD)~(XBOX_GAMEPAD_LEFT_THUMB | XBOX_GAMEPAD_RIGHT_THUMB);
+    }
+    /* W-16, Open Hand's punch (open_hand_poll): our B press; Classic's Attack key held as the
+     * punch makes no right trigger (no crouch), the controller's and a Crouch key's stay. */
+    if (port == 0) {
+        BYTE *a = st->Gamepad.bAnalogButtons;
+        ControlKeys att_k;
+        /* The keys read here, not a frame late: a click's first report made no crouch. */
+        if (s_oh_on && !s_oh_pad_rt && !controls_modern(NULL, NULL, &att_k)
+            && controls_keyboard_port() == 0 && controls_keys_held(CONTROLS_STORY, att_k)
+            && !controls_keys_held(CONTROLS_STORY, controls_crouch()))
+            a[XBOX_BUTTON_RTRIGGER] = 0;
+        if (attach_ms() < s_oh_b_until)
+            a[XBOX_BUTTON_B] = 255;
+    }
+    return swing_pad_final(port, st);
 }
 
 /* RECOMP_MODERN_LOG=1: a [MODERN] line whenever what modern_poll reads
@@ -14746,7 +16627,12 @@ static void modern_log(long now, uint32_t aim, int ctx, int aiming, int att,
             mpad, mjump, b, rt);
 }
 
-/* Returns 1 while the controller's Modern layout on foot applies. */
+/* Returns 1 on foot while Modern runs (the controller's Modern layout applies
+ * there when the controller's scheme is Modern). The keys and the controller
+ * each have their scheme (to-do 369: story_scheme, story_pad_scheme): this
+ * runs while either is Modern and reads only the Modern one's inputs; the
+ * keys' B and RT are forced only while the keys are Modern (Classic keys
+ * press their own), the controller's only in PAD_FOOT (pad_filter). */
 static int modern_poll(int set)
 {
     static int on_was, att_was, rt_was, owned;
@@ -14760,9 +16646,10 @@ static int modern_poll(int set)
     int vertex, mpad, mjump, sling;
     int b = 0, rt = 0;
     long now = attach_ms();
+    const int keys_m = controls_modern(&ctx_k, &aim_k, &att_k);
+    const int pad_m = controls_pad_modern();
 
-    if (!controls_modern(&ctx_k, &aim_k, &att_k) || set != CONTROLS_STORY
-        || !aim) {
+    if ((!keys_m && !pad_m) || set != CONTROLS_STORY || !aim) {
         if (on_was) {
             xbox_KbmForce(XBOX_KBM_B, 0);
             xbox_KbmForce(XBOX_KBM_RT, 0);
@@ -14784,9 +16671,9 @@ static int modern_poll(int set)
         return 0;
     }
     on_was = 1;
-    ctx = controls_keys_held(CONTROLS_STORY, ctx_k);
-    aiming = controls_keys_held(CONTROLS_STORY, aim_k);
-    att = controls_keys_held(CONTROLS_STORY, att_k);
+    ctx = keys_m && controls_keys_held(CONTROLS_STORY, ctx_k);
+    aiming = keys_m && controls_keys_held(CONTROLS_STORY, aim_k);
+    att = keys_m && controls_keys_held(CONTROLS_STORY, att_k);
     act = MEM8(aim + 0x97u) & 0x7Fu;
     if (!act)
         act = MEM32(aim + 0xACu);
@@ -14818,9 +16705,9 @@ static int modern_poll(int set)
      * one the game or Classic's B took out (user 2026-10-30). In the
      * Vertex every weapon out is: the game hands Conker the gun aimed when
      * the level starts and after each jump (user 2026-10-30). */
-    if (!out)
+    if (!out && !weapon_select_swapping())
         owned = 0;
-    else if (aiming || vertex)
+    else if (out && (aiming || vertex))
         owned = 1;
 
     if (!foot) {
@@ -14841,6 +16728,12 @@ static int modern_poll(int set)
         /* A B pad: the context key, nothing else (the game has put a
          * weapon away by itself). A slingshot pad toggled the same way. */
         b = ctx;
+    } else if (weapon_select_swapping()) {
+        /* The Weapon Selector swaps the weapon in his hands (one frame with
+         * none out): no B, the new one comes out aimed by itself. */
+    } else if (s_oh_on) {
+        /* W-16: Open Hand picked: the aim key has nothing to take out (its B
+         * was a punch every 0.7 s); Attack and X punch (open_hand_poll). */
     } else if (aiming != out && (aiming || owned) && now >= wait_until) {
         /* Take the weapon out or put it away: one press of B, then wait
          * for the game's answer in +0xA0. */
@@ -14854,7 +16747,7 @@ static int modern_poll(int set)
     if (foot && out && (aiming || mjump || sling)) {
         /* In a slow-motion jump, and with the slingshot toggled on, Attack
          * fires without the aim key. */
-        if (cur == KIND_SHOTGUN) {
+        if (cur == KIND_SHOTGUN || cur == KIND_CROSSBOW) {
             /* Aiming holds RT (the laser); Attack lets go for a moment,
              * which fires; the laser comes back while aiming. */
             if (att && !att_was)
@@ -14863,7 +16756,7 @@ static int modern_poll(int set)
         } else {
             rt = att;
         }
-    } else if (foot && out && cur == KIND_SHOTGUN && rt_was) {
+    } else if (foot && out && (cur == KIND_SHOTGUN || cur == KIND_CROSSBOW) && rt_was) {
         /* Putting the shotgun away: RT stays held until it is away, or
          * letting go would fire it. */
         rt = 1;
@@ -14873,8 +16766,8 @@ static int modern_poll(int set)
     if (modern_log_on())
         modern_log(now, aim, ctx, aiming, att, owned, foot, mpad, mjump, b,
                    rt);
-    xbox_KbmForce(XBOX_KBM_B, b);
-    xbox_KbmForce(XBOX_KBM_RT, rt);
+    xbox_KbmForce(XBOX_KBM_B, keys_m && b);
+    xbox_KbmForce(XBOX_KBM_RT, keys_m && rt);
     InterlockedExchange(&s_pad_out_b, b);
     InterlockedExchange(&s_pad_out_rt, rt);
     return foot;
@@ -14914,6 +16807,11 @@ static int in_mp_seat(uint32_t chr)
                 return 1;
     }
     return 0;
+}
+
+int conker_MpInSeat(uint32_t chr)     /* mp_keys.c (to-do 63) */
+{
+    return in_mp_seat(chr);
 }
 
 static void zoom_poll(int set)
@@ -15044,6 +16942,56 @@ static void bat_poll(int set)
     }
     xbox_KbmForce(XBOX_KBM_LT, lt);
     InterlockedExchange(&s_pad_out_lt, lt);
+}
+
+/* W-16 (the user 2026-12-08: "Can you make it so when open hands is selected with the weapon
+ * picker, he instead swings with the bound attack button (Mouse 1/Right Trigger by default)", then
+ * "make it X on controller"). The swing was his drunken punch (characters\conker\Drunk\
+ * drunkenpunch), the game's B with nothing in his hands: Modern's aim key, held with nothing out,
+ * pressed B every 0.7 s to take a weapon out (modern_poll), so each was a punch. Now, with the
+ * Weapon Selector's Open Hand picked, on foot, nothing out and no context pad: each press of the
+ * keyboard's Attack key (Mouse 1) or the controller's Reload button (X, as Free Swing's) is one
+ * press of B, in both schemes; the aim key takes nothing out there (modern_poll). The right
+ * trigger stays crouch: the controller's, and the Crouch key's (Ctrl); Classic's profile made the
+ * Attack key the right trigger too, kept from the game while it is the punch (pad_final). Classic's
+ * B keeps the game's own punch. A press held as this comes on (a cutscene's end, the wheel) is no
+ * punch until let go. RECOMP_WSEL_PUNCH=0 = as found. Game thread, each frame, before modern_poll
+ * and the swing piece (they leave the Attack key and the aim key to it). */
+static void open_hand_poll(int set)
+{
+    static int env = -1, key_was, x_was, on_was;
+    uint32_t cam = MEM32(0x008470DCu);
+    uint32_t chr = xact_va_ok(cam) ? MEM32(cam + 0x3E0u) : 0;
+    uint32_t aim = xact_va_ok(chr) ? MEM32(chr + 0x568u) : 0;
+    ControlKeys att_k;
+    int on = 0, key, x, hot, pick;
+    float fade;
+    long now = attach_ms();
+
+    if (env < 0) {
+        const char *e = getenv("RECOMP_WSEL_PUNCH");
+        env = !(e && *e == '0');
+    }
+    controls_modern(NULL, NULL, &att_k);
+    key = controls_keyboard_port() == 0 && controls_keys_held(CONTROLS_STORY, att_k);
+    x = (int)s_oh_pad_x;
+    if (env && set == CONTROLS_STORY && xact_va_ok(aim) && weapon_select_open_hand(chr)
+        && !driven_vehicle(chr) && !MEM8(chr + 0x1B5u) && !(MEM8(aim + 0x97u) & 0x7Fu)
+        && !weapon_kind(MEM32(aim + 0xA0u) & ~0x80u) && !s_pub_prompt && !noclip_flying()
+        && !weapon_wheel_view(&hot, &pick, &fade))
+        on = 1;
+    if (on && ((key && !key_was) || (x && !x_was))) {
+        InterlockedExchange(&s_oh_b_until, now + MODERN_B_MS);
+        fprintf(stderr, "[CONTROLS] t=%ld open hand: punch (%s; B doing 0x%02X)\n", now,
+                key && !key_was ? "the Attack key" : "X", MEM32(aim + 0xA0u));
+    }
+    if (on != on_was && dev_log(DLOG_WEAPON))
+        fprintf(stderr, "[CONTROLS] t=%ld open hand: the Attack key and X %s\n", now,
+                on ? "punch" : "are theirs again");
+    on_was = on;
+    key_was = key;
+    x_was = x;
+    InterlockedExchange(&s_oh_on, on);
 }
 
 /* The controller binds' on-foot state (game thread, each frame): on foot
@@ -15221,8 +17169,10 @@ static void controls_poll(void)
         set = story_bat(story_water());
     if (lv == 0x27u && set == CONTROLS_STORY && on_bee_gun())
         set = CONTROLS_BEE_GUN;
-    if (lv == 0x40u && set == CONTROLS_STORY && in_vault_suit())
-        set = holding_tail() ? CONTROLS_VAULT_TAIL : CONTROLS_VAULT_SUIT;
+    /* The Vault suit's keys wherever he wears it (the Weapon Selector puts it on in any
+     * level, to-do 192); the alien's tail is the final fight's only. */
+    if (set == CONTROLS_STORY && in_vault_suit())
+        set = lv == 0x40u && holding_tail() ? CONTROLS_VAULT_TAIL : CONTROLS_VAULT_SUIT;
     if (set == CONTROLS_MP && on_mule_gun())
         set = CONTROLS_MULE_GUN;
     /* Photo mode reads the keys and the mouse itself (photo_mode.c), and
@@ -15237,17 +17187,20 @@ static void controls_poll(void)
                    ? CONTROLS_STORY : set);
     {
         static int hooked;
-        int modern = controls_modern(NULL, NULL, NULL);
-        int foot = modern_poll(set);
+        int modern = controls_pad_modern();     /* the controller's scheme (to-do 369) */
+        int foot;
+        open_hand_poll(set);            /* W-16: before modern_poll and the swing piece */
+        foot = modern_poll(set);
         LONG mode = modern && foot ? PAD_FOOT : PAD_NATIVE;
         if (!hooked) {
             hooked = 1;
             xbox_InputSetPadFilter(pad_filter);
-            swing_install();        /* the final hook: keys and pad merged */
+            xbox_InputSetPadFinal(pad_final);   /* the final hook: keys and pad merged */
         }
         zoom_poll(set);
         bat_poll(set);
         binds_poll(set);
+        mp_keys_poll(set);          /* to-do 63: keys 1-5, G, the wheel, prone */
         /* The swing piece (Extras; swing.c): Quick Swing, Forgiving Combo,
          * Free Swing (the Attack key; Modern's aim held), the camera switch. */
         {
@@ -15257,7 +17210,8 @@ static void controls_poll(void)
             ControlKeys aim_k, att_k;
             int atk, aiming;
             controls_modern(NULL, &aim_k, &att_k);
-            atk = controls_keys_held(CONTROLS_STORY, att_k);
+            /* Open Hand's punch has the Attack key now (W-16): not Free Swing's. */
+            atk = controls_keys_held(CONTROLS_STORY, att_k) && !s_oh_on;
             aiming = controls_keys_held(CONTROLS_STORY, aim_k) || s_pad_in_lt;
             swing_frame(set, ok ? chr : 0,
                         ok && !driven_vehicle(chr) && !MEM8(chr + 0x1B5u), atk, aiming);
@@ -15289,6 +17243,9 @@ void sub_002A7B60_enter(void)
     precompile_poll();                  /* --precompile-shaders only */
     controls_poll();
     batmode_frame();                    /* to-do 60: before world_update, after the last draw */
+    outfit_frame();                     /* to-do 59: after batmode (his type settled for the frame) */
+    mp_detail_frame();                  /* to-do 314: the select models of a match's characters */
+    weapon_select_frame();              /* to-do 192: after batmode (no weapon for the bat) */
     boss_rush_frame_start();            /* to-do 338: a fight's unwanted characters removed */
     photo_frame_begin();
     if (g_asked_interval) {
@@ -15432,6 +17389,9 @@ void sub_00378620_enter(void)
     s_game_ktid = (long)syscall(SYS_gettid);
 #endif
 
+    tree_check_point("frame start", 0); /* to-do 66: the online crash at 120 fps */
+    net_bots_tick();                   /* to-do 66: the host's bot roster (lobby, match) */
+
     s_ft.dt_even = 0;
     if (!s_ft.armed) {
         /* At 30 and 60 the ticks are the vblanks (60 Hz clock). */
@@ -15518,11 +17478,13 @@ static void size_view_frame(void);
 
 void sub_002A3FD0_enter(void)
 {
+    follow_draw_begin();                /* to-do 241: an out view that follows draws the world */
     s_scene_marked = 0;                 /* HDR scene end (to-do 239) */
     size_frame();
     photo_render_begin();
     size_view_frame();
     first_setup_backdrop_view(0);       /* to-do 320: Berri's dance, our camera (fallback) */
+    outfit_cam_view(0);                 /* to-do 59: the Outfits menu's camera (fallback) */
     wire_frame_top();
     s_frame43_drawn = 1;
 }
@@ -15530,6 +17492,388 @@ void sub_002A3FD0_enter(void)
 void sub_002AF250_enter(void)
 {
     photo_frame_end();
+    follow_frame_end();                 /* to-do 241 */
+}
+
+/* The player state machine (every character, every frame; in a match only
+ * while [0x00863D08] = 3): players the follow cam holds after their death
+ * countdown are left out of the call (follow_cam.c, to-do 241). */
+extern void sub_002CB8A0_gen(void);
+void sub_002CB8A0(void)
+{
+    uint32_t held = follow_hold_begin();
+    sub_002CB8A0_gen();
+    follow_hold_end(held);
+}
+
+/* The multiplayer pause's "may this character pause" (eax = the character, al =
+ * 1 yes; alive only): yes for a dead player whose follow cam asked for the class
+ * list with Y / C (follow_cam.c, to-do 241). */
+extern void sub_00220190_gen(void);
+void sub_00220190(void)
+{
+    uint32_t ch = g_eax;
+    sub_00220190_gen();
+    if (!(g_eax & 0xFFu) && follow_pause_wanted(ch))
+        g_eax = (g_eax & ~0xFFu) | 1u;
+}
+
+/* One X config for every map (to-do 324; mp_shared_config.c says how): the map list's Configure (X)
+ * settings, kept per map by the original, are kept in step for all maps. */
+/* mp_map_record_find (ecx = profile, eax = map index -> eax = the map's record or 0; no stack
+ * arguments): after it, every map's record is brought in step. */
+extern void sub_00352A50_gen(void);
+void sub_00352A50(void)
+{
+    const uint32_t map = g_eax, prof = g_ecx, ret = MEM32(g_esp);
+    sub_00352A50_gen();
+    if (g_eax && mpcfg_on())
+        mpcfg_record_seen(prof, (int32_t)map, g_eax, ret);
+}
+
+/* dumbots_setup_load (eax = map index: finds or makes its entry, copies it into 0x008626F8):
+ * under the shared entry's key, then fitted to the map. */
+extern void sub_0023B4B0_gen(void);
+void sub_0023B4B0(void)
+{
+    const int32_t map = (int32_t)g_eax;
+    g_eax = mpcfg_bots_key(map);
+    sub_0023B4B0_gen();
+    mpcfg_bots_loaded(map);
+}
+
+/* dumbots_setup_save ([esp+4] = map index, cdecl: copies 0x008626F8 into its entry, which the
+ * load made): under the shared entry's key. */
+extern void sub_0023B5D0_gen(void);
+void sub_0023B5D0(void)
+{
+    const uint32_t arg = g_esp + 4u;
+    const int32_t map = (int32_t)MEM32(arg);
+    MEM32(arg) = mpcfg_bots_key(map);
+    mpcfg_bots_save_begin(map);
+    sub_0023B5D0_gen();
+    mpcfg_bots_save_end(map);
+    MEM32(arg) = (uint32_t)map;         /* the caller's own argument back (it pops it) */
+}
+
+/* To-do 66, Dumbots in online matches (net_bots.c; docs/research/mp/66-online-bots-plan.md step 1):
+ * the host of a System Link match runs the bots the original runs only in a local game. */
+extern void sub_0025B170_gen(void);
+void sub_0025B170(void)                 /* mp_match_start */
+{
+    net_bots_match_start(1);
+    sub_0025B170_gen();
+    net_bots_match_start(0);
+}
+
+extern void sub_002408C0_gen(void);
+void sub_002408C0(void)                 /* mp_match_setup (also conker_MpStart's) */
+{
+    net_bots_match_setup();
+    sub_002408C0_gen();
+}
+
+extern void sub_003692F0_gen(void);
+void sub_003692F0(void)                 /* task_mp_init */
+{
+    sub_003692F0_gen();
+    net_bots_level_init();
+}
+
+extern void sub_00369590_gen(void);
+void sub_00369590(void)                 /* task_mp_update */
+{
+    tree_check_point("before mp update", 0);
+    sub_00369590_gen();
+    tree_check_point("after mp update", 0);
+    net_bots_frame();
+    tree_check_point("after the bots' frame", 0);
+}
+
+extern void sub_003694A0_gen(void);
+void sub_003694A0(void)                 /* task_mp_exit */
+{
+    net_bots_level_exit();
+    sub_003694A0_gen();
+}
+
+extern void sub_00341330_gen(void);
+void sub_00341330(void)                 /* bots_routes_setup (eax = the route list) */
+{
+    uint32_t t = net_bots_type_begin();
+    sub_00341330_gen();
+    net_bots_type_end(t);
+}
+
+extern void sub_0036FC80_gen(void);
+void sub_0036FC80(void)                 /* bots_set_player_range */
+{
+    uint32_t k = net_bots_range_begin();
+    sub_0036FC80_gen();
+    net_bots_range_end(k);
+}
+
+extern void sub_00371160_gen(void);
+void sub_00371160(void)                 /* bots_update's team strategy */
+{
+    sub_00371160_gen();
+    net_bots_strategy_done();
+}
+
+extern void sub_0028FA80_gen(void);
+void sub_0028FA80(void)                 /* lobby_no_opposition */
+{
+    sub_0028FA80_gen();
+    net_bots_no_opposition();
+}
+
+extern void sub_00281B00_gen(void);
+void sub_00281B00(void)                 /* "controlled on this machine?" (eax = the character; al = yes) */
+{
+    uint32_t ch = g_eax;
+    sub_00281B00_gen();
+    if (!(g_eax & 0xFFu) && net_bots_controls(ch))
+        g_eax = (g_eax & ~0xFFu) | 1u;
+}
+
+/* Online bots, later steps (66-online-bots-plan.md section 6): hooks that pass through for now, so
+ * those steps need no pipeline run. */
+/* Step 2 (net_bots.c "Step 2"): a bot's network id in the game's id lookups. A wrapper that answers
+ * by itself skips the body and pops the return address. */
+extern void sub_00289590_gen(void);
+void sub_00289590(void)                 /* net_player_id_from_char: eax = the character; [esi] u16 id,
+                                         * [edi] u32 j; eax 1 = found */
+{
+    uint32_t ch = g_eax, pid = g_esi, pj = g_edi, from = MEM32(g_esp);
+    uint16_t id;
+    sub_00289590_gen();
+    if (!g_eax && net_bots_bot_id(ch, &id, from)) {
+        MEM16(pid) = id;
+        MEM32(pj) = 0;
+        g_eax = 1;
+    }
+}
+extern void sub_00289500_gen(void);
+void sub_00289500(void)                 /* net_char_from_player_id: ax = the id, esi = j; eax = the
+                                         * character or 0 */
+{
+    int64_t c = net_bots_char_of_id((uint16_t)g_eax, g_esi);
+    if (c >= 0) {                       /* a bot's id: ours (the game's would ask the host's entry) */
+        g_eax = (uint32_t)c;
+        g_esp += 4;
+        return;
+    }
+    sub_00289500_gen();
+}
+extern void sub_00289370_gen(void);
+void sub_00289370(void)                 /* net_remote_machine_from_char: eax = the character, [esp+4]
+                                         * -> j; eax = the machine entry or 0 */
+{
+    uint32_t ch = g_eax, pj = MEM32(g_esp + 4u), fe;
+    sub_00289370_gen();
+    if (!g_eax && (fe = net_bots_puppet_entry(ch)) != 0) {
+        g_eax = fe;
+        MEM32(pj) = 0;
+    }
+}
+extern void sub_00296370_gen(void);
+void sub_00296370(void)                 /* net_machine_by_uid: ecx = the table, di = the id; eax = the
+                                         * entry or 0 */
+{
+    uint32_t e = net_bots_machine_of_id((uint16_t)g_edi, MEM32(g_esp));
+    if (e) {
+        g_eax = e;
+        g_esp += 4;
+        return;
+    }
+    sub_00296370_gen();
+}
+extern void sub_00296250_gen(void);
+void sub_00296250(void)                 /* net_machine_by_connection: eax = the table, [esp+4] = the
+                                         * connection; eax = the entry or 0; ret 4 */
+{
+    uint32_t e = net_bots_apply_entry(MEM32(g_esp + 4u));
+    if (e) {
+        g_eax = e;
+        g_esp += 8;                     /* its ret 4: the return address and the argument (2026-12-03:
+                                         * popping only the first left the apply's stack 4 off, and it
+                                         * read the wrong "lives" byte: every bot a placeholder) */
+        return;
+    }
+    sub_00296250_gen();
+}
+/* Two lookups walk the machine table themselves (not through the lookups above), so on a client they
+ * never found a bot's stand-in: the remote player update 0x00280A70 then freed its character and slot
+ * every frame (2026-12-03: the slots B reserved for the host's bots came back free before their first
+ * record), and the kill list and name tags had no name for it. */
+extern void sub_002806B0_gen(void);
+void sub_002806B0(void)                 /* a remote player's entry and state record: [esp+4] = the
+                                         * character, [esp+8] -> the record, [esp+0xC] -> the entry;
+                                         * al = found */
+{
+    uint32_t ch = MEM32(g_esp + 4u), prec = MEM32(g_esp + 8u), pent = MEM32(g_esp + 0xCu), fe;
+    sub_002806B0_gen();
+    if (!(g_eax & 0xFFu) && (fe = net_bots_puppet_entry(ch)) != 0) {
+        MEM32(prec) = fe + 0x2A0u;      /* player 0's state record */
+        MEM32(pent) = fe;
+        g_eax = (g_eax & ~0xFFu) | 1u;
+    }
+}
+extern void sub_00261A90_gen(void);
+void sub_00261A90(void)                 /* a remote player's name: [esp+4] = the character; eax = the
+                                         * name (8-bit) or 0 */
+{
+    uint32_t ch = MEM32(g_esp + 4u), fe;
+    sub_00261A90_gen();
+    if (!g_eax && ch && (fe = net_bots_puppet_entry(ch)) != 0)
+        g_eax = fe + 0x794u;            /* the bot's name in its entry (set from the host's records) */
+}
+/* The player list (steps 3-4): online it listed no bot, so a team of bots counted as empty (no kill was
+ * recorded) and the boards showed humans only (net_bots_iter_next). A local game started without the
+ * Dumbots setup (QUICK MATCH, mpstart): the kill list's names (net_bots_local_iter_next, to-do 379; from2 =
+ * the caller of the find-by-slot 0x00257E40, which pushes nothing before its call). */
+extern void sub_00022160_gen(void);
+void sub_00022160(void)                 /* mp_player_iter_next (eax = the iterator; al = another player) */
+{
+    uint32_t it = g_eax, from = MEM32(g_esp), from2 = MEM32(g_esp + 4u);
+    sub_00022160_gen();
+    if (!(g_eax & 0xFFu) && (net_bots_iter_next(it, from) || net_bots_local_iter_next(it, from, from2)))
+        g_eax = (g_eax & ~0xFFu) | 1u;
+}
+extern void sub_0027D8D0_gen(void);
+void sub_0027D8D0(void)                 /* net_plrtick_send_all: then the host's bots on a client */
+{
+    tree_check_point("before plrtick send", 0);
+    sub_0027D8D0_gen();
+    tree_check_point("after plrtick send", 0);
+    net_bots_plrtick_frame();
+    tree_check_point("after the bots' plrtick frame", 0);
+}
+
+/* The collision sphere trees' own functions (conker-notes 2026-12-03), wrapped for the check of the
+ * characters' tree (src/tree_check.c, RECOMP_TREE_CHECK=1; the online crash at 120 fps; off: pass
+ * straight through) and the move's guard (tree_guard_move, always on: a move to a place no map has,
+ * NaN or past 1e6, is skipped, since one such sphere makes the tree's nearest-child pick find nothing
+ * and the next walk crash; RECOMP_TREE_GUARD=0 = original). */
+extern void sub_003560A0_gen(void);
+void sub_003560A0(void)                 /* tree_insert (ecx = tree, eax = sphere, [esp+4] = object; ret 4, eax = cell) */
+{
+    int t = tree_check_enter(TC_INSERT, g_ecx, MEM32(g_esp), MEM32(g_esp + 4u), g_eax);
+    sub_003560A0_gen();
+    tree_check_leave(t, g_eax);
+}
+extern void sub_00356170_gen(void);
+void sub_00356170(void)                 /* tree_move (eax = the object's cell, edi = sphere, [esp+4] = tree; ret 4) */
+{
+    int t;
+    if (tree_guard_move(MEM32(g_esp + 4u), g_eax, g_edi, MEM32(g_esp))) {
+        g_esp += 8u;                    /* skipped: ret 4 pops the return address and the tree */
+        return;
+    }
+    t = tree_check_enter(TC_MOVE, MEM32(g_esp + 4u), MEM32(g_esp), g_eax, g_edi);
+    sub_00356170_gen();
+    tree_check_leave(t, 0);
+}
+extern void sub_00356290_gen(void);
+void sub_00356290(void)                 /* tree_remove (eax = the entry, [esp+4] = tree; ret 4) */
+{
+    int t = tree_check_enter(TC_REMOVE, MEM32(g_esp + 4u), MEM32(g_esp), g_eax, 0);
+    sub_00356290_gen();
+    tree_check_leave(t, 0);
+}
+extern void sub_00355B40_gen(void);
+void sub_00355B40(void)                 /* tree_flush_pending ([esp+4] = tree; ret 4) */
+{
+    uint32_t tree = MEM32(g_esp + 4u);
+    int t = tree && MEM32(tree + 0x34u) ? tree_check_enter(TC_FLUSH, tree, MEM32(g_esp), 0, 0) : -1;
+    sub_00355B40_gen();
+    tree_check_leave(t, 0);
+}
+extern void sub_002CC0A0_gen(void);
+void sub_002CC0A0(void)                 /* char_die (eax = the character): then a host bot's death credited */
+{
+    uint32_t ch = g_eax, from = MEM32(g_esp), kind = MEM32(g_esp + 4u);
+    if (net_bots_hold_death(ch, kind)) {   /* a client's stand-in: waits for the host's word (plain ret) */
+        g_esp += 4;
+        return;
+    }
+    net_bots_probe_death(ch, from, kind);  /* RECOMP_BOTS_LOG=1: this machine's own player */
+    sub_002CC0A0_gen();
+    net_bots_char_died(ch, from, kind);
+}
+extern void sub_00345B30_gen(void);
+void sub_00345B30(void)                 /* net_informkiller_send (ebx = the dead, [esp+4] = its last-hit
+                                         * record; ret 4): a kill by the host's bot is scored on the host */
+{
+    if (net_bots_informkiller(g_ebx, MEM32(g_esp + 4u))) {
+        g_esp += 8;
+        return;
+    }
+    sub_00345B30_gen();
+}
+extern void sub_00240F70_gen(void);
+void sub_00240F70(void)                 /* the kill bookkeeping's owner of a hit (eax = the attacker or the
+                                         * victim; eax = its character or 0; plain ret): a bot in a vehicle /
+                                         * gun seat owns the hit online (net_bots.c "the owner of a kill") */
+{
+    uint32_t obj = g_eax;
+    sub_00240F70_gen();
+    g_eax = net_bots_kill_owner(obj, g_eax);
+}
+extern void sub_002839C0_gen(void);
+void sub_002839C0(void) { sub_002839C0_gen(); }   /* msg_proj_fill_owner (step 3) */
+extern void sub_003030C0_gen(void);
+void sub_003030C0(void)                 /* the projectile fire ([esp+4] = the shooter; plain ret): a host
+                                         * bot's new projectile queued for the clients as a human's is
+                                         * (net_bots.c "the host's bots' projectiles") */
+{
+    uint32_t ctl = net_bots_fire_begin(MEM32(g_esp + 4u));
+    sub_003030C0_gen();
+    net_bots_fire_end(ctl);
+}
+extern void sub_000AC710_gen(void);
+void sub_000AC710(void)                 /* a shot (ecx = a seat's vehicle or 0, [esp+4] = the shooter; plain
+                                         * ret; the bazooka's 0x0031AD80): a host bot shoots as a local player
+                                         * does (net_bots.c "a host bot's shot", progress item 49) */
+{
+    uint32_t ch = MEM32(g_esp + 4u), ctl = net_bots_shot_begin(ch);
+    sub_000AC710_gen();
+    net_bots_shot_end(ctl, ch);
+}
+extern void sub_0027D730_gen(void);
+void sub_0027D730(void) { sub_0027D730_gen(); }   /* net_machine_players_remove (step 5) */
+extern void sub_0025DD40_gen(void);
+void sub_0025DD40(void)                 /* net_host_migrate (step 6): to-do 386, the old host's bots pass over to
+                                         * the copy that becomes the host */
+{
+    int was_host = MEM8(0x00862C5Cu) != 0;
+    net_bots_migrating();               /* the leaving host's players as this copy has them (step 4) */
+    sub_0025DD40_gen();
+    net_bots_migrated(was_host);
+}
+
+extern void sub_00378020_gen(void);
+void sub_00378020(void)                 /* the level scripts' questions to the game ([esp+8] = which) */
+{
+    uint32_t q = MEM32(g_esp + 8u);
+    sub_00378020_gen();
+    net_bots_script_query(q);
+}
+
+extern void sub_003674B0_gen(void);
+void sub_003674B0(void)                 /* the level scripts' multiplayer commands ([esp+8] = which, [esp+0xC] =
+                                         * the arguments; cdecl, plain ret): to-do 386's probe */
+{
+    net_bots_script_cmd(MEM32(g_esp + 8u), MEM32(g_esp + 0xCu));
+    sub_003674B0_gen();
+}
+
+extern void sub_00348480_gen(void);
+void sub_00348480(void)                 /* a name tag's / kill list line's name ([esp+8] = the character) */
+{
+    uint32_t t = net_bots_name_begin(MEM32(g_esp + 8u));
+    sub_00348480_gen();
+    net_bots_type_end(t);
 }
 
 /* 0x00204060 (frontend_draw.cpp, "UIPause"; reached through the draw's
@@ -16738,7 +19082,7 @@ extern void sub_0007FB00_gen(void);
 void sub_0007FB00(void)
 {
     uint32_t pass = MEM32(g_esp + 0x14u);
-    int two, stump, big, crate, eye = 0;
+    int two, stump, big, crate, eye = 0, outfit, mpd;
 
     /* Conker's eyes into his fur pass (to-do 283): his opaque pass seen, then
      * eye_begin right before the draw, eye_end after it. */
@@ -16767,21 +19111,52 @@ void sub_0007FB00(void)
         set_cull_mode(0);
         s_two_sided = 1;
     }
-    stump = stump_begin(MEM32(g_esp + 4u));
-    big = bh_begin(MEM32(g_esp + 4u));
-    crate = crate_fall_begin(MEM32(g_esp + 4u));
-    if (eye)
-        eye_begin(MEM32(g_esp + 8u));
-    wire_enter();
-    sub_0007FB00_gen();
-    wire_leave();
-    eye_end();
-    if (crate)
-        crate_fall_end();
-    if (big)
-        bh_end();
-    if (stump)
-        stump_end();
+    /* The outfit's model first (to-do 59): the helpers below then see the
+     * skeleton that is drawn. Step 5 (mix and match): the body runs once per
+     * model his parts come from (outfit_draw_runs), each with only its parts
+     * shown; the body is cdecl, pops its return address and may write over
+     * its argument slots (param_1 *= 0x6D0), so both are put back before each
+     * run after the first. His attachments are drawn by the first run only. */
+    {
+        const uint32_t esp0 = g_esp;
+        uint32_t args[5];
+        int run, runs = outfit_draw_runs(MEM32(g_esp + 4u));
+        if (runs < 2)                   /* to-do 314: a Thermophile's match-model head after ours */
+            runs = mp_detail_draw_runs(MEM32(g_esp + 4u));
+        for (run = 0; run < 5; run++)
+            args[run] = MEM32(esp0 + 4u + (uint32_t)run * 4u);
+        for (run = 0; run < runs; run++) {
+            if (run) {
+                g_esp = esp0;
+                for (int a = 0; a < 5; a++)
+                    MEM32(esp0 + 4u + (uint32_t)a * 4u) = args[a];
+            }
+            outfit = outfit_draw_begin(args[0], run);
+            mpd = !outfit && mp_detail_draw_begin(args[0], run);   /* to-do 314: a match's select model */
+            if (run && !outfit && !mpd)
+                continue;               /* not ours after all: his model once is enough */
+            stump = stump_begin(args[0]);
+            big = bh_begin(args[0]);
+            crate = crate_fall_begin(args[0]);
+            if (eye && (!outfit || (outfit & OUTFIT_DRAW_HEAD)))
+                eye_begin(args[1]);
+            wire_enter();
+            sub_0007FB00_gen();
+            wire_leave();
+            eye_end();
+            if (crate)
+                crate_fall_end();
+            if (big)
+                bh_end();
+            if (stump)
+                stump_end();
+            if (outfit)
+                outfit_draw_end();
+            if (mpd)
+                mp_detail_draw_end();
+        }
+        g_esp = esp0 + 4u;              /* ret (cdecl), as after one run */
+    }
     if (two) {
         s_two_sided = 0;
         set_cull_mode(s_cull_wanted);
@@ -16796,7 +19171,10 @@ void sub_000780E0(void)
 {
     uint32_t rec = MEM32(g_esp + 4u);
     if (rec && (photo_hides_char_id(MEM8(rec)) || wide_scene_hides_id(MEM8(rec))
-                || menu_hides_char_id(MEM8(rec)))) {
+                || menu_hides_char_id(MEM8(rec))
+                || outfit_acc_hidden(rec)       /* to-do 59: a story piece the player hasn't on */
+                || outfit_draw_extra()          /* and his pieces drawn once with mixed parts (step 5) */
+                || mp_detail_draw_extra())) {   /* to-do 314: a Thermophile's second (head) run */
         g_esp += 4;                     /* ret (cdecl) */
         return;
     }
@@ -16824,6 +19202,7 @@ void sub_000780E0(void)
          * (to-do 347, the user 2026-12-03: "still happening in the in-game cutscene"; it was
          * the setup's backdrop only before). */
         int two = rec && !s_two_sided && two_sided_on() && MEM8(rec) == 0x0Fu;
+        int acc = outfit_acc_draw_begin(rec);   /* to-do 59: the sunglasses over his eyes */
         if (two) {
             s_cull_wanted = MEM32(0x00549C44u);
             set_cull_mode(0);
@@ -16832,6 +19211,8 @@ void sub_000780E0(void)
         wire_enter();
         sub_000780E0_gen();
         wire_leave();
+        if (acc)
+            outfit_acc_draw_end();
         if (two) {
             s_two_sided = 0;
             set_cull_mode(s_cull_wanted);
@@ -17261,6 +19642,29 @@ uint32_t conker_GetMpHudPiece(int n, int *anchor)
     return s_mp_fn[n];
 }
 
+static int mp_piece_begin(int n);
+
+/* Piece n's anchor this frame (0 = not squeezed): for the kill list's names
+ * (to-do 242), which the text pass draws after the piece. */
+static int mp_piece_anchor(int n, float *gx_out)
+{
+    uint32_t vp;
+    float cx, half;
+    int a = (g_mp_test >> n) & 1u ? MPA_MID : s_mp_anchor[n];
+
+    if (a == MPA_NONE || !hud_wide() || (!((g_mp_test >> n) & 1u) && hud_shape() != HS_43))
+        return 0;
+    vp = MEM32(0x0084A13Cu) + MEM32(0x0084A148u) * 0x2B0u;
+    cx = MEMF(vp + 0x224u);
+    half = MEMF(vp + 0x1FCu);
+    if (!(half > 8.0f && half <= 640.0f && cx > 0.0f && cx < 640.0f)) {
+        cx = 320.0f;
+        half = 320.0f;
+    }
+    *gx_out = a == MPA_LEFT ? cx - half * hud_area() : a == MPA_RIGHT ? cx + half * hud_area() : cx;
+    return 1;
+}
+
 static int mp_piece_begin(int n)
 {
     uint32_t vp;
@@ -17311,11 +19715,24 @@ extern void sub_001C7C60_gen(void);
 void sub_001C7C60(void)
 {
     int was = s_mp_in, b = mp_piece_begin(17);
+    mp_keys_gpick_hud(MEM32(g_esp + 4u), 1);   /* to-do 416: G's picker as the game's grenade wheel */
     s_mp_in = 1;
     sub_001C7C60_gen();
     s_mp_in = was;
+    mp_keys_gpick_hud(0, 0);
     if (b)
         hud_end();
+}
+
+/* A text by its key (ecx = the key; no stack arguments). To-do 416: the match HUD's grenade-kind wheel looks one up
+ * (0x001C8F7A) just after building its list and before drawing it: G's picker puts the grenade slot's kinds there. */
+extern void sub_0003C2E0_gen(void);
+void sub_0003C2E0(void)
+{
+    const uint32_t ra = MEM32(g_esp);
+    sub_0003C2E0_gen();
+    if (ra == 0x001C8F7Fu)
+        mp_keys_gpick_list(g_esp);      /* the return popped: g_esp is the HUD draw's own */
 }
 
 extern void sub_001C7C10_gen(void);
@@ -17448,7 +19865,11 @@ static int mp_quad_begin(void)
 extern void sub_001CAAA0_gen(void);
 void sub_001CAAA0(void)
 {
-    int b = mp_quad_begin();
+    int b;
+    /* to-do 402 (mp_prompt_key.c): from the use prompt 0x001C9DF0 with the keys and mouse used last, the interact
+     * key's name in the A picture's place (plain ret, the caller pops) */
+    if (mp_prompt_key_draw(g_esp)) { g_esp += 4; return; }
+    b = mp_quad_begin();
     sub_001CAAA0_gen();
     if (b)
         hud_end();
@@ -17532,11 +19953,314 @@ void sub_001CD370(void)
     mp_piece(16, sub_001CD370_gen);
 }
 
-/* Draw-layer type 0x82. */
+/* ── Kill list and name tag size (to-do 242; the multiplayer release) ─────
+ *
+ * settings.ini mp_killfeed_scale / mp_tag_scale (F2 Display > HUD "Kill list
+ * size" / "Name tag size": Off, 50-150 %; RECOMP_MP_KILLFEED_SCALE /
+ * RECOMP_MP_TAG_SCALE; 100 = as the game). Plan and the calls' layouts:
+ * docs/research/mp/242-310-hooks.md. Per call, no toolkit change:
+ * - The kill list (draw-layer type 0x82, 0x001ECF40; piece 18 of the
+ *   widescreen HUD): its names are queued by the font printf 0x001F25F0 and
+ *   drawn later by the text pass, its weapon pictures written by the caller
+ *   after 0x000A75E0 reserved them. Names, pictures and the 16 px steps are
+ *   moved about the first line's start and the text scale multiplied for each
+ *   call. Off: the three lines' first characters blanked around the draw (the
+ *   game's loop skips an empty line; the clock and messages above stay).
+ * - Name tags (the pass 0x00347330 per viewer): the name 0x00348C30 scaled
+ *   about the tag's head point, its icons 0x00357CF0 / 0x00357FB0 too (the
+ *   icon left of the name about the name's left edge). Off: names and icons
+ *   left out; the pass itself still runs (fade timers, per-player state).
+ *   The energy bars over players (0x00346C90) stay (Claude's call).
+ * Never poke the shared 0.4 / 0.5 / 16 constants or [0x0075ECB0] (clamped). */
+static volatile int g_kf_pct = -1, g_tag_pct = -1;
+static float s_kf_k = 1.0f, s_kf_x0, s_kf_y0, s_kf_ytop;
+static int s_kf_have, s_kf_moved;
+static int s_tag_in, s_tag_off;
+static uint32_t s_tag_a;
+static float s_tag_k = 1.0f;
+
+static int pct_env(const char *name)
+{
+    const char *e = getenv(name);
+    int v = e && *e ? atoi(e) : 100;
+    return v <= 0 ? 0 : v < 50 ? 50 : v > 150 ? 150 : v;
+}
+
+void conker_SetMpKillfeedScale(int pct)
+{
+    g_kf_pct = pct <= 0 ? 0 : pct < 50 ? 50 : pct > 150 ? 150 : pct;
+}
+
+void conker_SetMpTagScale(int pct)
+{
+    g_tag_pct = pct <= 0 ? 0 : pct < 50 ? 50 : pct > 150 ? 150 : pct;
+}
+
+static int kf_pct(void)
+{
+    if (g_kf_pct < 0)
+        g_kf_pct = pct_env("RECOMP_MP_KILLFEED_SCALE");
+    return g_kf_pct;
+}
+
+static int tag_pct(void)
+{
+    if (g_tag_pct < 0)
+        g_tag_pct = pct_env("RECOMP_MP_TAG_SCALE");
+    return g_tag_pct;
+}
+
+/* Draw-layer type 0x82: the match clock's bar and the kill list. */
 extern void sub_001ECF40_gen(void);
 void sub_001ECF40(void)
 {
+    uint32_t obj = MEM32(g_esp + 4u);
+    uint16_t keep[3] = { 0, 0, 0 };
+    int i, pct = kf_pct(), off = pct == 0 && xact_va_ok(obj), anchored;
+    float gx = 0.0f;
+
+    for (i = 0; off && i < 3; i++) {
+        keep[i] = MEM16(obj + 0x50u + 0x400u * (uint32_t)i);
+        MEM16(obj + 0x50u + 0x400u * (uint32_t)i) = 0;
+    }
+    anchored = mp_piece_anchor(18, &gx);
+    kf_begin_draw(anchored, gx);
+    s_kf_k = off ? 1.0f : (float)pct * 0.01f;
+    s_kf_have = s_kf_moved = 0;
     mp_piece(18, sub_001ECF40_gen);
+    s_kf_k = 1.0f;
+    for (i = 0; off && i < 3; i++)
+        if (!MEM16(obj + 0x50u + 0x400u * (uint32_t)i))
+            MEM16(obj + 0x50u + 0x400u * (uint32_t)i) = keep[i];
+}
+
+/* The font printf (caller pops; [+4] x, [+8] y as ints; it queues an item
+ * with the text scale [0x0077615C] of the moment). Only the kill list's
+ * calls (return address inside its loop) change. */
+extern void sub_001F25F0_gen(void);
+void sub_001F25F0(void)
+{
+    uint32_t ra = MEM32(g_esp), f;
+    int32_t x, y, nx, ny;
+    float sc, k = s_kf_k;
+
+    if (ra < 0x001ED8C5u || ra >= 0x001EE1FBu) {
+        sub_001F25F0_gen();
+        return;
+    }
+    x = (int32_t)MEM32(g_esp + 4u);
+    y = (int32_t)MEM32(g_esp + 8u);
+    f = g_esp + (ra == 0x001EE164u ? 0x2Cu : 0x20u);     /* the list's frame */
+    if (!s_kf_have) {
+        s_kf_x0 = MEMF(f + 0x18u);                        /* the line's start x */
+        s_kf_y0 = MEMF(f + 0x14u);                        /* the first line's y */
+        s_kf_have = 1;
+    }
+    /* The victim's x is the picture's right edge, moved already (below). */
+    nx = ra == 0x001EE164u ? x : (int32_t)lrintf(s_kf_x0 + ((float)x - s_kf_x0) * k);
+    ny = (int32_t)lrintf(s_kf_y0 + ((float)y - s_kf_y0) * k);
+    if (ra == 0x001EE164u && s_kf_moved) {
+        MEMF(f + 0x14u) = s_kf_ytop;                      /* the line's y back for its +16 */
+        s_kf_moved = 0;
+    }
+    MEM32(g_esp + 4u) = (uint32_t)nx;
+    MEM32(g_esp + 8u) = (uint32_t)ny;
+    kf_note(nx, ny);                                       /* the text pass's anchor */
+    sc = MEMF(0x0077615Cu);
+    MEMF(0x0077615Cu) = sc * k;
+    sub_001F25F0_gen();
+    MEMF(0x0077615Cu) = sc;
+    MEM32(g_esp + 4u) = (uint32_t)x;
+    MEM32(g_esp + 8u) = (uint32_t)y;
+}
+
+/* Reserves an inline quad in the push buffer (edi = the cursor; the caller
+ * writes the corners after it returns, from its frame). At the kill list's
+ * picture (return 0x001EDEB4; frame = g_esp + 0xC) the corners move with the
+ * list's scale; the face copy at 0x001EE017 reuses them. */
+extern void sub_000A75E0_gen(void);
+void sub_000A75E0(void)
+{
+    if (MEM32(g_esp) == 0x001EDEB4u && s_kf_k != 1.0f && s_kf_have) {
+        const uint32_t f = g_esp + 0xCu;
+        const float k = s_kf_k, x0 = s_kf_x0, y0 = s_kf_y0;
+        s_kf_ytop = MEMF(f + 0x14u);
+        s_kf_moved = 1;
+        MEMF(f + 0x60u) = x0 + (MEMF(f + 0x60u) - x0) * k;
+        MEMF(f + 0x40u) = x0 + (MEMF(f + 0x40u) - x0) * k;
+        MEMF(f + 0x14u) = y0 + (MEMF(f + 0x14u) - y0) * k;
+        MEMF(f + 0x5Cu) = y0 + (MEMF(f + 0x5Cu) - y0) * k;
+    }
+    sub_000A75E0_gen();
+}
+
+/* The name tag pass, per viewer: its aligned frame (for the head point), in
+ * the pass, the scale or Off. */
+extern void sub_00347330_gen(void);
+void sub_00347330(void)
+{
+    int was = s_tag_in, pct = tag_pct();
+    uint32_t wa = s_tag_a;
+    s_tag_a = ((g_esp - 4u) & ~0xFu) - 0x7B0u;
+    s_tag_in = 1;
+    s_tag_off = pct == 0;
+    s_tag_k = pct ? (float)pct * 0.01f : 1.0f;
+    sub_00347330_gen();
+    s_tag_in = was;
+    s_tag_a = wa;
+    s_tag_off = 0;
+    s_tag_k = 1.0f;
+}
+
+/* A tag's name (esi text, edi -> centre x, [+4] y; caller pops). */
+extern void sub_00348C30_gen(void);
+void sub_00348C30(void)
+{
+    float sx, sy, y, hy;
+    if (!s_tag_in) {
+        sub_00348C30_gen();
+        return;
+    }
+    if (s_tag_off) {
+        g_esp += 4;                     /* ret; the caller pops y */
+        return;
+    }
+    if (s_tag_k == 1.0f) {
+        sub_00348C30_gen();
+        return;
+    }
+    sx = MEMF(0x0080765Cu);
+    sy = MEMF(0x00807660u);
+    y = MEMF(g_esp + 4u);
+    hy = MEMF(s_tag_a + 0xE8u);         /* the head point's y */
+    MEMF(0x0080765Cu) = sx * s_tag_k;
+    MEMF(0x00807660u) = sy * s_tag_k;
+    MEMF(g_esp + 4u) = hy + (y - hy) * s_tag_k;
+    sub_00348C30_gen();                 /* its centring follows the scale */
+    MEMF(0x0080765Cu) = sx;
+    MEMF(0x00807660u) = sy;
+    MEMF(g_esp + 4u) = y;
+}
+
+/* A tag's icons (x, y, w, h floats at [+4..+0x10], cdecl). */
+static void tag_icon(void (*gen)(void))
+{
+    uint32_t ra = MEM32(g_esp);
+    float v[4], ax, ay, k = s_tag_k;
+    int i;
+    if (!s_tag_in || (ra != 0x00347E8Fu && ra != 0x00347F50u && ra != 0x0034810Fu
+                      && ra != 0x00348286u)) {
+        gen();
+        return;
+    }
+    if (s_tag_off) {
+        g_esp += 4;
+        return;
+    }
+    if (k == 1.0f) {
+        gen();
+        return;
+    }
+    ax = ra == 0x0034810Fu ? MEMF(s_tag_a + 0x48u) : MEMF(s_tag_a + 0xE4u);
+    ay = MEMF(s_tag_a + 0xE8u);
+    for (i = 0; i < 4; i++)
+        v[i] = MEMF(g_esp + 4u + 4u * (uint32_t)i);
+    MEMF(g_esp + 4u) = ax + (v[0] - ax) * k;
+    MEMF(g_esp + 8u) = ay + (v[1] - ay) * k;
+    MEMF(g_esp + 0xCu) = v[2] * k;
+    MEMF(g_esp + 0x10u) = v[3] * k;
+    gen();
+    for (i = 0; i < 4; i++)
+        MEMF(g_esp + 4u + 4u * (uint32_t)i) = v[i];
+}
+
+extern void sub_00357CF0_gen(void);
+void sub_00357CF0(void)
+{
+    /* To-do 422: the results board's A beside its footer, while the footer shows the key instead (0x00228440's
+     * call: its return address, then 0x1C bytes of its pushes and arguments, then the board's return address;
+     * cdecl, the caller pops). */
+    if (s_rb_keyed && MEM32(g_esp) == RB_RET_PICTURE && MEM32(g_esp + 0x20u) == RB_RET_BUTTON) {
+        s_rb_keyed = 0;
+        g_esp += 4;
+        return;
+    }
+    tag_icon(sub_00357CF0_gen);
+}
+
+extern void sub_00357FB0_gen(void);
+void sub_00357FB0(void)
+{
+    tag_icon(sub_00357FB0_gen);
+}
+
+/* To-do 368 (the user 2026-12-05: the keys "tied to ... the emily control scheme"):
+ * the pad step 0x0004D320 asks 0x0004D1F0 (fastcall: edx = the player, eax -> the
+ * scheme it uses, edi -> its normal-look byte) and maps the pad by the answer:
+ * multiplayer 1-4 = the profile's Emily .. Elspeth ([0x0068C308 + 4 x profile
+ * +0x11B4]), single player 0. Our keys press Emily's buttons, so the keyboard's
+ * player gets Emily while its keys or mouse were used last (mp_keys_scheme); the
+ * invert byte stays the profile's (it flips the stick only). */
+extern void sub_0004D1F0_gen(void);
+void sub_0004D1F0(void)
+{
+    const uint32_t out = g_eax;
+    const int player = (int)g_edx;
+    sub_0004D1F0_gen();
+    if (MEM8(0x007819D5u))
+        MEM32(out) = (uint32_t)mp_keys_scheme(player, (int)MEM32(out));
+}
+
+/* The weapon set's step (eax = the inventory, [+4] direction, [+8] include
+ * hidden; caller pops): to-do 63's keys and wheel (mp_keys.c) ask through
+ * this hook; with no request it is the game's own step. */
+extern void sub_0032E550_gen(void);
+void sub_0032E550(void)
+{
+    if (!mp_keys_step(sub_0032E550_gen))
+        sub_0032E550_gen();
+}
+
+/* To-do 358 (the user 2026-12-05: the grenade wheel "no longer works when holding Left
+ * trigger/X ... for both mouse and keyboard"): the mode wheel's pick, when its hold ends
+ * (0x0032E6F0 at 0x0032EE86), compares the wheel's position [pad+0xE4] in its list with
+ * the slot's current mode itself (0x0032FA90 returns slot +8), then sets the mode to the
+ * list's entry. The list holds only the modes that can be picked, so when mode 0 is not
+ * among them (the Demolisher's grenades: napalm 1 and smoke 2 at positions 0 and 1)
+ * position 1 (smoke) equals napalm's mode 1 and the pick from napalm to smoke was
+ * skipped (the game's own code, 0.8.92's build and a controller alike; smoke to napalm
+ * worked). For that call alone the answer is the current mode's own position in the same
+ * list (the game's rule: [rec+4] = 0 and the mode not locked, or [inv+0x10] set), so the
+ * test reads "another entry was picked". RECOMP_MODE_WHEEL_FIX=0 = the original. */
+extern void sub_0032FA90_gen(void);
+void sub_0032FA90(void)
+{
+    static int on = -1;
+    const uint32_t inv = g_eax;
+    uint32_t slot, rec;
+    int n, m, pos = 0, cur;
+
+    if (on < 0) {
+        const char *e = getenv("RECOMP_MODE_WHEEL_FIX");
+        on = !(e && *e == '0');
+    }
+    if (!on || MEM32(g_esp) != 0x0032EE8Bu || MEM32(inv + 0x30u) != 0) {
+        sub_0032FA90_gen();
+        return;
+    }
+    slot = inv + 0x40u + 0x38u * MEM32(inv + 0x34u);
+    rec = MEM32(slot + 0x1Cu);
+    cur = (int)MEM32(slot + 8u);
+    n = xact_va_ok(rec) ? (int)MEM32(rec + 0x10u) : 0;
+    if (!MEM8(slot) || n <= 0 || n > 16 || MEM8(rec + 4u)) {
+        sub_0032FA90_gen();
+        return;
+    }
+    for (m = 0; m < n && m != cur; m++)
+        if (!MEM8(rec + 0x81u + 0xD8u * (uint32_t)m) || MEM8(inv + 0x10u))
+            pos++;
+    g_eax = (uint32_t)pos;
+    g_esp += 4u;                        /* as its ret */
 }
 
 /* Draw-layer type 0x83: the talking heads (multiplayer only). */
@@ -18034,6 +20758,20 @@ static int sling_cross_hidden(uint32_t obj)
     return hide;
 }
 
+/* The Weapon Selector's pee (to-do 192, the user 2026-12-07: "Can you remove the
+ * crosshair from the pee?"): its sight (a type 0x7A sprite whose owner's weapon kind
+ * +0x2AC is 0x03) left out while the cheat is on, in single player; the story's own
+ * pee keeps the game's look with the cheat off. */
+static int pee_cross_hidden(uint32_t obj)
+{
+    uint32_t owner;
+
+    if (MEM8(obj) != 0x7Au || MEM8(0x007819D5u) || !(cheats_active() & CHEAT_BIT(CHEAT_WEAPON)))
+        return 0;
+    owner = MEM32(obj + 0x180u);
+    return owner >= 0x00010000u && owner < 0x84000000u && MEM32(owner + 0x2ACu) == 0x03u;
+}
+
 extern void sub_0015CAF0_gen(void);
 void sub_0015CAF0(void)
 {
@@ -18044,7 +20782,7 @@ void sub_0015CAF0(void)
     if (photo_hud_hidden()
         || (play_hud_hidden() && MEM8(MEM32(g_esp + 4)) != 0x72)
         || (!g_vignette && MEM8(MEM32(g_esp + 4)) == 0x72)
-        || sling_cross_hidden(MEM32(g_esp + 4))) {
+        || sling_cross_hidden(MEM32(g_esp + 4)) || pee_cross_hidden(MEM32(g_esp + 4))) {
         g_esp += 4;                     /* ret (cdecl) */
         return;
     }
@@ -18165,6 +20903,8 @@ static int s_skip_intro = -1;
 
 static int skip_intro_on(void)
 {
+    if (qm_pending())                   /* a quick match's start (to-do 240) */
+        return 1;
     if (s_skip_intro < 0) {
         const char *e = getenv("RECOMP_SKIP_INTRO");
         s_skip_intro = e && *e == '1';
@@ -18214,7 +20954,7 @@ static int skip_walk_in_on(void)
         const char *e = getenv("RECOMP_SKIP_WALK_IN");
         s_skip_walk_in = !(e && *e == '0');
     }
-    return s_skip_walk_in && skip_intro_on();
+    return qm_pending() || (s_skip_walk_in && skip_intro_on());
 }
 
 void conker_SetSkipWalkInNow(int on)
@@ -18343,8 +21083,9 @@ void sub_002A78D0_enter(void)
     uint32_t want;
     g_asked_interval = g_edx & 0xFFu;
     want = frame_interval(g_asked_interval);
-    fprintf(stderr, "[FSTEP] video reset: interval %u from %08X%s\n", g_edx,
-            MEM32(g_esp), want != g_asked_interval ? " (60 fps up: 1)" : "");
+    fprintf(stderr, "[FSTEP] video reset: interval %u from %08X%s%s\n", g_edx,
+            MEM32(g_esp), g_asked_interval == 3u && want != 3u ? " (split screen)" : "",
+            want != g_asked_interval ? (want == 1u ? " (60 fps up: 1)" : " (as one view: 2)") : "");
     g_edx = (g_edx & ~0xFFu) | want;
 }
 
@@ -18576,6 +21317,7 @@ void sub_00536930_enter(void)
     uint32_t nins = 0, va;
     int final = 0;
 
+    ph_vs_enter();                          /* to-do 248: a plate's halo on the screen */
     if (!vshvar_log_on() || !(handle & 1u))
         return;
     obj = handle - 1u;
@@ -18662,7 +21404,10 @@ void sub_0053B140_enter(void)
  * selected, flags; eax = menu id) and 0x0020C200. */
 static int live_hidden(void)
 {
-    return !settings_debug();
+    /* MP-2: with the System Link switch (net_xnet.c) Xbox Live stays
+     * hidden under --debug too; only the Welcome menu's System Link item
+     * comes back. */
+    return !settings_debug() || net_system_link();
 }
 
 static int menu_log_on(void)
@@ -18873,6 +21618,8 @@ void sub_003F9CB0(void)
 {
     uint32_t ret = MEM32(g_esp), tbl = MEM32(g_esp + 4);
     uint32_t key = MEM32(g_esp + 8), out = MEM32(g_esp + 12);
+    /* to-do 402's research: through the getter 0x0003C2E0 (ecx, esi, edi pushed, then 3 arguments), its caller */
+    const uint32_t outer = ret == 0x0003C369u ? MEM32(g_esp + 0x1Cu) : 0u;
     char k[72], v[72];
 
     sub_003F9CB0_gen();
@@ -18916,6 +21663,22 @@ void sub_003F9CB0(void)
                 g_eax = 0;
         }
     }
+    /* To-do 66: the Join page's X plate is our Enter Code (online_menus.c); to-dos 362 / 363:
+     * X Configure's Gamemode row, the message of a player put out of the lobby. */
+    {
+        uint32_t t = online_menus_text(ret, key, (int)g_eax != -1 ? MEM32(out) : 0u);
+        if (!t)
+            t = mp_profile_menu_text(key);  /* to-do 374: Profile Options' Change Profile */
+        if (!t)
+            t = mp_options_menu_text(key);  /* to-do 375: the Options categories and rows */
+        if (!t)
+            t = quick_options_text(key);    /* to-do 376: Quick Options' rows */
+        if (t) {
+            MEM32(out) = t;
+            if ((int)g_eax == -1)
+                g_eax = 0;
+        }
+    }
     /* To-do 321: the Options page's Advanced row and the pause page's X prompt. */
     if (ret == 0x001F4F5Du && advanced_menu_ok() && guest_wstr_is(key, "RECOMP_ADVANCED")) {
         uint32_t t = adv_text();
@@ -18926,11 +21689,11 @@ void sub_003F9CB0(void)
         }
     }
     if (menu_log_on()) {
-        uint64_t h = menu_hash_wstr(14695981039346656037ull ^ ret, key);
+        uint64_t h = menu_hash_wstr(14695981039346656037ull ^ ret ^ ((uint64_t)outer << 32), key);
         if (menu_log_new(h))
             fprintf(stderr, "[TEXT] t=%ld key %s -> %d \"%s\" table %08X "
-                    "caller %08X\n", attach_ms(), guest_wstr(key, k, sizeof k),
-                    (int)g_eax, guest_wstr(MEM32(out), v, sizeof v), tbl, ret);
+                    "caller %08X (outer %08X)\n", attach_ms(), guest_wstr(key, k, sizeof k),
+                    (int)g_eax, guest_wstr(MEM32(out), v, sizeof v), tbl, ret, outer);
     }
 }
 
@@ -18989,9 +21752,22 @@ void sub_0020C200(void)
 
     controls_list_drawn();
     menu_log_items("list2", MEM32(g_esp + 4), count);
+    /* To-do 376: the Controller page (items 0x0075DFCC, Inverted / Normal) is Quick Options': our six rows
+     * in the pause's own list in place of the game's two (quick_options.c; cdecl: the caller pops the
+     * arguments). */
+    if (MEM32(g_esp) == 0x001F8B38u && MEM32(g_esp + 4) == 0x0075DFCCu && quick_options_pause_page()) {
+        g_esp += 4;
+        return;
+    }
     if (MEM32(g_esp) != 0x001F8DA8u || MEM32(g_esp + 4) != PAUSE_ITEMS
         || !live_hidden() || count < 4 || count > 16 || !skip
         || MEM32(PAUSE_ITEMS + 8) != 0x005F74CCu) {     /* L"PT_XBOXLIVE" */
+        sub_0020C200_gen();
+        return;
+    }
+    if (online_menus_pause_item()) {    /* to-do 66: item 2 is Copy Room Code (online_menus.c) */
+        MEM8(skip + 2) = 0;
+        last = MEM32(PAUSE_CURSOR);
         sub_0020C200_gen();
         return;
     }
@@ -19038,6 +21814,11 @@ void sub_0026AB20(void)
         const char *e = getenv("RECOMP_LIVE_BACK");
         back_on = !live_hidden() && e && *e == '1';
     }
+    if (MEM32(g_esp) == 0x001F8E17u && online_menus_pause_copy()) {
+        g_eax = 0;                      /* to-do 66: A on Copy Room Code; the pause stays */
+        g_esp += 4;
+        return;
+    }
     if (!back_on) {
         g_eax = 0;
         g_esp += 4;                     /* ret (cdecl) */
@@ -19046,11 +21827,19 @@ void sub_0026AB20(void)
     sub_0026AB20_gen();
 }
 
+/* How many of the Welcome menu's first items are cut: Xbox Live and System
+ * Link, or only Xbox Live with the System Link switch (MP-2). */
+static uint32_t welcome_cut(void)
+{
+    return net_system_link() ? 1u : 2u;
+}
+
 /* The Welcome menu's two item tables lose Xbox Live and System Link (the
  * first two items); done once, before the first draw. */
 void sub_00236030_enter(void)
 {
     static const uint32_t tables[2] = { 0x0075E718u, 0x0075E760u };
+    uint32_t cut = welcome_cut();
     int t;
 
     if (!live_hidden())
@@ -19060,7 +21849,7 @@ void sub_00236030_enter(void)
         if (MEM32(a) != 0xC9u || MEM32(a + 12) != 0xC8u)
             continue;
         for (i = 0; ; i++) {
-            uint32_t from = a + 12u * (i + 2), to = a + 12u * i;
+            uint32_t from = a + 12u * (i + cut), to = a + 12u * i;
             MEM32(to) = MEM32(from);
             MEM32(to + 4) = MEM32(from + 4);
             MEM32(to + 8) = MEM32(from + 8);
@@ -19073,12 +21862,291 @@ void sub_00236030_enter(void)
 /* ...and its icons (one per item, the caller's array of 6) move up alike. */
 void sub_002401F0_enter(void)
 {
-    uint32_t icons = MEM32(g_esp + 20), i;
+    uint32_t icons = MEM32(g_esp + 20), i, cut = welcome_cut();
 
     if (!live_hidden() || MEM32(g_esp + 4) != 0x0075E718u || !icons)
         return;
     for (i = 0; i < 6; i++)
-        MEM32(icons + 4 * i) = i + 2 < 6 ? MEM32(icons + 4 * (i + 2)) : 0;
+        MEM32(icons + 4 * i) = i + cut < 6 ? MEM32(icons + 4 * (i + cut)) : 0;
+}
+
+/* ── Conker: System Link over host UDP (MP-2 of online play, to-do 66) ──────
+ *
+ * The XDK's winsock / XNet thunks the game's own code calls (research
+ * r-mp-2-systemlink.md section 2) go to src/net_xnet.c while the System Link
+ * switch is on (RECOMP_SYSTEM_LINK=1 / system_link = 1; no --debug since MP-3); off,
+ * the generated bodies run as before. */
+extern void sub_0048D715_gen(void);
+void sub_0048D715(void) { if (!net_xnet_call(NETX_SOCKET)) sub_0048D715_gen(); }
+extern void sub_0048D736_gen(void);
+void sub_0048D736(void) { if (!net_xnet_call(NETX_IOCTLSOCKET)) sub_0048D736_gen(); }
+extern void sub_0048D741_gen(void);
+void sub_0048D741(void) { if (!net_xnet_call(NETX_SETSOCKOPT)) sub_0048D741_gen(); }
+extern void sub_0048D750_gen(void);
+void sub_0048D750(void) { if (!net_xnet_call(NETX_BIND)) sub_0048D750_gen(); }
+extern void sub_0048D79E_gen(void);
+void sub_0048D79E(void) { if (!net_xnet_call(NETX_RECVFROM)) sub_0048D79E_gen(); }
+extern void sub_0048D7BC_gen(void);
+void sub_0048D7BC(void) { if (!net_xnet_call(NETX_SENDTO)) sub_0048D7BC_gen(); }
+extern void sub_0049ACC8_gen(void);
+void sub_0049ACC8(void) { if (!net_xnet_call(NETX_GETLASTERROR)) sub_0049ACC8_gen(); }
+extern void sub_0048DAE6_gen(void);
+void sub_0048DAE6(void) { if (!net_xnet_call(NETX_WSASTARTUP)) sub_0048DAE6_gen(); }
+extern void sub_0048DACF_gen(void);
+void sub_0048DACF(void) { if (!net_xnet_call(NETX_XNETSTARTUP)) sub_0048DACF_gen(); }
+extern void sub_0048D66F_gen(void);
+void sub_0048D66F(void) { if (!net_xnet_call(NETX_RANDOM)) sub_0048D66F_gen(); }
+extern void sub_0048D67A_gen(void);
+void sub_0048D67A(void) { if (!net_xnet_call(NETX_CREATEKEY)) sub_0048D67A_gen(); }
+extern void sub_0048D685_gen(void);
+void sub_0048D685(void) { if (!net_xnet_call(NETX_REGISTERKEY)) sub_0048D685_gen(); }
+extern void sub_0048D690_gen(void);
+void sub_0048D690(void) { if (!net_xnet_call(NETX_UNREGISTERKEY)) sub_0048D690_gen(); }
+extern void sub_0048D69B_gen(void);
+void sub_0048D69B(void) { if (!net_xnet_call(NETX_XNADDR_TO_INADDR)) sub_0048D69B_gen(); }
+extern void sub_0048D886_gen(void);
+void sub_0048D886(void) { if (!net_xnet_call(NETX_INADDR_TO_XNADDR)) sub_0048D886_gen(); }
+extern void sub_0048D70A_gen(void);
+void sub_0048D70A(void) { if (!net_xnet_call(NETX_GETTITLEXNADDR)) sub_0048D70A_gen(); }
+extern void sub_0048D8A8_gen(void);
+void sub_0048D8A8(void) { if (!net_xnet_call(NETX_CONNECT)) sub_0048D8A8_gen(); }
+extern void sub_0048D8B3_gen(void);
+void sub_0048D8B3(void) { if (!net_xnet_call(NETX_GETCONNECTSTATUS)) sub_0048D8B3_gen(); }
+extern void sub_0048D89D_gen(void);
+void sub_0048D89D(void) { if (!net_xnet_call(NETX_UNREGISTERINADDR)) sub_0048D89D_gen(); }
+extern void sub_0048D6D4_gen(void);
+void sub_0048D6D4(void) { if (!net_xnet_call(NETX_QOSLISTEN)) sub_0048D6D4_gen(); }
+extern void sub_0048D6E3_gen(void);
+void sub_0048D6E3(void) { if (!net_xnet_call(NETX_QOSLOOKUP)) sub_0048D6E3_gen(); }
+extern void sub_0048D6FF_gen(void);
+void sub_0048D6FF(void) { if (!net_xnet_call(NETX_QOSRELEASE)) sub_0048D6FF_gen(); }
+extern void sub_0048D8BE_gen(void);
+void sub_0048D8BE(void) { if (!net_xnet_call(NETX_SERVERTOINADDR)) sub_0048D8BE_gen(); }
+
+/* ── Conker: message types the game does not know (to-do 383, network safety step 3) ──────────────
+ *
+ * The game's receive (0x00419FA0: one datagram a call; 0x0041ADB0 calls it until it returns 0) reads the
+ * datagram's messages in a loop (0x0041A540): it peeks the 8-bit type, 0x00416DD0 makes that type's object
+ * from the factory table [0x0084BE5C] (MEM32 [0x0084BE64] types, 0x4C), the object's unpack (vtable +0x10)
+ * reads the message, and the object goes on a list (the loop's esp+0x48: head, tail, count; a message's
+ * next at +0x18) that the rest of the function applies and frees. A type past the table, or one with no
+ * factory, gives no object. On the Xbox the calls through it crashed the console (and only consoles in the
+ * session could send anything). Here those calls are skipped (not code), the read position never moves
+ * and the loop spins for ever: net_fuzz.py froze a joiner with one host datagram (to-do 383's notes), and
+ * any player of a public game could do it to everyone. Now such a type ends the datagram: the type wrapper
+ * jumps back to the receive wrapper (a native longjmp through the generated frames, as the guest's own
+ * longjmp does in xbox_memory_layout.c), which frees the messages already read from it (vtable[0](1), as
+ * the function does) and returns 1 like a datagram taken, so the game goes on to the next. The messages
+ * before the bad type are dropped with it (a real copy never sends an unknown type). Only the receive
+ * loop's call (return 0x0041A567) is guarded; RECOMP_NET_MSG_GUARD=0 = as before (tests). */
+#include <setjmp.h>
+static jmp_buf s_rx_jmp;
+static int s_rx_armed;                  /* the receive wrapper is running (the game thread) */
+static uint32_t s_rx_loop_esp;          /* the message loop's esp when the type wrapper jumped */
+static uint32_t s_rx_bad_type;
+static int s_rx_guard = -1;
+
+/* vtable[0](arg) on a guest object (thiscall, callee pops), from inside a wrapper: registers kept. */
+static void guest_thiscall1(uint32_t self, uint32_t arg)
+{
+    uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+    uint32_t va = MEM32(MEM32(self));
+    recomp_func_t fn;
+    if (!RECOMP_ICALL_IS_CODE(va))
+        return;
+    fn = recomp_lookup_manual(va);
+    if (!fn)
+        fn = recomp_lookup(va);
+    if (!fn)
+        return;
+    g_esp -= 4;
+    MEM32(g_esp) = arg;
+    g_esp -= 4;
+    MEM32(g_esp) = 0;                   /* return address */
+    g_ecx = self;
+    fn();
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+}
+
+static int rx_type_known(uint32_t type)
+{
+    uint32_t tab = MEM32(0x0084BE5Cu);
+    return type < MEM32(0x0084BE64u) && tab && RECOMP_ICALL_IS_CODE(MEM32(tab + type * 4u));
+}
+
+extern void sub_00419FA0_gen(void);
+void sub_00419FA0(void)
+{
+    static volatile uint32_t esp0, ebx0, esi0, edi0, ebp0, seh0;   /* static: kept across the longjmp */
+    if (s_rx_guard < 0) {
+        const char *e = getenv("RECOMP_NET_MSG_GUARD");
+        s_rx_guard = !(e && *e == '0');
+        if (!s_rx_guard)
+            fprintf(stderr, "[NET] test switch: message types the game does not know spin its reader (as before "
+                    "to-do 383)\n");
+    }
+    if (!s_rx_guard || s_rx_armed) {
+        sub_00419FA0_gen();
+        return;
+    }
+    esp0 = g_esp; ebx0 = g_ebx; esi0 = g_esi; edi0 = g_edi; ebp0 = g_ebp; seh0 = g_seh_ebp;
+    if (setjmp(s_rx_jmp)) {
+        uint32_t m = MEM32(s_rx_loop_esp + 0x48u), next;
+        int n = 0;
+        s_rx_armed = 0;
+        while (m && n < 4096 && xact_va_ok(m)) {
+            next = MEM32(m + 0x18u);
+            guest_thiscall1(m, 1);      /* delete, as 0x0041A6F0 does */
+            m = next;
+            n++;
+        }
+        g_ebx = ebx0; g_esi = esi0; g_edi = edi0; g_ebp = ebp0; g_seh_ebp = seh0;
+        g_esp = esp0 + 4;               /* its ret (the caller pops its two arguments) */
+        g_eax = 1;                      /* a datagram taken: the caller asks for the next */
+        net_xnet_msg_dropped(s_rx_bad_type, n);
+        return;
+    }
+    s_rx_armed = 1;
+    sub_00419FA0_gen();
+    s_rx_armed = 0;
+}
+
+/* The type wrapper also stops a datagram whose next message would start past its end: the loop goes on while
+ * total - position >= 8 as an unsigned value, so a message that read past the end (its fields claim more bits
+ * than came) makes it read on through the stack for ever (net_fuzz.py: one 11-byte search read as 512+
+ * messages before an unknown type stopped it). A real copy's messages end inside the datagram. The loop's
+ * frame: total bits at esp+0x10, the read position at esp+0x28 (bits) + esp+0x2C (bytes) * 8, as its own test at
+ * 0x0041A6B8 reads them. RECOMP_NET_READER_LOG=1 prints the first three (total, position) pairs. */
+extern void sub_00416DD0_gen(void);
+void sub_00416DD0(void)
+{
+    static int said;
+    uint32_t type = g_eax, ret_va = MEM32(g_esp), loop_esp = g_esp + 4;
+    int32_t left;
+    if (!s_rx_armed || ret_va != 0x0041A567u) {
+        sub_00416DD0_gen();             /* not the receive loop */
+        return;
+    }
+    left = (int32_t)(MEM32(loop_esp + 0x10u) - MEM32(loop_esp + 0x2Cu) * 8u - MEM32(loop_esp + 0x28u));
+    if (said < 3 && env_on("RECOMP_NET_READER_LOG", 0)) {
+        said++;
+        fprintf(stderr, "[NET] reader: total %u bits, position %u, type %u\n", MEM32(loop_esp + 0x10u),
+                MEM32(loop_esp + 0x2Cu) * 8u + MEM32(loop_esp + 0x28u), type);
+    }
+    if (left >= 8 && rx_type_known(type)) {
+        if (!net_xnet_rx_type_ok(type)) {
+            s_rx_loop_esp = loop_esp;   /* a sender outside the game, a type outside the join's handshake */
+            s_rx_bad_type = 0x200u + type;
+            longjmp(s_rx_jmp, 1);
+        }
+        sub_00416DD0_gen();
+        if (g_eax)
+            return;                     /* the message's object */
+    }
+    s_rx_loop_esp = loop_esp;           /* no object: the rest of this datagram is dropped */
+    s_rx_bad_type = left >= 8 ? type : 0x100u + type;   /* 256+: past its end */
+    longjmp(s_rx_jmp, 1);
+}
+
+/* ── Conker: strangers' game connections capped and closed (to-do 388; net_xnet.c "388") ────────────
+ * The game's receive drain (0x0041ADB0: the game socket's datagrams, then the search connection's; from the
+ * network tick 0x0025BB80 and the main loop) starts with the host's check of the connections it opened for
+ * senders who are no players: net_xnet_conn_tick sets a machine entry's state 4 itself (the game removes it later
+ * in the tick, as the kick does) and hands back the bare connections, which go by the game's own close
+ * 0x00418A60 (cdecl, the connection number; what its accept hook's refusal calls): here no network code of the
+ * game is running, and its drain then reads with the freed numbers free. */
+static void guest_call(void (*fn)(void), uint32_t eax, const uint32_t *args, int n);
+extern void sub_00418A60(void);
+extern void sub_0041ADB0_gen(void);
+void sub_0041ADB0(void)
+{
+    int close[8], n, k;
+    n = net_xnet_conn_tick(close, 8);
+    for (k = 0; k < n; k++) {
+        uint32_t arg = (uint32_t)close[k];
+        guest_call(sub_00418A60, 0, &arg, 1);
+    }
+    net_claims_tick();                  /* to-do 389's console test netclaim: a forged round when due */
+    sub_0041ADB0_gen();
+}
+
+/* ── Conker: the host's checks on what players claim (to-do 389; src/net_claims.c) ─────────────────────────────
+ * The applies of the messages whose contents a modified copy could fake (fastcall ECX = the message, plain RET,
+ * 1 = done; run from the game's queue of received messages 0x0025D330): a claim no real copy makes is not applied
+ * (its return as after the apply; the queue frees the message). */
+extern void sub_004168D0(void);        /* net_claims.c's netclaim (tests) calls these by name: the resend setup */
+extern void sub_0029AA70(void);        /* and a message's send (vtable +4) */
+extern void sub_00280560_gen(void);
+void sub_00280560(void)                 /* Stats (46), msg_stats_apply */
+{
+    if (net_claim_drop(46, g_ecx)) { g_eax = 1; g_esp += 4; return; }
+    sub_00280560_gen();
+}
+extern void sub_00345F00_gen(void);
+void sub_00345F00(void)                 /* InformKiller (62), msg_informkiller_apply */
+{
+    if (net_claim_drop(62, g_ecx)) { g_eax = 1; g_esp += 4; return; }
+    sub_00345F00_gen();
+}
+extern void sub_00242F70_gen(void);
+void sub_00242F70(void)                 /* StateEv (30), msg_stateev_apply */
+{
+    if (net_claim_drop(30, g_ecx)) { g_eax = 1; g_esp += 4; return; }
+    sub_00242F70_gen();
+}
+extern void sub_00282720_gen(void);
+void sub_00282720(void)                 /* HitMsg (28) and HitMsgN (29) */
+{
+    if (net_claim_drop(28, g_ecx)) { g_eax = 1; g_esp += 4; return; }
+    sub_00282720_gen();
+}
+extern void sub_00263970_gen(void);
+void sub_00263970(void)                 /* Assign (52) */
+{
+    if (net_claim_drop(52, g_ecx)) { g_eax = 1; g_esp += 4; return; }
+    sub_00263970_gen();
+}
+extern void sub_003C0930_gen(void);
+void sub_003C0930(void)                 /* TermMsg (43) */
+{
+    if (net_claim_drop(43, g_ecx)) { g_eax = 1; g_esp += 4; return; }
+    sub_003C0930_gen();
+}
+
+/* To-do 395 (fake players from replayed join requests kept out; net_xnet.c "to-do 395"): the host's apply of a
+ * join request (JoinG, type 3) asks first; a refused one's machine entry is already set to state 4. */
+extern void sub_0027C1A0_gen(void);
+void sub_0027C1A0(void)                 /* JoinG (3) */
+{
+    if (net_xnet_join_request(g_ecx)) { g_eax = 1; g_esp += 4; return; }
+    net_xnet_team_join(g_ecx);          /* to-do 399 */
+    sub_0027C1A0_gen();
+    net_xnet_team_join(0);
+}
+
+/* To-do 406 (the name filter; name_filter.c): another machine's player name (fastcall: ecx = its machine entry, eax =
+ * its player; returns the name, entry +0x794 + 0x11 j), asked by the lobby roster, the scoreboards and results, the
+ * kill list, the name tags and the joined / left lines; with the filter on, a censored copy of ours instead. */
+extern void sub_00299D60_gen(void);
+void sub_00299D60(void)
+{
+    const uint32_t entry = g_ecx, j = g_eax;
+    sub_00299D60_gen();
+    g_eax = name_filter_player_name(entry, j, g_eax);
+}
+
+/* To-do 399 (fakes kept out of the team pick; net_xnet.c "to-do 399"): the team for a new player (the smaller,
+ * team 1 on a tie), from the JoinA fill 0x0027C810, the accept hook and the lobby's menus. On the host a machine
+ * that has sent no player state yet counts for neither team (but the one whose join is being taken). */
+extern void sub_002892C0_gen(void);
+void sub_002892C0(void)
+{
+    const int t = net_xnet_team_pick();
+    if (t < 0) { sub_002892C0_gen(); return; }
+    g_eax = (uint32_t)t;
+    g_esp += 4;                         /* ret */
 }
 
 /* The title launching another image (XLaunchNewImage / the Dashboard, the
@@ -19137,15 +22205,16 @@ int conker_CheatScreen(void)
 #define CUE_ONCE_MS    2450u           /* 106494 bytes, 16-bit mono 22050 Hz = 2.41 s */
 #define CUE_CHEAT_MICE 0x081u           /* mice: hd_sfx.xwb ("sfx"), which levels register, not the main menu */
 #define CUE_CHEAT_BAT  0x841u           /* conkthebat: cut_spooky's wave 2, 21.70-25.15 s of it (s_code_bat) */
+#define CUE_CHEAT_WSEL 0xC5Au           /* hung_new03: cut_hungover's wave 32, its first 2.0 s (s_code_wsel) */
 static const uint16_t s_code_cues[CHEAT_COUNT + 2] = {
     CUE_CHEAT_GOD,  /* God mode: tntg */
-    CUE_CHEAT_WAR,  /* No reload: war_conker_gunout */
+    CUE_CHEAT_WAR,  /* No reload: war_conker_gunout's "Weapon at the ready" (wave 36, s_war_take_want) */
     0x466,          /* $1,000,000: weasel10 */
     0x396,          /* Infinite tail spin: conkbits14 */
     0x6F4,          /* Unlock all chapters: Mburt2 */
     0x6EB,          /* Infinite oxygen: Mmouse1 */
     0x13F,          /* Infinite lives: condino9 (the speech bank's) */
-    CUE_CHEAT_WAR,  /* Multiplayer unlocks: war_conker_gunout (a random take) */
+    CUE_CHEAT_WAR,  /* Multiplayer unlocks: war_conker_gunout's "Lock and load" (wave 34) */
     0x718,          /* Glass Squirrel: ryan3_22 */
     0x38F,          /* Bullet time: conkbits7 */
     0x0F1,          /* Moon Jump: mouse4 */
@@ -19157,6 +22226,7 @@ static const uint16_t s_code_cues[CHEAT_COUNT + 2] = {
     CUE_CHEAT_MICE, /* Conker the Mouse: mice (sfx wave 77, as recorded: s_unpitch; user 2026-11-14) */
     0x3FE,          /* Conker the Bear: conkdino7 (the speech bank's; user 2026-11-14) */
     CUE_CHEAT_BAT,  /* Bat mode: conkthebat 21.70-25.15 s (cut_spooky; user 2026-12-01) */
+    CUE_CHEAT_WSEL, /* Weapon Selector: hung_new03's first 2.0 s (cut_hungover; user 2026-12-08, to-do 192) */
     0x893,        /* every cheat (master code): mogreenstuff */
     0x880,          /* the cheat menu (unlock word, Konami code): conkmocash5 */
 };
@@ -19166,6 +22236,7 @@ static const struct { uint16_t cue; uint8_t bank; const char *what; } s_banked[]
     { CUE_CHEAT_WAR,  SOUND_BANK_ITSWAR, "It's War's" },
     { CUE_CHEAT_MICE, SOUND_BANK_SFX,    "the sfx" },
     { CUE_CHEAT_BAT,  SOUND_BANK_CUT_SPOOKY, "cut_spooky" },
+    { CUE_CHEAT_WSEL, SOUND_BANK_CUT_HUNGOVER, "cut_hungover" },
 };
 #define BANKED_N ((int)(sizeof(s_banked) / sizeof(s_banked[0])))
 static int s_banked_pending[BANKED_N];  /* a code's sound waits for its bank */
@@ -19318,7 +22389,18 @@ void sub_002EDDD0(void)
         g_esp += 4;                     /* its plain ret; the caller pops the arguments */
         return;
     }
-    sub_002EDDD0_gen();
+    /* W-12: the field's gargoyle before his Scene 12 takes no hits (weapon_select.c). The three
+     * callers (0x002EF525, 0x002F06B1, 0x002F08F4) don't read eax after it. */
+    if (weapon_select_hit_ignored(victim)) {
+        g_esp += 4;
+        return;
+    }
+    {   /* online bots' probe (RECOMP_BOTS_LOG=1): this machine's own player hit, by whom, what it records */
+        const uint32_t attacker = MEM32(g_esp + 4u), from = MEM32(g_esp);
+        net_bots_probe_hit(victim, attacker, from, 0);
+        sub_002EDDD0_gen();
+        net_bots_probe_hit(victim, attacker, from, 1);
+    }
 }
 
 /* To-do 305, round 2 (user 2026-11-30: peed on, he still floated round the bar, spinning, and came
@@ -19489,6 +22571,65 @@ static void cheat_cue_stop(int emitter, uint32_t was)
     g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
 }
 
+/* To-do 398 (the user 2026-12-08): No Reload and Multiplayer unlocks both played
+ * war_conker_gunout (cue 0xB88), whose sound picks one of five takes at random
+ * (sfx_lv_itswar waves 34-38). "No Reload should be the 'Weapon at the Ready' version,
+ * and Multiplayer unlocks should be the 'Lock and Load' version": waves 36 (the fan
+ * dump's 0037, 1.118 s) and 34 (0035, 1.164 s). Its sound record (in each speech
+ * bank's data, sfx_speech_eng / sfx_speech_cut ...; record byte 11 bit 4 = random
+ * takes, u32 +0 = its takes table's offset from the bank's "SDBK": u16 count, u16, then
+ * count x {u16 wave, u16 wave-bank list index, u16, u16}) gets that wave in every take
+ * while the cue starts, put back a second later (as s_unpitch's pitch); the game's own
+ * plays of it in It's War keep their random take. */
+#define WAR_TAKES_MAX 8
+#define WAR_TABS_MAX  6
+static struct {
+    uint32_t tab;                       /* the takes table in memory */
+    int n;
+    uint16_t was[WAR_TAKES_MAX];        /* each take's wave as the game has it */
+} s_war_tabs[WAR_TABS_MAX];
+static int s_war_tabs_n;
+static uint16_t s_war_take_want;        /* the wave for the next CUE_CHEAT_WAR, 0 = a random take */
+static ULONGLONG s_war_takes_until;
+
+/* Inside unpitch_scan's guarded walk: va = an "SDBK". */
+static void war_takes_scan(uint32_t va)
+{
+    const uint32_t ncue = MEM16(va + 0x1Au), nsnd = MEM16(va + 0x1Cu);
+
+    if (s_war_tabs_n >= WAR_TABS_MAX || memcmp((const void *)XBOX_PTR(va + 0x28u), "sfx_speech", 10))
+        return;
+    for (uint32_t c = 0; c < ncue && c < 4096u; c++) {
+        const uint32_t cr = va + 0x38u + c * 20u, si = MEM16(cr + 2u);
+        uint32_t rec, tab, n;
+        if (memcmp((const void *)XBOX_PTR(va + MEM32(cr + 4u)), "war_conker_gunout", 18))
+            continue;
+        if (si >= nsnd)
+            return;
+        rec = va + 0x38u + (ncue + si) * 20u;
+        if (!(MEM8(rec + 11u) & 0x10u))
+            return;
+        tab = va + MEM32(rec);
+        n = MEM16(tab);
+        if (n < 1 || n > WAR_TAKES_MAX)
+            return;
+        s_war_tabs[s_war_tabs_n].tab = tab;
+        s_war_tabs[s_war_tabs_n].n = (int)n;
+        for (uint32_t k = 0; k < n; k++)
+            s_war_tabs[s_war_tabs_n].was[k] = MEM16(tab + 4u + k * 8u);
+        s_war_tabs_n++;
+        return;
+    }
+}
+
+/* Every take of war_conker_gunout set to `wave` (0 = put back as the game has them). */
+static void war_takes_set(uint16_t wave)
+{
+    for (int i = 0; i < s_war_tabs_n; i++)
+        for (int k = 0; k < s_war_tabs[i].n; k++)
+            MEM16(s_war_tabs[i].tab + 4u + (uint32_t)k * 8u) = wave ? wave : s_war_tabs[i].was[k];
+}
+
 /* Cheat sounds played as recorded: the game's own sound record (in the sound
  * bank's data in memory, which starts "SDBK", its name at +0x28, cue count at
  * +0x1A; the sound records follow the cues: +0x38 + cues * 20 + sound * 20,
@@ -19516,6 +22657,7 @@ static int unpitch_scan(void *unused)
     for (uint32_t va = 0x00010000u; va < 0x04000000u - 0x3000u; va += 4u) {
         if (MEM32(va) != 0x4B424453u)                       /* "SDBK" */
             continue;
+        war_takes_scan(va);
         for (int i = 0; i < UNPITCH_N; i++)
             if (!s_unpitch[i].rec
                 && !memcmp((const void *)XBOX_PTR(va + 0x28u), s_unpitch[i].bank,
@@ -19545,11 +22687,27 @@ static void unpitch_find(void)
         fprintf(stderr, "[CHEATSND] %s's record %s\n", s_unpitch[i].name,
                 s_unpitch[i].rec ? "found" : "not found (plays at the game's pitch)");
     }
+    for (int i = 0; i < s_war_tabs_n; i++)
+        fprintf(stderr, "[CHEATSND] war_conker_gunout's takes at %08X: %d, waves %u %u %u %u %u\n",
+                s_war_tabs[i].tab, s_war_tabs[i].n, s_war_tabs[i].was[0], s_war_tabs[i].was[1],
+                s_war_tabs[i].was[2], s_war_tabs[i].was[3], s_war_tabs[i].was[4]);
+    if (!s_war_tabs_n)
+        fprintf(stderr, "[CHEATSND] war_conker_gunout's takes not found (a random take plays)\n");
 }
 
 /* A cheat sound: as recorded when it is in s_unpitch. Returns cheat_cue's. */
 static int cue_play_raw(uint32_t cue)
 {
+    if (cue == CUE_CHEAT_WAR && s_war_take_want) {
+        unpitch_find();
+        war_takes_set(s_war_take_want);
+        if (s_war_tabs_n) {
+            s_war_takes_until = GetTickCount64() + 1000u;
+            fprintf(stderr, "[CHEATSND] war_conker_gunout: take wave %u (%s)\n", s_war_take_want,
+                    s_war_take_want == 36u ? "Weapon at the ready" : "Lock and load");
+        }
+        s_war_take_want = 0;
+    }
     for (int i = 0; i < UNPITCH_N; i++)
         if (s_unpitch[i].cue == cue) {
             unpitch_find();
@@ -19615,6 +22773,11 @@ typedef struct {
 
 static const SndPart s_code_bat = {
     CUE_CHEAT_BAT, "cut_spooky", 2, 8402702u, 88200u, 21700, 25150, 1, 0, "conkthebat" };
+/* The Weapon Selector's code (to-do 192 stage 5, the user 2026-12-08): the first 2.0 s of
+ * hung_new03 (cut_speech's cue 0xC5A: cut_hungover wave 32, 19.07 s, 16-bit mono 44,100 Hz), the
+ * line the field plays right after the frying-pan pickup scene, as control comes back. */
+static const SndPart s_code_wsel = {
+    CUE_CHEAT_WSEL, "cut_hungover", 32, 1682012u, 88200u, 0, 2000, 1, 0, "hung_new03" };
 static const SndPart s_bat_wacky = { 0x05C, NULL, 0, 0, 0, 0, 0, 1, 0, "wacky30" };
 static const SndPart s_bat_into[] = {
     { 0x074, NULL, 0, 0, 0, 0, 0, 3, 0, "crit1c" },
@@ -19981,6 +23144,8 @@ static int cheat_cue_play(uint32_t cue)
 {
     if (cue == s_code_bat.cue)
         return snd_part_play(&s_code_bat, 0);
+    if (cue == s_code_wsel.cue)
+        return snd_part_play(&s_code_wsel, 0);
     return cue_play_raw(cue);
 }
 
@@ -19993,6 +23158,10 @@ static void unpitch_frame(void)
             MEM16(s_unpitch[i].rec + 6u) = s_unpitch[i].was;
             s_unpitch[i].until = 0;
         }
+    if (s_war_takes_until && now >= s_war_takes_until) {
+        war_takes_set(0);
+        s_war_takes_until = 0;
+    }
 }
 
 /* No reload: every clip of every gun Conker carries stays full, so a reload
@@ -20394,6 +23563,7 @@ static int s_cv_pend_scene;              /* the cutscene viewer, below */
 static int s_wspot = -1, s_wspot_wait, s_wspot_held;
 static int s_wspot_hold = 20;           /* frames he is held there (the walk-in's end: fewer) */
 static uint32_t s_wspot_level;
+static float s_menu_game_scale;         /* his scale in level 0x1D before the walk's (0 = not seen) */
 
 #define WARP_SPOT_WAIT 12               /* frames after a load, before he is put there */
 
@@ -20934,7 +24104,11 @@ static void warp_spot_frame(void)
         /* His size like the menu's characters (user 2026-11-12: "much smaller"):
          * the character scale +0x260 / +0x264 (+0x268 / +0x26C copies; the matrix
          * in 0x000808F0 = model scale x it) is 1 / the level scale (0x1D: 2) for
-         * him, so his usual size; the menu's characters keep 1, twice that. */
+         * him, so his usual size; the menu's characters keep 1, twice that.
+         * The game's value is kept for a main menu scene over the walk
+         * (menu_scene_size). */
+        if (MEMF(c + 0x260u) > 0.0f && MEMF(c + 0x260u) != MENU_WALK_SCALE)
+            s_menu_game_scale = MEMF(c + 0x260u);
         MEMF(c + 0x260u) = MEMF(c + 0x264u) = MEMF(c + 0x268u) = MEMF(c + 0x26Cu) = MENU_WALK_SCALE;
         if (pubcam_on(MEM32(0x008470DCu))) {
             /* The level starts the camera at its steepest pitch (a load writes -89):
@@ -21015,6 +24189,13 @@ static int s_pub_menu_on = -1;         /* the first-time setup sets it while the
 
 static int pub_menu_on(void)
 {
+    if (g_qm)                           /* a quick match's start: the boards (to-do 240) */
+        return 0;
+    /* Precompile Shaders starts the soak test from the main menu's boards: with
+     * the pub walk it never reached them and sat in the pub (the user 2026-12-05,
+     * Pub Crawl on: "basically doing nothing"). */
+    if (precompile_on())
+        return 0;
     if (s_pub_menu_on < 0) {
         const char *e = getenv("RECOMP_PUB_MENU");
         s_pub_menu_on = e && *e == '1';
@@ -22578,6 +25759,109 @@ static void warp_soak_go(int level, int keep)
     MEM32(0x00776574u) = 0;
 }
 
+/* A Dumbots match on map i (0-7, the game's map table 0x00776F20) with n bots
+ * (1-15) and no menus (to-dos 313 Precompile Shaders' multiplayer pass, 240 quick
+ * match; docs/research/mp/313-311-plan.md): the waiting room's start 0x0025B170
+ * without its profile parts, then the game's own set-up 0x002408C0, which fills
+ * the class records and asks for the map's level itself. Call on Mp_Frontend
+ * (level 0x46: its first visit registers the multiplayer packages) or from a
+ * multiplayer match. The human is slot 0 on the Tediz side; bots alternate
+ * sides, each its side's class of this map's era (bots + MP_START_ALONE: every
+ * bot on the SHC side, the human alone on the team; the follow cam's killer
+ * test, to-do 241). minutes 0 = the game's 20.
+ * 1 = asked; 0 = refused (bad map / bots, or no classes for the map's era). */
+#define MP_START_ALONE 0x80
+#define MP_START_SHC   0x40     /* the human on the SHC side (to-do 314's looks at the SHC classes) */
+extern void sub_002408C0(void);
+/* The console's mpstart ... class=<k> (to-do 63's tests): the player's class is the
+ * k-th Tediz class of the map's era for the next start, not the first; -1 = the first. */
+static volatile LONG g_mp_start_class = -1;
+
+void conker_MpStartClass(int k)
+{
+    InterlockedExchange(&g_mp_start_class, k);
+}
+
+int conker_MpStart(int map, int bots, int minutes)
+{
+    const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    const uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+    int tediz[8], shc[8], nt = 0, ns = 0, s, alone = (bots & MP_START_ALONE) != 0;
+    const int side = (bots & MP_START_SHC) ? 0 : 1;     /* the human's team: 1 Tediz, 0 SHC */
+    uint32_t rec, i, n = MEM32(0x00777EC4u);
+
+    bots &= ~(MP_START_ALONE | MP_START_SHC);
+    if (MEM32(0x007FA1F8u) != 0x46u && !(MEM32(0x007FA1F8u) >= 0x4Bu && MEM32(0x007FA1F8u) <= 0x52u)) {
+        fprintf(stderr, "[MPSTART] refused: not in the multiplayer menus or a match (level 0x%02X)\n",
+                MEM32(0x007FA1F8u));
+        return 0;
+    }
+    if (map < 0 || (uint32_t)map >= MEM32(0x00777EC0u) || bots < 0 || bots > 15 || n > 64)
+        return 0;
+    rec = MEM32(0x00776F28u + 0x28u * (uint32_t)map);
+    if (!rec || !xact_va_ok(rec))
+        return 0;
+    if (MEM8(rec + 0x11u) >= 2 && bots > MEM8(rec + 0x11u) - 1) {
+        fprintf(stderr, "[MPSTART] map %d holds %d players: %d bots, not %d\n", map,
+                MEM8(rec + 0x11u), MEM8(rec + 0x11u) - 1, bots);
+        bots = MEM8(rec + 0x11u) - 1;   /* the map record's most players (+0x11) */
+    }
+    for (i = 0; i < n; i++) {           /* this era's classes, by side (+8) */
+        uint32_t c = 0x00777ED0u + 0x40u * i;
+        if (MEM32(c + 0x18u) != MEM32(rec + 4u))
+            continue;
+        if (MEM32(c + 8u)) {
+            if (nt < 8)
+                tediz[nt++] = (int)i;
+        } else if (ns < 8) {
+            shc[ns++] = (int)i;
+        }
+    }
+    if (!nt || !ns) {
+        fprintf(stderr, "[MPSTART] map %d: no classes of its era on both sides (%d / %d)\n", map, nt, ns);
+        return 0;
+    }
+    for (s = 0; s < 16; s++) {
+        int team = s == 0 ? side : alone ? !side : side ? (s & 1) : !(s & 1);
+        MEM8(0x00849894u + (uint32_t)s) = (uint8_t)(s == 0 ? 0x00 : s <= bots ? 0xFD : 0xFF);
+        MEM32(0x007761A0u + 4u * (uint32_t)s) = s <= bots ? (uint32_t)team : (uint32_t)(s != 0);
+        MEM8(0x007761F4u + (uint32_t)s) = (uint8_t)(s > bots ? 0 : team ? tediz[(s / 2) % nt]
+                                                                      : shc[(s / 2) % ns]);
+        MEM8(0x00849884u + (uint32_t)s) = 0;
+    }
+    {
+        LONG k = InterlockedExchange(&g_mp_start_class, -1);
+        if (k >= 0) {
+            MEM8(0x007761F4u) = (uint8_t)(side ? tediz[k % nt] : shc[k % ns]);
+            fprintf(stderr, "[MPSTART] the player's class: %s class %ld of %d (record %d)\n", side ? "Tediz" : "SHC",
+                    (long)k, side ? nt : ns, side ? tediz[k % nt] : shc[k % ns]);
+        }
+    }
+    MEM32(0x0077627Cu) = (uint32_t)map;
+    MEM8(0x00776204u) = 2;              /* per-slot classes */
+    MEM32(0x00863D04u) = 1;             /* a local game (Dumbots) */
+    /* In a match, as the menus' Dumbots match has it (seen 2026-12-04): the player
+     * state machine 0x002CB8A0 runs only then, so without it nobody died or respawned
+     * (to-do 241). */
+    MEM32(0x00863D08u) = 3;
+    MEM8(0x00863D11u) = 0;
+    MEM8(0x0075E9A0u) = 0;
+    MEM8(0x00849B80u) = 0;
+    MEM8(0x0086E980u) = 1;
+    MEM8(0x00864EC1u) = 0;              /* no remote machines */
+    MEM8(0x00862C8Bu) = 0;              /* unlimited lives */
+    MEM8(0x00862C95u) = (uint8_t)(minutes > 0 && minutes < 100 ? minutes : 0);
+    MEM8(0x00771130u) = 0;              /* the soak test's hold off */
+    fprintf(stderr, "[MPSTART] map %d, %d bots%s, the player on %s, %d min (no menus)\n", map, bots,
+            alone ? " all on the other side (the player alone)" : "", side ? "Tediz" : "SHC", minutes);
+    g_esp -= 4;
+    MEM32(g_esp) = 0;                   /* return address, as warp_soak_go */
+    sub_002408C0();
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+    return 1;
+}
+
 /* The Pub Menu's start (to-do 296): from the real main menu at rest, the menu's level
  * loaded again as the debug MainMenu walk loads it (Soak: no tasks, no exits), with the
  * menu's progress and slot kept and no "nothing is saved" note; black at once (the
@@ -22705,6 +25989,194 @@ static void pub_walkin_scene_end(void)
     fprintf(stderr, "[PUBMENU] walk-in ended: black, he is put at his spot\n");
 }
 
+/* conker_MpStart asked from another thread (the console, the launcher's quick
+ * match): carried out by warp_frame on the game thread. map | bots << 8 |
+ * minutes << 16, + 1 << 31 while asked. */
+static volatile LONG g_mp_start_ask;
+int conker_MpStart(int map, int bots, int minutes);
+
+void conker_MpStartAsk(int map, int bots, int minutes)
+{
+    InterlockedExchange(&g_mp_start_ask, (LONG)(0x80000000u | (uint32_t)(map & 0xFF)
+                        | (uint32_t)(bots & 0xFF) << 8 | (uint32_t)(minutes & 0xFF) << 16));
+}
+
+/* The multiplayer menus' level (0x46, Mp_Frontend; its first visit registers the
+ * multiplayer packages) loaded as the soak test loads a map: Precompile Shaders'
+ * multiplayer pass (to-do 313) after its chapter pass, or from the main menu when a
+ * stopped run continues there. Stays asked until a player exists to load from and
+ * no load is under way. */
+static volatile LONG g_mp_front_ask;
+
+void conker_MpFrontendAsk(void)
+{
+    InterlockedExchange(&g_mp_front_ask, 1);
+}
+
+/* NOT STARTED BY ANYTHING since 2026-12-06: QUICK MATCH is out for 1.0.0 (the user: "Remove Quick
+ * Match. We can re-implement it when we get the server browser working. I want it to be used to
+ * instantly join a public match, not it's current form"); the launcher's button and --quick-match
+ * are gone, conker_QuickMatchAsk has no caller. Kept for to-do 367's one-press join (its way into
+ * the multiplayer menus under a cover); conker_MpStart stays the console's mpstart's.
+ * Quick match (to-do 240; the user 2026-11-16: "a random map, 10 minutes, skipping the
+ * menus"; 2026-11-17: if the boards must be driven, the player never sees or hears them):
+ * conker.exe --quick-match, the launcher's QUICK MATCH. This start skips the intro and the
+ * walk-in and keeps the boards' menu (no Pub Crawl walk: Claude's call), under a black cover
+ * with "Starting a quick match..." and no sound from its first frame. On the main menu at
+ * rest the game enters Multiplayer its own way: the Multiplayer board zoomed in at once (as
+ * pub_page_open does with the zoom's end), on which frame it reads the preferences, loads
+ * the player's last profile by name and asks for the multiplayer menus' level (research
+ * docs/research/mp/240-quickmatch-research.md section 1). On the Welcome page: a Dumbots
+ * match on a random map, 15 bots (fewer where the map holds fewer), 10 minutes, the map's
+ * own default settings (conker_MpStart; Claude's calls, to confirm). Open: the bots are not
+ * on the pause scoreboard / results board (the player list counts a Dumbots setup's records,
+ * [0x00862998]; loading the player's setup here, dumbots_setup_load 0x0023B4B0, halted the
+ * game when it had to make a new one: its bot names need the Dumbots page's text bank,
+ * "aid\text\languageAgnostic\default.bin" missing, 2026-12-05). The cover and the sound come back once the map has
+ * drawn 30 frames; after the results board the game is on the Welcome page (B: the main
+ * menu). After 120 s it gives up and lets the cover go on whatever is there. */
+#define QM_BOTS     15
+#define QM_MINUTES  10
+#define QM_MAX_MS   120000.0
+static double s_qm_t0;
+static int s_qm_frames, s_qm_map;
+
+void conker_QuickMatchAsk(void)
+{
+    InterlockedExchange(&g_qm, 1);
+}
+
+static int qm_pending(void)
+{
+    return g_qm >= 1 && g_qm <= 3;
+}
+
+int conker_QuickMatchStarting(void)
+{
+    return qm_pending();
+}
+
+static void qm_end(const char *why)
+{
+    g_qm = 4;
+    if (g_cover_t0 > 0.0 && g_cover_t1 <= 0.0)
+        g_cover_t1 = skip_ms();         /* the cover fades out */
+    fprintf(stderr, "[QUICK] %s after %.1f s (level 0x%02X)\n", why,
+            (skip_ms() - s_qm_t0) / 1000.0, MEM32(0x007FA1F8u));
+}
+
+/* The game's own match set-up leaves these to the waiting room (mp_match_start 0x0025B170,
+ * which needs a profile): pad 0 is slot 0 on the Tediz side with slot 0's class, the kill
+ * lines' timers cleared, the map's default settings (mp_settings_defaults 0x002928E0, eax =
+ * map, [esp+4] = the block in use 0x00862C84). Research section 2 / 4. */
+extern void sub_002928E0(void);
+extern void sub_00288240(void);
+static void qm_prepare(int map)
+{
+    const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    const uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+
+    g_esp -= 4; MEM32(g_esp) = 0x00862C84u;
+    g_esp -= 4; MEM32(g_esp) = 0;       /* return address */
+    g_eax = (uint32_t)map;
+    sub_002928E0();
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+    MEM8(0x00862CCBu) = 0;              /* pad 0 -> slot 0 */
+    MEM8(0x00862CCCu) = 0xFFu;
+    MEM32(0x00862CC0u) = 1;             /* pad 0's team: Tediz (conker_MpStart's slot 0) */
+    MEM8(0x00862C5Cu) = 1;              /* as the Dumbots item sets it */
+    for (uint32_t a = 0x00779EA8u; a < 0x00779EB8u; a++)
+        MEM8(a) = 0;                    /* the kill lines' timers */
+}
+
+static void qm_frame(void)
+{
+    const uint32_t lv = MEM32(0x007FA1F8u);
+    const int busy = MEM8(0x007819D6u) || MEM8(0x0076EC82u);
+    double now;
+
+    if (!qm_pending())
+        return;
+    now = skip_ms();
+    if (s_qm_t0 <= 0.0) {
+        s_qm_t0 = now;
+        fprintf(stderr, "[QUICK] quick match: waiting for the main menu under the cover\n");
+    }
+    if (g_cover_t0 <= 0.0 || g_cover_t1 > 0.0) {
+        skip_cover_start(0xFF00u | 3u); /* black from the first frame, until qm_end */
+        s_cover_load = 0;
+    }
+    if (now - s_qm_t0 > QM_MAX_MS) {
+        qm_end("gave up");
+        return;
+    }
+    switch (g_qm) {
+    case 1:                             /* the main menu at rest: enter Multiplayer */
+        if (lv != 0x1Du || MEM32(0x00776574u) != 3u || busy) {
+            s_qm_frames = 0;
+            return;
+        }
+        if (++s_qm_frames < 10)
+            return;
+        MEM8(0x00771130u) = 0;
+        MEM8(0x0077625Du) = MEM8(0x0077625Eu) = MEM8(0x0077625Fu) = 0;  /* board 0: Multiplayer */
+        MEM32(0x00849B84u) = 0;         /* the multiplayer menus: Welcome */
+        MEMF(0x00776218u) = 0.0f;
+        MEMF(0x0077621Cu) = 0.0f;
+        MEMF(0x00776224u) = 0.0f;
+        MEMF(0x00776220u) = 1.0f;       /* zoomed in: its page runs this frame */
+        MEM8(0x00776278u) = 0;
+        MEM32(0x00776574u) = 3u;
+        g_qm = 2;
+        s_qm_frames = 0;
+        fprintf(stderr, "[QUICK] the Multiplayer board zoomed in after %.1f s\n",
+                (now - s_qm_t0) / 1000.0);
+        return;
+    case 2:                             /* the Welcome page with the profile */
+        if (lv != 0x46u || busy || MEM32(0x00776574u) != 3u || MEM8(0x0077625Eu)
+            || MEMF(0x00776220u) != 1.0f || MEM32(0x00849B84u) || MEM8(0x0075E6FCu)) {
+            s_qm_frames = 0;
+            return;
+        }
+        if (++s_qm_frames < 10)
+            return;
+        {
+            uint32_t n = MEM32(0x00777EC0u);
+            /* random: the milliseconds since the PC started (rand() is unseeded here) */
+            s_qm_map = n > 0 && n <= 64 ? (int)((uint32_t)(GetTickCount64() / 3u) % n) : 0;
+        }
+        fprintf(stderr, "[QUICK] Welcome after %.1f s, profile %08X: map %d, %d bots, %d minutes\n",
+                (now - s_qm_t0) / 1000.0, MEM32(0x00862CD0u), s_qm_map, QM_BOTS, QM_MINUTES);
+        qm_prepare(s_qm_map);
+        if (!conker_MpStart(s_qm_map, QM_BOTS, QM_MINUTES)) {
+            qm_end("the match was refused");
+            return;
+        }
+        {
+            /* the per-match profile stats reset, as mp_match_start does after the set-up */
+            const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+            const uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+            g_esp -= 4; MEM32(g_esp) = 0;
+            sub_00288240();
+            g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+            g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+        }
+        g_qm = 3;
+        s_qm_frames = 0;
+        return;
+    case 3:                             /* the map, drawn a while */
+        if (lv != MEM32(0x00776F20u + 0x28u * (uint32_t)s_qm_map) || busy) {
+            s_qm_frames = 0;
+            return;
+        }
+        if (++s_qm_frames < 30)
+            return;
+        qm_end("the match is on");
+        return;
+    }
+}
+
 /* To-do 327: the options (Invert Aim [0x0084B140], Vibration [0x0084B141]) come
  * from TitleData\4d530051\preferences.bin only when the main menu lists the saves
  * or a save loads. Before that the options object ([0x0084B11C], vtable 0x0063BC50)
@@ -22750,16 +26222,56 @@ static void warp_options_reload(void)
             "Vibration %u -> %u\n", got, inv, MEM8(0x0084B140u), vib, MEM8(0x0084B141u));
 }
 
+/* A main menu scene over the walk (Pub Crawl or `warp MainMenu`; the cutscene viewer's
+ * MainMenu scenes play in this level with no load; user 2026-12-07: it "keeps Conker at
+ * his larger size"): his size for it the game's own (the level load's 1 / the level scale, 0.5 here),
+ * not the walk's MENU_WALK_SCALE, as without the walk. A scene that sizes him itself (the
+ * bar scenes' place step) writes over it as it does there; the walk's start puts the
+ * walk's size back (warp_spot_frame). */
+static void menu_scene_size(void)
+{
+    const uint32_t c = MEM32(0x0084A5F8u);
+    float k;
+
+    if (MEM8(0x0076F0E0u) != 1 || MEM32(0x007FA1F8u) != 0x1Du || !xact_va_ok(c)
+        || MEMF(c + 0x260u) != MENU_WALK_SCALE)
+        return;
+    k = s_menu_game_scale > 0.0f ? s_menu_game_scale : 0.5f;
+    MEMF(c + 0x260u) = MEMF(c + 0x264u) = MEMF(c + 0x268u) = MEMF(c + 0x26Cu) = k;
+    fprintf(stderr, "[PUBMENU] scene %u over the walk: his size %.3g (the level's), not the walk's %.3g\n",
+            MEM8(0x0076F0DCu), k, MENU_WALK_SCALE);
+}
+
 static void warp_frame(void)
 {
     int cp = g_warp_cp, level = g_warp_level, soak = g_warp_soak, nospot;
     uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
     uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
     const char *no;
+    LONG ask = InterlockedExchange(&g_mp_start_ask, 0);
 
+    if (ask) {
+        conker_MpStart((int)(ask & 0xFF), (int)((ask >> 8) & 0xFF), (int)((ask >> 16) & 0xFF));
+        g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+        g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+    }
+    if (g_mp_front_ask && xact_va_ok(MEM32(0x0084A5F8u))
+        && xact_va_ok(MEM32(MEM32(0x0084A5F8u) + 0x568u)) && !MEM8(0x007819D6u)) {
+        InterlockedExchange(&g_mp_front_ask, 0);
+        MEM8(0x00771130u) = 0;          /* the soak test's hold off: it refuses other loads */
+        warp_soak_go(0x46, 0);
+        g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+        g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+        fprintf(stderr, "[MPSTART] the multiplayer menus' level 0x46 asked for, as the soak "
+                "test loads a map (from level 0x%02X)\n", MEM32(0x007FA1F8u));
+    }
+    qm_frame();                         /* to-do 240 */
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
     warp_spot_frame();
     soak_level_frame();
     pub_menu_frame();
+    menu_scene_size();
     pub_titles_frame();
     if (g_warped && MEM32(0x007FA1F8u) == 0x1D && MEM32(0x00776574u) && !MEM8(0x007819D6u)
         && !s_pub_page)
@@ -23265,6 +26777,27 @@ static void cv_add_cp_progress(int cp)
             MEM8(MEM32(0x0084B290u) + 39u / 8u) >> (39 & 7) & 1u ? "on" : "off");
 }
 
+/* To-do 394 (the user 2026-12-07: Conker drunk in a scene started from Pub Crawl): a scene
+ * from the main menu starts with no story progress (above), so TrainingLevel loads with
+ * Conker hungover: its level script reads the progress bit TrainingCureHangover (bit 1),
+ * and without it he gets the drink 1, state 1 and the default face 0x2A (char +0x141:
+ * the "sick tongue" piece, his eyes rolling). The story's later scenes have him cured
+ * (scene 12's opening close-up: no tongue in play, tongue and rolling eyes in the
+ * viewer), from either menu (both wipe the progress first). So a TrainingLevel scene
+ * after the cure starts with checkpoint 4's progress ("Training - Jumping", the first
+ * after it). Scenes 1-4 (waking up, Birdy's context pad talk: Conker hunched) and 5 (the
+ * pad's own action, the cure) keep the hungover start; seen in the viewer 2026-12-07. */
+#define CV_TRAINING          0x29
+#define CV_TRAINING_CURED_CP 4
+#define CV_TRAINING_FIRST_CURED_SCENE 6
+
+static int cv_story_cp(int level, int scene)
+{
+    if (level == CV_TRAINING && scene >= CV_TRAINING_FIRST_CURED_SCENE)
+        return CV_TRAINING_CURED_CP;
+    return -1;
+}
+
 static void cv_warp_to(int level, int scene)
 {
     if (cv_windmill_night(level, scene)) {
@@ -23379,6 +26912,8 @@ static void cv_begin(int level, int scene, int warp)
         MEM32(g_esp) = 0;               /* return address, popped by the callee */
         sub_0035DF40();
         g_esp = r_esp;
+        if (cv_story_cp(level, scene) >= 0)
+            cv_add_cp_progress(cv_story_cp(level, scene));  /* to-do 394: cured by then */
         s_cv_pend_level = level;
         s_cv_pend_scene = scene;
         g_warp_quiet = 1;
@@ -23676,6 +27211,13 @@ static int options_open(void)
         && MEM8(0x0077625Eu) == 1 && MEMF(0x00776220u) >= 1.0f
         && MEM8(0x00776278u) == 0 && MEM8(0x0076F0E0u) != 1
         && MEM32(0x0085E550u) != 0;
+}
+
+/* To-do 355 (cheat_menu.c, overlay thread): Options is open on the main menu, the camera on the
+ * fireplace (the cheat page then keeps clear of the fire imp). */
+int conker_OptionsPageOpen(void)
+{
+    return options_open();
 }
 
 /* Each frame (game thread): the row is there when the cheat menu can open. */
@@ -24505,6 +28047,7 @@ static void cheats_frame(void)
     int cue = g_play_cue;
     uint32_t on, c, ctl;
 
+    tree_check_point("frame end", 0);   /* to-do 66: the online crash at 120 fps */
     addons_frame();            /* Recomp Addons (0.6.0): Key Goblin */
     menu_layout_frame();       /* to-do 322: the saves' requests, the story-finished marker */
     cutedits_frame();          /* Update Cutscene's lip base / weapon steps (to-do 47) */
@@ -24622,6 +28165,9 @@ static void cheats_frame(void)
         }
         if (sounds & CHEAT_SOUND_RIGHT) {
             int code = cheats_take_code_sound();
+            /* To-do 398: No reload's and Multiplayer unlocks' own take of war_conker_gunout. */
+            if (code == CHEAT_NO_RELOAD || code == CHEAT_MPUNLOCKS)
+                s_war_take_want = code == CHEAT_NO_RELOAD ? 36u : 34u;
             int bi = code >= 0 && code < CHEAT_COUNT + 2 ? banked_index(s_code_cues[code]) : -1;
             if (bi >= 0) {
                 s_banked_pending[bi] = 1;       /* played once its bank is in */
@@ -25251,6 +28797,28 @@ static int size_ray(uint32_t cam, const float from[3], float to[3])
     return hit;
 }
 
+/* The same wall test for other features (follow_cam.c, to-do 241): camera
+ * `cam`'s controller gives the radius. 1 = hit, `to` moved there. */
+int conker_wall_ray(uint32_t cam, const float from[3], float to[3])
+{
+    return size_ray(cam, from, to);
+}
+
+/* The Outfits menu's camera (outfit_cam.c, to-do 59 step 3b): the same wall
+ * test with the game's own camera (camera 0). 1 = hit, `to` put there. */
+int conker_CamWallRay(const float from[3], float to[3])
+{
+    const uint32_t cam = MEM32(0x008470DCu);
+    return xact_va_ok(cam) ? size_ray(cam, from, to) : 0;
+}
+
+/* The player drives something (the tank, a vehicle): outfit_cam.c's open rule. */
+int conker_PlayerDriving(void)
+{
+    const uint32_t c = MEM32(0x0084A5F8u);
+    return xact_va_ok(c) && driven_vehicle(c) != 0;
+}
+
 /* The share of the way from `from` to `to` that the wall test lets through
  * (1 = all of it). */
 static float size_fit(uint32_t cam, const float from[3], const float to[3])
@@ -25349,6 +28917,7 @@ void sub_00064B00_enter(void)
     s_size_cam_hid = 0;
     size_view_frame_at(1);
     first_setup_backdrop_view(1);       /* to-do 320: Berri's dance, our camera */
+    outfit_cam_view(1);                 /* to-do 59: the Outfits menu's camera */
 }
 
 /* 0x0003C500 (the cameras' update): his world matrix at his normal size. */
@@ -25546,6 +29115,14 @@ static void mpu_force(uint32_t prof)
     }
 }
 
+/* To-do 404 (the user 2026-12-08: "if this cheat is active, we need to make sure it does not work in online games by
+ * default"; "Both system link and online."): the cheat counts in a System Link / online game only when the host's
+ * Allow MP Unlocks is on (net_rules.c); what a profile really earned stays usable everywhere. */
+static int mpu_cheat_on(uint32_t on)
+{
+    return (on & CHEAT_BIT(CHEAT_MPUNLOCKS)) && net_rules_unlocks_ok();
+}
+
 void sub_00352320(void)
 {
     uint32_t prof = g_esi;
@@ -25556,7 +29133,8 @@ void sub_00352320(void)
     sub_00352320_gen();
     if (!keep)
         return;
-    if (cheats_active() & CHEAT_BIT(CHEAT_MPUNLOCKS)) {
+    mp_earned_apply(prof);              /* to-do 407: online kills earn Flame Fire and Purple Streak */
+    if (mpu_cheat_on(cheats_active())) {
         mpu_force(prof);
         return;
     }
@@ -25599,14 +29177,23 @@ static void mpu_save(void)
  * ([0x0075E6A0]: it works on a copy and writes the copy back on a press). */
 static void cheat_mpunlocks_frame(uint32_t on)
 {
-    static int was = -1;
-    const int now = (on & CHEAT_BIT(CHEAT_MPUNLOCKS)) != 0;
+    static int was = -1, kept;
+    static uint8_t kept_on[3];          /* to-do 404: the rows' on bytes while an online game held the cheat back */
+    const int now = mpu_cheat_on(on);
+    const int held = (on & CHEAT_BIT(CHEAT_MPUNLOCKS)) && !now;     /* on, but this online game's host says no */
     uint32_t prof = MEM32(0x00862CD0u);
     uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
     uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
 
-    if (was == now || !xact_va_ok(prof))
+    if ((was == now && !mp_earned_take_changed()) || !xact_va_ok(prof))   /* to-do 407: a count crossed a mark */
         return;
+    if (was == 1 && held) {
+        for (int i = 0; i < 3; i++)
+            kept_on[i] = MPU_ON(prof, i);
+        kept = 1;
+        fprintf(stderr, "[CHEATS] Multiplayer unlocks held back in this online game: the host's Allow MP Unlocks is "
+                "off (to-do 404)\n");
+    }
     was = now;
     g_esi = prof;
     g_esp -= 4;
@@ -25614,6 +29201,12 @@ static void cheat_mpunlocks_frame(uint32_t on)
     sub_00352320();
     g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
     g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+    if (now && kept) {                  /* to-do 404: back from the online game: the rows as the player left them */
+        for (int i = 0; i < 3; i++)
+            if (kept_on[i])
+                MPU_ON(prof, i) = 1;
+        kept = 0;
+    }
     MEM8(0x0075E6A0u) = 1;
     fprintf(stderr, "[CHEATS] Multiplayer unlocks %s: earned %u %u %u\n", now ? "on" : "off",
             MPU_EARNED(prof, 0), MPU_EARNED(prof, 1), MPU_EARNED(prof, 2));
@@ -25798,6 +29391,14 @@ static int asset_status(const char *path)
 
 extern int caff_assets_has(const char *rel);
 
+/* The asset table's record status for a path, -1 = no record (the level
+ * hasn't got it): for src/outfit.c (to-do 59), which loads a missing outfit
+ * model from the carved cache itself. */
+int conker_asset_status(const char *path)
+{
+    return path && path[0] ? asset_status(path) : -1;
+}
+
 /* A model's status for a guard before a request (to-do 43, src/caff_guard.c):
  * the asset table's record status (-1 = no record; 0, 0x3E4, 0x3E5 usable),
  * and 0 for a model only the carved-asset cache holds: the game's loose-file
@@ -25809,6 +29410,61 @@ int conker_model_status(const char *path)
     if (st == -1 && !_strnicmp(path, "aid\\", 4) && caff_assets_has(path + 4))
         st = 0;
     return st;
+}
+
+/* ── A bigger graphics pool (to-do 59 step 2) ──────────────────────────
+ *
+ * The game makes its graphics pool once, in 0x002AF000: 0x2070000 bytes
+ * (34 MB) of contiguous memory (0x0042DD31 = XPhysicalAlloc(size, low 1 MB,
+ * high 64 MB, 0, 0x404), stdcall), handed to the pool init 0x003E7540 (cdecl
+ * &pool 0x0084A188, 400 blocks, header, memory, 0; eax = the end, memory +
+ * 0x2070000; its free bytes = eax - memory). Only 2-5 MB are free after a
+ * level load (r3: TankFactory 2.07), too little for an outfit from another
+ * chapter (The One's .gpu 1.85 MB, with caff_bundle_fits' 1 MB margin). Our
+ * runtime's contiguous window is 64 MB and everything the game takes from it
+ * ends near 43 MB (RECOMP_CONTIG_LOG, 2026-12-04: the pool at 0x80A01000-
+ * 0x82A71000, then ~0.5 MB of D3D / sound blocks up to 0x82AEE100), so the
+ * pool asks for RECOMP_GFX_POOL_EXTRA_MB more (default 16, 0 = the original,
+ * at most 20): the request's size at its call from 0x002AF042, and the end
+ * in eax at the init's call from 0x002AF084, both only for that call.
+ * Every contiguous block after the pool moves up by as much (the arena is a
+ * bump allocator, the extra a whole MB): DirectSound's copy of the DSP image
+ * with it, whose doorbell RECOMP_APU_DSP_ACK names (main.c's built-in
+ * default adds this extra; left at 0x82AC8810 the boot hung at its first
+ * frames, 2026-12-04, even with 1 MB more). */
+static uint32_t s_gfx_pool_extra;       /* bytes added to this pool request */
+
+uint32_t conker_gfx_pool_extra_bytes(void)
+{
+    static int mb = -1;
+    if (mb < 0) {
+        const char *e = getenv("RECOMP_GFX_POOL_EXTRA_MB");
+        mb = e && *e ? atoi(e) : 16;
+        if (mb < 0)
+            mb = 0;
+        if (mb > 20)
+            mb = 20;
+    }
+    return (uint32_t)mb << 20;
+}
+
+void sub_0042DD31_enter(void)
+{
+    if (MEM32(g_esp) == 0x002AF047u && MEM32(g_esp + 4u) == 0x02070000u) {
+        s_gfx_pool_extra = conker_gfx_pool_extra_bytes();
+        MEM32(g_esp + 4u) += s_gfx_pool_extra;
+    }
+}
+
+void sub_003E7540_enter(void)
+{
+    if (s_gfx_pool_extra && MEM32(g_esp) == 0x002AF089u && MEM32(g_esp + 4u) == 0x0084A188u
+        && g_eax == MEM32(g_esp + 0x10u) + 0x02070000u) {
+        g_eax += s_gfx_pool_extra;
+        fprintf(stderr, "[GFXPOOL] graphics pool %.1f MiB + %u MiB (RECOMP_GFX_POOL_EXTRA_MB): %08X-%08X\n",
+                0x02070000u / 1048576.0, s_gfx_pool_extra >> 20, MEM32(g_esp + 0x10u), g_eax);
+        s_gfx_pool_extra = 0;
+    }
 }
 
 extern void sub_0005E4E0(void);
@@ -26030,6 +29686,49 @@ static void noclip_water_camera_off(void)
             fprintf(stderr, "[NOCLIP] water floor for the camera back to %u\n", s_noclip_wf);
     }
     s_noclip_wf_ctl = 0;
+}
+
+/* To-do 397 (the user 2026-12-08: the camera "wouldn't follow me under the water when i fly under it
+ * from above with noclip", Windy): noclip_water_camera clears the water-floor byte once a frame from
+ * his movement, but at the pond by Mrs Bee's signpost a camera zone sets it back to 1 every frame
+ * after that and before the camera reads it: the eye stayed at the surface + ~280 while he flew down
+ * to 370 under it (to-do 178's checks were at spots that set it once). So the byte is cleared where
+ * it is read, the measure 0x00049C30 (eax = controller + 0x100) and the underwater look 0x00038950
+ * (edi: its +0x8E8 = the camera), for camera 0 while he flies; what the game set is kept for
+ * noclip_water_camera_off. RECOMP_NOCLIP_WATER_FLOOR=0 = only the frame's one clear, as before. */
+static void noclip_floor_off(uint32_t ctl)
+{
+    static int on = -1;
+    uint32_t cams = MEM32(0x008470DCu);
+
+    if (on < 0) {
+        const char *e = getenv("RECOMP_NOCLIP_WATER_FLOOR");
+        on = !(e && *e == '0');
+    }
+    if (!on || !s_noclip_up || !noclip_cam_fix() || !xact_va_ok(cams) || MEM32(cams + 4u) != ctl
+        || !MEM8(ctl + 0x198u))
+        return;
+    if (s_noclip_wf_ctl == ctl)
+        s_noclip_wf = MEM8(ctl + 0x198u);   /* the game set it while he flew */
+    MEM8(ctl + 0x198u) = 0;
+}
+
+extern void sub_00049C30_gen(void);
+void sub_00049C30(void)
+{
+    if (xact_va_ok(g_eax))
+        noclip_floor_off(g_eax - 0x100u);
+    sub_00049C30_gen();
+}
+
+extern void sub_00038950_gen(void);
+void sub_00038950(void)
+{
+    const uint32_t cam = xact_va_ok(g_edi) ? MEM32(g_edi + 0x8E8u) : 0;
+
+    if (xact_va_ok(cam))
+        noclip_floor_off(MEM32(cam + 4u));
+    sub_00038950_gen();
 }
 
 /* The camera's line of sight (to-do 138): 0x00042F90 casts from what it looks at to the

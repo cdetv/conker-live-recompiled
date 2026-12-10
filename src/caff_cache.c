@@ -31,7 +31,9 @@
  *     milk (src/milk_glass.c) and written as MILK_GLASS_OUT (to-do 45).
  * Built in: the frying pan (feature "pan", to-do 44), the Pub Menu's peeing
  * (feature "pee", to-do 296: seven RockSolid / Singleplayer files), the Bat mode cheat's
- * bat (feature "bat", to-do 60: 32 HauntedHouse files with the aim's sight, to-do 317) and the lip timelines of
+ * bat (feature "bat", to-do 60: 32 HauntedHouse files with the aim's sight, to-do 317), the outfits' models
+ * (feature "outfit", to-do 59: the soldier's, the hunter's and The One's, with textures), the Weapon Selector's
+ * kits (feature "weapon", to-do 192: frying pan, slingshot, knives, shotgun, SMG) and the lip timelines of
  * the 43 packages that hold them (feature "voice", to-do 216). Developer
  * switch RECOMP_CARVE_RECIPES=<file> adds
  * lines (feature "dev" there or not, they always count as wanted).
@@ -95,6 +97,31 @@ typedef struct {
 #define LIPS(pkg) "voice lips " pkg " aid\\mpegspeech\\\n"
 #define BAT(res) "bat loose Level\\HauntedHouse aid\\" res "\n"
 #define BATANIM(name) BAT("anim\\characters\\bat\\" name "\\default.rba")
+#define OUTFIT(pkg, res) "outfit loose " pkg " aid\\" res "\n"
+/* The Weapon Selector's kits (to-do 192): one source level per weapon; _A = <folder><name>\default.rba,
+ * _M = Conker's "Multi" weapon animations, _TEX = a held model's texture where it is asked for outside
+ * its level (as the outfits'). */
+#define WPN(pkg, res) "weapon loose " pkg " aid\\" res "\n"
+#define WPN_TEX(pkg, name) "weapon loose " pkg " aid\\texture\\shared_character\\" name \
+    "\\default.rba aid\\texture\\shared_background\\" name "\\default.rba\n"
+#define WPN_PAN(res) WPN("Level\\TrainingLevel", res)
+#define WPN_PAN_A(dir, name) WPN_PAN(dir name "\\default.rba")
+#define WPN_SLING(res) WPN("Level\\Windmill", res)
+#define WPN_SLING_A(dir, name) WPN_SLING(dir name "\\default.rba")
+#define WPN_KNIFE(res) WPN("Level\\BarnArena", res)
+#define WPN_KNIFE_A(dir, name) WPN_KNIFE(dir name "\\default.rba")
+#define WPN_KNIFE_TEX(name) WPN_TEX("Level\\BarnArena", name)
+#define WPN_SNEAK_A(sub, name) WPN("Anims\\Multiplayer", \
+    "anim\\characters\\conker\\Class\\Tediz\\Sneaker\\Knife\\" sub name "\\default.rba")
+#define WPN_SHOT(res) WPN("Level\\HorrorIntro", res)
+#define WPN_SHOT_A(dir, name) WPN_SHOT(dir name "\\default.rba")
+#define WPN_SHOT_M(name) WPN_SHOT_A("anim\\characters\\conker\\Weapons\\Shotgun\\Multi\\", name)
+#define WPN_SMG(res) WPN("Level\\TankFactory", res)
+#define WPN_SMG_A(dir, name) WPN_SMG(dir name "\\default.rba")
+#define WPN_SMG_M(name) WPN_SMG_A("anim\\characters\\conker\\Weapons\\Uzi\\Multi\\", name)
+#define WPN_SMG_TEX(name) WPN_TEX("Level\\TankFactory", name)
+#define OUTFIT_TEX(pkg, name) "outfit loose " pkg " aid\\texture\\shared_character\\" name \
+    "\\default.rba aid\\texture\\shared_background\\" name "\\default.rba\n"
 static const char s_builtin[] =
     "# <feature> loose <package> <resource>  |  <feature> lips <package> <prefix>\n"
     /* Extras' Frying Pan (to-do 44, src/addons.c): the model held as the bat.
@@ -102,6 +129,16 @@ static const char s_builtin[] =
      * (the .gpu the same); TrainingLevel's is the one seen working in play
      * (2026-11-18). */
     "pan loose Level\\TrainingLevel aid\\bfdmodel\\attach\\FryingPanBound\\default.rbm\n"
+    /* The Advanced menu's Multiplayer > Controller tab (to-do 356, controls_menu.cpp):
+     * the multiplayer profile page's controller picture (the glow and the lines
+     * painted in), its two stick icons and the hologram's scan lines and band
+     * (_work\c356\model\README.md). Under names the game never asks for. */
+    "ctrlpic loose Level\\Mp_Frontend aid\\texture\\frontend\\controlS\\default.rba "
+    "aid\\recomp\\ctrl\\controlS.rba\n"
+    "ctrlpic loose Level\\Mp_Frontend aid\\texture\\frontend\\caUpDownLeftRight\\default.rba "
+    "aid\\recomp\\ctrl\\move.rba\n"
+    "ctrlpic loose Level\\Mp_Frontend aid\\texture\\frontend\\caUpDownRotate\\default.rba "
+    "aid\\recomp\\ctrl\\look.rba\n"
     /* Extras' Milk Fix (to-do 45, src/milk_glass.c): the front end's whiskey
      * glass made a glass of milk, at the goblet's changed name. */
     "milk milk Level\\Frontend aid\\bfdmodel\\attach\\effects_models_whiskey_glass_filled\\default.rbm\n"
@@ -138,6 +175,388 @@ static const char s_builtin[] =
     BATANIM("vampirecrawlstance") BATANIM("vampirefall") BATANIM("vampirefly")
     BATANIM("vampirehitreact") BATANIM("vampirehover") BATANIM("vampireliesdead")
     BATANIM("vampirestakereact") BATANIM("vampireswoop") BATANIM("vampireversefly")
+    /* The outfits (to-do 59, src/outfit.c): each outfit's model from its own
+     * chapter, for any level. Outside its own level a model's textures are
+     * asked for as loose shared_background files (as the bat's): the soldier's
+     * five that General\Singleplayer lacks (the names in his model: strings
+     * "<name>.tga"), the hunter's hair and face (the hunter and The One carry
+     * the rest inside their models or use Singleplayer's). */
+    OUTFIT("Level\\BeachRunup", "bfdmodel\\characters\\ConkerWar\\default.rbm")
+    OUTFIT_TEX("Level\\BeachRunup", "Cigar_Conker") OUTFIT_TEX("Level\\BeachRunup", "ConkerWar_Boot_Hat")
+    OUTFIT_TEX("Level\\BeachRunup", "F_Conker_Main_War.1") OUTFIT_TEX("Level\\BeachRunup", "New_Conker_WBody")
+    OUTFIT_TEX("Level\\BeachRunup", "Grunt_Main2")  /* his helmet (white without it) */
+    OUTFIT("Level\\HauntedHouse", "bfdmodel\\characters\\ConkerHelsing\\default.rbm")
+    OUTFIT_TEX("Level\\HauntedHouse", "ConkerHelsing_Hair.1")
+    OUTFIT_TEX("Level\\HauntedHouse", "Conker_HelsingFace.1")
+    OUTFIT("Level\\Bank", "bfdmodel\\characters\\ConkerMatrix\\default.rbm")
+    /* The accessories (to-do 59 step 4, src/outfit_acc.c): each from a level where
+     * he wears it (0.7.0's inventory lists where the game has them). Two name a
+     * texture outside their model (seen white without it): the wolf hat's skin and
+     * the army helmet's; the cigar's is the soldier's above, the crown's his fur. */
+    OUTFIT("Level\\PooCabin", "bfdmodel\\attach\\gasmask\\default.rbm")
+    OUTFIT("Level\\InsideSafe", "bfdmodel\\attach\\effects_models_mine_helmet\\default.rbm")
+    OUTFIT("Level\\RockSolid", "bfdmodel\\attach\\effects_models_conker_ugga_hat\\default.rbm")
+    OUTFIT_TEX("Level\\RockSolid", "1024_WolfSkin")
+    OUTFIT("Level\\BeachRunup", "bfdmodel\\attach\\effects_models_army_hat\\default.rbm")
+    OUTFIT_TEX("Level\\BeachRunup", "Grunt2_Boot_Hat")
+    OUTFIT("Level\\BeachRunup", "bfdmodel\\attach\\effects_models_conker_cigar\\default.rbm")
+    OUTFIT("Level\\BankEnd", "bfdmodel\\attach\\effects_models_matrix_sunglasses\\default.rbm")
+    OUTFIT("Level\\ThroneRoom", "bfdmodel\\attach\\effects_models_conker_crown\\default.rbm")
+    /* The Weapon Selector cheat (to-do 192, src/weapon_select.c, docs/weapon-selector.md):
+     * each story weapon's kit from one level that has it, for any level: its two xml
+     * (control and camera: a missing one halts the game), the held models, Conker's
+     * and the held models' animations, the thrown / fired model, sights and muzzle
+     * flashes. The bat is always loaded (General\Singleplayer, Anims\Conker); the frying
+     * pan's model is the "pan" feature's above. Textures a held model names outside it
+     * are asked for as loose shared_background files outside its level (the outfits'). */
+    WPN_PAN("xmldata\\mpControl\\singleplayer\\fryingPan\\default.xmldata.bin")
+    WPN_PAN("xmldata\\mpCamera\\singleplayer\\fryingPan\\default.xmldata.bin")
+    WPN_PAN_A("anim\\attach\\FryingPan\\", "AFryingPan") WPN_PAN_A("anim\\attach\\FryingPan\\", "FireHold")
+    WPN_PAN_A("anim\\attach\\FryingPan\\", "PutBack") WPN_PAN_A("anim\\attach\\FryingPan\\", "stance")
+    WPN_PAN_A("anim\\attach\\FryingPan\\", "Takeout") WPN_PAN_A("anim\\attach\\FryingPan\\", "Takeout_Wrist")
+    /* The Pee slot's model on the wheel (W-17, the user 2026-12-08: "in 'TrainingLevel - Scene 15' of
+     * the cutscene viewer, Conker hands birdy a beer bottle. Try using that first"): Conker's beer
+     * bottle from that scene (attach model 0x206) and the two textures it names. */
+    WPN_PAN("bfdmodel\\attach\\effects_models_conkers_bottle_right\\default.rbm")
+    WPN_TEX("Level\\TrainingLevel", "bottle_glass_refl_2")
+    WPN_TEX("Level\\TrainingLevel", "bottle_label_1")
+    /* The slingshot (Windy's): the camera file's name is the game's own spelling. */
+    WPN_SLING("xmldata\\mpControl\\singleplayer\\catapult\\default.xmldata.bin")
+    WPN_SLING("xmldata\\mpCamera\\singleplayer\\cataplult\\default.xmldata.bin")
+    WPN_SLING("bfdmodel\\attach\\SPcatapult\\default.rbm")
+    WPN_SLING("bfdmodel\\effects\\bullet\\SinglePlayer\\catty_conker\\default.rbm")
+    WPN_SLING_A("anim\\characters\\conker\\Weapons\\Catapult\\", "catapultin")
+    WPN_SLING_A("anim\\characters\\conker\\Weapons\\Catapult\\", "catapultout")
+    WPN_SLING_A("anim\\characters\\conker\\Weapons\\Catapult\\", "catapultrelease")
+    WPN_SLING_A("anim\\characters\\conker\\Weapons\\Catapult\\", "catapultstance")
+    WPN_SLING_A("anim\\characters\\conker\\Weapons\\Catapult\\", "rearmscatapult")
+    WPN_SLING_A("anim\\characters\\conker\\Weapons\\Catapult\\multi\\", "Fire")
+    WPN_SLING_A("anim\\characters\\conker\\Weapons\\Catapult\\multi\\", "GetOut")
+    WPN_SLING_A("anim\\characters\\conker\\Weapons\\Catapult\\multi\\", "PutBack")
+    WPN_SLING_A("anim\\characters\\conker\\Weapons\\Catapult\\multi\\", "RotateL")
+    WPN_SLING_A("anim\\characters\\conker\\Weapons\\Catapult\\multi\\", "RotateR")
+    WPN_SLING_A("anim\\characters\\conker\\Weapons\\Catapult\\multi\\", "Stance")
+    WPN_SLING_A("anim\\attach\\Catapult\\", "stance") WPN_SLING_A("anim\\attach\\Catapult\\", "getout")
+    WPN_SLING_A("anim\\attach\\Catapult\\", "Fire") WPN_SLING_A("anim\\attach\\Catapult\\", "fireHold")
+    WPN_SLING_A("anim\\attach\\Catapult\\", "putback")
+    WPN_SLING_A("texture\\globaleffects\\sights\\", "bigsightCatapult")
+    WPN_SLING_A("texture\\globaleffects\\", "smallsight1")
+    WPN_SLING_A("texture\\globaleffects\\", "conker")   /* its shot's (asked for at the first fire) */
+    WPN_SLING_A("texture\\globaleffects\\", "sight_horizon_1")
+    WPN_SLING_A("texture\\globaleffects\\", "sight_horizon_2")
+    /* The throwing knives (the Barn Boys'). */
+    WPN_KNIFE("xmldata\\mpControl\\singleplayer\\knives\\default.xmldata.bin")
+    WPN_KNIFE("xmldata\\mpCamera\\singleplayer\\knives\\default.xmldata.bin")
+    WPN_KNIFE("bfdmodel\\attach\\knivesleft\\default.rbm")
+    WPN_KNIFE("bfdmodel\\attach\\kniferight\\default.rbm")
+    WPN_KNIFE("bfdmodel\\attach\\KnifeLeft_bone\\default.rbm")
+    WPN_KNIFE("bfdmodel\\attach\\KnifeRight_bone\\default.rbm")
+    WPN_KNIFE("bfdmodel\\attach\\effects_models_conker_knife_throw\\default.rbm")
+    WPN_KNIFE("bfdmodel\\effects\\effects_models_knife_throw\\default.rbm")
+    WPN_KNIFE_TEX("Knife_1")
+    WPN_KNIFE_A("anim\\characters\\conker\\Single\\", "knifeout")
+    WPN_KNIFE_A("anim\\characters\\conker\\Single\\", "knifewait")
+    WPN_KNIFE_A("anim\\characters\\conker\\Single\\", "throwknife")
+    WPN_KNIFE_A("anim\\characters\\conker\\Single\\", "knifeputback")
+    WPN_KNIFE_A("anim\\characters\\conker\\Weapons\\Knife\\", "GetOut")
+    WPN_KNIFE_A("anim\\characters\\conker\\Weapons\\Knife\\", "Stance")
+    WPN_KNIFE_A("anim\\characters\\conker\\Weapons\\Knife\\", "RotateL")
+    WPN_KNIFE_A("anim\\characters\\conker\\Weapons\\Knife\\", "RotateR")
+    WPN_KNIFE_A("anim\\characters\\conker\\Weapons\\Knife\\", "PutBack")
+    WPN_KNIFE_A("anim\\characters\\conker\\Weapons\\Knife\\", "Throw")
+    WPN_KNIFE_A("anim\\attach\\Knife\\Left\\", "Stance") WPN_KNIFE_A("anim\\attach\\Knife\\Left\\", "FireHold")
+    WPN_KNIFE_A("anim\\attach\\Knife\\Left\\", "GetOut") WPN_KNIFE_A("anim\\attach\\Knife\\Left\\", "PutBack")
+    WPN_KNIFE_A("anim\\attach\\Knife\\Right\\", "Throw") WPN_KNIFE_A("anim\\attach\\Knife\\Right\\", "FireHold")
+    WPN_KNIFE_A("anim\\attach\\Knife\\Right\\", "GetOut") WPN_KNIFE_A("anim\\attach\\Knife\\Right\\", "PutBack")
+    /* The knives (and the toilet paper) on the move (stage 3, the user's "Yes, use those"): the
+     * multiplayer Sneaker's knife walk, run and strafes, its throwing set and its stabbing set, from
+     * the multiplayer animations (Conker's animation table names them; weapon_select.c legs_for). */
+    WPN_SNEAK_A("Throw\\", "Walk") WPN_SNEAK_A("Throw\\", "Run") WPN_SNEAK_A("Throw\\", "WalkBack")
+    WPN_SNEAK_A("Throw\\", "RunBack") WPN_SNEAK_A("Throw\\", "SideWalkL") WPN_SNEAK_A("Throw\\", "SideWalkR")
+    WPN_SNEAK_A("Throw\\", "SideRunL") WPN_SNEAK_A("Throw\\", "SideRunR")
+    WPN_SNEAK_A("", "Walk") WPN_SNEAK_A("", "Run") WPN_SNEAK_A("", "WalkBack") WPN_SNEAK_A("", "RunBack")
+    WPN_SNEAK_A("", "SideWalkL") WPN_SNEAK_A("", "SideWalkR") WPN_SNEAK_A("", "SideRunL")
+    WPN_SNEAK_A("", "SideRunR")
+    /* The shotgun (Spooky's blunderbuss). */
+    WPN_SHOT("xmldata\\mpControl\\singleplayer\\shotgun\\default.xmldata.bin")
+    WPN_SHOT("xmldata\\mpCamera\\singleplayer\\shotgun\\default.xmldata.bin")
+    WPN_SHOT("bfdmodel\\attach\\Blunderbuss\\default.rbm")
+    WPN_SHOT_A("anim\\characters\\conker\\Single\\", "conkshotgunreload")
+    WPN_SHOT_A("anim\\characters\\conker\\Single\\", "conkshotgunstance")
+    WPN_SHOT_A("anim\\characters\\conker\\Weapons\\Shotgun\\", "shotgunputback")
+    WPN_SHOT_A("anim\\characters\\conker\\Weapons\\Shotgun\\", "shotguntakeout")
+    WPN_SHOT_A("anim\\attach\\Blunderbuss\\general\\", "mode_change")
+    WPN_SHOT_A("anim\\attach\\Blunderbuss\\general\\", "mode_change_back")
+    WPN_SHOT_A("anim\\attach\\Blunderbuss\\general\\", "Stance_holster")
+    WPN_SHOT_A("anim\\attach\\Blunderbuss\\singleshot\\", "bowhail2")
+    WPN_SHOT_A("anim\\attach\\Blunderbuss\\singleshot\\", "fire")
+    WPN_SHOT_A("anim\\attach\\Blunderbuss\\singleshot\\", "firehold")
+    WPN_SHOT_A("anim\\attach\\Blunderbuss\\singleshot\\", "FireReload")
+    WPN_SHOT_A("anim\\attach\\Blunderbuss\\singleshot\\", "getout")
+    WPN_SHOT_A("anim\\attach\\Blunderbuss\\singleshot\\", "putback")
+    WPN_SHOT_M("Fire") WPN_SHOT_M("getout") WPN_SHOT_M("JumpPt1") WPN_SHOT_M("JumpPt2") WPN_SHOT_M("JumpPt3")
+    WPN_SHOT_M("putback") WPN_SHOT_M("reload") WPN_SHOT_M("rotateL") WPN_SHOT_M("rotateR") WPN_SHOT_M("run")
+    WPN_SHOT_M("runback") WPN_SHOT_M("siderunL") WPN_SHOT_M("siderunR") WPN_SHOT_M("sidewalkL")
+    WPN_SHOT_M("sidewalkR") WPN_SHOT_M("stance") WPN_SHOT_M("walk") WPN_SHOT_M("walkback")
+    WPN_SHOT_A("texture\\globaleffects\\sights\\", "screen_blur_round_1")
+    WPN_SHOT_A("texture\\globaleffects\\", "laser_beam_1_091099")      /* its sight line (asked for in Windy) */
+    WPN_SHOT_A("texture\\globaleffects\\", "pointglow_circular_intensity_64x64")
+    /* The laser's glow on a character it hits (picture 0x015; the crossbow's too): without it the game
+     * made a 4x4 stand-in, a red square (W-9, user 2026-12-07). */
+    WPN_SHOT_A("texture\\globaleffects\\", "pointglow_star_inten")
+    /* The SMG (It's War's); its muzzle flashes serve the shotgun too, the slingshot's sight the
+     * knives (one file, one recipe). */
+    WPN_SMG("xmldata\\mpControl\\singleplayer\\uzi\\default.xmldata.bin")
+    WPN_SMG("xmldata\\mpCamera\\singleplayer\\uzi\\default.xmldata.bin")
+    WPN_SMG("bfdmodel\\attach\\SPUzi\\default.rbm")
+    WPN_SMG("bfdmodel\\effects\\bullet\\SinglePlayer\\single_player_uzi\\default.rbm")
+    WPN_SMG_TEX("Uzi_1") WPN_SMG_TEX("Gunflash_3")
+    WPN_SMG_A("anim\\attach\\SPUzi\\", "CSfirehold") WPN_SMG_A("anim\\attach\\SPUzi\\", "firehold")
+    WPN_SMG_A("anim\\attach\\SPUzi\\", "getout") WPN_SMG_A("anim\\attach\\SPUzi\\", "GetOut_Wrist")
+    WPN_SMG_A("anim\\attach\\SPUzi\\", "idle") WPN_SMG_A("anim\\attach\\SPUzi\\", "idle2")
+    WPN_SMG_A("anim\\attach\\SPUzi\\", "idle3") WPN_SMG_A("anim\\attach\\SPUzi\\", "putback")
+    WPN_SMG_A("anim\\attach\\SPUzi\\", "stance")
+    WPN_SMG_M("conk_hitgunfire") WPN_SMG_M("CSstance") WPN_SMG_M("fire") WPN_SMG_M("getout")
+    WPN_SMG_M("idle") WPN_SMG_M("idle2") WPN_SMG_M("idle3") WPN_SMG_M("jumpPt1") WPN_SMG_M("jumpPt2")
+    WPN_SMG_M("jumpPt3") WPN_SMG_M("putback") WPN_SMG_M("reload") WPN_SMG_M("rotateL") WPN_SMG_M("rotateR")
+    WPN_SMG_M("run") WPN_SMG_M("runback") WPN_SMG_M("runback_fire") WPN_SMG_M("runfire")
+    WPN_SMG_M("siderunl") WPN_SMG_M("siderunl_fire") WPN_SMG_M("siderunR") WPN_SMG_M("siderunR_fire")
+    WPN_SMG_M("sidewalkl") WPN_SMG_M("sidewalkl_fire") WPN_SMG_M("sidewalkr") WPN_SMG_M("sidewalkr_fire")
+    WPN_SMG_M("stance") WPN_SMG_M("stance2") WPN_SMG_M("stanceholster") WPN_SMG_M("stancenoweapon")
+    WPN_SMG_M("stance_cs") WPN_SMG_M("walk") WPN_SMG_M("walkback") WPN_SMG_M("walkbackfire")
+    WPN_SMG_M("walkfire")
+    WPN_SMG_A("texture\\globaleffects\\", "flash6") WPN_SMG_A("texture\\globaleffects\\", "flash7")
+    WPN_SMG_A("texture\\globaleffects\\", "flash8") WPN_SMG_A("texture\\globaleffects\\", "flash9")
+    WPN_SMG_A("texture\\globaleffects\\", "bigflash1") WPN_SMG_A("texture\\globaleffects\\", "sight_2")
+    WPN_SMG_A("texture\\globaleffects\\sights\\", "conkerUziSight")
+    WPN_SMG_A("texture\\globaleffects\\sights\\", "fire_cone_vertical_1")
+    WPN_SMG_A("texture\\globaleffects\\sights\\", "fire_cone_horizontal_1")
+    /* The flaming slingshot (It's War's TNT, Harbour): its control xml and its own held model; the camera file and the animations are the slingshot's. */
+    WPN("Level\\Harbour", "bfdmodel\\effects\\ballexplo\\default.rbm")
+    WPN("Level\\Harbour", "xmldata\\mpControl\\singleplayer\\flamingCatapult\\default.xmldata.bin")
+    WPN("Level\\Harbour", "bfdmodel\\attach\\catapult\\default.rbm")
+    /* The toilet paper (the Great Mighty Poo's bog roll): three held / thrown models carry their texture (0.36 MB of the graphics pool each). */
+    WPN("Level\\PooBoss", "anim\\characters\\Conker\\Weapons\\BogRoll\\bogrollaway\\default.rba")
+    WPN("Level\\PooBoss", "anim\\characters\\Conker\\Weapons\\BogRoll\\bogrollcycle\\default.rba")
+    WPN("Level\\PooBoss", "anim\\characters\\Conker\\Weapons\\BogRoll\\bogrollout\\default.rba")
+    WPN("Level\\PooBoss", "anim\\characters\\Conker\\Weapons\\BogRoll\\bogrollthrow\\default.rba")
+    WPN("Level\\PooBoss", "anim\\characters\\Conker\\Weapons\\BogRoll\\multi\\GetOut\\default.rba")
+    WPN("Level\\PooBoss", "anim\\characters\\Conker\\Weapons\\BogRoll\\multi\\PutBack\\default.rba")
+    WPN("Level\\PooBoss", "anim\\characters\\Conker\\Weapons\\BogRoll\\multi\\RotateL\\default.rba")
+    WPN("Level\\PooBoss", "anim\\characters\\Conker\\Weapons\\BogRoll\\multi\\RotateR\\default.rba")
+    WPN("Level\\PooBoss", "anim\\characters\\Conker\\Weapons\\BogRoll\\multi\\Stance\\default.rba")
+    WPN("Level\\PooBoss", "anim\\characters\\Conker\\Weapons\\BogRoll\\multi\\Throw\\default.rba")
+    WPN("Level\\PooBoss", "bfdmodel\\attach\\bogroll\\default.rbm")
+    WPN("Level\\PooBoss", "bfdmodel\\attach\\effects_models_bog_roll_thrown\\default.rbm")
+    WPN("Level\\PooBoss", "anim\\characters\\conker\\Single\\throw\\default.rba")
+    WPN("Level\\PooBoss", "bfdmodel\\attach\\bogroll_bone\\default.rbm")
+    WPN("Level\\PooBoss", "anim\\attach\\BogRoll\\FireHold\\default.rba")
+    WPN("Level\\PooBoss", "anim\\attach\\BogRoll\\GetOut\\default.rba")
+    WPN("Level\\PooBoss", "anim\\attach\\BogRoll\\PutBack\\default.rba")
+    WPN("Level\\PooBoss", "anim\\attach\\BogRoll\\Stance\\default.rba")
+    WPN("Level\\PooBoss", "anim\\attach\\BogRoll\\Throw\\default.rba")
+    WPN("Level\\PooBoss", "xmldata\\mpControl\\singleplayer\\bogroll\\default.xmldata.bin")
+    WPN("Level\\PooBoss", "xmldata\\mpCamera\\singleplayer\\bogroll\\default.xmldata.bin")
+    WPN("Level\\PooBoss", "texture\\globaleffects\\BogRoll_Bit\\default.rba")
+    WPN("Level\\PooBoss", "texture\\globaleffects\\sights\\conkerPooSight\\default.rba")
+    /* The bazooka carried on foot (It's War's beach run-up). */
+    WPN("Level\\BeachRunup", "anim\\attach\\Bazooka\\multi\\FireHold\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\attach\\Bazooka\\multi\\GetOut\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\attach\\Bazooka\\multi\\PutBack\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\attach\\Bazooka\\multi\\Run\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\attach\\Bazooka\\multi\\Stance\\default.rba")
+    WPN("Level\\BeachRunup", "xmldata\\mpCamera\\singleplayer\\walkingBazooka\\default.xmldata.bin")
+    WPN("Level\\BeachRunup", "xmldata\\mpControl\\singleplayer\\walkingBazooka\\default.xmldata.bin")
+    WPN("Level\\BeachRunup", "bfdmodel\\attach\\bazooka_shell\\default.rbm")
+    WPN("Level\\BeachRunup", "texture\\globaleffects\\sights\\bigsight8\\default.rba")
+    /* Its sight (picture 0x2C1 for kinds 0x0C / 0x16): not in BeachRunup; without it a green square (W-8). */
+    WPN("Level\\Canyon", "texture\\globaleffects\\sights\\conkerBzkaSight\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\conk_rest\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\Fire\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\GetOut\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\GunAwayStance\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\JumpPt2\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\JumpPt3\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\PutBack\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\RotateL\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\RotateR\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\Run\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\RunBack\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\SideRunL\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\SideRunR\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\SideWalkL\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\SideWalkR\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\Stance\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\Walk\\default.rba")
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Weapons\\Bazooka\\Multi\\WalkBack\\default.rba")
+    WPN("Level\\BeachRunup", "bfdmodel\\attach\\bazooka\\default.rbm")
+    /* Van Helsing's crossbow (Spooky). */
+    WPN("Level\\HorrorIntro", "anim\\characters\\Conker\\Weapons\\VanHelsingCrossbow\\singleshot\\knuckles\\default.rba")
+    WPN("Level\\HorrorIntro", "bfdmodel\\attach\\VanHelsingCrossbow\\default.rbm")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\general\\mode_change\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\general\\mode_change_back\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\general\\Stance_holster\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\rapid\\bowchucked\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\rapid\\Fire\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\rapid\\firehold\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\rapid\\GetOut\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\rapid\\Idle\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\rapid\\Idle2\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\rapid\\PutBack\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\rapid\\Reload\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\rapid\\Stance\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\singleshot\\bowhail2\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\singleshot\\fire\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\singleshot\\getout\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\attach\\VanHelsingCrossbow\\singleshot\\putback\\default.rba")
+    WPN("Level\\HorrorIntro", "xmldata\\mpCamera\\singleplayer\\VanHelsingCrossbow\\default.xmldata.bin")
+    WPN("Level\\HorrorIntro", "xmldata\\mpControl\\singleplayer\\VanHelsingCrossbow\\default.xmldata.bin")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\general\\barrel_idle\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\general\\Holster_Idle\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\general\\mode_change\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\general\\mode_change_back\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\general\\stance_barrel\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\general\\Stance_holster\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\bowchucked\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\getout\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\Idle\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\Idle2\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\JumpPt1\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\JumpPt2\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\JumpPt3\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\PutBack\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\Reload\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\RotateL\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\RotateR\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\Run\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\RunBack\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\RunBack_fire\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\Run_fire\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\SideRunL\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\SideRunR\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\SideRun_L_fire\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\SideRun_R_fire\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\SideWalkL\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\SideWalkL_fire\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\SideWalkR\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\SideWalkR_fire\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\Stance\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\stance_fire\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\Walk\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\WalkBack\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\walkback_fire\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\rapidfire\\walk_fire\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\conkhail2\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\Fire\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\getout\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\idle\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\putback\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\reload\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\rotateL\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\rotateR\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\run\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\runback\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\siderunL\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\siderunR\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\sidewalkL\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\sidewalkR\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\stance\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\walk\\default.rba")
+    WPN("Level\\HorrorIntro", "anim\\characters\\conker\\Weapons\\VanHelsingCrossbow\\singleshot\\walkback\\default.rba")
+    WPN("Level\\HorrorIntro", "bfdmodel\\attach\\Van_Helsing_Crossbow_arrow\\default.rbm")
+    WPN("Level\\HorrorIntro", "bfdmodel\\attach\\Van_Helsing_Crossbow_fire_brand\\default.rbm")
+    /* Asked for outside their levels (scripts/test/debug-console/weapon/misses.py, the field 2026-12-07): the walking bazooka holds the
+     * multiplayer WWII bazooka model, its rocket leaves a trail and its explosion (as the crossbow's fire brand's) is 32 frames of
+     * smoke; the pee drips. */
+    WPN("Level\\BeachRunup", "bfdmodel\\attach\\MPBazookaWWII\\default.rbm")
+    WPN("Level\\BeachRunup", "texture\\globaleffects\\generic_trail_1\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315004\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315007\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315010\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315013\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315016\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315019\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315022\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315025\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315028\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315031\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315034\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315037\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315040\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315043\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315046\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315049\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315052\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315055\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315058\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315061\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315064\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315067\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315070\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315073\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315076\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315079\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315082\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315085\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315088\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315091\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315094\\default.rba")
+    WPN("Level\\HorrorIntro", "texture\\globaleffects\\explosionSmoke\\RE315097\\default.rba")
+    WPN("Level\\RockSolid", "texture\\globaleffects\\wee_drip_1\\default.rba")
+    WPN("Level\\RockSolid", "texture\\globaleffects\\wee_drip_2\\default.rba")
+    WPN("Level\\RockSolid", "texture\\globaleffects\\wee_drip_3\\default.rba")
+    /* The pee on the move (the "pee" feature has the standing pee only): its walk, turns and side
+     * steps (Rock Solid's; its Stand only the front end has). The slingshot's shot asks for "ciggy". */
+    WPN("Level\\RockSolid", "anim\\characters\\conker\\drunk\\Pissing\\Walk\\default.rba")
+    WPN("Level\\RockSolid", "anim\\characters\\conker\\drunk\\Pissing\\WalkBack\\default.rba")
+    WPN("Level\\RockSolid", "anim\\characters\\conker\\drunk\\Pissing\\RotateL\\default.rba")
+    WPN("Level\\RockSolid", "anim\\characters\\conker\\drunk\\Pissing\\RotateR\\default.rba")
+    WPN("Level\\RockSolid", "anim\\characters\\conker\\drunk\\Pissing\\SideWalkL\\default.rba")
+    WPN("Level\\RockSolid", "anim\\characters\\conker\\drunk\\Pissing\\SideWalkR\\default.rba")
+    WPN("Level\\Frontend", "anim\\characters\\conker\\drunk\\Pissing\\Stand\\default.rba")
+    WPN("Level\\Harbour", "texture\\globaleffects\\ciggy\\default.rba")
+    /* Conker shaken by the walking bazooka's own blast nearby. */
+    WPN("Level\\BeachRunup", "anim\\characters\\conker\\Class\\MiscActions\\Explosion\\ExplosionShake_DemolisherBazooka\\default.rba")
+    /* The Vault suit (the Heist's last fight): the suit character EnvironmentSuit (0x82, Conker inside;
+     * 0.5 MB of the graphics pool), his suit moves and punches, its two xml. */
+    WPN("Level\\EndArena", "xmldata\\mpCamera\\singleplayer\\environmentsuit\\default.xmldata.bin")
+    WPN("Level\\EndArena", "xmldata\\mpControl\\singleplayer\\environmentsuit\\default.xmldata.bin")
+    WPN("Level\\EndArena", "bfdmodel\\characters\\EnvironmentSuit\\default.rbm")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\envirocrouch\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\envirogethit\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\envirojump\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\envirolook\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\enviropunch1\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\enviropunch2\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\enviropunch3\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\enviropunch4\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\envirostance\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\envirostatic\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\envirosweep\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\envirosweeptwitch\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\enviroswim\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\envirowalk\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\enviro_beginspin\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\enviro_getup\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\enviro_holdstail\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\enviro_spinscrape\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\enviro_spinthrow\\default.rba")
+    /* ... its run, side steps, turns and falls (asked for as he moves). */
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\env_dead1\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\env_dead2\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\env_deadgetup\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\env_fallsdead\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\env_walkbackwards\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\getawaybitch\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\rotateL\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\rotateR\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\Run\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\RunBack\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\SideRunL\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\SideRunR\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\SideWalkL\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\SideWalkR\\default.rba")
+    WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\WalkBack\\default.rba")
     LIPS("General\\Singleplayer")
     LIPS("Level\\BankEnd") LIPS("Level\\BankEntranceAtNight") LIPS("Level\\BankEntrance")
     LIPS("Level\\BarnArena") LIPS("Level\\BarnInside") LIPS("Level\\BarnOutside")

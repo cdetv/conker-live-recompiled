@@ -5,7 +5,9 @@
  *   report.txt         where it was made, the player's description, game
  *                      version and release, PC info, the files in the zip
  *   screenshot.png     the moment (made in the game only)
- *   logs\              the last LOG_RUNS runs' conker_*.log + _kernel.log
+ *   logs\              the last LOG_RUNS runs' conker_*.log + _kernel.log,
+ *                      and crash_<stamp>.dmp when the newest run wrote one
+ *                      (test builds only: main.c crash_dump_marker)
  *   settings.ini, launcher.ini, shader_cache\precompiled.ini (when there)
  *   saves\             when ticked (a few KB a slot)
  *
@@ -210,6 +212,39 @@ static void add_logs(Entries *es, const char *save_dir, char *newest, size_t nn)
         strcat_s(zname, sizeof zname, "_kernel.log");
         add_file(es, zname, path, 1);
     }
+}
+
+/* The newest logs\crash_<stamp>.dmp (name order = time order) when the newest
+ * run wrote it: written after that run's log was made. Only a test build
+ * writes dumps (main.c crash_dump_marker: the friends' test zips, sent to us
+ * privately): a dump is binary, so the user name in its module paths stays. */
+static void add_crash_dump(Entries *es, const char *save_dir, const char *newest_log)
+{
+    WIN32_FILE_ATTRIBUTE_DATA la;
+    WIN32_FIND_DATAA fd;
+    char pattern[MAX_PATH * 2], path[MAX_PATH * 2], zname[160], best[MAX_PATH];
+    FILETIME best_t = { 0, 0 };
+    HANDLE h;
+
+    if (!newest_log[0] || !GetFileAttributesExA(newest_log, GetFileExInfoStandard, &la))
+        return;
+    sprintf_s(pattern, sizeof pattern, "%s\\logs\\crash_*.dmp", save_dir);
+    h = FindFirstFileA(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE)
+        return;
+    best[0] = '\0';
+    do {
+        if (strcmp(fd.cFileName, best) > 0) {
+            strcpy_s(best, sizeof best, fd.cFileName);
+            best_t = fd.ftLastWriteTime;
+        }
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    if (!best[0] || CompareFileTime(&best_t, &la.ftCreationTime) < 0)
+        return;
+    sprintf_s(path, sizeof path, "%s\\logs\\%s", save_dir, best);
+    sprintf_s(zname, sizeof zname, "logs/%s", best);
+    add_file(es, zname, path, 0);
 }
 
 /* saves\ two levels deep (saves\Game1\conker.bin ...). */
@@ -977,6 +1012,7 @@ int bug_report_write(const BugReport *r, char *zip_out, size_t zn)
     hide_init();
     es.n = 0;
     add_logs(&es, save, newest, sizeof newest);
+    add_crash_dump(&es, save, newest);
     release_from_log(newest);
     if (r->shot_png && r->shot_png[0] && add_file(&es, "screenshot.png", r->shot_png, 0))
         es.e[es.n - 1].stored = 1;

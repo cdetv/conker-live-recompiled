@@ -4,8 +4,9 @@ Conker: Live & Recompiled
 A native Windows PC version of the original Xbox game Conker: Live &
 Reloaded. The game's own code was translated ("recompiled") to run directly
 on Windows, with sharper pictures, up to 120 fps, keyboard and mouse,
-an unlocked camera, photo mode and more. For Linux and the Steam Deck there
-is a native version too (see LINUX AND STEAM DECK below).
+online multiplayer, an unlocked camera, photo mode and more. For Linux and
+the Steam Deck there is a native version too (see LINUX AND STEAM DECK
+below).
 
 No game files are included: you need your own copy of the game.
 
@@ -105,8 +106,10 @@ IN THE GAME
                 On a controller: Back + LB
   F3            Controls menu (keys, mouse, controllers per player)
   F4            Photo mode (on a controller: Back + RB; Esc leaves)
-  Back + Start  On a controller: a menu with settings, controls, photo
-                mode, Report Bug, controller options and Close Game
+  M             A menu with the cheats (once unlocked), outfits, photo
+                mode, settings, controls, controller options, Report Bug
+                and Close Game (on a controller: Back + Start)
+  O             Outfits (single player)
   F8            The cheat menu, once you've unlocked it
   F10           Report a bug: makes a .zip to attach to a GitHub issue (on a
                 controller: the Report Bug... button in the F2 menu)
@@ -147,6 +150,50 @@ MENUS
   the difficulty (Easy, Medium, Hard, One Shot), cutscenes on or off and a
   leaderboard of full clears. A death ends the rush; saves are never
   touched.
+- Controls: the Advanced menu's Controls pages (Singleplayer, Multiplayer,
+  Other, Controller Options); the keyboard and the controller each have
+  their own scheme (Classic or Modern).
+- Outfits (O, or M / Back + Start > Outfits): Conker in any outfit he has
+  worn in the story, in any single-player level, the head, body and legs
+  of different outfits mixed, and accessories (hats, the cigar, the gas
+  mask, sunglasses). They join as the story puts him in them, for every
+  save. Looks only.
+
+
+MULTIPLAYER
+-----------
+
+Play the game's multiplayer with friends online or on your home network
+(System Link), up to 16 players, with bots filling the empty places.
+Windows PCs, Linux PCs and Steam Decks play together; everyone needs the
+same version of the game.
+
+- Host: Multiplayer > Online > Host, then the map and X Configure as
+  usual (Max# Players says how many take part; bots fill the rest). The
+  player list shows your room code at its top left: Copy (or LB, Ctrl+C)
+  and send it to your friends. The pause menu has Copy Room Code too.
+- Join: Multiplayer > Online > Join. Games on your own network are
+  listed. For a game over the internet press X (Enter Code), type or
+  paste (Ctrl+V) the host's room code, then Join.
+- Windows asks the first time whether the game may use the network:
+  choose Allow (or click "Allow LAN play in Windows' firewall" on the
+  launcher's Settings tab beforehand).
+
+If nobody can join:
+
+- An orange line "Your router did not open the port by itself" under the
+  host's player list: use a reply code. The friend enters the room code;
+  after a few seconds with no answer their Join page shows a Reply code.
+  They copy it and send it to the host, who clicks Paste Reply in the
+  player list (or presses RB or Ctrl+V): the friend joins by themselves.
+- "No room code: this connection cannot host online": the internet
+  provider doesn't allow it (also most mobile hotspots). Let someone else
+  host, or use Tailscale or ZeroTier: everyone joins the same network and
+  friends type the host's address there in the Join box (for example
+  100.101.102.103:3074).
+- Or forward UDP port 3074 to the host's PC in the router's settings.
+
+The project page's README lists what else is new in multiplayer.
 
 
 EXTRAS
@@ -181,7 +228,8 @@ Tick "Debug Mode" on the launcher's Debug tab (or start conker.exe
 --debug) for a Debug menu (F8) and a console (~): level warp, a cutscene
 viewer, noclip, Edit Save, a jukebox and more, and every cheat without its
 code. DEBUG_MODE.txt in this folder lists everything it does. It's a
-testing tool: back up your saves (the userdata folder) first.
+testing tool: back up your saves (the userdata folder) first. In System
+Link and online games it counts as off unless the host allows it.
 
 
 TEXTURE PACKS
@@ -226,8 +274,7 @@ files, the decensor patch and anything you added.
 KNOWN ISSUES
 ------------
 
-- Xbox Live and System Link aren't available. Multiplayer against bots
-  (Dumbots) works.
+- Some internet connections can't host online games (see MULTIPLAYER).
 - The first time an area is seen, a short pause can happen while the
   graphics card prepares it; it is remembered for next time. "Precompile
   Shaders" on the launcher's Files tab prepares the story's shaders
@@ -259,8 +306,8 @@ the ambient occlusion after yacineolivier-maker's ConkerLR-Recomp (MIT),
 the package reader, the
 Frying Pan, the Milk Fix and Free Swing after Txukie's xboxrecomp-conker
 (MIT), Dear ImGui, SDL3, AMD FidelityFX CAS and FSR 1, NVIDIA FXAA, SMAA,
-.NET and Avalonia; the full list, with every licence, is
-THIRD_PARTY_NOTICES.txt.
+miniupnpc and libnatpmp, .NET and Avalonia; the full list, with every
+licence, is THIRD_PARTY_NOTICES.txt.
 
 The Steam artwork that Add to Steam and add-to-steam.sh download is not
 part of this download: it is shared on SteamGridDB by PopASquatt (cover,

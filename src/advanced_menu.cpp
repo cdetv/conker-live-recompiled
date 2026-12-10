@@ -10,8 +10,12 @@
  * Interface (HUD, Speech bubbles, Language, On screen: A2); Graphics = a tab
  * per F2 heading; Sound and Fixes one page each (Fixes with its headings);
  * Extras = Extras (Main menu with Menu Layout and Pub Crawl, Melee) and Unload
- * Reloaded (the group's switch and rows). Left out, as asked: Texture Packs
- * (A3), Controls (A4), the Speaker test (12) and every --debug row
+ * Reloaded (the group's switch and rows). Controls (to-do 356, after Sound: the
+ * user's design of 2026-12-05) is its own pages, controls_menu.cpp. Multiplayer
+ * (to-do 370, after Controls; the user 2026-12-05) is F2's three multiplayer
+ * rows (Kill list size, Name tag size, Distant players), left out of Display and
+ * Graphics here ("Move them there"; F2 keeps them where they are). Left out,
+ * as asked: Texture Packs (A3), the Speaker test (12) and every --debug row
  * (options_rows has none of them). B goes back a page; on the first page it
  * closes the menu. The pages follow the Text language (answer 9: gp_tr).
  *
@@ -31,6 +35,7 @@
 #include <vector>
 
 #include "advanced_menu.h"
+#include "controls_menu.h"
 #include "game_page.h"
 #include "options.h"
 #include "settings.h"
@@ -38,11 +43,30 @@
 
 /* ── The categories (the user's words, docs/menus-1.0.0.md 1) ─────────── */
 
-enum { CAT_DISPLAY, CAT_GRAPHICS, CAT_SOUND, CAT_FIXES, CAT_EXTRAS, CAT_COUNT };
+enum { CAT_DISPLAY, CAT_GRAPHICS, CAT_SOUND, CAT_CONTROLS, CAT_MULTIPLAYER, CAT_FIXES,
+       CAT_EXTRAS, CAT_COUNT };
 
 static const char *const s_cat_title[CAT_COUNT] = {
-    N_("Display"), N_("Graphics"), N_("Sound"), N_("Fixes"), N_("Extras"),
+    N_("Display"), N_("Graphics"), N_("Sound"), N_("Controls"), N_("Multiplayer"), N_("Fixes"),
+    N_("Extras"),
 };
+
+/* To-do 370: F2's multiplayer rows (Display > HUD's two, Graphics' Distant players), in
+ * the user's order; only on the Multiplayer page (the other tabs skip them). */
+#define MP_KEYS "mp_killfeed_scale|mp_tag_scale|mp_full_anim|mp_detail"
+
+/* To-dos 375 / 376: the multiplayer Options set (advanced_menu_open_mp): its categories, and
+ * the rows left out of them (the user's list, then Claude's, accepted 2026-12-05 night); the
+ * speech bubbles are a whole heading, left out of User Interface's headings below. */
+static int s_mp_set;
+#define MP_SET_SKIP MP_KEYS "|hide_hud|pause_screen|speedrun_timer|speedrun_cutscenes|cutscenes_43" \
+                    "|cutscene_blur|poo_fix|cutscene_volume|pause_silence"
+#define UI_SECTIONS_MP "HUD|Language|On screen"
+
+static bool cat_shown(int c)
+{
+    return !s_mp_set || (c != CAT_FIXES && c != CAT_EXTRAS);
+}
 
 /* A tab: its title (English, N_), F2's tab and the F2 headings it shows ('|'
  * between; NULL = all of F2's tab). */
@@ -148,11 +172,20 @@ static void cat_build(int c)
     case CAT_FIXES:
         defs.assign(s_fixes_tabs, s_fixes_tabs + 1);
         break;
+    case CAT_MULTIPLAYER:
+        break;                          /* its one tab of keys, below */
     default:
         defs.assign(s_extras_tabs, s_extras_tabs + 2);
         break;
     }
     s_ntabs = 0;
+    if (c == CAT_MULTIPLAYER) {
+        s_ntabs = 1;
+        s_tab_title[0] = s_cat_title[c];
+        s_tab_f2[0] = "Display";
+        s_tab_sec[0].clear();
+        s_tab_keys[0] = MP_KEYS;
+    }
     if (c == CAT_GRAPHICS) {
         for (const std::string &h : heads) {
             if (s_ntabs >= ADV_TABS_MAX)
@@ -164,9 +197,11 @@ static void cat_build(int c)
             s_tab_keys[k].clear();
         }
     }
-    for (const TabDef &d : defs) {
+    for (TabDef d : defs) {
         if (s_ntabs >= ADV_TABS_MAX)
             break;
+        if (s_mp_set && c == CAT_DISPLAY && d.sections && strstr(d.sections, "Speech bubbles"))
+            d.sections = UI_SECTIONS_MP;        /* to-do 375: no speech bubble options */
         const int k = s_ntabs++;
         s_tab_title[k] = d.title;
         s_tab_f2[k] = d.f2_tab;
@@ -178,6 +213,7 @@ static void cat_build(int c)
         s_tabs[k].f2_tab = s_tab_f2[k].c_str();
         s_tabs[k].section = s_tab_sec[k].empty() ? NULL : s_tab_sec[k].c_str();
         s_tabs[k].keys = s_tab_keys[k].empty() ? NULL : s_tab_keys[k].c_str();
+        s_tabs[k].skip = c == CAT_MULTIPLAYER ? NULL : s_mp_set ? MP_SET_SKIP : MP_KEYS;   /* to-dos 370, 375 */
         fprintf(stderr, "[ADVANCED] %s tab %d \"%s\": %s%s\n", s_cat_title[c], k,
                 s_tabs[k].title, s_tabs[k].keys ? "keys " : "F2 ",
                 s_tabs[k].keys ? s_tabs[k].keys : s_tabs[k].section ? s_tabs[k].section : "(all)");
@@ -204,13 +240,26 @@ static void cats_describe(void)
             add(s_display_tabs[0].title);
             add("HDR");
             add("HUD");
-            add("Speech bubbles");
+            if (!s_mp_set)
+                add("Speech bubbles");  /* (left out of the multiplayer set, to-do 375) */
             add("Language");
             add("On screen");
         } else if (c == CAT_EXTRAS) {
             add("Main menu");
             add("Melee");
             add(s_extras_tabs[1].title);
+        } else if (c == CAT_CONTROLS) {
+            controls_menu_mp_only(s_mp_set);
+            for (int i = 0; controls_menu_part(i); i++)
+                add(controls_menu_part(i));
+        } else if (c == CAT_MULTIPLAYER) {
+            /* F2's own names of its rows, in the page's order */
+            for (const char *k : { "mp_killfeed_scale", "mp_tag_scale", "mp_name_filter", "mp_full_anim", "mp_detail" })
+                for (int i = 0; i < n; i++)
+                    if (rows[i].key && !strcmp(rows[i].key, k)) {
+                        add(rows[i].label);
+                        break;
+                    }
         } else {
             const char *tab = c == CAT_GRAPHICS ? "Graphics" : c == CAT_SOUND ? "Sound" : "Fixes";
             const bool heads = c != CAT_SOUND;
@@ -233,6 +282,13 @@ static void cats_describe(void)
 
 static void cat_open(int c)
 {
+    if (c == CAT_CONTROLS) {            /* to-do 356: its own pages */
+        controls_menu_mp_only(s_mp_set);    /* to-do 375: Multiplayer and Controller Options */
+        controls_menu_open();
+        s_view = c;
+        fprintf(stderr, "[ADVANCED] %s opened\n", s_cat_title[c]);
+        return;
+    }
     if (s_opt_live)
         gp_options_close(&s_opt);
     gp_options_open(&s_opt);
@@ -251,6 +307,8 @@ static void opt_changed(const char *key, const char *value, void *user)
 
 /* ── The page ─────────────────────────────────────────────────────────── */
 
+static int s_only_cat = -1;             /* to-do 375: one category alone (its Back closes the menu) */
+
 static int adv_page(void *user, unsigned w, unsigned h)
 {
     (void)user;
@@ -264,12 +322,20 @@ static int adv_page(void *user, unsigned w, unsigned h)
         s_view = -1;
         gp_list_open(&s_list);
         cats_describe();
+        if (s_only_cat >= 0 && s_only_cat < CAT_COUNT)
+            cat_open(s_only_cat);
+    }
+    if (s_only_cat >= 0 && s_view < 0) {
+        fprintf(stderr, "[ADVANCED] %s alone: closed\n", s_cat_title[s_only_cat]);
+        return 0;                       /* backed out of the one category */
     }
     gp_backdrop_rect(GP_LIST_BACK_W, GP_LIST_BACK_H, 1.0f);
 
     if (s_view < 0) {
-        gp_list_begin(&s_list, gp_tr("Advanced"), NULL, 0);
+        gp_list_begin(&s_list, gp_tr(s_mp_set ? "Options" : "Advanced"), NULL, 0);
         for (int c = 0; c < CAT_COUNT; c++) {
+            if (!cat_shown(c))
+                continue;               /* to-do 375: the multiplayer set */
             GpRow r = {};
             r.kind = GP_ROW_ACTION;
             r.label = gp_tr(s_cat_title[c]);
@@ -284,6 +350,16 @@ static int adv_page(void *user, unsigned w, unsigned h)
         }
         if (e.kind == GP_EV_CHOOSE && e.id >= 0 && e.id < CAT_COUNT)
             cat_open(e.id);
+        return 1;
+    }
+
+    if (s_view == CAT_CONTROLS) {
+        if (!controls_menu_page()) {
+            fprintf(stderr, "[ADVANCED] back from %s\n", s_cat_title[s_view]);
+            s_view = -1;
+            s_list.alpha = 0.0f;
+            cats_describe();
+        }
         return 1;
     }
 
@@ -309,10 +385,43 @@ extern "C" int advanced_menu_ok(void)
     return settings_preview();
 }
 
+extern "C" int advanced_menu_open_mp_cat(int cat, const char *from)
+{
+    if (!advanced_menu_ok() || game_page_up() || cat < 0 || cat >= CAT_COUNT || !cat_shown(cat))
+        return 0;
+    s_mp_set = 1;
+    s_only_cat = cat;
+    s_fresh = 1;
+    if (!game_page_open(adv_page, NULL, "options (multiplayer, one category)")) {
+        s_fresh = 0;
+        s_only_cat = -1;
+        return 0;
+    }
+    fprintf(stderr, "[ADVANCED] the multiplayer set's %s opened from %s\n", s_cat_title[cat], from ? from : "?");
+    return 1;
+}
+
+extern "C" int advanced_menu_open_mp(const char *from)
+{
+    if (!advanced_menu_ok() || game_page_up())
+        return 0;
+    s_mp_set = 1;
+    s_only_cat = -1;
+    s_fresh = 1;
+    if (!game_page_open(adv_page, NULL, "options (multiplayer)")) {
+        s_fresh = 0;
+        return 0;
+    }
+    fprintf(stderr, "[ADVANCED] the multiplayer set opened from %s\n", from ? from : "?");
+    return 1;
+}
+
 extern "C" int advanced_menu_open(const char *from)
 {
     if (!advanced_menu_ok() || game_page_up())
         return 0;
+    s_mp_set = 0;
+    s_only_cat = -1;
     s_fresh = 1;
     if (!game_page_open(adv_page, NULL, "advanced")) {
         s_fresh = 0;
