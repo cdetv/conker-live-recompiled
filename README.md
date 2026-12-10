@@ -230,6 +230,8 @@ Windows' firewall** on the launcher's **Settings** tab beforehand.
 
 **If nobody can join** (or no room code comes):
 
+- Turn off any VPN while hosting or joining: it sends the game's traffic
+  through the VPN's own servers, which usually turn the other player away.
 - The host's game asks the router to open its port by itself (UPnP or
   NAT-PMP). If the router doesn't answer, the room code still shows, with an
   orange line under the player list: *"Your router did not open the port by
