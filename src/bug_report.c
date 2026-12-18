@@ -8,7 +8,8 @@
  *   logs\              the last LOG_RUNS runs' conker_*.log + _kernel.log,
  *                      and crash_<stamp>.dmp when the newest run wrote one
  *                      (test builds only: main.c crash_dump_marker)
- *   settings.ini, launcher.ini, shader_cache\precompiled.ini (when there)
+ *   settings.ini (its server_key, system_link_key and system_link_join starred out), launcher.ini,
+ *   shader_cache\precompiled.ini (when there)
  *   saves\             when ticked (a few KB a slot)
  *
  * Reports go on public issues, so the Windows user name (and the profile
@@ -417,6 +418,34 @@ static uint8_t *hide_names(uint8_t *p, size_t *n)
         *n = out.n;
     }
     return p;
+}
+
+/* Secrets starred out in the zip's text files (settings.ini, the logs): players put the zip on a public GitHub issue.
+ * To-do 467 (find 5): this PC's server key (settings.ini server_key; the log of the run that made it had it too, before
+ * that fix): whoever has it can list a server that shows as this player's. To-do 470 (the user 2026-12-16: "yes, hide
+ * the room address."): a room's address and key (system_link_join, system_link_key), which a player who joins one host
+ * by address writes there by hand. A key's value after its "=" (on its line, up to the next space) becomes stars, in
+ * place: nothing else moves. */
+static void hide_secrets(uint8_t *p, size_t n)
+{
+    static const char *const keys[] = { "server_key", "system_link_key", "system_link_join" };
+    size_t i, k, q;
+
+    for (q = 0; q < sizeof keys / sizeof keys[0]; q++) {
+        const size_t len = strlen(keys[q]);
+        for (i = 0; i + len < n; i++) {
+            int eq = 0;
+            if (p[i] != (uint8_t)keys[q][0] || memcmp(p + i, keys[q], len))
+                continue;
+            for (k = i + len; k < n && (p[k] == ' ' || p[k] == '='); k++)
+                eq |= p[k] == '=';
+            if (!eq)
+                continue;                   /* the name in a sentence, not a setting */
+            for (; k < n && p[k] != ' ' && p[k] != '\t' && p[k] != '\r' && p[k] != '\n'; k++)
+                p[k] = '*';
+            i = k - 1;
+        }
+    }
 }
 
 /* ── report.txt ───────────────────────────────────────────── */
@@ -1066,8 +1095,10 @@ int bug_report_write(const BugReport *r, char *zip_out, size_t zn)
         uint8_t *data = read_file(&es.e[i], &n);
         if (!data)
             continue;                       /* gone or locked: skipped */
-        if (es.e[i].text)
+        if (es.e[i].text) {
+            hide_secrets(data, n);
             data = hide_names(data, &n);
+        }
         err |= zip_entry(f, &cd, &offset, es.e[i].name, data, n, &es.e[i].mtime,
                          es.e[i].stored);
         entries++;

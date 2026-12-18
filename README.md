@@ -7,7 +7,8 @@
 <p align="center">
   A native PC version of <i>Conker: Live & Reloaded</i> (Xbox, 2005) for Windows and Linux,<br>
   made by recompiling the original game's code. Higher resolutions, up to 120 fps,<br>
-  keyboard and mouse, online multiplayer, an unlocked camera, photo mode and more.<br>
+  keyboard and mouse, online multiplayer with new game modes, an unlocked camera,<br>
+  photo mode and more.<br>
   Also runs on the Steam Deck.
 </p>
 
@@ -94,7 +95,9 @@ driver new enough for the included DXVK: Mesa 24.3 or newer for AMD (the
 Steam Deck's SteamOS 3.7 has it), Mesa 25.1 or newer for Intel, or NVIDIA's
 driver 575 or newer. Ubuntu 22.04 or newer, Debian 12 or newer, and current
 Fedora, Arch and SteamOS are new enough otherwise. The AppImage also needs
-FUSE (the `fuse3` package; most desktops and SteamOS have it).
+FUSE (the `fuse3` package; most desktops and SteamOS have it). The online
+**Servers** list and **Quick Match** use the system's own libcurl, which nearly
+every desktop has.
 
 **Setting it up** (on a Steam Deck in Desktop Mode: Steam button → Power →
 Switch to Desktop):
@@ -210,18 +213,30 @@ network** (System Link), up to 16 players, with bots filling the empty
 places. Windows PCs, Linux PCs and Steam Decks play together. Split screen
 and matches against bots (Dumbots) work too.
 
-**Hosting**: on the main menu pick **Multiplayer**, then **Online** →
-**Host**. Pick the map and set up the match with **X Configure** as usual:
-**Max# Players** (2-16) says how many take part, and the empty places are
-filled with bots (choose them yourself on its **Dumbots** page). The player
-list shows your **room code** at its top left: click **Copy** (or press LB or
-Ctrl+C) and send it to your friends. The pause menu has **Copy Room Code**
-too.
+**Joining a public game**: on the main menu pick **Multiplayer**, then
+**Online**. **Quick Match** joins one right away: the fullest game with a
+good ping. **Servers** lists them all, with their map, game mode, players,
+ping, version, status, region, bots and password. LT / RT (Page Up / Page
+Down) sorts the list, X (**Filters**) hides full, empty, password or
+other-version games, and LB (F) stars a favourite.
 
-**Joining**: pick **Online** → **Join**. Games on your own network are
-listed: pick one. For a game over the internet press **X** (**Enter Code**),
-type or paste (Ctrl+V) the host's room code, then **Join**. You can join a
-match that is already running: you take the place of a bot on your team.
+**Joining a friend**: pick **Online** → **Join**. Games on your own network
+are listed: pick one. For a game over the internet press **X** (**Enter
+Code**), type or paste (Ctrl+V) the host's room code, then **Join**. You can
+join a match that is already running: you take the place of a bot.
+
+**Hosting**: pick **Online** → **Host**, then the map. **X Configure Game**
+sets up the match:
+
+- **Server**: **Public** lists your game on the Servers page (off until you
+  turn it on), with a **Server Name** and a **Password** if you want one.
+  **Max# Players** (2-16) says how many take part, and the empty places are
+  filled with bots (choose them yourself on the **Dumbots** page).
+- **Map**: the **Gamemode** and the match's rules.
+
+The player list shows your **room code** at its top left: click **Copy** (or
+press LB or Ctrl+C) and send it to your friends. The pause menu has **Copy
+Room Code** too.
 
 Everyone needs the same version of the game. The first time you host or join
 on Windows, Windows asks whether the game may use the network: choose
@@ -248,35 +263,82 @@ Windows' firewall** on the launcher's **Settings** tab beforehand.
   network; friends then type the host's Tailscale or ZeroTier address in the
   Join box (for example `100.101.102.103:3074`).
 
-The games talk to each other directly. The only other server they ask is a
-public STUN server (Cloudflare's), which tells a game its own internet
-address. The original Xbox Live service is long gone: online play here
-works without it, through room codes.
+The games talk to each other directly. Two other servers help them: a public
+STUN server (Cloudflare's) tells a game its own internet address, and this
+project's own server (`api.berri.live`) holds the list of public games. Your
+game asks it when you open **Servers** or **Quick Match**, and a host's game
+tells it about a **Public** game while that is open: the room code and what
+the list shows. The list never shows anyone's address; a player who joins a
+game learns the host's, as with any room code. The original Xbox Live service
+is long gone: online play here works without it.
 
-**What's new compared to the Xbox's multiplayer:**
+### Free for All and Gun Game
+
+Two new modes, in **X Configure Game** → **Map** → **Gamemode**, online and
+against bots:
+
+- **Free for All**: no teams, everyone against everyone. The first to the
+  **Kill Limit** wins, or whoever has the most kills when the time is up; a
+  tie for the lead is fought out, the last one standing wins. A suicide or a
+  fall costs a kill. With Number of Lives on, the last player left wins.
+- **Gun Game**: everyone starts with the same weapon, and every kill gives
+  you the next one: Bazooka, Hogster, Strayfur, Sturm 21, Sinurator, DP 500,
+  Krotch 45, Widowmaker, Sabre, then the Dagger alone. The first to get a kill
+  with all of them wins. The Dagger is always with you: it kills with one hit
+  and sends its victim back a weapon. Killing yourself, or changing class
+  while alive, costs you one too. **Weapon Order** (Normal or Reverse) and
+  **Abilities** (the Med Gun and the Hacker for every class) are yours to set.
+
+In both you appear away from the other players, doors open for everybody, the
+force fields are down and the automatic turrets hold their fire. The results
+screen shows the winner.
+
+### Voice chat
+
+In System Link and online games, hold **T** to talk to your team or **Y** to
+talk to everyone. On a controller hold RB for your team, or tap it and then
+hold it for everyone. In the lobby everyone hears you; in Free for All and
+Gun Game only the players near you do. In split screen player one talks.
+
+Only what you say while you hold the key is sent (or between two presses with
+**Toggle**), and the microphone is in use only in an online lobby or match. A
+small letter beside the radar shows when you are talking: T (team), W
+(everyone) or P (the players near you). The names of the others who talk show
+above the radar. **F2 → Sound → Voice chat** has push to talk or toggle, the
+microphone and its volume, the voices' volume, a mute for each player and the
+off switch.
+
+### What's new compared to the Xbox's multiplayer
 
 - **Bots online**: the host's bots fill the empty places, and a player who
   joins takes a bot's place. When the host leaves a match of three or more,
-  the match goes on: another player's game takes over, bots included.
-- **The host's rules** (X Configure, when hosting): **Allow Aim Assist**,
+  the match goes on: another player's game takes over, bots, game mode and
+  rules included.
+- **The host's rules** (X Configure Game → Server): **Allow Aim Assist**,
   **Allow MP Unlocks** (the Multiplayer unlocks cheat counts in System Link
   and online games only when the host allows it) and, for a host in debug
   mode, **Debug** (None, Host or All).
+- **Auto Balance** (X Configure Game → Server, off by default): new players
+  go to the smaller team, and teams that end up two or more apart are evened
+  out when someone respawns, bots first.
 - **Unlocks earned by play**, as on the original Xbox Live: each profile
   counts its kills of other players (not bots) in System Link and online
   games: **Flame Fire** at 1,500, **Purple Streak** at 3,000.
-- **Safe online games**: room codes keep strangers out; only the host can
+- **Safe online games**: room codes and passwords keep strangers out (unless
+  you make your game Public); only the host can
   change the map, the rules or the player list, and the host's kick works;
   fake games and fake players are kept out; the host checks the scores and
   kills each player's game reports.
-- **X Configure**: one set of settings for every map; **Gamemode** (**Map**,
-  the map's own game, or **Team Deathmatch**); **Swap After Victory**; Max#
-  Players can be changed again after the map pick.
+- **X Configure Game**: one set of settings for every map; **Gamemode**
+  (**Map**, the map's own game, **Team Deathmatch**, **Free for All** or **Gun
+  Game**); **Swap After Victory**; Max# Players can be changed again after the
+  map pick.
 - **Follow cam**: after a death, once the respawn countdown ends, the
   camera follows a living teammate (RB / LB or the arrow keys for the next
   one; the mouse or the right stick turns it) until you press A (Space, a
   click) for the respawn points or Y (C) to change class. Alone on your team,
-  it follows whoever killed you.
+  it follows whoever killed you. Out of lives online, it follows the players
+  still in the match.
 - **Menus**: **Profile** and **Options** in the multiplayer Welcome menu,
   **Quick Options** in the pause menu (Invert Aim, Aim Sensitivity, Aim
   Assist, Kill List Size, Name Tag Size, Vibration, All Options). **Aim
@@ -309,7 +371,7 @@ works without it, through room codes.
 | Quality preset | — | **Low, Medium, High or Ultra** sets the main picture options in one go; a weaker PC starts on Low |
 | Resolution | 640×480 | Any resolution and shape (16:9, 21:9, 4:3, ...); by default your monitor's size, up to 1440p (or native, e.g. 4K) |
 | Render scale | — | 0.5x–4x (10x in debug mode): supersampling above 1x, FSR 1 upscaling below; **Automatic resolution** lowers it by itself when your graphics card can't keep up |
-| Frame rate | 30 fps | **30, 60, 90 or 120 fps** with the game running at its correct speed (30 fps as the original) |
+| Frame rate | 30 fps | **30, 60, 90 or 120 fps**, or the highest of them your monitor can show, with the game running at its correct speed (30 fps as the original) |
 | VSync | — | On, off, or G-Sync / FreeSync (VRR) |
 | Display mode | — | Windowed (its size and place remembered), borderless or exclusive full screen at your monitor's refresh rate |
 | Texture filtering | Original | Original, or anisotropic up to 16x |
@@ -469,8 +531,8 @@ works without it, through room codes.
   rumble strength, stick dead zone, camera speeds and gyro aiming.
 - **Slots**: choose which controller, or the keyboard, is which player.
 - Multiplayer keyboard and mouse controls: keys 1-5 for your class's
-  weapons, the mouse wheel, G for grenades and a zoom key (see
-  [Multiplayer](#multiplayer)).
+  weapons, the mouse wheel, G for grenades, a zoom key, and T and Y for voice
+  chat (see [Multiplayer](#multiplayer)).
 - **Back + Start** (M on the keyboard) opens a menu in the game's own look:
   cheats (once unlocked), outfits, photo mode, settings, controls,
   controller options, Report Bug and Close Game.
@@ -700,6 +762,9 @@ allows it.
   **5.1 surround** (six speakers, or headphones through Windows Sonic or Dolby
   Atmos for Headphones) or **Mono** (both sides the same, for one ear or one
   speaker).
+- **Subwoofer channel** (off by default): the bass the Xbox sent only to a
+  surround system's subwoofer, mixed into stereo for 2.1 speakers (or more
+  bass in headphones).
 - A **speaker test** that plays a sound on each speaker in turn.
 - **Enhanced room reverb** (off by default): room sound in caves, halls, the
   sewer and other rooms from the game's own reverb presets, and under-water

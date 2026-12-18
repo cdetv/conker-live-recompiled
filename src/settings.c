@@ -181,15 +181,18 @@ static const Option s_options[] = {
      * game's whole-tick code is fixed for them (user 2026-11-03;
      * conker-notes "drunk walk loses its turning"); 240 and uncapped are
      * taken for testing, F2 lists them with --debug (to-do 101). */
+    /* "highest" (to-do 435, approved 2026-12-12): the highest of 30 / 60 / 90 / 120 the
+     * monitor the window is on can show (recomp_manual.c highest_rate). */
     { "display", "frame_rate", OPT_CHOICE, "60", "30", "RECOMP_FRAME_RATE",
-      "30 60 90 120 240 uncapped",
+      "30 60 90 120 highest 240 uncapped",
       N_("Frames per second the game runs at: 30 (the original), 60 (default;\n"
       "smoother), 90 or 120 (for fast monitors; best when the PC holds the\n"
-      "rate steadily: some animations step unevenly when it dips). With\n"
-      "VSync on no rate goes above the monitor's refresh, with vrr 3 under\n"
-      "it. The game keeps its speed at every rate. Applies at once. 240 and\n"
-      "uncapped are for testing (the F2 menu shows them with --debug; some\n"
-      "things still run too fast there).") },
+      "rate steadily: some animations step unevenly when it dips), highest\n"
+      "(the most of these the monitor the game is on can show, also after a\n"
+      "move to another monitor). With VSync on no rate goes above the\n"
+      "monitor's refresh, with vrr 3 under it. The game keeps its speed at\n"
+      "every rate. Applies at once. 240 and uncapped are for testing (the F2\n"
+      "menu shows them with --debug; some things still run too fast there).") },
     /* Was dip_fix (default 0) for a day; renamed so files that F2 had
      * already written with dip_fix = 0 get the new default. */
     { "display", "slowdown_fix", OPT_BOOL, "1", "1", "RECOMP_DIP_FIX", NULL,
@@ -637,6 +640,15 @@ static const Option s_options[] = {
       "folded to stereo; always full_dsp. mono = both sides play the same\n"
       "sound (hearing on one side, or one speaker). stereo, headphones and\n"
       "mono switch at once; to or from surround from the next start." },
+    /* To-do 446 (user 2026-12-13); read by audio_fx.c (RECOMP_APU_SUBWOOFER
+     * set before the game wins). */
+    { "audio", "subwoofer", OPT_BOOL, "0", "0", NULL, NULL,
+      "Subwoofer channel: the game's subwoofer channel, cut to bass (below\n"
+      "120 Hz), mixed into both sides, for stereo speakers with a subwoofer\n"
+      "(2.1) or more bass in headphones. The original console leaves it out\n"
+      "in stereo. 5.1 surround on six speakers plays it on its own channel\n"
+      "anyway. Works with full_dsp and standard. 1 = on, 0 = off (default).\n"
+      "Switches at once." },
     /* To-do 232 (user 2026-11-22); read by room_reverb.c (RECOMP_ROOM_REVERB
      * / _STRENGTH set before the game win). */
     { "audio", "room_reverb", OPT_BOOL, "0", "0", NULL, NULL,
@@ -1204,7 +1216,8 @@ static const Option s_options[] = {
     { "controls_multiplayer", "mp_weapon_prev", OPT_KEY, "wheelup", "wheelup", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_prone", OPT_KEY, "c", "c", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_vote", OPT_KEY, "v", "v", NULL, NULL, NULL },
-    { "controls_multiplayer", "mp_radio", OPT_KEY, "t", "t", NULL, NULL, NULL },
+    { "controls_multiplayer", "mp_voice_team", OPT_KEY, "t", "t", NULL, NULL, NULL },
+    { "controls_multiplayer", "mp_voice_world", OPT_KEY, "y", "y", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_pause", OPT_KEY, "esc", "esc", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_back_button", OPT_KEY, "none", "none", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_dpad_up", OPT_KEY, "up", "up", NULL, NULL, NULL },
@@ -1292,6 +1305,71 @@ static const Option s_options[] = {
       "address; port 3074 when left out). System Link's search also asks\n"
       "there, so a game on another network shows in the list. Empty = only\n"
       "this network. --join on the command line wins." },
+    /* To-do 367: the server browser (src/lobby_client.c, src/server_browser.cpp). */
+    { "network", "lobby_url", OPT_PATH, "https://api.berri.live",
+      "https://api.berri.live", "RECOMP_LOBBY_URL", NULL,
+      "The server list (public games): the lobby server's address. An http://\n"
+      "address (a test server on this PC) goes without TLS." },
+    { "network", "server_public", OPT_BOOL, "0", "0", NULL, NULL,
+      "Kept by the game: Host Game's Public (list the game on the Servers page)." },
+    { "network", "server_name", OPT_PATH, "", "", NULL, NULL,
+      "Kept by the game: Host Game's Server Name." },
+    { "network", "server_key", OPT_PATH, "", "", NULL, NULL,
+      "Kept by the game: this PC's own server key, made when you first host a\n"
+      "public game. Players who starred your server find it again by a tag made\n"
+      "from it; the key itself is never shown to anyone." },
+    { "network", "servers_favourites", OPT_PATH, "", "", NULL, NULL,
+      "Kept by the game: the Servers page's starred servers (their tags)." },
+    { "network", "servers_recent", OPT_PATH, "", "", NULL, NULL,
+      "Kept by the game: the servers played last (their tags, the newest first)." },
+    /* To-do 367 round 4: the Servers page's filters (X) and sort (LT / RT, a column title's click). */
+    { "network", "servers_hide_full", OPT_BOOL, "0", "0", NULL, NULL,
+      "Kept by the game: the Servers page's filter Hide full games." },
+    { "network", "servers_hide_empty", OPT_BOOL, "0", "0", NULL, NULL,
+      "Kept by the game: the Servers page's filter Hide empty games." },
+    { "network", "servers_hide_password", OPT_BOOL, "0", "0", NULL, NULL,
+      "Kept by the game: the Servers page's filter Hide games with a password." },
+    { "network", "servers_hide_versions", OPT_BOOL, "0", "0", NULL, NULL,
+      "Kept by the game: the Servers page's filter Hide other versions (else\n"
+      "shown greyed out: they can't be joined)." },
+    { "network", "servers_sort", OPT_PATH, "", "", NULL, NULL,
+      "Kept by the game: the Servers page's sort: a column (name map mode\n"
+      "players ping version status region) and + or - (\"ping+\"); empty = the\n"
+      "list's own order." },
+    /* To-do 429: voice chat (voice_chat.c). */
+    { "network", "voice_chat", OPT_BOOL, "1", "1", NULL, NULL,
+      "Voice chat in online and System Link games (the microphone is only open\n"
+      "while you are in one). Takes effect at the next start." },
+    { "network", "voice_talk_mode", OPT_CHOICE, "hold", "hold", NULL, "hold toggle",
+      "The voice keys: hold = push to talk, toggle = a press opens the\n"
+      "microphone, the next one closes it." },
+    { "network", "voice_device", OPT_PATH, "", "", NULL, NULL,
+      "The microphone by its name; empty = the system's default one." },
+    { "network", "voice_mic_volume", OPT_NUM, "100", "100", NULL, NULL,
+      "Your microphone's volume in percent, 0 to 300.", 0.0f, 300.0f },
+    { "network", "voice_volume", OPT_NUM, "100", "100", NULL, NULL,
+      "How loud you hear the others in percent, 0 to 200.", 0.0f, 200.0f },
+    { "network", "voice_names", OPT_BOOL, "1", "1", NULL, NULL,
+      "The names of the players you hear talking, above the radar." },
+    /* To-do 434: Auto Balance (auto_balance.c). */
+    { "network", "auto_balance", OPT_BOOL, "0", "0", NULL, NULL,
+      "Kept by the game: Configure Game's Auto Balance, for the matches you host\n"
+      "or play alone: even teams (bots change sides first, then the newest\n"
+      "player at his next respawn). Free for All and Gun Game have no teams." },
+    /* To-do 427: Free for All (game_modes.c). */
+    { "network", "game_mode", OPT_CHOICE, "tdm", "tdm", "RECOMP_GAME_MODE", "map tdm ffa gg",
+      "Kept by the game: X Configure's Gamemode for the matches you host or\n"
+      "play against bots when it is a deathmatch: tdm = Team Deathmatch,\n"
+      "ffa = Free for All, gg = Gun Game (map = the map's own game)." },
+    { "network", "kill_limit", OPT_NUM, "20", "20", "RECOMP_KILL_LIMIT", NULL,
+      "Kept by the game: Free for All's Kill Limit (0 = Off, 5-50).", 0.0f, 50.0f },
+    /* To-do 425: Gun Game (game_modes.c). */
+    { "network", "gg_order", OPT_CHOICE, "normal", "normal", "RECOMP_GG_ORDER", "normal reverse",
+      "Kept by the game: Gun Game's Weapon Order (normal = Bazooka first,\n"
+      "reverse = Sabre first; both end with the Dagger)." },
+    { "network", "gg_abilities", OPT_BOOL, "1", "1", "RECOMP_GG_ABILITIES", NULL,
+      "Kept by the game: Gun Game's Abilities (the Med Gun and the Hacker\n"
+      "for every player)." },
     { "paths", "game_dir", OPT_PATH, "", "", NULL, NULL,
       "Folder holding default.xbe (the extracted disc); it is only read.\n"
       "Empty = the default: a \"game\" folder next to the .exe (the launcher\n"
@@ -2029,7 +2107,9 @@ int settings_set(const char *key, const char *value)
     strcpy_s(s_value[i], MAX_PATH, v);
     if (!write_file())
         return 0;
-    fprintf(stderr, "[SETTINGS] %s = %s saved to %s\n", key, v, s_path);
+    /* To-do 467 (find 5): this PC's server key never goes into the log (Report Bug's zip holds the logs, and players
+     * put that zip on GitHub): whoever has it can list a server that shows as this player's. */
+    fprintf(stderr, "[SETTINGS] %s = %s saved to %s\n", key, strcmp(key, "server_key") ? v : "(set)", s_path);
     fflush(stderr);
     return 1;
 }

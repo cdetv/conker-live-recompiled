@@ -30,6 +30,10 @@ void follow_frame_end(void);
  * follow cam's Y / C asks the pause (its class list) for this dead player. */
 int follow_pause_wanted(uint32_t ch);
 
+/* The game's spectator overlay 0x001CCF80 (ecx = the view's character): 1 = left out, our follow cam shows that
+ * spectator someone (to-do 475). */
+int follow_spectator_hud_off(uint32_t ch);
+
 /* The mouse turns and tilts player 1's follow cam (the user 2026-12-05): 1 =
  * it is showing someone and nothing else has the input (mouse_look then takes
  * the mouse directly and hands it over). follow_mouse_look: degrees, right =

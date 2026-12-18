@@ -69,6 +69,7 @@
 
 #include "recomp_types.h"
 #include "follow_cam.h"
+#include "game_modes.h"                /* gm_ffa: Free for All has no teammates */
 #include "photo_mode.h"                 /* overlay_menu_open, overlay_pad_last */
 #include "ui_text.h"
 
@@ -96,6 +97,7 @@
 #define TEXT_SCALE   0x00648D40u    /* the respawn countdown's text scale */
 
 #define CHANGE_CLASS 4u             /* the pause list's Change Class row */
+#define TYPE_SPECTATOR 0x42u        /* char +0x64: the game's own spectator (an online human out of lives) */
 
 /* The pad record's bits (+4 held): A, Y, Black (LB), White (RB). */
 #define PB_A         0x0100u
@@ -200,30 +202,43 @@ static int would_go_out(int i)
     return MEM8(LIVES_ON) && (int8_t)MEM8(LIVES + 0x24u * (uint32_t)i) < 2;
 }
 
-/* Alive and in the match (not `own`). */
+/* The game's own spectator (character type 0x42): an online human out of lives (conker-notes 2026-12-13, "Lives";
+ * its overlay 0x001CCF80 from mp_hud_draw). */
+static int spectator(uint32_t c)
+{
+    return c && MEM32(c + 0x64u) == TYPE_SPECTATOR;
+}
+
+/* Alive and in the match (not `own`; never a spectator). */
 static int alive(int i, int own)
 {
     uint32_t c = char_of(i), ctl = ctl_of(c);
-    return i != own && ctl && MEM32(c + 0x64u) && MEM32(ctl + 0x204u) == 0u
+    return i != own && ctl && MEM32(c + 0x64u) && !spectator(c) && MEM32(ctl + 0x204u) == 0u
         && !(MEM32(OUT_IN) >> i & 1u);
 }
 
-/* Nobody else in the match is on this player's team (an online 1-on-1). */
+/* Nobody else in the match is on this player's team (an online 1-on-1); in Free for All and Gun Game nobody is a
+ * teammate (to-dos 427, 425): the killer only. */
 static int alone(int own)
 {
     int n = (int8_t)MEM8(NPLAYERS), i, t = team_of(own);
+    if (gm_no_teams())
+        return 1;
     for (i = 0; i < n && i < 16; i++)
-        if (i != own && ctl_of(char_of(i)) && team_of(i) == t)
+        if (i != own && ctl_of(char_of(i)) && team_of(i) == t && !spectator(char_of(i)))
             return 0;
     return 1;
 }
 
 /* Someone the follow cam may show to player `own`: a living teammate; alone on
- * the team, the killer only (killer: the Follow's, -1 none). */
-static int followable(int i, int own, int killer)
+ * the team, the killer only (killer: the Follow's, -1 none). all: out of the
+ * match in a mode without teams (to-do 475): anyone alive. */
+static int followable(int i, int own, int killer, int all)
 {
     if (!alive(i, own))
         return 0;
+    if (all)
+        return 1;
     return alone(own) ? i == killer : team_of(i) == team_of(own);
 }
 
@@ -235,17 +250,19 @@ static int killer_of(int own)
     return k >= 0 && k < 16 && k != own ? k : -1;
 }
 
-static int pick_nearest(int own, int killer)
+static int pick_nearest(int own, int killer, int all)
 {
     uint32_t oc = char_of(own);
     int n = (int8_t)MEM8(NPLAYERS), i, best = -1;
     float bd = 0.0f;
-    if (alone(own))
-        return followable(killer, own, killer) ? killer : -1;
+    if (alone(own) && !all)
+        return followable(killer, own, killer, 0) ? killer : -1;
+    if (all && followable(killer, own, killer, 1))
+        return killer;                  /* out of the match: whoever put the player out first */
     for (i = 0; i < n && i < 16; i++) {
         uint32_t c;
         float dx, dz, d;
-        if (!followable(i, own, killer))
+        if (!followable(i, own, killer, all))
             continue;
         c = char_of(i);
         dx = MEMF(c + 0x78u) - MEMF(oc + 0x78u);
@@ -260,20 +277,26 @@ static int pick_nearest(int own, int killer)
 }
 
 /* The next (step 1) or previous (-1) followable teammate after `from`; none
- * while alone on the team (the killer only). */
-static int pick_step(int own, int from, int step)
+ * while alone on the team (the killer only), unless all (anyone alive). */
+static int pick_step(int own, int from, int step, int all)
 {
     int n = (int8_t)MEM8(NPLAYERS), k, i;
-    if (alone(own))
+    if (alone(own) && !all)
         return -1;
     if (n > 16)
         n = 16;
     for (k = 1; k <= n; k++) {
         i = ((from < 0 ? (step > 0 ? -1 : 0) : from) + step * k + n * 2) % n;
-        if (followable(i, own, -1))
+        if (followable(i, own, -1, all))
             return i;
     }
     return -1;
+}
+
+/* Out of the match in a mode without teams: anyone alive may be followed (to-do 475). */
+static int all_of(const Follow *f)
+{
+    return f->mode == M_OUT && gm_no_teams();
 }
 
 /* This frame's inputs of local player v (pad record; keys and mouse for player 1). */
@@ -407,13 +430,14 @@ static void draw_hint(int v, const Follow *f)
     uint32_t line[3], n;
     int32_t foot = views() == 1 ? 449 : v == 0 ? 209 : 449, k;
 
-    if (!base)
+    if (!base || gm_showing_winner())   /* to-dos 427 / 425: nothing over the winner shown at the end */
         return;
     for (k = 0; k < 3; k++)
         line[k] = base + LINE_UNITS * 2u * (uint32_t)(v * 3 + k);
     /* Alone on the team: the killer only, so no "Next player"; and no "No
-     * teammates alive" (there are none in the match). */
-    if (!alone(f->own)) {
+     * teammates alive" (there are none in the match). Out of the match without
+     * teams: anyone alive, so "Next player" (to-do 475). */
+    if (!alone(f->own) || all_of(f)) {
         n = 0;
         put_pair(line[2], &n, 0, pad ? "LB / RB" : tr(N_("Left / Right")), N_("Next player"));
         print_line(line[2], foot);
@@ -446,7 +470,7 @@ uint32_t follow_hold_begin(void)
     for (v = 0; v < nv; v++) {
         int i = (int8_t)MEM8(LOCAL_IDX + (uint32_t)v);
         uint32_t ctl = ctl_of(char_of(i));
-        if (!ctl || MEM32(ctl + 0xBCu) != 0u || MEM32(ctl + 0x204u) != 2u
+        if (!ctl || MEM32(ctl + 0xBCu) != 0u || MEM32(ctl + 0x204u) != 2u || gm_class_respawn(i)
             || (int16_t)MEM16(ctl + 0x212u) >= 1 || s_f[v].released || would_go_out(i))
             continue;
         MEM32(ctl + 0x204u) = 1;        /* the machine skips state 1 */
@@ -493,10 +517,18 @@ void follow_hold_end(uint32_t held)
         if (!mode && (st == 10u || st == 0xFu
                       || ((st == 0xBu || st == 0xCu) && would_go_out(i))))
             mode = M_OUT;
+        /* To-do 475 (the user 2026-12-17: "if you set a lives limit on multiplayer game, there is a built in specator
+         * camera that the game had built in. Can we replace this with the spectator camera that we built?"): online, a
+         * human out of lives becomes the game's spectator character (type 0x42, state 0) instead of state 10; the
+         * follow cam goes on for it, the game's own overlay ("Spectator", Next / Previous Player) left out
+         * (follow_spectator_hud_off) while ours follows someone. */
+        if (!mode && spectator(char_of(i)))
+            mode = M_OUT;
         if (mode != f->mode) {
-            fprintf(stderr, "[FOLLOW] view %d (player %d): %s (state %u)\n", v, i,
+            fprintf(stderr, "[FOLLOW] view %d (player %d): %s (state %u%s)\n", v, i,
                     mode == M_HELD ? "follow cam, respawn on A"
-                    : mode == M_OUT ? "follow cam, out of the match" : "off", st);
+                    : mode == M_OUT ? "follow cam, out of the match" : "off", st,
+                    spectator(char_of(i)) ? ", the game's spectator" : "");
             if (!mode) {
                 reset(f);
                 continue;
@@ -526,13 +558,13 @@ void follow_hold_end(uint32_t held)
             f->faded = 1;
         }
         /* Whom to follow. */
-        if (f->target >= 0 && !followable(f->target, i, f->killer)) {
+        if (f->target >= 0 && !followable(f->target, i, f->killer, all_of(f))) {
             if (!f->lost_ms)
                 f->lost_ms = now;
             else if (now - f->lost_ms >= LOST_MS) {
                 if (f->target == f->killer && alone(i))
                     f->killer = -1;     /* the killer dead too: the spot until the respawn */
-                f->target = pick_nearest(i, f->killer);
+                f->target = pick_nearest(i, f->killer, all_of(f));
                 f->cut = 1;
                 f->lost_ms = 0;
                 fprintf(stderr, "[FOLLOW] view %d: now player %d\n", v, f->target);
@@ -540,7 +572,7 @@ void follow_hold_end(uint32_t held)
         } else
             f->lost_ms = 0;
         if (f->target < 0) {
-            int t = pick_nearest(i, f->killer);
+            int t = pick_nearest(i, f->killer, all_of(f));
             if (t >= 0) {
                 f->target = t;
                 f->cut = 1;
@@ -558,7 +590,7 @@ void follow_hold_end(uint32_t held)
         f->prev = in;
         if (!MEM8(PAUSE_UP) && !overlay_menu_open() && !f->cls) {
             if (pressed & (FI_NEXT | FI_PREV)) {
-                int t = pick_step(i, f->target, (pressed & FI_NEXT) ? 1 : -1);
+                int t = pick_step(i, f->target, (pressed & FI_NEXT) ? 1 : -1, all_of(f));
                 if (t >= 0 && t != f->target) {
                     f->target = t;
                     f->cut = 1;
@@ -797,6 +829,19 @@ void follow_frame_end(void)
     for (v = 0; v < 2; v++)
         if (s_f[v].cls)
             class_frame(v, &s_f[v], now);
+}
+
+/* The game's spectator overlay 0x001CCF80 (ecx = the view's character): left out while our follow cam has that
+ * spectator following someone (to-do 475); with nobody to follow the game's own view and overlay stay. */
+int follow_spectator_hud_off(uint32_t ch)
+{
+    int v;
+    if (!ch || !spectator(ch) || !in_match())
+        return 0;
+    for (v = 0; v < 2; v++)
+        if (s_f[v].mode == M_OUT && s_f[v].target >= 0 && ch == char_of(s_f[v].own))
+            return 1;
+    return 0;
 }
 
 int follow_pause_wanted(uint32_t ch)

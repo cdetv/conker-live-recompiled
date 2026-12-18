@@ -588,7 +588,10 @@ static const Action s_mp[] = {
     { { "mp_weapon_prev", N_("Previous Weapon"), N_("Y held (weapon wheel)") }, { 0 } },
     { { "mp_prone", N_("Prone"), N_("B held (Long Ranger)") }, { 0 } },
     { { "mp_vote", N_("Vote"), "Black" }, { XBOX_KBM_BLACK } },
-    { { "mp_radio", N_("Radio Mode"), "White" }, { XBOX_KBM_WHITE } },
+    /* To-do 429, voice chat (the user 2026-12-15: T the team, Y the world; they replace Radio Mode, the original's "who
+     * hears you" button): voice_chat.c reads the keys, and the controller's White itself. */
+    { { "mp_voice_team", N_("Team Voice"), N_("White held") }, { 0 } },
+    { { "mp_voice_world", N_("World Voice"), N_("White twice, held") }, { 0 } },
     { { "mp_pause", N_("Pause / options"), "Start" }, { XBOX_KBM_START } },
     { { "mp_back_button", N_("Back button"), "Back" }, { XBOX_KBM_BACK } },
     { { "mp_dpad_up", N_("D-pad up"), N_("D-pad up") }, { XBOX_KBM_DPAD_UP } },
@@ -1253,7 +1256,7 @@ static void apply_set(int set)
         static const char *const mpk[CONTROLS_MPK_COUNT] = {
             "mp_weapon1", "mp_weapon2", "mp_weapon3", "mp_weapon4", "mp_weapon5",
             "mp_grenade", "mp_weapon_next", "mp_weapon_prev", "mp_prone",
-            "mp_crouch", "mp_ability"
+            "mp_crouch", "mp_ability", "mp_voice_team", "mp_voice_world"
         };
         InterlockedExchange64(&s_zoom_key, keys_of("mp_zoom"));
         InterlockedExchange(&s_zoom_hold, zoom_hold_set());

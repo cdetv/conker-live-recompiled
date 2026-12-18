@@ -41,6 +41,8 @@
 static volatile LONG s_host_allows;     /* this copy's own Allow Aim Assist, when it hosts (step 5) */
 static volatile LONG s_rules = -1;      /* the host's choice as a joiner heard it (net_xnet KIND_RULES); -1 none */
 static int s_host_loaded;               /* this copy hosts: its choice read from player 1's profile this session */
+static int s_host_kept;                 /* ... or the old host's, whose match it took over (to-do 470) */
+static LONG s_host_own;                 /* ... its own one as it was before that */
 static int s_force = -2;                /* RECOMP_AIM_ASSIST: -1 not set, 0 off, 1 on */
 static int s_logged[5] = { -1, -1, -1, -1, -1 };   /* per local player (4: not one), on * 8 + why */
 
@@ -289,10 +291,24 @@ int aim_assist_host_remembered(void)
 {
     const Cached *c = cache_of(0);
     const int v = c && c->folder[0] ? mp_profiles_aim_host_read(c->folder) : MP_AIM_HOST_DEFAULT;
+    if (s_host_kept)
+        return s_host_allows != 0;      /* a match taken over: the old host's choice */
     fprintf(stderr, "[AIMASSIST] Allow Aim Assist as host: %s (player 1's profile %s)\n", v ? "on" : "off",
             c && c->folder[0] ? c->folder : "(none: the default)");
     aim_assist_host_set(v);
     return v;
+}
+
+/* To-do 470 (net_rules.c): the choice heard from the host that leaves becomes this copy's, not its profile's, for the
+ * rest of that match; 0 = that is over (the profile's is read again), or this copy did not take the game over. */
+void aim_assist_host_keep(int on)
+{
+    if (on && s_rules >= 0 && !s_host_kept) {
+        s_host_own = s_host_allows;
+        aim_assist_host_set(s_rules == 1);
+    } else if (!on && s_host_kept)
+        aim_assist_host_set((int)s_host_own);
+    s_host_kept = s_host_loaded = on && s_rules >= 0;
 }
 
 void aim_assist_session_frame(int hosting, int in_session)
@@ -301,7 +317,7 @@ void aim_assist_session_frame(int hosting, int in_session)
         s_host_loaded = 1;
         aim_assist_host_remembered();
     } else if (!hosting) {
-        s_host_loaded = 0;
+        s_host_loaded = s_host_kept = 0;
     }
     if (!in_session && s_rules >= 0) {
         InterlockedExchange(&s_rules, -1);

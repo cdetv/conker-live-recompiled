@@ -39,6 +39,13 @@ es: Unload Reloaded
 en: Advanced
 es: Avanzado
 
+## auto_balance_frame
+en: Auto Balance: you are on the Tediz now
+es: Equilibrar equipos: ahora estás con los Tediz
+
+en: Auto Balance: you are on the SHC now
+es: Equilibrar equipos: ahora estás con el SHC
+
 ## boss_rush.c
 en: Easy
 es: Fácil
@@ -587,8 +594,17 @@ es: B mantenido (Long Ranger)
 en: Vote
 es: Votar
 
-en: Radio Mode
-es: Modo radio
+en: Team Voice
+es: Voz de equipo
+
+en: White twice, held
+es: Blanco dos veces, mantenido
+
+en: World Voice
+es: Voz para todos
+
+en: White held
+es: Blanco mantenido
 
 en: Pause / options
 es: Pausa / opciones
@@ -795,6 +811,12 @@ es: Un toque lanza la granada de la clase y vuelve al arma anterior; mantenido: 
 en: A tap: the next weapon. Held: the weapon wheel, the mouse picks.
 es: Una pulsación: el arma siguiente. Mantenido: la rueda de armas, el ratón elige.
 
+en: Voice chat with your team. In Free for All and Gun Game: with the players near you. In the lobby: with everyone.
+es: Chat de voz con tu equipo. En Todos contra todos y Juego de armas: con los jugadores cercanos. En la sala: con todos.
+
+en: Voice chat with everyone. In Free for All and Gun Game: with the players near you.
+es: Chat de voz con todos. En Todos contra todos y Juego de armas: con los jugadores cercanos.
+
 ## shortcut_row
 en: Cheat menu
 es: Menú de trampas
@@ -916,6 +938,9 @@ es: Cambiar equipo
 
 en: Posture
 es: Postura
+
+en: Radio Mode
+es: Modo radio
 
 ## multi_controller
 en: Which multiplayer profile these are for. A change is saved into the profile, as its own Controller Options page saves it.
@@ -1142,6 +1167,27 @@ es: Cambiar clase
 en: No teammates alive
 es: Ningún compañero con vida
 
+## cc_box_draw
+en: If you change class while alive, you will go down 1 gun
+es: Si cambias de clase estando vivo, bajarás 1 arma
+
+en: Change Now
+es: Cambiar ya
+
+en: Nevermind
+es: Mejor no
+
+## gm_board_draw_begin
+en: Gun Game
+es: Juego de armas
+
+en: Free for All
+es: Todos contra todos
+
+## winner_note
+en: %s Wins
+es: %s gana
+
 ## game_page_closed
 en: Water
 es: Agua
@@ -1211,7 +1257,7 @@ es: Salir
 en: Play
 es: Jugar
 
-## gp_mode_kind
+## grenade_out_kind
 en: Frag Grenade
 es: Granada de fragmentación
 
@@ -1232,9 +1278,6 @@ es: Granada de napalm
 
 en: Gas Grenade
 es: Granada de gas
-
-en: Grenade
-es: Lanzar granada
 
 ## mp_profile_menu.c
 en: Change Profile
@@ -1286,6 +1329,21 @@ es: El anfitrión ha reducido el límite de jugadores
 en: Swap After Victory
 es: Cambio tras victoria
 
+en: Servers
+es: Servidores
+
+en: Wrong password
+es: Contraseña incorrecta
+
+en: That game has a password
+es: Esa partida tiene contraseña
+
+en: Password
+es: Contraseña
+
+en: On
+es: Activado
+
 en: Quick Options
 es: Opciones rápidas
 
@@ -1310,6 +1368,39 @@ es: Anfitrión
 en: All
 es: Todos
 
+en: Kill Limit
+es: Límite de bajas
+
+en: Weapon Order
+es: Orden de armas
+
+en: Normal
+es: Normal
+
+en: Reverse
+es: Inverso
+
+en: Server
+es: Servidor
+
+en: Public
+es: Pública
+
+en: Server Name
+es: Nombre del servidor
+
+en: Public Game
+es: Partida pública
+
+en: X Configure Game
+es: X Configurar partida
+
+en: Quick Match
+es: Partida rápida
+
+en: Auto Balance
+es: Equilibrar equipos
+
 ## draw_closed_warning
 en: Your router did not open the port by itself: if friends can't join, forward UDP %u or use Tailscale
 es: El router no abrió el puerto por sí solo: si tus amigos no pueden unirse, redirige el UDP %u o usa Tailscale
@@ -1329,6 +1420,37 @@ es: Ese es tu propio código de sala
 
 en: That is not a reply code
 es: Eso no es un código de respuesta
+
+## draw_public_line
+en: Listed on the Servers page
+es: En la lista de servidores
+
+en: Getting on the Servers page...
+es: Entrando en la lista de servidores...
+
+en: The server browser needs libcurl, which this PC doesn't have.
+es: La lista de servidores necesita libcurl, que no está en este PC.
+
+en: the list does not take this version yet
+es: la lista aún no acepta esta versión
+
+en: the list could not check your address
+es: la lista no pudo comprobar tu dirección
+
+en: your room code is not public
+es: tu código de sala no es público
+
+en: the list is full
+es: la lista está llena
+
+en: the list refused the game
+es: la lista rechazó la partida
+
+en: no answer from the list
+es: la lista no responde
+
+en: Not on the Servers page: %s
+es: No está en la lista de servidores: %s
 
 ## draw_button
 en: Ctrl+C
@@ -1545,8 +1667,8 @@ es: Cómo se muestra el juego: en ventana, sin bordes (Alt+Tab instantáneo) o p
 en: The size the game is drawn at. A wide size gives a widescreen picture. 640x480 is the original Xbox size; Auto follows your monitor (at most 1440p)
 es: El tamaño al que se dibuja el juego. Un tamaño ancho da imagen panorámica. 640x480 es el de la Xbox original; Auto sigue al monitor (máx. 1440p)
 
-en: Frames per second the game runs at. 30 fps is the original; higher is smoother. The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
-es: Fotogramas por segundo del juego. 30 fps es el original; más es más fluido. El juego mantiene su velocidad. Con VSync no supera la frecuencia del monitor
+en: Frames per second the game runs at. 30 fps is the original; higher is smoother. Highest takes the most the monitor can show (up to 120). The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
+es: Fotogramas por segundo del juego. 30 fps es el original; más es más fluido. Máxima usa lo más que puede mostrar el monitor (hasta 120). El juego mantiene su velocidad. Con VSync no supera la frecuencia del monitor
 
 en: On: no tearing. Off: the lowest delay, but the picture can tear. G-Sync / FreeSync: for a monitor with it turned on, in full screen
 es: Activado: sin desgarros. Desactivado: el menor retardo, pero la imagen puede desgarrarse. G-Sync / FreeSync: para un monitor que lo tenga activado, en pantalla completa
@@ -1712,6 +1834,9 @@ es: G-Sync / FreeSync (VRR)
 en: 30 fps (original)
 es: 30 fps (original)
 
+en: Highest (for the monitor)
+es: Máxima (según el monitor)
+
 en: Same as Text language
 es: Igual que el idioma del texto
 
@@ -1849,9 +1974,6 @@ es: Bocadillos ocultos, en escenas y en juego (la tecla de HUD del modo foto los
 
 en: Auto (wider than 4:3)
 es: Auto (más ancha que 4:3)
-
-en: On
-es: Activado
 
 en: Off (original)
 es: Desactivado (original)
@@ -2257,6 +2379,10 @@ es: CRT / líneas de exploración
 en: CRT strength
 es: Intensidad CRT
 
+## voice_mutes
+en: Mute a player (until you close the game):
+es: Silenciar a un jugador (hasta que cierres el juego):
+
 ## sound_tab
 en: xemu (default)
 es: xemu (predeterminado)
@@ -2327,6 +2453,15 @@ es: Hacia o desde el envolvente 5.1: desde el próximo inicio
 en: Standard has no speaker crosstalk, so this sounds as Stereo
 es: Estándar no tiene diafonía de altavoces, así que suena como Estéreo
 
+en: Subwoofer channel
+es: Canal del subwoofer
+
+en: For stereo speakers with a subwoofer (2.1), or more bass in headphones: the game's subwoofer channel, cut to bass, mixed into both sides. The original console leaves it out in stereo
+es: Para altavoces estéreo con subwoofer (2.1), o más graves en auriculares: el canal del subwoofer del juego, reducido a los graves, mezclado en ambos lados. La consola original lo omite en estéreo
+
+en: 5.1 surround plays the subwoofer on its own channel
+es: El envolvente 5.1 reproduce el subwoofer en su propio canal
+
 en: Front left
 es: Delantero izquierdo
 
@@ -2386,6 +2521,45 @@ es: Sonido 3D (HRTF)
 
 en: Silence sound while paused
 es: Silenciar sonido en pausa
+
+en: Voice chat
+es: Chat de voz
+
+en: Voice chat in online games
+es: Chat de voz en partidas en línea
+
+en: Talk to the others in System Link and online games: hold the Team Voice or World Voice key (Controls, Multiplayer). Your microphone is only open while you are in such a game, and only what you say with the key held is sent
+es: Habla con los demás en partidas de System Link y en línea: mantén la tecla Voz de equipo o Voz para todos (Controles, Multijugador). El micrófono solo está abierto mientras estás en una de esas partidas, y solo se envía lo que dices con la tecla pulsada
+
+en: Push to talk (hold the key)
+es: Pulsar para hablar (mantener la tecla)
+
+en: Toggle (press to open, press again to close)
+es: Alternar (pulsar para abrir, pulsar otra vez para cerrar)
+
+en: Voice keys
+es: Teclas de voz
+
+en: The keys of Team Voice (T) and World Voice (Y) in Controls. On the controller: hold the radio button (RB) for your team, tap it and then hold it for everyone
+es: Las teclas Voz de equipo (T) y Voz para todos (Y) en Controles. Con el mando: mantén el botón de radio (RB) para tu equipo, púlsalo y luego mantenlo para todos
+
+en: The system's default
+es: El predeterminado del sistema
+
+en: Microphone
+es: Micrófono
+
+en: Microphone volume
+es: Volumen del micrófono
+
+en: Voices
+es: Voces
+
+en: Show who is talking
+es: Mostrar quién habla
+
+en: The names of the players you hear, above the radar
+es: Los nombres de los jugadores que oyes, encima del radar
 
 ## fixes_tab
 en: Camera
@@ -2521,9 +2695,6 @@ es: Bate
 
 en: Frying Pan
 es: Sartén
-
-en: Normal
-es: Normal
 
 en: Options that change the game itself. All off by default, as the original; nothing here is kept in your saves
 es: Opciones que cambian el juego en sí. Todas desactivadas por defecto, como el original; nada de esto se guarda en las partidas guardadas
@@ -3077,11 +3248,11 @@ en: Start, Tab, B or Esc closes the panel.
 es: Start, Tab, B o Esc cierra el panel.
 
 ## build_report
-en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Linux distribution and desktop, graphics card, processor). Your Linux user name is left out.
-es: Crea un .zip para adjuntar a una incidencia de GitHub: esta imagen, los últimos registros del juego, sus ajustes, las partidas guardadas si se marca y los datos del PC (distribución de Linux y escritorio, tarjeta gráfica, procesador). Se omite tu nombre de usuario de Linux.
+en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Linux distribution and desktop, graphics card, processor, memory). Your Linux user name is left out.
+es: Crea un .zip para adjuntar a una incidencia de GitHub: esta imagen, los últimos registros del juego, sus ajustes, las partidas guardadas si se marca y los datos del PC (distribución de Linux y escritorio, tarjeta gráfica, procesador, memoria). Se omite tu nombre de usuario de Linux.
 
-en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Windows, graphics card, processor). The Windows user name is left out.
-es: Crea un .zip para adjuntar a una incidencia de GitHub: esta imagen, los últimos registros del juego, sus ajustes, las partidas guardadas si se marca y los datos del PC (Windows, tarjeta gráfica, procesador). Se omite el nombre de usuario de Windows.
+en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Windows, graphics card, processor, memory, monitors). The Windows user name is left out.
+es: Crea un .zip para adjuntar a una incidencia de GitHub: esta imagen, los últimos registros del juego, sus ajustes, las partidas guardadas si se marca y los datos del PC (Windows, tarjeta gráfica, procesador, memoria, monitores). Se omite el nombre de usuario de Windows.
 
 en: Open GitHub Issue opens a new issue with its text filled in and copies that text too: if the page comes up empty, paste it there (Ctrl+V). Then drag the zip into the issue. Posting needs a free GitHub account.
 es: Abrir incidencia de GitHub abre una incidencia nueva con su texto rellenado y también copia ese texto: si la página sale vacía, pégalo ahí (Ctrl+V). Luego arrastra el zip a la incidencia. Publicar requiere una cuenta gratuita de GitHub.
@@ -3199,6 +3370,117 @@ es: Todas las opciones
 en: Do you want to\nclose the game?
 es: ¿Quieres cerrar\nel juego?
 
+## name_page
+en: The name needs a letter or a digit
+es: El nombre necesita una letra o un número
+
+## sv_note
+en: Team Deathmatch
+es: Duelo a muerte en equipo
+
+en: Objectives
+es: Objetivos
+
+## sv_pick
+en: That game is full
+es: Esa partida está llena
+
+## quick_frame
+en: No open game to join right now
+es: Ahora no hay ninguna partida abierta
+
+en: No public games right now
+es: Ahora no hay partidas públicas
+
+en: Could not reach the server list
+es: No se pudo conectar con la lista de servidores
+
+## filters_panel
+en: Hide full games
+es: Ocultar partidas llenas
+
+en: Hide empty games
+es: Ocultar partidas vacías
+
+en: Hide games with a password
+es: Ocultar partidas con contraseña
+
+en: Hide other versions
+es: Ocultar otras versiones
+
+en: Filters
+es: Filtros
+
+en: Change
+es: Cambiar
+
+## list_page
+en: That game is no longer listed
+es: Esa partida ya no está en la lista
+
+en: Could not get that game's room code
+es: No se pudo obtener el código de sala de esa partida
+
+en: Active players: %d
+es: Jugadores activos: %d
+
+en: Looking for games...
+es: Buscando partidas...
+
+en: Joining %s...
+es: Uniéndose a %s...
+
+en: Game Mode
+es: Modo de juego
+
+en: Players
+es: Jugadores
+
+en: Ping
+es: Ping
+
+en: Version
+es: Versión
+
+en: Status
+es: Estado
+
+en: Region
+es: Región
+
+en: Bots
+es: Bots
+
+en: Pass.
+es: Contr.
+
+en: In match
+es: En partida
+
+en: Lobby
+es: Sala
+
+en: In lobby
+es: En la sala
+
+en: Every game is hidden by the filters (X)
+es: Los filtros ocultan todas las partidas (X)
+
+en: Getting the game's room code...
+es: Obteniendo el código de sala...
+
+en: OK
+es: Aceptar
+
+en: Favourite
+es: Favorito
+
+en: Refresh
+es: Actualizar
+
+en: Sort
+es: Ordenar
+
 ## settings.c
 en: How the game is shown: windowed (a window), borderless (default; a\nwindow without a frame covering the monitor: instant Alt+Tab) or\nfullscreen (exclusive full screen: the game takes the monitor at its\nown resolution and refresh rate; Alt+Tab takes a moment). F11 or\nAlt+Enter switches between it and a window in the game. Applies at\nonce.
 es: Cómo se muestra el juego: windowed (una ventana), borderless (predeterminado; una ventana sin marco que cubre el monitor: Alt+Tab instantáneo) o fullscreen (pantalla completa exclusiva: el juego toma el monitor con su propia resolución y frecuencia; Alt+Tab tarda un momento). F11 o Alt+Intro cambia entre este modo y una ventana dentro del juego. Se aplica al momento.
@@ -3224,8 +3506,8 @@ es: Multijugador: los jugadores lejanos se mueven tan fluidos como los cercanos 
 en: Multiplayer: players near you are drawn with the finer, furred models\nof the class select. 1 = on (default), 0 = the match models. Turned on\nduring a match, it starts with the next match.
 es: Multijugador: los jugadores cercanos se muestran con los modelos más finos y con pelaje de la selección de clase. 1 = activado (predeterminado), 0 = los modelos de partida habituales. Activado durante una partida, se aplica desde la siguiente.
 
-en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90 or 120 (for fast monitors; best when the PC holds the\nrate steadily: some animations step unevenly when it dips). With\nVSync on no rate goes above the monitor's refresh, with vrr 3 under\nit. The game keeps its speed at every rate. Applies at once. 240 and\nuncapped are for testing (the F2 menu shows them with --debug; some\nthings still run too fast there).
-es: Fotogramas por segundo a los que va el juego: 30 (el original), 60 (predeterminado; más fluido), 90 o 120 (para monitores rápidos; mejor si el PC mantiene la tasa estable: algunas animaciones van a saltos cuando baja). Con VSync activado ninguna tasa supera la frecuencia del monitor, con vrr 3 por debajo. El juego mantiene su velocidad a cualquier tasa. Se aplica al momento. 240 y uncapped son para pruebas (el menú F2 los muestra con --debug; algunas cosas aún van demasiado rápido ahí).
+en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90 or 120 (for fast monitors; best when the PC holds the\nrate steadily: some animations step unevenly when it dips), highest\n(the most of these the monitor the game is on can show, also after a\nmove to another monitor). With VSync on no rate goes above the\nmonitor's refresh, with vrr 3 under it. The game keeps its speed at\nevery rate. Applies at once. 240 and uncapped are for testing (the F2\nmenu shows them with --debug; some things still run too fast there).
+es: Fotogramas por segundo a los que va el juego: 30 (el original), 60 (predeterminado; más fluido), 90 o 120 (para monitores rápidos; mejor si el PC mantiene la tasa estable: algunas animaciones van a saltos cuando baja), highest (la más alta de estas que puede mostrar el monitor donde está el juego, también al pasar a otro monitor). Con VSync activado ninguna tasa supera la frecuencia del monitor, con vrr 3 por debajo. El juego mantiene su velocidad a cualquier tasa. Se aplica al momento. 240 y uncapped son para pruebas (el menú F2 los muestra con --debug; algunas cosas aún van demasiado rápido ahí).
 
 en: VSync: on (default; no tearing, every frame waits for the monitor's\nrefresh, and on a 60, 120, 180 or 240 Hz monitor the game's clock\nfollows it, so no frame is shown twice or skipped), off (each frame\nshows the moment it is ready: the lowest delay, but the picture can\ntear) or vrr (G-Sync / FreeSync: for a monitor with it turned on, in\nfull screen; the monitor waits for the game's frames). Applies at\nonce.
 es: VSync: on (predeterminado; sin tearing, cada fotograma espera al refresco del monitor, y en un monitor de 60, 120, 180 o 240 Hz el reloj del juego lo sigue, así que ningún fotograma se muestra dos veces ni se salta), off (cada fotograma se muestra en cuanto está listo: el menor retraso, pero la imagen puede cortarse) o vrr (G-Sync / FreeSync: para un monitor que lo tenga activado, en pantalla completa; el monitor espera a los fotogramas del juego). Se aplica al momento.
@@ -4164,9 +4446,6 @@ en: installed
 es: instalada
 
 ## launcher/ViewModels/PadHints.cs
-en: Change
-es: Cambiar
-
 en: Tabs
 es: Pestañas
 
@@ -4625,6 +4904,42 @@ es: La imagen de disco termina antes de tiempo; puede que esté dañada o incomp
 
 
 ## no longer in the code (kept for their translations)
+en: The server browser is Windows-only for now.
+es: Por ahora, la lista de servidores solo funciona en Windows.
+
+en: Tick Public to name the game and give it a password.
+es: Activa Pública para dar nombre y contraseña a la partida.
+
+en: Host Game
+es: Crear partida
+
+en: List this game on the Servers page: anyone with this version of the game can find it there and join.
+es: Muestra esta partida en la lista de servidores: cualquiera con esta versión del juego puede encontrarla y unirse.
+
+en: The name the Servers page shows: letters, digits and simple marks.
+es: El nombre que muestra la lista de servidores: letras, números y signos sencillos.
+
+en: Players who pick this game on the Servers page type it first. It never goes to the server list: your game checks it.
+es: Quien elija esta partida en la lista de servidores la escribe primero. Nunca se envía a la lista: la comprueba tu juego.
+
+en: On to the map list.
+es: Ir a la lista de mapas.
+
+en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Linux distribution and desktop, graphics card, processor). Your Linux user name is left out.
+es: Crea un .zip para adjuntar a una incidencia de GitHub: esta imagen, los últimos registros del juego, sus ajustes, las partidas guardadas si se marca y los datos del PC (distribución de Linux y escritorio, tarjeta gráfica, procesador). Se omite tu nombre de usuario de Linux.
+
+en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Windows, graphics card, processor). The Windows user name is left out.
+es: Crea un .zip para adjuntar a una incidencia de GitHub: esta imagen, los últimos registros del juego, sus ajustes, las partidas guardadas si se marca y los datos del PC (Windows, tarjeta gráfica, procesador). Se omite el nombre de usuario de Windows.
+
+en: Grenade
+es: Lanzar granada
+
+en: Frames per second the game runs at. 30 fps is the original; higher is smoother. The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
+es: Fotogramas por segundo del juego. 30 fps es el original; más es más fluido. El juego mantiene su velocidad. Con VSync no supera la frecuencia del monitor
+
+en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90 or 120 (for fast monitors; best when the PC holds the\nrate steadily: some animations step unevenly when it dips). With\nVSync on no rate goes above the monitor's refresh, with vrr 3 under\nit. The game keeps its speed at every rate. Applies at once. 240 and\nuncapped are for testing (the F2 menu shows them with --debug; some\nthings still run too fast there).
+es: Fotogramas por segundo a los que va el juego: 30 (el original), 60 (predeterminado; más fluido), 90 o 120 (para monitores rápidos; mejor si el PC mantiene la tasa estable: algunas animaciones van a saltos cuando baja). Con VSync activado ninguna tasa supera la frecuencia del monitor, con vrr 3 por debajo. El juego mantiene su velocidad a cualquier tasa. Se aplica al momento. 240 y uncapped son para pruebas (el menú F2 los muestra con --debug; algunas cosas aún van demasiado rápido ahí).
+
 en: A tap throws the class's grenade and goes back to the weapon before; held, the grenade wheel.
 es: Una pulsación lanza la granada de la clase y vuelve al arma anterior; mantenido: la rueda de granadas.
 

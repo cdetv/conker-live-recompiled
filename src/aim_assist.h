@@ -29,6 +29,9 @@ void aim_assist_session_frame(int hosting, int in_session);
 void aim_assist_host_choose(int on);
 /* This copy's choice as host, read again from player 1's profile (X Configure's row on a new visit). */
 int aim_assist_host_remembered(void);
+/* To-do 470 (net_rules.c): 1 = the choice heard from the host that leaves counts as this copy's for the rest of the
+ * match; 0 = its own again. */
+void aim_assist_host_keep(int on);
 /* The folder of local player p's profile ("" none; game thread): net_rules.c keeps the host's other choices there. */
 const char *aim_assist_profile_folder(int p);
 

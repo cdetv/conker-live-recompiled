@@ -153,6 +153,8 @@ extern void sub_003D3E60_gen(void);     /* the menus' text draw (cdecl text, 0) 
 #define PEN_X0      0x00807658u
 #define SIZE_X      0x0080765Cu
 #define SIZE_Y      0x00807660u
+#define HINT_SIZE_X 0x0075E190u             /* the hint line's words' size (0x002162C0) */
+#define HINT_SIZE_Y 0x0075E194u
 #define MENU_RGBA   0x00807664u         /* R, G, B, A */
 #define EMPTY_TEXT  0x005F59F0u
 #define KEY_ROOM    2.4f                /* a name up to this many pictures wide, else narrowed */
@@ -296,7 +298,14 @@ int mp_prompt_key_menu_picture(int button, int hint, int own)
     args[2] = 0x43000000u;
     gcall(sub_00218880, 0, args, 3);
     MEM8(TEXT_ALIGN) = 0;               /* placed by the pen (the begin sets 1), as 0x0020E5C0's words */
-    if (!own && sx0 > 0.05f && sx0 < 8.0f && sy0 > 0.05f && sy0 < 8.0f) {
+    if (hint && MEMF(HINT_SIZE_X) > 0.05f && MEMF(HINT_SIZE_X) < 8.0f && MEMF(HINT_SIZE_Y) > 0.05f
+        && MEMF(HINT_SIZE_Y) < 8.0f) {
+        /* the hint line's words' size (0x002162C0 sets the text size from these before its words; by this call the
+         * text size is the one from before the draw): the same as the words also when recomp_manual.c draws "X
+         * Configure Game" smaller to fit (to-do 367 round 3: "Tab" stayed big and covered the "C") */
+        s = MEMF(HINT_SIZE_X);
+        sy = MEMF(HINT_SIZE_Y);
+    } else if (!own && sx0 > 0.05f && sx0 < 8.0f && sy0 > 0.05f && sy0 < 8.0f) {
         s = sx0;                        /* the words' own size (drawn just before into this texture) */
         sy = sy0;
     } else {                            /* a picture in a texture of its own (the Mission Brief's corner Back, the

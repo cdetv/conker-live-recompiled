@@ -263,8 +263,21 @@ GpEvent gp_list_end(GpList *l);
 
 /* Button prompts along the bottom of the page: the pad's pictures when the pad
  * was used last, else the key names; words translated by the caller. */
-enum { GP_BTN_A, GP_BTN_B, GP_BTN_X, GP_BTN_Y, GP_BTN_TABS, GP_BTN_LEFTRIGHT };
+enum { GP_BTN_A, GP_BTN_B, GP_BTN_X, GP_BTN_Y, GP_BTN_TABS, GP_BTN_LEFTRIGHT, GP_BTN_LB_F };   /* LB / the F key */
 void  gp_prompts(const int *buttons, const char *const *words, int n);
+/* To-do 367: the prompt clicked this frame (GP_BTN_*, as last drawn), -1 none: for a page drawn by hand. */
+int   gp_prompt_clicked(void);
+/* To-do 367: this frame's prompts centred at x (page units; 0 = the page's middle, as each frame starts). */
+void  gp_prompts_x(float x);
+/* To-do 367: this frame's prompt words at full strength (on a dark plate, not the kit's own backdrop). */
+void  gp_prompts_bright(void);
+/* To-do 367: the rest of this frame's letters as wide as on a 16:9 picture, whatever the picture's shape. The game's
+ * own letters are a third wider at 4:3 and narrower on ultrawide screens, and the kit follows them; a table of many
+ * columns drawn by hand can't (4:3: the columns ran into each other). */
+void  gp_letters_169(void);
+/* To-do 367: a page drawn by hand (no list or keyboard) calls this each frame so its prompts follow the pad or the
+ * keys; *pad_last starts at -1 and is the caller's to keep. */
+void  gp_input_kind(int *pad_last);
 /* To-do 377: a key's or button's name in the prompts' small box ("LB", "Ctrl+C"), centred at (x, y)
  * page units, alpha a; draw 0 only measures. Its width. */
 float gp_keycap(const char *name, float x, float y, float a, int draw);
@@ -310,6 +323,10 @@ typedef struct {
 } GpKeyboard;
 void  gp_keyboard_open(GpKeyboard *k, const char *text, int max);   /* any thread */
 int   gp_keyboard(GpKeyboard *k, const char *title);
+/* The next gp_keyboard's keys spaced to fit within +-half_width page units of the middle, when they are wider (the
+ * Servers page's password keyboard in the Join page's pane at 4:3, 2026-12-17); 0 or more than they need: as they are.
+ * Game thread, once a frame before gp_keyboard. */
+void  gp_keyboard_fit(float half_width);
 
 /* ---- To-do 356: a picture of the game's, plain fills (game_page_list.cpp) ---
  * gp_cache_picture: a loose texture the carve made (<save>\assets\<rel>, e.g.

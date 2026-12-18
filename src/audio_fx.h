@@ -48,6 +48,20 @@ int audio_fx_output_waits(void);    /* 1 = 5.1 asked or left: next start */
 int audio_fx_output_env_decides(void);   /* RECOMP_APU_OUTPUT was set */
 const char *audio_fx_output_key(int out);   /* settings.ini value */
 
+/* Subwoofer channel (to-do 446; settings.ini [audio] subwoofer = 0 | 1, off
+ * by default as the console's stereo): the game's LFE below 120 Hz added to
+ * both sides of a two-channel output, for 2.1 speakers (they hand the bass
+ * to their subwoofer) or more bass in headphones; nothing on 5.1 with six
+ * speakers (its own LFE channel). RECOMP_SUBWOOFER_DB = its level a side
+ * (default +4: both sides summed, +10 dB, Dolby Digital's LFE level);
+ * RECOMP_APU_SUBWOOFER=<gain> set before the game decides
+ * instead of settings.ini. Switches at once (the toolkit glides). Any thread. */
+void audio_fx_set_subwoofer(int on);
+void audio_fx_set_subwoofer_db(float db);   /* the console: a level for this run */
+int audio_fx_subwoofer(void);               /* 1 = on */
+float audio_fx_subwoofer_db(void);
+int audio_fx_subwoofer_env_decides(void);   /* RECOMP_APU_SUBWOOFER was set */
+
 #ifdef __cplusplus
 }
 #endif

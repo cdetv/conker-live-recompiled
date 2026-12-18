@@ -116,6 +116,15 @@ void conker_SetTimescale(int percent);
 int conker_Noclip(void);
 const char *conker_NoclipRefused(void);
 void conker_SetNoclip(int on);
+/* `spawns` put the player somewhere: the camera keeps its wall test until they fly (a spot with its back to a wall shows
+ * as a spawn there does, not the wall's inside). */
+void conker_NoclipStill(void);
+/* `spawns` (spawn_tour.c): into the multiplayer menus from the main menu, the game's own way; their Welcome page is up;
+ * an empty match on map 0-7 from there or from a match (the game thread). */
+void conker_MpEnterAsk(int on);      /* 0 = no more */
+int conker_MpWelcomeUp(void);
+int conker_MpEmptyMatch(int map);
+void conker_NoclipKey(void);     /* Z / RB + A: swaps it; in a multiplayer match only while `spawns` runs or it is on */
 
 /* Edit Save (to-do 147): Game 1-3 to a chapter's part (edit_save.h numbers:
  * chapter from 0, part from 1). Why not, NULL when it may; msg says what was

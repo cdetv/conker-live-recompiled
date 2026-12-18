@@ -81,7 +81,10 @@ set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
 if(WIN32)
     set(SDL_SHARED OFF CACHE BOOL "" FORCE)
     set(SDL_STATIC ON CACHE BOOL "" FORCE)
-    foreach(_sub AUDIO VIDEO GPU RENDER CAMERA HAPTIC POWER DIALOG TRAY)
+    # (audio since to-do 429: voice chat's microphone and playback, src/voice_chat.c)
+    # (set, not left out of the list: build folders from before hold a cached OFF)
+    set(SDL_AUDIO ON CACHE BOOL "" FORCE)
+    foreach(_sub VIDEO GPU RENDER CAMERA HAPTIC POWER DIALOG TRAY DIRECTSOUND)
         set(SDL_${_sub} OFF CACHE BOOL "" FORCE)
     endforeach()
     add_subdirectory(${SDL_DIR} ${CMAKE_BINARY_DIR}/SDL EXCLUDE_FROM_ALL)
@@ -165,8 +168,16 @@ set(GAME_SOURCES
     src/net_proof.c
     src/net_watch.c
     src/follow_cam.c
+    src/game_modes.c
+    src/open_fields.c
+    src/spawn_tour.c
+    src/winner_screen.c
     src/mp_keys.c
     src/online_menus.c
+    src/lobby_client.c
+    src/net_ping.c
+    src/voice_chat.c
+    src/auto_balance.c
     src/online_dumbots.c
     src/net_bots.c
     src/net_claims.c
@@ -203,6 +214,7 @@ set(GAME_SOURCES
     src/aim_assist.c
     src/play_page.cpp
     src/online_overlay.cpp
+    src/server_browser.cpp
     src/setup_pages.c
     src/boss_rush.c
     src/outfit.c
@@ -216,6 +228,7 @@ set(GAME_SOURCES
     src/weapon_models.c
     src/weapon_wheel.cpp
     src/grenade_picker.cpp
+    src/wireframe.cpp
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c
@@ -243,7 +256,7 @@ if(NOT WIN32)
     set(CONKER_UI_CXX src/overlay.cpp src/menu_mouse.cpp src/ui_text.cpp
         src/game_page.cpp src/setup_backdrop.cpp src/advanced_menu.cpp
         src/controls_menu.cpp src/quick_options_page.cpp src/mp_options_rows.cpp src/play_page.cpp
-        src/online_overlay.cpp src/weapon_wheel.cpp src/grenade_picker.cpp)
+        src/online_overlay.cpp src/weapon_wheel.cpp src/grenade_picker.cpp src/wireframe.cpp)
     if(XBOXRECOMP_DXVK)
         list(APPEND GAME_SOURCES src/compat/winui_posix.cpp)
         set_source_files_properties(${CONKER_UI_CXX} src/compat/winui_posix.cpp PROPERTIES
@@ -329,7 +342,7 @@ set_source_files_properties(src/precompile.c src/bug_report.c src/net_xnet.c PRO
     COMPILE_DEFINITIONS "CONKER_VERSION_STR=\"${CONKER_VERSION}\"")
 
 # Link against the xboxrecomp umbrella target (all 6 runtime libraries)
-target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp)
+target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp ${XBOXRECOMP_SDL3_TARGET})
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} PRIVATE imgui)
 else()
@@ -429,6 +442,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     # System Link's host UDP socket and the networks it searches (src/net_xnet.c).
     ws2_32
     iphlpapi
+    # The server browser's HTTPS over IPv4 (src/lobby_client.c): Windows' own TLS (Schannel).
+    secur32
     dxguid
     xinput
     winmm

@@ -12,6 +12,8 @@ extern "C" {
 /* From the multiplayer menus' dispatcher wrapper (sub_00235450), each frame: before the game's body
  * and after it. */
 void online_menus_frame(void);
+/* A System Link / online match runs, or its results board is still up (not the lobby). */
+int online_menus_in_match(void);
 /* To-do 378: the details panel's end (0x00201560's wrapper, before its body): in a System Link / online lobby's X
  * panel one more line, the host's Aim Assist. */
 void online_menus_panel_end(void);
@@ -84,6 +86,47 @@ int online_menus_players_row_open(void);
 void online_menus_settings_loaded(void);
 int online_menus_lobby_before(void);
 void online_menus_lobby_after(int put_out);
+
+/* To-do 367, the server browser (server_browser.cpp, lobby_client.c). The Servers row's switch
+ * (on since 1.1.0; RECOMP_SERVERS_ROW=0: off); the fixed-list builder's entry (sub_002401F0_enter: the
+ * Online menu gets Servers, Join, Host); a Servers pick (overlay thread: its room code and the password typed);
+ * every frame (the frame timer: a Public game's listing); the lobby's line about the listing (any thread). */
+int online_menus_servers_on(void);
+void online_menus_list_built(void);
+void online_menus_go_join(const char *code, const char *pw);
+void online_menus_tick(void);
+enum { ONLINE_PUBLIC_NONE, ONLINE_PUBLIC_WAITING, ONLINE_PUBLIC_ASKING, ONLINE_PUBLIC_LISTED,
+       ONLINE_PUBLIC_REFUSED, ONLINE_PUBLIC_UNSUPPORTED };
+int online_menus_public_status(char *why, size_t n);
+
+/* To-do 367, the Servers page's join (overlay thread): how the pick's join goes underneath (ms: since the Join page
+ * took it) and "back" (the game back on the Online menu, the cursor on Servers). */
+enum { ONLINE_JP_NONE, ONLINE_JP_LOOKING, ONLINE_JP_ANSWERED, ONLINE_JP_JOINING, ONLINE_JP_PW_WRONG,
+       ONLINE_JP_PW_NEEDED, ONLINE_JP_VERSION, ONLINE_JP_ROOM, ONLINE_JP_NOT_FOUND };
+int online_menus_join_progress(unsigned *ms);
+void online_menus_join_back(void);
+/* To-do 367 round 4 (overlay thread): the Servers page on the Join page gave the join up (a refusal's OK, B while
+ * joining): the join forgotten, the game left on its Join page under the page. */
+void online_menus_join_stop(void);
+/* Game thread (sub_0021B700, the Join page's cards): the Servers page sits on the Join page (draw none of them). */
+int online_menus_servers_on_join(void);
+
+/* To-do 367, X Configure's Password row (a Public game's host): the Configure list's entry (sub_00245E80_enter: A
+ * on our row opens the keyboard); after the dispatcher (the keyboard asked); the keyboard's Done (overlay thread:
+ * letters = on, empty = off); the password in use (any thread, "" none). */
+void online_menus_list_input(void);
+void online_menus_password_frame(void);
+void online_menus_password_typed(const char *pw);
+void online_menus_host_password(char *out, size_t n);
+/* To-do 367 round 3, Configure Game's Server part: the Server Name keyboard's Done (overlay thread; "" = none: the
+ * list shows "Public Game") and the name in use (any thread). */
+void online_menus_name_typed(const char *name);
+void online_menus_host_name(char *out, size_t n);
+/* The Configure list's row builder 0x00244870 (its wrapper in recomp_manual.c): online_menus_row_built first (rows
+ * of ours before this one), then 1 = leave this game row out (it belongs to the other part of Configure Game). */
+int online_menus_row_skip(void);
+/* The map list's hint line: 1 = the text is our "X Configure Game" (drawn smaller when it doesn't fit). */
+int online_menus_is_cfg_hint(uint32_t text);
 
 #ifdef __cplusplus
 }

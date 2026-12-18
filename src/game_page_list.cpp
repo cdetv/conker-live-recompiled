@@ -236,6 +236,13 @@ static int s_prompt_pad = -1;           /* this frame's: the pad's pictures (1) 
 /* One prompt's icon (a picture or a key box) at x (its left), its width. */
 static float prompt_icon(int b, float x, float y, float a, bool draw)
 {
+    if (b == GP_BTN_LB_F) {             /* to-do 367: a small box either way (no picture of the shoulder button) */
+        const char *name = s_prompt_pad ? "LB" : "F";
+        const float w = keycap(name, 0.0f, y, a, false);
+        if (draw)
+            keycap(name, x + 0.5f * w, y, a, true);
+        return w;
+    }
     if (s_prompt_pad) {
         const float s = GL_PROMPT_ICON, w = s * s_f.tx * 1.15f;
         if (b == GP_BTN_TABS) {             /* the triggers: bigger, their shape is narrow */
@@ -276,6 +283,11 @@ extern "C" void gp_prompts(const int *buttons, const char *const *words, int n)
     const float py = s_f.prompt_y != 0.0f ? s_f.prompt_y : GL_PROMPT_Y;   /* to-do 355: gp_prompts_y */
     GpText t = page_text(GL_PROMPT_SIZE, 1, 0.5f, 0.9f);
     t.halo = 0.4f;
+    if (s_f.prompt_lit) {               /* to-do 367: gp_prompts_bright: no pulse, full strength */
+        t.glow = 0;
+        t.strength = 0.0f;
+        t.a = 1.0f;
+    }
     /* to-do 354: gp_prompts_size (smaller, closer together) */
     const float k0 = s_f.prompt_k > 0.0f ? s_f.prompt_k : 1.0f;
     const float gap_icon = 12.0f, gap = s_f.prompt_gap > 0.0f ? s_f.prompt_gap : 54.0f;
@@ -302,7 +314,7 @@ extern "C" void gp_prompts(const int *buttons, const char *const *words, int n)
         }
     }
     const float kk = t.size < GL_PROMPT_SIZE ? t.size / GL_PROMPT_SIZE : 1.0f;   /* = k0 x the fit's */
-    float x = -0.5f * total;
+    float x = s_f.prompt_x - 0.5f * total;
     s_prompt_boxes.clear();
     for (int i = 0; i < n; i++) {
         const float x0 = x;
@@ -326,6 +338,16 @@ extern "C" void gp_prompts(const int *buttons, const char *const *words, int n)
         s_prompt_boxes.push_back(b);
         x += gap * kk;
     }
+}
+
+extern "C" int gp_prompt_clicked(void)
+{
+    const ImVec2 m = ImGui::GetIO().MousePos;
+    if (ImGui::IsMouseClicked(0))
+        for (const PromptBox &pb : s_prompt_boxes)
+            if (m.x >= pb.mn.x && m.x <= pb.mx.x && m.y >= pb.mn.y && m.y <= pb.mx.y)
+                return pb.btn;
+    return -1;
 }
 
 /* ── Lists ────────────────────────────────────────────────────────────── */
@@ -454,6 +476,17 @@ static void input_kind(GpList *l)
     if (forced >= 0)
         l->pad_last = forced;
     s_prompt_pad = l->pad_last;
+}
+
+/* To-do 367 (the Servers page, drawn by hand): the prompts follow the pad or the keys as a list's do. *pad_last
+ * starts at -1 (then the overlay's last input decides) and is kept by the caller from frame to frame. */
+extern "C" void gp_input_kind(int *pad_last)
+{
+    GpList tmp;
+    memset(&tmp, 0, sizeof tmp);
+    tmp.pad_last = *pad_last;
+    input_kind(&tmp);
+    *pad_last = tmp.pad_last;
 }
 
 /* A chevron (an arrow head) at (x, y) page units, pointing dir (-1 left, 1 right,
@@ -1543,7 +1576,9 @@ extern "C" int gp_options(GpOptions *o, const GpOptSpec *spec)
 #define GK_WORD_DX   250.0f             /* the words' row pitch */
 #define GK_L_TOP     78.0f              /* the letter layouts' first row (room above for the note) */
 #define GK_NOTE_Y    146.0f             /* their note ("Wrong code"), between the line and the letters */
+#define GK_HALF_NEED 440.0f             /* half the width the full keyboard spans (the grid's and the words' ends) */
 enum { GK_SHIFT = 40, GK_SPACE, GK_DELETE, GK_DONE };
+static float s_gk_fit;                  /* gp_keyboard_fit's for this frame's keyboard (0 none) */
 static const char GK_CHARS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ-_.!0123456789";
 static const char *const GK_ABC[3] = { "ABCDEFGHI", "JKLMNOPQR", "STUVWXYZ" };
 enum { GK_K_CHAR, GK_K_SHIFT, GK_K_SPACE, GK_K_DELETE, GK_K_DONE };
@@ -1720,6 +1755,11 @@ static int gk_done(GpKeyboard *k)
     return GP_KEYS_DONE;
 }
 
+extern "C" void gp_keyboard_fit(float half_width)
+{
+    s_gk_fit = half_width > 0.0f ? half_width : 0.0f;
+}
+
 extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
 {
     ImGuiIO &io = ImGui::GetIO();
@@ -1735,6 +1775,9 @@ extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
 
     InterlockedExchange(&s_typing_at, (LONG)GetTickCount());   /* to-do 355: keys that type are typing */
     list_squeeze();
+    if (s_gk_fit > 0.0f && s_gk_fit * (1.0f / GK_HALF_NEED) < s_lk)
+        s_lk = s_gk_fit * (1.0f / GK_HALF_NEED);     /* the keys closer together: they fit the room given */
+    s_gk_fit = 0.0f;
     /* the pad or the keys pressed last: the prompts follow */
     {
         GpList tmp;

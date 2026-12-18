@@ -39,6 +39,13 @@ ja: Unload Reloaded
 en: Advanced
 ja: アドバンスド
 
+## auto_balance_frame
+en: Auto Balance: you are on the Tediz now
+ja: オートバランス：Tedizチームに移動しました
+
+en: Auto Balance: you are on the SHC now
+ja: オートバランス：SHCチームに移動しました
+
 ## boss_rush.c
 en: Easy
 ja: イージー
@@ -587,8 +594,17 @@ ja: B長押し(ロングレンジャー)
 en: Vote
 ja: 投票
 
-en: Radio Mode
-ja: 無線モード
+en: Team Voice
+ja: チームボイス
+
+en: White twice, held
+ja: 白を2回押して長押し
+
+en: World Voice
+ja: 全体ボイス
+
+en: White held
+ja: 白を長押し
 
 en: Pause / options
 ja: ポーズ / オプション
@@ -795,6 +811,12 @@ ja: 短く押すとクラスのグレネードを投げて元の武器に戻る�
 en: A tap: the next weapon. Held: the weapon wheel, the mouse picks.
 ja: タップ: 次の武器。押し続け: 武器ホイール、マウスで選ぶ。
 
+en: Voice chat with your team. In Free for All and Gun Game: with the players near you. In the lobby: with everyone.
+ja: チームとのボイスチャット。個人戦とガンゲームでは近くのプレイヤーと、ロビーでは全員と話します。
+
+en: Voice chat with everyone. In Free for All and Gun Game: with the players near you.
+ja: 全員とのボイスチャット。個人戦とガンゲームでは近くのプレイヤーと話します。
+
 ## shortcut_row
 en: Cheat menu
 ja: チートメニュー
@@ -916,6 +938,9 @@ ja: 装備切り替え
 
 en: Posture
 ja: 姿勢
+
+en: Radio Mode
+ja: 無線モード
 
 ## multi_controller
 en: Which multiplayer profile these are for. A change is saved into the profile, as its own Controller Options page saves it.
@@ -1142,6 +1167,27 @@ ja: クラス変更
 en: No teammates alive
 ja: 生きている味方はいません
 
+## cc_box_draw
+en: If you change class while alive, you will go down 1 gun
+ja: 生きたままクラスを変更すると、武器が1つ戻ります
+
+en: Change Now
+ja: 今すぐ変更
+
+en: Nevermind
+ja: やめる
+
+## gm_board_draw_begin
+en: Gun Game
+ja: ガンゲーム
+
+en: Free for All
+ja: 個人戦
+
+## winner_note
+en: %s Wins
+ja: %sの勝ち
+
 ## game_page_closed
 en: Water
 ja: 水
@@ -1211,7 +1257,7 @@ ja: 終了
 en: Play
 ja: プレイ
 
-## gp_mode_kind
+## grenade_out_kind
 en: Frag Grenade
 ja: 破片手榴弾
 
@@ -1232,9 +1278,6 @@ ja: ナパームグレネード
 
 en: Gas Grenade
 ja: ガスグレネード
-
-en: Grenade
-ja: 手榴弾を投げる
 
 ## mp_profile_menu.c
 en: Change Profile
@@ -1286,6 +1329,21 @@ ja: ホストがプレイヤーの上限を下げました
 en: Swap After Victory
 ja: 勝利後に入れ替え
 
+en: Servers
+ja: サーバー
+
+en: Wrong password
+ja: パスワードが違います
+
+en: That game has a password
+ja: そのゲームにはパスワードがあります
+
+en: Password
+ja: パスワード
+
+en: On
+ja: 入
+
 en: Quick Options
 ja: クイックオプション
 
@@ -1310,6 +1368,39 @@ ja: ホスト
 en: All
 ja: 全員
 
+en: Kill Limit
+ja: キル上限
+
+en: Weapon Order
+ja: 武器の順番
+
+en: Normal
+ja: ノーマル
+
+en: Reverse
+ja: 逆順
+
+en: Server
+ja: サーバー
+
+en: Public
+ja: 公開
+
+en: Server Name
+ja: サーバー名
+
+en: Public Game
+ja: 公開ゲーム
+
+en: X Configure Game
+ja: X ゲーム設定
+
+en: Quick Match
+ja: クイックマッチ
+
+en: Auto Balance
+ja: オートバランス
+
 ## draw_closed_warning
 en: Your router did not open the port by itself: if friends can't join, forward UDP %u or use Tailscale
 ja: ルーターがポートを自動で開きませんでした：フレンドが参加できない場合は、UDP %u を転送するか、Tailscaleを使ってください
@@ -1329,6 +1420,37 @@ ja: それはあなた自身のルームコードです
 
 en: That is not a reply code
 ja: 返信コードではありません
+
+## draw_public_line
+en: Listed on the Servers page
+ja: サーバー一覧に掲載中
+
+en: Getting on the Servers page...
+ja: サーバー一覧に登録中...
+
+en: The server browser needs libcurl, which this PC doesn't have.
+ja: サーバー一覧にはlibcurlが必要ですが、このPCにはありません。
+
+en: the list does not take this version yet
+ja: このバージョンはまだ一覧に対応していません
+
+en: the list could not check your address
+ja: 一覧がアドレスを確認できませんでした
+
+en: your room code is not public
+ja: ルームコードが公開アドレスではありません
+
+en: the list is full
+ja: 一覧がいっぱいです
+
+en: the list refused the game
+ja: 一覧がゲームを受け付けませんでした
+
+en: no answer from the list
+ja: 一覧から応答がありません
+
+en: Not on the Servers page: %s
+ja: サーバー一覧に掲載されていません：%s
 
 ## draw_button
 en: Ctrl+C
@@ -1545,8 +1667,8 @@ ja: ゲームの表示方法です。ウィンドウ、ふちなし(Alt+Tabが�
 en: The size the game is drawn at. A wide size gives a widescreen picture. 640x480 is the original Xbox size; Auto follows your monitor (at most 1440p)
 ja: ゲームを描く大きさです。横長にすると画面も横長になります。640x480は元のXboxと同じ大きさ、自動はモニターに合わせます(最大1440p)
 
-en: Frames per second the game runs at. 30 fps is the original; higher is smoother. The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
-ja: ゲームの1秒あたりのコマ数です。30fpsが元の設定で、大きいほどなめらかです。ゲームの速さは変わりません。VSyncがオンだとモニターのリフレッシュレートを超えません
+en: Frames per second the game runs at. 30 fps is the original; higher is smoother. Highest takes the most the monitor can show (up to 120). The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
+ja: ゲームの1秒あたりのコマ数です。30fpsが元の設定で、大きいほどなめらかです。「最高」はモニターが表示できる最大の値（120まで）になります。ゲームの速さは変わりません。VSyncがオンだとモニターのリフレッシュレートを超えません
 
 en: On: no tearing. Off: the lowest delay, but the picture can tear. G-Sync / FreeSync: for a monitor with it turned on, in full screen
 ja: オンは画面のズレ(ティアリング)がありません。オフは遅延が最小ですが、画面がズレることがあります。G-Sync / FreeSyncは、対応モニターで全画面のときに使います
@@ -1712,6 +1834,9 @@ ja: G-Sync / FreeSync (VRR)
 en: 30 fps (original)
 ja: 30 fps(オリジナル)
 
+en: Highest (for the monitor)
+ja: 最高（モニターに合わせる）
+
 en: Same as Text language
 ja: テキスト言語と同じ
 
@@ -1849,9 +1974,6 @@ ja: カットシーンでもプレイ中でも吹き出しを隠します(フォ
 
 en: Auto (wider than 4:3)
 ja: 自動(4:3より横長)
-
-en: On
-ja: 入
 
 en: Off (original)
 ja: 切(オリジナル)
@@ -2257,6 +2379,10 @@ ja: CRT / スキャンライン
 en: CRT strength
 ja: CRTの強さ
 
+## voice_mutes
+en: Mute a player (until you close the game):
+ja: プレイヤーをミュート(ゲームを閉じるまで):
+
 ## sound_tab
 en: xemu (default)
 ja: xemu(デフォルト)
@@ -2327,6 +2453,15 @@ ja: 5.1 サラウンドへの切り替え・解除：次の起動から
 en: Standard has no speaker crosstalk, so this sounds as Stereo
 ja: スタンダードにはスピーカーのクロストークがないため、ステレオと同じ音になります
 
+en: Subwoofer channel
+ja: サブウーファーチャンネル
+
+en: For stereo speakers with a subwoofer (2.1), or more bass in headphones: the game's subwoofer channel, cut to bass, mixed into both sides. The original console leaves it out in stereo
+ja: サブウーファー付きステレオスピーカー（2.1）向け、またはヘッドホンで低音を増やしたいとき：ゲームのサブウーファーチャンネルを低音だけにして左右両方に混ぜます。オリジナルの本体はステレオではこれを省きます
+
+en: 5.1 surround plays the subwoofer on its own channel
+ja: 5.1 サラウンドではサブウーファーは専用チャンネルで鳴ります
+
 en: Front left
 ja: 左前
 
@@ -2386,6 +2521,45 @@ ja: 3Dサウンド(HRTF)
 
 en: Silence sound while paused
 ja: ポーズ中は音を消す
+
+en: Voice chat
+ja: ボイスチャット
+
+en: Voice chat in online games
+ja: オンラインゲームのボイスチャット
+
+en: Talk to the others in System Link and online games: hold the Team Voice or World Voice key (Controls, Multiplayer). Your microphone is only open while you are in such a game, and only what you say with the key held is sent
+ja: System Linkやオンラインゲームで他のプレイヤーと話します。チームボイスまたは全体ボイスのキー（操作、マルチプレイヤー）を押し続けてください。マイクはゲーム中だけ開き、キーを押している間の声だけが送られます
+
+en: Push to talk (hold the key)
+ja: プッシュ・トゥ・トーク（キーを押している間）
+
+en: Toggle (press to open, press again to close)
+ja: 切り替え（押すとオン、もう一度押すとオフ）
+
+en: Voice keys
+ja: ボイスのキー
+
+en: The keys of Team Voice (T) and World Voice (Y) in Controls. On the controller: hold the radio button (RB) for your team, tap it and then hold it for everyone
+ja: 「操作」のチームボイス（T）と全体ボイス（Y）のキー。コントローラーでは無線ボタン（RB）を長押しでチーム、1回押してから長押しで全員
+
+en: The system's default
+ja: システムの既定
+
+en: Microphone
+ja: マイク
+
+en: Microphone volume
+ja: マイクの音量
+
+en: Voices
+ja: ボイスの音量
+
+en: Show who is talking
+ja: 話している人を表示
+
+en: The names of the players you hear, above the radar
+ja: 声が聞こえるプレイヤーの名前をレーダーの上に表示します
 
 ## fixes_tab
 en: Camera
@@ -2521,9 +2695,6 @@ ja: バット
 
 en: Frying Pan
 ja: フライパン
-
-en: Normal
-ja: ノーマル
 
 en: Options that change the game itself. All off by default, as the original; nothing here is kept in your saves
 ja: ゲームそのものを変えるオプションです。すべて初期設定は切(オリジナルどおり)で、ここの設定はセーブデータに保存されません
@@ -3077,11 +3248,11 @@ en: Start, Tab, B or Esc closes the panel.
 ja: Start、Tab、B、またはEscでパネルを閉じます。
 
 ## build_report
-en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Linux distribution and desktop, graphics card, processor). Your Linux user name is left out.
-ja: GitHubのIssueに添付する.zipを作成します:この画面、ゲームの最新ログ、設定、チェック時はセーブデータ、PCの情報(Linuxディストリビューションとデスクトップ、グラフィックスカード、プロセッサ)が含まれます。Linuxのユーザー名は含まれません。
+en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Linux distribution and desktop, graphics card, processor, memory). Your Linux user name is left out.
+ja: GitHubのIssueに添付する.zipを作成します:この画面、ゲームの最新ログ、設定、チェック時はセーブデータ、PCの情報(Linuxディストリビューションとデスクトップ、グラフィックスカード、プロセッサ、メモリ)が含まれます。Linuxのユーザー名は含まれません。
 
-en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Windows, graphics card, processor). The Windows user name is left out.
-ja: GitHubのIssueに添付する.zipを作成します:この画面、ゲームの最新ログ、設定、チェック時はセーブデータ、PCの情報(Windows、グラフィックスカード、プロセッサ)が含まれます。Windowsのユーザー名は含まれません。
+en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Windows, graphics card, processor, memory, monitors). The Windows user name is left out.
+ja: GitHubのIssueに添付する.zipを作成します:この画面、ゲームの最新ログ、設定、チェック時はセーブデータ、PCの情報(Windows、グラフィックスカード、プロセッサ、メモリ、モニター)が含まれます。Windowsのユーザー名は含まれません。
 
 en: Open GitHub Issue opens a new issue with its text filled in and copies that text too: if the page comes up empty, paste it there (Ctrl+V). Then drag the zip into the issue. Posting needs a free GitHub account.
 ja: 「GitHub Issueを開く」は、本文入力済みの新しいIssueを開き、その本文もコピーします:ページが空の場合はそこに貼り付けてください(Ctrl+V)。その後、zipをIssueにドラッグしてください。投稿には無料のGitHubアカウントが必要です。
@@ -3199,6 +3370,117 @@ ja: すべてのオプション
 en: Do you want to\nclose the game?
 ja: ゲームを\n終了しますか?
 
+## name_page
+en: The name needs a letter or a digit
+ja: 名前には英字か数字が必要です
+
+## sv_note
+en: Team Deathmatch
+ja: チームデスマッチ
+
+en: Objectives
+ja: 目標
+
+## sv_pick
+en: That game is full
+ja: そのゲームは満員です
+
+## quick_frame
+en: No open game to join right now
+ja: 今は参加できるゲームがありません
+
+en: No public games right now
+ja: 現在、公開ゲームはありません
+
+en: Could not reach the server list
+ja: サーバー一覧に接続できません
+
+## filters_panel
+en: Hide full games
+ja: 満員のゲームを隠す
+
+en: Hide empty games
+ja: 空のゲームを隠す
+
+en: Hide games with a password
+ja: パスワード付きのゲームを隠す
+
+en: Hide other versions
+ja: 他のバージョンを隠す
+
+en: Filters
+ja: フィルター
+
+en: Change
+ja: 変更
+
+## list_page
+en: That game is no longer listed
+ja: そのゲームはもう一覧にありません
+
+en: Could not get that game's room code
+ja: そのゲームのルームコードを取得できませんでした
+
+en: Active players: %d
+ja: プレイ中の人数：%d
+
+en: Looking for games...
+ja: ゲームを探しています...
+
+en: Joining %s...
+ja: %s に参加中...
+
+en: Game Mode
+ja: ゲームモード
+
+en: Players
+ja: 人数
+
+en: Ping
+ja: Ping
+
+en: Version
+ja: バージョン
+
+en: Status
+ja: 状態
+
+en: Region
+ja: 地域
+
+en: Bots
+ja: ボット
+
+en: Pass.
+ja: パス
+
+en: In match
+ja: 試合中
+
+en: Lobby
+ja: ロビー
+
+en: In lobby
+ja: ロビー
+
+en: Every game is hidden by the filters (X)
+ja: すべてのゲームがフィルターで隠されています (X)
+
+en: Getting the game's room code...
+ja: ルームコードを取得中...
+
+en: OK
+ja: OK
+
+en: Favourite
+ja: お気に入り
+
+en: Refresh
+ja: 更新
+
+en: Sort
+ja: 並べ替え
+
 ## settings.c
 en: How the game is shown: windowed (a window), borderless (default; a\nwindow without a frame covering the monitor: instant Alt+Tab) or\nfullscreen (exclusive full screen: the game takes the monitor at its\nown resolution and refresh rate; Alt+Tab takes a moment). F11 or\nAlt+Enter switches between it and a window in the game. Applies at\nonce.
 ja: ゲームの表示方法：windowed（ウィンドウ）、borderless（デフォルト。モニターを覆う枠なしウィンドウ：Alt+Tabがすぐ効きます）、fullscreen（排他的フルスクリーン：モニター本来の解像度とリフレッシュレートで表示します。Alt+Tabに少し時間がかかります）。ゲーム中はF11かAlt+Enterでこれとウィンドウを切り替えられます。すぐに反映されます。
@@ -3224,8 +3506,8 @@ ja: マルチプレイヤー:遠くのプレイヤーも近くと同じくらい
 en: Multiplayer: players near you are drawn with the finer, furred models\nof the class select. 1 = on (default), 0 = the match models. Turned on\nduring a match, it starts with the next match.
 ja: マルチプレイヤー:近くのプレイヤーをクラス選択画面の、より精細で毛並みのあるモデルで表示します。1 = オン(既定)、0 = 通常の試合用モデル。試合中にオンにすると次の試合から有効です。
 
-en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90 or 120 (for fast monitors; best when the PC holds the\nrate steadily: some animations step unevenly when it dips). With\nVSync on no rate goes above the monitor's refresh, with vrr 3 under\nit. The game keeps its speed at every rate. Applies at once. 240 and\nuncapped are for testing (the F2 menu shows them with --debug; some\nthings still run too fast there).
-ja: ゲームの1秒あたりのフレーム数：30（オリジナル）、60（デフォルト。なめらか）、90または120（高速なモニター向け。PCがそのレートを安定して保てるときに最適です。下がると一部のアニメーションがぎこちなくなります）。VSyncオンではどのレートもモニターのリフレッシュレートを超えず、vrrではそれより3低く抑えます。どのレートでもゲームの速さは変わりません。すぐに反映されます。240とuncappedはテスト用です（F2メニューでは--debugのときに表示。一部はまだ速すぎます）。
+en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90 or 120 (for fast monitors; best when the PC holds the\nrate steadily: some animations step unevenly when it dips), highest\n(the most of these the monitor the game is on can show, also after a\nmove to another monitor). With VSync on no rate goes above the\nmonitor's refresh, with vrr 3 under it. The game keeps its speed at\nevery rate. Applies at once. 240 and uncapped are for testing (the F2\nmenu shows them with --debug; some things still run too fast there).
+ja: ゲームの1秒あたりのフレーム数：30（オリジナル）、60（デフォルト。なめらか）、90または120（高速なモニター向け。PCがそのレートを安定して保てるときに最適です。下がると一部のアニメーションがぎこちなくなります）、highest（ゲームが映っているモニターで表示できるうち最も高いレート。別のモニターに移しても追従します）。VSyncオンではどのレートもモニターのリフレッシュレートを超えず、vrrではそれより3低く抑えます。どのレートでもゲームの速さは変わりません。すぐに反映されます。240とuncappedはテスト用です（F2メニューでは--debugのときに表示。一部はまだ速すぎます）。
 
 en: VSync: on (default; no tearing, every frame waits for the monitor's\nrefresh, and on a 60, 120, 180 or 240 Hz monitor the game's clock\nfollows it, so no frame is shown twice or skipped), off (each frame\nshows the moment it is ready: the lowest delay, but the picture can\ntear) or vrr (G-Sync / FreeSync: for a monitor with it turned on, in\nfull screen; the monitor waits for the game's frames). Applies at\nonce.
 ja: VSync：on（デフォルト。ティアリングなし。各フレームがモニターのリフレッシュを待ち、60・120・180・240 Hzのモニターではゲームの時計がそれに合わせるので、フレームが二重に表示されたり飛んだりしません）、off（各フレームを準備でき次第表示：遅延は最小ですが、画面が裂けることがあります）、vrr（G-Sync / FreeSync：それを有効にしたモニターでフルスクリーンのとき。モニターがゲームのフレームを待ちます）。すぐに反映されます。
@@ -4164,9 +4446,6 @@ en: installed
 ja: インストール済み
 
 ## launcher/ViewModels/PadHints.cs
-en: Change
-ja: 変更
-
 en: Tabs
 ja: タブ
 
@@ -4625,6 +4904,42 @@ ja: ディスクイメージが途中で終わっています。壊れている�
 
 
 ## no longer in the code (kept for their translations)
+en: The server browser is Windows-only for now.
+ja: サーバー一覧は今のところWindows版のみです。
+
+en: Tick Public to name the game and give it a password.
+ja: 公開をオンにすると、名前とパスワードを設定できます。
+
+en: Host Game
+ja: ゲームを作成
+
+en: List this game on the Servers page: anyone with this version of the game can find it there and join.
+ja: このゲームをサーバー一覧に掲載します。同じバージョンのプレイヤーなら誰でも見つけて参加できます。
+
+en: The name the Servers page shows: letters, digits and simple marks.
+ja: サーバー一覧に表示される名前（英字・数字と簡単な記号）。
+
+en: Players who pick this game on the Servers page type it first. It never goes to the server list: your game checks it.
+ja: サーバー一覧でこのゲームを選んだプレイヤーは、まずこれを入力します。一覧には送られず、あなたのゲームが確認します。
+
+en: On to the map list.
+ja: マップ選択へ進みます。
+
+en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Linux distribution and desktop, graphics card, processor). Your Linux user name is left out.
+ja: GitHubのIssueに添付する.zipを作成します:この画面、ゲームの最新ログ、設定、チェック時はセーブデータ、PCの情報(Linuxディストリビューションとデスクトップ、グラフィックスカード、プロセッサ)が含まれます。Linuxのユーザー名は含まれません。
+
+en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Windows, graphics card, processor). The Windows user name is left out.
+ja: GitHubのIssueに添付する.zipを作成します:この画面、ゲームの最新ログ、設定、チェック時はセーブデータ、PCの情報(Windows、グラフィックスカード、プロセッサ)が含まれます。Windowsのユーザー名は含まれません。
+
+en: Grenade
+ja: 手榴弾を投げる
+
+en: Frames per second the game runs at. 30 fps is the original; higher is smoother. The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
+ja: ゲームの1秒あたりのコマ数です。30fpsが元の設定で、大きいほどなめらかです。ゲームの速さは変わりません。VSyncがオンだとモニターのリフレッシュレートを超えません
+
+en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90 or 120 (for fast monitors; best when the PC holds the\nrate steadily: some animations step unevenly when it dips). With\nVSync on no rate goes above the monitor's refresh, with vrr 3 under\nit. The game keeps its speed at every rate. Applies at once. 240 and\nuncapped are for testing (the F2 menu shows them with --debug; some\nthings still run too fast there).
+ja: ゲームの1秒あたりのフレーム数：30（オリジナル）、60（デフォルト。なめらか）、90または120（高速なモニター向け。PCがそのレートを安定して保てるときに最適です。下がると一部のアニメーションがぎこちなくなります）。VSyncオンではどのレートもモニターのリフレッシュレートを超えず、vrrではそれより3低く抑えます。どのレートでもゲームの速さは変わりません。すぐに反映されます。240とuncappedはテスト用です（F2メニューでは--debugのときに表示。一部はまだ速すぎます）。
+
 en: A tap throws the class's grenade and goes back to the weapon before; held, the grenade wheel.
 ja: タップでクラスの手榴弾を投げて前の武器に戻る。押し続けで手榴弾ホイール。
 

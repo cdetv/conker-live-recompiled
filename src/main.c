@@ -242,6 +242,7 @@ static int cache_feature_on(const char *feature)
         || !strcmp(feature, "sharp") || !strcmp(feature, "bat")
         || !strcmp(feature, "outfit")        /* to-do 59: any outfit in any level */
         || !strcmp(feature, "ctrlpic")       /* to-do 356: the Advanced menu's controller picture */
+        || !strcmp(feature, "winner")        /* to-do 463: the results screen's winner as in class select */
         || !strcmp(feature, "weapon"))       /* to-do 192: the Weapon Selector's kits */
         return 1;
     if (!strcmp(feature, "voice"))

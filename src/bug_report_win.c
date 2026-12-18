@@ -43,7 +43,7 @@ enum { STAGE_EDIT, STAGE_DONE, STAGE_FAILED };
 static const wchar_t NOTE_EDIT[] =
     L"Makes a .zip to attach to a GitHub issue: the game's last logs, its "
     L"settings, the saves when ticked and the PC's details (Windows, graphics "
-    L"card, processor). The Windows user name is left out.";
+    L"card, processor, memory, monitors). The Windows user name is left out.";
 static const wchar_t NOTE_DONE[] =
     L"Open GitHub Issue opens a new issue with its text filled in and copies "
     L"that text too: if the page comes up empty, paste it there (Ctrl+V). Then "

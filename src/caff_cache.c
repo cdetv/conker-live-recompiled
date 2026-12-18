@@ -33,7 +33,8 @@
  * (feature "pee", to-do 296: seven RockSolid / Singleplayer files), the Bat mode cheat's
  * bat (feature "bat", to-do 60: 32 HauntedHouse files with the aim's sight, to-do 317), the outfits' models
  * (feature "outfit", to-do 59: the soldier's, the hunter's and The One's, with textures), the Weapon Selector's
- * kits (feature "weapon", to-do 192: frying pan, slingshot, knives, shotgun, SMG) and the lip timelines of
+ * kits (feature "weapon", to-do 192: frying pan, slingshot, knives, shotgun, SMG), class select's poses and
+ * guns for the results screen's winner (feature "winner", to-do 463) and the lip timelines of
  * the 43 packages that hold them (feature "voice", to-do 216). Developer
  * switch RECOMP_CARVE_RECIPES=<file> adds
  * lines (feature "dev" there or not, they always count as wanted).
@@ -120,6 +121,15 @@ typedef struct {
 #define WPN_SMG_A(dir, name) WPN_SMG(dir name "\\default.rba")
 #define WPN_SMG_M(name) WPN_SMG_A("anim\\characters\\conker\\Weapons\\Uzi\\Multi\\", name)
 #define WPN_SMG_TEX(name) WPN_TEX("Level\\TankFactory", name)
+/* The results screen's winner as class select shows him (to-do 463, src/winner_screen.c): class select's
+ * poses (a stance and three fidgets a class), the guns' own clips for them and its gun models. */
+#define WINNER(res) "winner loose Level\\Mp_Frontend aid\\" res "\n"
+#define WINNER_CLIP(dir, name) WINNER("anim\\" dir "\\" name "\\default.rba")
+#define WINNER_CLIP4(dir, st, i1, i2, i3) WINNER_CLIP(dir, st) WINNER_CLIP(dir, i1) WINNER_CLIP(dir, i2) WINNER_CLIP(dir, i3)
+#define WINNER_POSE(cls, st, i1, i2, i3) WINNER_CLIP4("characters\\conker\\Frontend\\" cls, st, i1, i2, i3)
+#define WINNER_GUN(gun, st, i1, i2, i3) WINNER_CLIP4("attach\\Frontend\\" gun, st, i1, i2, i3)
+#define WINNER_MODEL1(name) WINNER("bfdmodel\\attach\\Frontend\\" name "\\default.rbm")
+#define WINNER_MODEL(name) WINNER_MODEL1(name) WINNER_MODEL1(name "WWII")
 #define OUTFIT_TEX(pkg, name) "outfit loose " pkg " aid\\texture\\shared_character\\" name \
     "\\default.rba aid\\texture\\shared_background\\" name "\\default.rba\n"
 static const char s_builtin[] =
@@ -557,6 +567,51 @@ static const char s_builtin[] =
     WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\SideWalkL\\default.rba")
     WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\SideWalkR\\default.rba")
     WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\WalkBack\\default.rba")
+    /* The winner on the results screen with class select's poses and guns (to-do 463): Level\Mp_Frontend
+     * alone has them. The clips are those class select's table 0x00747D88 and the guns' clip tables
+     * (0x0007D0C0) name; a gun's model comes in the future's look and the old war's. */
+    WINNER_POSE("Demolisher", "stance", "idle", "idle2", "idle3")
+    WINNER_CLIP("characters\\conker\\Frontend\\Demolisher", "idle4")
+    WINNER_POSE("Grunt", "Stance", "Idle", "Idle2", "Idle3")
+    WINNER_POSE("Grunt", "SQ_stance", "SQ_Idle", "SQ_Idle2", "SQ_Idle3")
+    WINNER_POSE("Grunt", "TedWW11_stance", "TedWW11_idle", "TedWW11_idle2", "TedWW11_idle3")
+    WINNER_POSE("Grunt", "ww11sq_stance", "ww11sq_idle", "ww11sq_idle2", "ww11sq_idle3")
+    WINNER_POSE("poisoner", "stance", "idle", "idle2", "idle3")
+    WINNER_POSE("poisoner", "ww11_stance", "ww11_idle", "ww11_idle2", "ww11_idle3")
+    WINNER_CLIP("characters\\conker\\Frontend\\poisoner", "SQ_Idle")
+    WINNER_POSE("SharpShooter", "Stance", "Idle", "Idle2", "Idle3")
+    WINNER_POSE("SharpShooter", "ww11stance", "ww11idle", "ww11idle2", "ww11idle3")
+    WINNER_POSE("SkyJockey", "stance", "idle", "idle2", "idle3")
+    WINNER_POSE("SkyJockey", "ww11_stance", "ww11_idle", "ww11_idle2", "ww11_idle3")
+    WINNER_POSE("Sneaker", "stance", "idle", "idle2", "idle3")
+    WINNER_POSE("Sneaker", "WW11_stance", "WW11_idle", "WW11_idle2", "WW11_idle3")
+    WINNER_POSE("Sneaker", "ww11sq_stance", "ww11sq_idle", "ww11sq_idle2", "ww11sq_idle3")
+    WINNER_GUN("MPBazooka", "stance", "idle", "idle2", "idle3")
+    WINNER_GUN("MPGrenade", "stance", "idle", "idle2", "idle3")
+    WINNER_CLIP("attach\\Frontend\\MPGrenade", "idle4")
+    WINNER_GUN("MPUzi", "stance", "Idle", "idle2", "idle3")
+    WINNER_GUN("MPUzi", "SQ_stance", "SQ_Idle", "SQ_Idle2", "SQ_Idle3")
+    WINNER_GUN("MPchemicalThrower", "Stance", "idle", "idle2", "idle3")
+    WINNER_GUN("MPchemicalThrower", "ww11_stance", "ww11_idle", "ww11_idle2", "ww11_idle3")
+    WINNER_CLIP("attach\\Frontend\\MPchemicalThrower", "SQ_Idle")
+    WINNER_GUN("MPSniperRifle", "w11stance", "w11idle", "w11idle2", "w11idle3")
+    WINNER_CLIP("attach\\Frontend\\MPSniperRifle", "Stance")
+    WINNER_CLIP("attach\\Frontend\\MPSniperRifle", "FireHold")
+    WINNER_GUN("MPDoublePistols\\Left", "stance", "idle", "idle2", "Idle3")
+    WINNER_GUN("MPDoublePistols\\Left", "ww11_stance", "ww11_idle", "ww11_idle2", "ww11_idle3")
+    WINNER_GUN("MPDoublePistols\\Right", "stance", "idle", "Idle2", "Idle3")
+    WINNER_GUN("MPDoublePistols\\Right", "ww11_stance", "ww11_idle", "ww11_idle2", "ww11_idle3")
+    WINNER_GUN("MPLightSabre", "stance", "idle", "idle2", "idle3")
+    WINNER_CLIP("attach\\Frontend\\MPLightSabre", "ww11sq_stance")
+    WINNER_GUN("MPKatana", "stance", "ww11_stance", "ww11_idle2", "ww11sq_stance")
+    WINNER_MODEL("MPGrenade") WINNER_MODEL("MPgas_Grenade") WINNER_MODEL("MPmag_Grenade")
+    WINNER_MODEL("MPsmoke_Grenade") WINNER_MODEL("MPstun_Grenade") WINNER_MODEL("MPnapalm_Grenade")
+    WINNER_MODEL("MPKnife") WINNER_MODEL("MPBazooka") WINNER_MODEL("MPFauster")
+    WINNER_MODEL("MPHackingDevice") WINNER_MODEL("MPMidi_Gun") WINNER_MODEL("MPSniper_Rifle")
+    WINNER_MODEL("MPMagnum") WINNER_MODEL("MPPistol") WINNER_MODEL("MPUzi")
+    WINNER_MODEL("MPGrenade_Launcher") WINNER_MODEL("MPchemical_thrower") WINNER_MODEL("MPRepairGun")
+    WINNER_MODEL("MPSnoopCameraController") WINNER_MODEL("MPMediGun")
+    WINNER_MODEL1("MPLightSabre") WINNER_MODEL1("MPKatana")
     LIPS("General\\Singleplayer")
     LIPS("Level\\BankEnd") LIPS("Level\\BankEntranceAtNight") LIPS("Level\\BankEntrance")
     LIPS("Level\\BarnArena") LIPS("Level\\BarnInside") LIPS("Level\\BarnOutside")

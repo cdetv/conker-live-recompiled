@@ -23,6 +23,7 @@
 #include "game_window_posix.h"          /* the Join keypad's Ctrl+V (to-do 390) */
 #endif
 
+#include "auto_balance.h"
 extern "C" unsigned net_xnet_host_port(void);   /* net_xnet.h is C without C++ guards */
 extern "C" int overlay_pad_last(void);
 
@@ -42,6 +43,8 @@ struct LobbyLine {
     int join;                           /* the Join page's reply code line (not the lobby's) */
     int host;                           /* this copy hosts (Paste Reply only then) */
     int reply;                          /* ONLINE_REPLY_*: the lobby's reply line */
+    int pub;                            /* ONLINE_PUBLIC_*: a Public game's listing (to-do 367) */
+    char pub_why[48];                   /* ... the lobby server's refusal word */
 };
 
 /* "Copy"'s and "Paste Reply"'s boxes in the picture's pixels as last drawn (the window thread's
@@ -96,6 +99,46 @@ static void draw_reply_line(const GpText *base, int reply)
     if (wd > WARN_WIDTH)
         t.size *= WARN_WIDTH / wd;
     gp_text(WARN_X, WARN_Y, line, &t);
+}
+
+/* To-do 367: a Public game's listing on the Servers page, in the strip under the roster (one line lower when a
+ * warning or the reply line is there). */
+static void draw_public_line(const GpText *base, int pub, const char *why, int below)
+{
+    char line[256];
+    GpText t = *base;
+    float wd;
+    const char *reason;
+    t.size = WARN_SIZE;
+    t.r = t.g = t.b = 0.92f;
+    switch (pub) {
+    case ONLINE_PUBLIC_LISTED:
+        snprintf(line, sizeof line, "%s", gp_tr(N_("Listed on the Servers page")));
+        break;
+    case ONLINE_PUBLIC_ASKING:
+        snprintf(line, sizeof line, "%s", gp_tr(N_("Getting on the Servers page...")));
+        break;
+    case ONLINE_PUBLIC_UNSUPPORTED:
+        snprintf(line, sizeof line, "%s", gp_tr(N_("The server browser needs libcurl, which this PC doesn't have.")));
+        break;
+    case ONLINE_PUBLIC_REFUSED:
+        reason = !strcmp(why, "version_not_accepted") ? gp_tr(N_("the list does not take this version yet"))
+               : !strcmp(why, "code_not_yours") || !strcmp(why, "use_ipv4")
+                 ? gp_tr(N_("the list could not check your address"))
+               : !strcmp(why, "code_not_public") ? gp_tr(N_("your room code is not public"))
+               : !strcmp(why, "list_full") ? gp_tr(N_("the list is full"))
+               : !strncmp(why, "bad_", 4) || !strcmp(why, "code_listed") ? gp_tr(N_("the list refused the game"))
+               : gp_tr(N_("no answer from the list"));
+        snprintf(line, sizeof line, gp_tr(N_("Not on the Servers page: %s")), reason);
+        t.r = 1.0f; t.g = 0.58f; t.b = 0.30f;
+        break;
+    default:
+        return;
+    }
+    wd = gp_text_width(line, &t);
+    if (wd > WARN_WIDTH)
+        t.size *= WARN_WIDTH / wd;
+    gp_text(WARN_X, WARN_Y - (below ? 28.0f : 0.0f), line, &t);
 }
 
 /* To-do 377 (the user 2026-12-05 night): "make it so that the copy button is dimmer, and when you mouse over
@@ -162,6 +205,23 @@ static const char *paste_hint(void)
     return overlay_pad_last() ? "RB" : gp_tr(N_("Ctrl+V"));
 }
 
+/* To-do 434: this machine's player was moved in the lobby, a line over the room code's for a few seconds. */
+static int draw_balance_note(void *user, unsigned w, unsigned h)
+{
+    GpText t = {};
+    (void)user;
+    (void)w;
+    (void)h;
+    t.font = GP_FONT_PAGE;
+    t.size = LINE_SIZE;
+    t.r = GOLD[0]; t.g = GOLD[1]; t.b = GOLD[2]; t.a = 1.0f;
+    t.shadow = 0.9f;
+    t.align = GP_ALIGN_CENTRE;
+    gp_text(0.4f * LINE_SIZE, 395.0f, auto_balance_lobby_note() == 1 ? gp_tr(N_("Auto Balance: you are on the Tediz now"))
+                                                                   : gp_tr(N_("Auto Balance: you are on the SHC now")), &t);
+    return 1;
+}
+
 static int draw_line(void *user, unsigned w, unsigned h)
 {
     const LobbyLine *l = (const LobbyLine *)user;
@@ -198,6 +258,8 @@ static int draw_line(void *user, unsigned w, unsigned h)
         draw_reply_line(&t, l->reply);
     else if (l->what == ONLINE_LOBBY_CODE_CLOSED)
         draw_closed_warning(&t);
+    draw_public_line(&t, l->pub, l->pub_why,
+                     l->reply != ONLINE_REPLY_NONE || l->what == ONLINE_LOBBY_CODE_CLOSED);
     if (l->what != ONLINE_LOBBY_CODE && l->what != ONLINE_LOBBY_CODE_CLOSED) {
         /* A host with no code yet says why (no Copy). */
         const char *why = l->what == ONLINE_LOBBY_ASKING ? gp_tr(N_("Getting the room code..."))
@@ -667,17 +729,21 @@ extern "C" int online_keypad_enter(void)
 extern "C" int online_overlay_wanted(void)
 {
     char code[ROOM_CODE_MAX_LEN];
-    return online_menus_lobby_code(code, sizeof code, NULL) != ONLINE_LOBBY_NONE
+    return auto_balance_lobby_note() >= 0 || online_menus_lobby_code(code, sizeof code, NULL) != ONLINE_LOBBY_NONE
            || online_menus_join_reply(code, sizeof code, NULL);
 }
 
 extern "C" void online_overlay_frame(void *dev, unsigned w, unsigned h)
 {
     LobbyLine l;
+    if (auto_balance_lobby_note() >= 0)
+        game_page_passive(dev, w, h, draw_balance_note, NULL);
     l.copied = 0;
     l.join = 0;
     l.host = online_menus_hosting();
     l.reply = ONLINE_REPLY_NONE;
+    l.pub = ONLINE_PUBLIC_NONE;
+    l.pub_why[0] = 0;
     l.what = online_menus_lobby_code(l.code, sizeof l.code, &l.copied);
     if (l.what == ONLINE_LOBBY_NONE) {
         if (!online_menus_join_reply(l.code, sizeof l.code, &l.copied))
@@ -685,6 +751,7 @@ extern "C" void online_overlay_frame(void *dev, unsigned w, unsigned h)
         l.join = 1;
     } else {
         l.reply = online_menus_lobby_reply();
+        l.pub = online_menus_public_status(l.pub_why, sizeof l.pub_why);
     }
     game_page_passive(dev, w, h, draw_line, &l);
 }

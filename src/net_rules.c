@@ -15,6 +15,15 @@
  * free camera / marks, every cheat by --debug alone, and the test command pipe. Only a host that runs --debug offers
  * the row; it starts at None at each new hosting (never remembered: a forgotten All would stay open).
  *
+ * To-do 470 (the user 2026-12-16: "I want the host rules thing fixed, that is a bug"): the host left, and the copy that
+ * took the game over went by its own remembered picks for everybody: Aim Assist and the unlocks went off in the middle of
+ * a match, or came on in one whose host had not allowed them. Now the old host's Allow Aim Assist, Allow MP Unlocks and
+ * Auto Balance stay (net_rules_host_moving / _moved) while that match lasts, its results board included, and no longer:
+ * back in the lobby the new host's own choices count, as its X Configure shows them (the user the same day: "nobody who
+ * joined their game should adopt the host settings in their x configure menu after the game, it should stay as what that
+ * player had it set to locally"); its profile and settings are never touched. Debug starts at None there, as at each new
+ * hosting.
+ *
  * Both travel in net_xnet's KIND_RULES (the host's settings to every peer every 500 ms, to-do 378) as bits of its flags
  * byte; a joiner uses what it heard, neither until it hears (the user's default for Allow Aim Assist). A modified copy
  * can ignore all of this; what it then claims in a match meets to-do 389's checks. */
@@ -27,6 +36,7 @@
 #include "recomp_types.h"
 #include "net_rules.h"
 #include "aim_assist.h"
+#include "auto_balance.h"
 #include "mp_profiles.h"
 
 #define HOST_FLAG   0x00862C5Cu         /* u8: this copy hosts the session */
@@ -38,6 +48,9 @@ static volatile LONG s_host_unlocks;    /* this copy's own Allow MP Unlocks when
 static volatile LONG s_host_debug;      /* ... and its Debug (NET_DEBUG_*) */
 static volatile LONG s_heard = -1;      /* a joiner: the host's flags byte, -1 not heard */
 static int s_host_loaded;               /* game thread: the remembered choice read this hosting */
+static volatile LONG s_host_balance;    /* this copy's Auto Balance, for the flags (auto_balance.c has the setting) */
+static int s_moving, s_kept;            /* game thread, to-do 470: inside a handover; the old host's choices in force */
+static LONG s_own_unlocks, s_own_debug; /* ... this copy's own ones as they were before it */
 
 int net_rules_networked(void)
 {
@@ -78,12 +91,13 @@ int net_rules_host_debug(void)
 
 uint8_t net_rules_flags(void)
 {
-    return (uint8_t)((s_host_unlocks ? NET_RULES_UNLOCKS : 0u) | ((uint32_t)s_host_debug << NET_RULES_DEBUG_SH));
+    return (uint8_t)((s_host_unlocks ? NET_RULES_UNLOCKS : 0u) | ((uint32_t)s_host_debug << NET_RULES_DEBUG_SH)
+                     | (s_host_balance ? NET_RULES_BALANCE : 0u));
 }
 
 void net_rules_heard(uint8_t flags)
 {
-    const LONG v = flags & (NET_RULES_UNLOCKS | (3u << NET_RULES_DEBUG_SH));
+    const LONG v = flags & (NET_RULES_UNLOCKS | (3u << NET_RULES_DEBUG_SH) | NET_RULES_BALANCE);
     LONG was;
     /* Out of every session (session 0): not ours to use. The host keeps sending to a player who left its game (its
      * hello stays), so a joiner back at its menus heard and forgot them twice a second (rules404, 2026-12-08); as
@@ -93,8 +107,9 @@ void net_rules_heard(uint8_t flags)
     was = InterlockedExchange(&s_heard, v);
     if (was != v) {
         static const char *const names[] = { "None", "Host", "All", "?" };
-        fprintf(stderr, "[RULES] the host's rules heard: Allow MP Unlocks %s, Debug %s\n",
-                (v & NET_RULES_UNLOCKS) ? "on" : "off", names[(v >> NET_RULES_DEBUG_SH) & 3]);
+        fprintf(stderr, "[RULES] the host's rules heard: Allow MP Unlocks %s, Debug %s, Auto Balance %s\n",
+                (v & NET_RULES_UNLOCKS) ? "on" : "off", names[(v >> NET_RULES_DEBUG_SH) & 3],
+                (v & NET_RULES_BALANCE) ? "on" : "off");
     }
 }
 
@@ -114,19 +129,63 @@ int net_rules_host_unlocks_remembered(void)
 {
     const char *folder = aim_assist_profile_folder(0);
     const int v = folder && folder[0] ? mp_profiles_unlocks_host_read(folder) : MP_UNLOCKS_HOST_DEFAULT;
+    if (s_kept)
+        return (int)s_host_unlocks;     /* a match taken over: the old host's choice */
     fprintf(stderr, "[RULES] Allow MP Unlocks as host: %s (player 1's profile %s)\n", v ? "on" : "off",
             folder && folder[0] ? folder : "(none: the default)");
     net_rules_host_unlocks_set(v);
     return v;
 }
 
-void net_rules_session_frame(int hosting, int in_session)
+void net_rules_host_moving(int in_match)
+{
+    const LONG v = s_heard;
+    s_moving = 0;                       /* (also called when another player leaves: nothing to keep then) */
+    if (!in_match || !net_rules_networked() || MEM8(HOST_FLAG) || v < 0)
+        return;
+    /* before the call: the new host's rules go out from inside it on */
+    s_moving = 1;
+    s_own_unlocks = s_host_unlocks;
+    s_own_debug = s_host_debug;
+    net_rules_host_unlocks_set((v & NET_RULES_UNLOCKS) != 0);
+    net_rules_host_debug_set(debug_default());
+    auto_balance_keep((v & NET_RULES_BALANCE) != 0);
+    InterlockedExchange(&s_host_balance, auto_balance_chosen());
+    aim_assist_host_keep(1);
+}
+
+void net_rules_host_moved(void)
+{
+    if (!s_moving)
+        return;
+    s_moving = 0;
+    if (!MEM8(HOST_FLAG)) {             /* the host stays, or another copy took the game over: its rules come */
+        net_rules_host_unlocks_set((int)s_own_unlocks);
+        net_rules_host_debug_set((int)s_own_debug);
+        auto_balance_keep(-1);
+        aim_assist_host_keep(0);
+        return;
+    }
+    s_kept = s_host_loaded = 1;
+    fprintf(stderr, "[RULES] this copy hosts now: the old host's choices stay for this match (Allow Aim Assist %s, "
+            "Allow MP Unlocks %s, Auto Balance %s; to-do 470)\n", aim_assist_host_allows() ? "on" : "off",
+            s_host_unlocks ? "on" : "off", auto_balance_chosen() ? "on" : "off");
+}
+
+void net_rules_session_frame(int hosting, int in_session, int in_match)
 {
     static int inited;
     if (!inited) {
         inited = 1;
         net_rules_host_debug_set(debug_default());
     }
+    if (s_kept && !in_match) {          /* the match taken over is done: this copy's own choices again */
+        s_kept = s_host_loaded = 0;
+        auto_balance_keep(-1);
+        aim_assist_host_keep(0);
+        fprintf(stderr, "[RULES] the match taken over is done: this copy's own choices as host again\n");
+    }
+    InterlockedExchange(&s_host_balance, auto_balance_chosen());
     if (hosting && !s_host_loaded) {
         s_host_loaded = 1;
         net_rules_host_unlocks_remembered();

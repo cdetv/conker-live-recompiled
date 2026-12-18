@@ -168,19 +168,34 @@ Play the game's multiplayer with friends online or on your home network
 Windows PCs, Linux PCs and Steam Decks play together; everyone needs the
 same version of the game.
 
-- Host: Multiplayer > Online > Host, then the map and X Configure as
-  usual (Max# Players says how many take part; bots fill the rest). The
-  player list shows your room code at its top left: Copy (or LB, Ctrl+C)
-  and send it to your friends. The pause menu has Copy Room Code too.
-- Join: Multiplayer > Online > Join. Games on your own network are
-  listed. For a game over the internet press X (Enter Code), type or
+- Public games: Multiplayer > Online > Quick Match joins one right away.
+  Servers lists them all (LT / RT sorts, X filters, LB or F stars a
+  favourite).
+- Join a friend: Multiplayer > Online > Join. Games on your own network
+  are listed. For a game over the internet press X (Enter Code), type or
   paste (Ctrl+V) the host's room code, then Join.
+- Host: Multiplayer > Online > Host, then the map. X Configure Game has
+  Server (Public puts your game on the Servers page, off until you turn
+  it on; Server Name, Password, Max# Players; bots fill the rest) and Map
+  (Gamemode and the match's rules). The player list shows your room code
+  at its top left: Copy (or LB, Ctrl+C) and send it to your friends. The
+  pause menu has Copy Room Code too.
+- Game modes (Gamemode): Map (the map's own game), Team Deathmatch, Free
+  for All (no teams; the first to the Kill Limit wins) and Gun Game
+  (every kill gives you the next weapon; the first to get a kill with all
+  of them wins).
+- Voice chat: hold T for your team, Y for everyone (controller: hold RB
+  for your team, tap it and then hold it for everyone). In Free for All
+  and Gun Game only the players near you hear you. Settings, mutes and
+  the off switch: F2 > Sound > Voice chat.
 - Windows asks the first time whether the game may use the network:
   choose Allow (or click "Allow LAN play in Windows' firewall" on the
   launcher's Settings tab beforehand).
 
 If nobody can join:
 
+- Turn off any VPN while hosting or joining: it sends the game's traffic
+  through the VPN's own servers, which usually turn the other player away.
 - An orange line "Your router did not open the port by itself" under the
   host's player list: use a reply code. The friend enters the room code;
   after a few seconds with no answer their Join page shows a Reply code.

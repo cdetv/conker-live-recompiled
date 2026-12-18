@@ -96,7 +96,8 @@ static const char *const s_mp_list[] = {
     "mp_crouch", "mp_prone", "mp_fire", "mp_zoom", "mp_reload", "mp_interact", "mp_weapon_mode",
     "mp_ability", "mp_ability_wheel",
     "", "mp_weapon1", "mp_weapon2", "mp_weapon3", "mp_weapon4", "mp_weapon5", "mp_grenade",
-    "", "mp_weapon", "mp_weapon_next", "mp_weapon_prev", "mp_vote", "mp_radio",
+    "", "mp_weapon", "mp_weapon_next", "mp_weapon_prev", "mp_vote",
+    "mp_voice_team", "mp_voice_world",
 };
 
 /* What some multiplayer rows do (the rest say their controller button). */
@@ -121,6 +122,11 @@ static const char *mp_row_desc(const char *key)
                   "pick the kind it throws (the weapon stays in hand).");
     if (!strcmp(key, "mp_weapon"))
         return N_("A tap: the next weapon. Held: the weapon wheel, the mouse picks.");
+    if (!strcmp(key, "mp_voice_team"))
+        return N_("Voice chat with your team. In Free for All and Gun Game: with the players near you. In the "
+                  "lobby: with everyone.");
+    if (!strcmp(key, "mp_voice_world"))
+        return N_("Voice chat with everyone. In Free for All and Gun Game: with the players near you.");
     return NULL;
 }
 

@@ -38,6 +38,10 @@ void   overlay_list_pads(FILE *f)          { (void)f; }
 double overlay_fps_now(void)               { return 0.0; }
 void   overlay_set_metrics(int level)      { (void)level; }
 int    overlay_metrics(void)               { return 0; }
+
+/* wireframe.cpp (to-do 58, drawn by the menu's ImGui): nothing to draw on. */
+int  wireframe_overlay_get(void)           { return 0; }
+void wireframe_overlay_set(int bits)       { (void)bits; }
 void   overlay_binds_changed(void)         {}
 
 long overlay_dev_shot(const char *path, char *why, size_t why_size)
@@ -107,6 +111,7 @@ GpEvent gp_list_end(GpList *l)             { GpEvent e; (void)l; memset(&e, 0, s
 void  gp_prompts(const int *buttons, const char *const *words, int n) { (void)buttons; (void)words; (void)n; }
 void  gp_keyboard_open(GpKeyboard *k, const char *text, int max) { (void)k; (void)text; (void)max; }
 int   gp_keyboard(GpKeyboard *k, const char *title) { (void)k; (void)title; return 0; }
+void  gp_keyboard_fit(float half_width) { (void)half_width; }
 void  gp_options_open(GpOptions *o)        { (void)o; }
 int   gp_options(GpOptions *o, const GpOptSpec *spec) { (void)o; (void)spec; return 0; }
 void  gp_options_close(GpOptions *o)       { (void)o; }

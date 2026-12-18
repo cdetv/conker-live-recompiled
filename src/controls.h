@@ -233,6 +233,7 @@ enum {
     CONTROLS_MPK_PREV, CONTROLS_MPK_PRONE, CONTROLS_MPK_CROUCH,
     CONTROLS_MPK_ABILITY,   /* to-do 356: the Abilities key, only while Ability Wheel (Hold)
                                has a key of its own (else 0: the profile's X does both) */
+    CONTROLS_MPK_VOICE_TEAM, CONTROLS_MPK_VOICE_WORLD,  /* to-do 429 (voice_chat.c) */
     CONTROLS_MPK_COUNT
 };
 ControlKeys controls_mp_keys(int which);

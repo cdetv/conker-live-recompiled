@@ -16,6 +16,7 @@
 
 #include "recomp_types.h"
 #include "debug_tools.h"
+#include "spawn_tour.h"
 
 #define CHARS      0x0084A5F8u      /* the character records, 0x6D0 each */
 #define NCHARS   0x81u
@@ -1500,6 +1501,7 @@ int conker_SoundBank(int which, int want)
 void debug_tools_frame(void)
 {
     tp_frame();
+    spawn_tour_frame();                 /* spawns (to-do 474) */
     set_frame();
     flag_frame();
     jukebox_frame();

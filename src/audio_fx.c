@@ -22,7 +22,16 @@
  * to-do 230; the game is not told) switch at once; surround (5.1) only at
  * start: the kernel's XC_AUDIO tells the game at boot and the toolkit picks
  * the channels then, and it always plays Full DSP.
+ *
+ * Subwoofer channel (to-do 446, the same rules): settings.ini [audio]
+ * subwoofer = 0 | 1 as RECOMP_APU_SUBWOOFER (the gain a side, from
+ * RECOMP_SUBWOOFER_DB, default +4 dB: 2.1 speakers sum both sides for their
+ * subwoofer, so it gets the LFE +10 dB over the speakers, the level Dolby
+ * Digital plays its LFE channel at, as a receiver played the console's 5.1;
+ * -6 dB, our PCM 5.1's level, measured ~12 dB under a scene's own bass on It's
+ * War's beach: barely heard); switches at once.
  */
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,6 +43,7 @@
 
 void xbox_ApuSetI3dl2Listener(const void *listener48);   /* toolkit apu.h */
 void xbox_ApuSetAudioMode(int processing, int output);   /* toolkit apu.h */
+void xbox_ApuSetSubwoofer(float gain);                   /* toolkit apu.h */
 #define APU_PROCESSING_STANDARD 0
 #define APU_PROCESSING_FULL     1
 
@@ -45,6 +55,19 @@ static int s_out_env_user;         /* RECOMP_APU_OUTPUT was set before the game 
 static const char *const k_out_key[AUDIO_OUT_COUNT] = {
     "stereo", "headphones", "surround", "mono"
 };
+static volatile int s_sub;         /* asked: the subwoofer channel on */
+static float s_sub_db = 4.0f;      /* its level a side (RECOMP_SUBWOOFER_DB) */
+static int s_sub_env_user;         /* RECOMP_APU_SUBWOOFER was set before the game */
+
+static int setting_sub(void)
+{
+    return strcmp(settings_get("subwoofer"), "0") != 0;
+}
+
+static float sub_gain(void)
+{
+    return powf(10.0f, s_sub_db / 20.0f);
+}
 
 static int setting_full(void)
 {
@@ -88,6 +111,29 @@ void audio_fx_init(void)
             s_out == AUDIO_OUT_SURROUND ? "full_dsp (5.1 surround always uses it)"
             : s_full ? "full_dsp" : "standard");
     fprintf(stderr, "[AUDIO] output: %s at start\n", k_out_key[s_out]);
+
+    const char *senv = getenv("RECOMP_APU_SUBWOOFER");
+    const char *sdb = getenv("RECOMP_SUBWOOFER_DB");
+    if (sdb && *sdb) {
+        s_sub_db = (float)atof(sdb);
+        s_sub_db = s_sub_db < -30.0f ? -30.0f : s_sub_db > 12.0f ? 12.0f : s_sub_db;
+    }
+    s_sub_env_user = senv && *senv;
+    if (s_sub_env_user) {
+        fprintf(stderr, "[AUDIO] subwoofer: RECOMP_APU_SUBWOOFER=%s decides\n", senv);
+        s_sub = atof(senv) > 0.0;
+    } else {
+        s_sub = setting_sub();
+        if (s_sub) {
+            char g[32];
+            snprintf(g, sizeof g, "%.4f", sub_gain());
+            _putenv_s("RECOMP_APU_SUBWOOFER", g);
+        }
+    }
+    if (s_sub && !s_sub_env_user)
+        fprintf(stderr, "[AUDIO] subwoofer channel: on (%+.1f dB a side) at start\n", s_sub_db);
+    else if (!s_sub)
+        fprintf(stderr, "[AUDIO] subwoofer channel: off at start\n");
 }
 
 static void send_mode(void)
@@ -111,12 +157,46 @@ void audio_fx_set_output(int out)
             audio_fx_output_waits() ? " (5.1 surround changes from the next start)" : "");
 }
 
+void audio_fx_set_subwoofer(int on)
+{
+    s_sub = on != 0;
+    xbox_ApuSetSubwoofer(s_sub ? sub_gain() : 0.0f);
+    if (s_sub)
+        fprintf(stderr, "[AUDIO] subwoofer channel: on (%+.1f dB a side)\n", s_sub_db);
+    else
+        fprintf(stderr, "[AUDIO] subwoofer channel: off\n");
+}
+
+void audio_fx_set_subwoofer_db(float db)
+{
+    s_sub_db = db < -30.0f ? -30.0f : db > 12.0f ? 12.0f : db;
+    if (s_sub)
+        audio_fx_set_subwoofer(1);
+}
+
+int audio_fx_subwoofer(void)
+{
+    return s_sub;
+}
+
+float audio_fx_subwoofer_db(void)
+{
+    return s_sub_db;
+}
+
+int audio_fx_subwoofer_env_decides(void)
+{
+    return s_sub_env_user;
+}
+
 void audio_fx_apply_settings(void)
 {
     if (!s_env_user)
         audio_fx_set_processing(setting_full());
     if (!s_out_env_user)
         audio_fx_set_output(setting_out());
+    if (!s_sub_env_user && setting_sub() != s_sub)
+        audio_fx_set_subwoofer(setting_sub());
 }
 
 int audio_fx_output(void)

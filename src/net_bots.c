@@ -45,6 +45,7 @@
 
 #include "recomp_types.h"
 #include "net_bots.h"
+#include "auto_balance.h"               /* to-do 434: the host's plan with even teams */
 #include "net_xnet.h"
 #include "online_dumbots.h"
 
@@ -324,9 +325,12 @@ static int plan_bots(PlanBot *out, int at_start, char *why, size_t whyn)
                     t ^= 1;
                 want[t]--;
             }
+            auto_balance_plan(team, want, su.n);    /* to-do 434: the humans counted */
             for (s = local; s < 16 && nb < want[0] + want[1]; s++) {
                 int t = used[0] < want[0] && (used[1] >= want[1] || team[0] <= team[1]) ? 0 : 1;
-                int kind = su.kind[t][used[t]], c = -1;
+                /* (a bot Auto Balance moved over keeps the kind it had on its own side) */
+                const int over = used[t] - su.n[t];
+                int kind = over < 0 ? su.kind[t][used[t]] : su.kind[!t][(want[!t] + over) % 15], c = -1;
                 PlanBot *b = &out[nb++];
                 for (i = 0; rec && i < ncls && i < 64; i++) {
                     uint32_t cl = CLASSES + 0x40u * i;
@@ -712,11 +716,32 @@ int net_bots_controls(uint32_t ch)
 }
 
 /* g_eax = lobby_no_opposition's answer (1: only one team, the start is refused). */
+static int client_roster_sides(int n[2]);       /* below: the host's bots by side, 0 = no fresh list */
+
 void net_bots_no_opposition(void)
 {
     int m, s, humans = 0, p;
-    if (!g_eax || !net_bots_on() || MEM32(GAME_TYPE) != 2u || !MEM8(HOST_FLAG))
+    if (!g_eax || !net_bots_on() || MEM32(GAME_TYPE) != 2u)
         return;
+    if (!MEM8(HOST_FLAG)) {
+        /* A joiner: the host's bots count as the other side too. Seen 2026-12-15: on the host's side, with only bots
+         * against them, his lobby said "No Opposition" and Ready did nothing, also for a match that was running. */
+        int n[2] = { 0, 0 };
+        if (!client_roster_sides(n))
+            return;
+        for (s = 0; s < 2; s++)
+            if (MEM8(0x0086E980u) >> s & 1u)
+                n[MEM32(LOCAL_TEAM + 4u * (uint32_t)s) & 1u]++;
+        for (m = 0; m < (int8_t)MEM8(MACHINE_COUNT) && m < 15; m++) {
+            uint32_t e = MACHINES + 0xA50u * (uint32_t)m;
+            for (s = 0; s < 2; s++)
+                if (MEM8(e + 0x758u) >> s & 1u)
+                    n[MEM32(e + 4u + 4u * (uint32_t)s) & 1u]++;
+        }
+        if (n[0] && n[1])
+            g_eax = 0;
+        return;
+    }
     for (s = 0; s < 2; s++)
         if (MEM8(0x0086E980u) >> s & 1u)          /* local players signed in */
             humans++;
@@ -1066,6 +1091,7 @@ static void client_prepare(int s);
 static void client_leaver_bot(int num, int j, const PlanBot *b);   /* to-do 386 step 4, at the file's end */
 static void client_rows(void);
 static void client_bot_left(int s, const char *why);
+static void client_bot_side(int s, uint32_t fe, int team, int cls);     /* to-do 434 */
 static ULONGLONG s_gone_at[16];
 static ULONGLONG s_roster_sent_at;
 static int s_roster_sent_n = -1;
@@ -1189,6 +1215,16 @@ static void roster_received(const uint8_t *d, int len)
         s_roster_logged = n;
         fprintf(stderr, "[OBOTS] client: the host's roster: %d bots (%s)\n", n, d[3] ? "match" : "lobby");
     }
+}
+
+static int client_roster_sides(int n[2])
+{
+    int i;
+    if (s_roster_n <= 0 || GetTickCount64() - s_roster_at > ROSTER_FRESH_MS)
+        return 0;
+    for (i = 0; i < s_roster_n; i++)
+        n[s_roster[i].team & 1u]++;
+    return 1;
 }
 
 /* Client, at its match start (mp_match_setup's entry, inside mp_match_start: its own humans are in the
@@ -1491,6 +1527,7 @@ static void client_apply(void)
         MEM8(fe + 0x758u) = 1;          /* player 0 present */
         MEM32(fe + 0x75Cu) = 3;         /* in the match */
         MEM8(fe + 0x76Cu) = r->cls;
+        client_bot_side(s, fe, r->team & 1, r->cls);    /* to-do 434: the host moved it to the other side */
         memcpy((void *)XBOX_PTR(fe + 0x794u), r->name, 17);
         MEM8(fe + 0x7BCu) = 1;          /* the name is set */
         MEM16(fe + 0x9D8u) = r->id;
@@ -1836,11 +1873,11 @@ static void client_held_deaths(void)
     }
 }
 
+static void bot_death_credit(uint32_t ch, uint32_t from, uint32_t kind);
+
 /* After char_die (every machine): a host bot's death credited. */
 void net_bots_char_died(uint32_t ch, uint32_t from, uint32_t kind)
 {
-    uint32_t ctl, rec;
-    uint16_t killer;
     if (!MEM8(HOST_FLAG) && valid_ptr(ch) && net_bots_puppet_entry(ch)) {
         static unsigned s_dead_logged;  /* client: a stand-in died here (the host's word, or a fall) */
         if (s_dead_logged++ < 40u || s_bots_log)
@@ -1851,13 +1888,45 @@ void net_bots_char_died(uint32_t ch, uint32_t from, uint32_t kind)
                     MEM8(net_bots_puppet_entry(ch) + 0x2A0u + 0x62u));
         return;
     }
-    (void)from;
-    (void)kind;
     if (s_bots_log && MEM8(HOST_FLAG) && valid_ptr(ch) && MEM32(CHARS) && ch >= MEM32(CHARS)
         && (ch - MEM32(CHARS)) / 0x6D0u < 16u && MEM8(SLOT_KIND + (ch - MEM32(CHARS)) / 0x6D0u) == 0xFDu)
         fprintf(stderr, "[OBOTS] host: bot %04X char_die (kind %u, from 0x%08X, s_level %d, bc %u)\n",
                 FAKE_BASE + (unsigned)((ch - MEM32(CHARS)) / 0x6D0u), kind, from, s_level,
                 valid_ptr(MEM32(ch + 0x568u)) ? MEM32(MEM32(ch + 0x568u) + 0xBCu) : 99u);
+    bot_death_credit(ch, from, kind);
+}
+
+/* After char_set_dead 0x002CB810 (esi = the character, [esp+4] = the kind; every machine): the one step every death
+ * takes, char_die's and the movement routines' own copies of it (to-do 477, 2026-12-17). Those copies (0x002F1E60,
+ * 0x002CD100, 0x002D6570, 0x002E0640, 0x002E34D0, ... about twenty) send InformKiller for a local human just as
+ * char_die does but never call char_die, so a host's bot killed through one of them was never scored: in a Gun Game
+ * test match on 1.1.0b1, a bot blown away by a Bazooka died with its last-hit record filled in (killer, kind 7) and no
+ * char_die at all; the host's own Bazooka kills of bots scored +0 three times of three, the bots' and the joiner's
+ * often (the user's own play of 1.1.0b1 online, also hit by a friend: "Kills were counted either way, but upgrades
+ * did not work properly"). Now the
+ * credit is made here too; after char_die's own call it finds the record already cleared (once only). A class change
+ * (kind 0x14) is never a kill. */
+void net_bots_dead_state(uint32_t ch, uint32_t from, uint32_t kind)
+{
+    static int s_on = -1;               /* RECOMP_ONLINE_BOTS_DEAD=0: char_die's deaths only (the 1.1.0b1 way) */
+    if (s_on < 0) {
+        const char *e = getenv("RECOMP_ONLINE_BOTS_DEAD");
+        s_on = !(e && *e == '0');
+    }
+    if (!s_on || kind == 0x14u || !MEM8(HOST_FLAG) || !net_bots_on())
+        return;
+    if (s_bots_log && valid_ptr(ch) && MEM32(CHARS) && ch >= MEM32(CHARS)
+        && (ch - MEM32(CHARS)) / 0x6D0u < 16u && MEM8(SLOT_KIND + (ch - MEM32(CHARS)) / 0x6D0u) == 0xFDu)
+        fprintf(stderr, "[OBOTS] host: bot %04X dead (kind %u, from 0x%08X)\n",
+                FAKE_BASE + (unsigned)((ch - MEM32(CHARS)) / 0x6D0u), kind, from);
+    bot_death_credit(ch, from, kind);
+}
+
+/* A host bot's death: its last-hit record scored here or sent to the killer's machine, then cleared. */
+static void bot_death_credit(uint32_t ch, uint32_t from, uint32_t kind)
+{
+    uint32_t ctl, rec;
+    uint16_t killer;
     if (!s_level || MEM32(GAME_TYPE) != 2u || !MEM8(HOST_FLAG) || !valid_ptr(ch))
         return;
     ctl = valid_ptr(MEM32(ch + 0x568u));
@@ -1913,7 +1982,11 @@ void net_bots_char_died(uint32_t ch, uint32_t from, uint32_t kind)
  * here. */
 int net_bots_informkiller(uint32_t dead, uint32_t rec)
 {
-    (void)dead;
+    if (s_bots_log && MEM8(HOST_FLAG) && valid_ptr(rec))  /* to-do 477: the host's own player's deaths told */
+        fprintf(stderr, "[OBOTS] probe: host InformKiller: killer %04X.%d kind %u (+0x18 %u), dead %04X.%d (char "
+                "%08X, bc %u)\n", MEM16(rec + 6u), (int)MEM32(rec + 8u), MEM32(rec + 0xCu), MEM32(rec + 0x18u),
+                MEM16(rec + 0x10u), (int)MEM32(rec + 0x14u), dead,
+                valid_ptr(dead) && valid_ptr(MEM32(dead + 0x568u)) ? MEM32(MEM32(dead + 0x568u) + 0xBCu) : 99u);
     if (s_bots_log && !MEM8(HOST_FLAG) && valid_ptr(rec))
         fprintf(stderr, "[OBOTS] probe: client InformKiller: killer %04X.%d kind %u (+0x18 %u), dead %04X.%d; "
                 "bot's id: %s\n", MEM16(rec + 6u), (int)MEM32(rec + 8u), MEM32(rec + 0xCu), MEM32(rec + 0x18u),
@@ -3280,6 +3353,95 @@ static int team_add_member(int slot, int team, int quiet)
     fprintf(stderr, "[OBOTS] host now (handover): slot %d added to team %d's members (were %d:%s)\n", slot, team, n,
             list);
     return 1;
+}
+
+/* ---- To-do 434 (auto_balance.c): a bot changes sides while it is dead ------------------------------------------
+ * As the pause's Change Team does for a player: the slot's team and class, then the game's class change 0x00284C70 (the
+ * body dies uncounted; dead already, nothing dies), whose new loadout resets the lives: put back. Its AI belongs to a
+ * team's strategy (the members team_add_member fills, made only at the level's load): out of the old one, into the new
+ * one, both told to deal their objectives anew (+0x2D84), and the bot's own order and target forgotten. The other
+ * machines hear its new side and class in its next record and in the roster. */
+extern void sub_00284C70(void);
+
+static void team_drop_member(int slot, int team)
+{
+    const uint32_t st = MEM32(BOTS_STATE), t = st + 0x8F54u + 0x2D98u * (uint32_t)team;
+    int i, n;
+    if (!st || team < 0 || team > 1)
+        return;
+    n = MEM8(t + 0x1Eu);
+    for (i = 0; i < n && i < 16; i++)
+        if (MEM8(t + 0x20u + (uint32_t)i) == (uint8_t)slot) {
+            for (; i + 1 < n && i < 15; i++)
+                MEM8(t + 0x20u + (uint32_t)i) = MEM8(t + 0x21u + (uint32_t)i);
+            MEM8(t + 0x1Eu) = (uint8_t)(n - 1);
+            return;
+        }
+}
+
+static void ai_side(int slot, int to)
+{
+    const uint32_t st = MEM32(BOTS_STATE);
+    int t;
+    if (!st)
+        return;
+    team_drop_member(slot, !to);
+    team_add_member(slot, to, 1);
+    MEM32(st + 0x8CCu * (uint32_t)slot + 0x7E4u) = 0;
+    MEM8(st + 0x8CCu * (uint32_t)slot + 0x139u) = 0;
+    for (t = 0; t < 2; t++)
+        MEM8(st + 0x8F54u + 0x2D98u * (uint32_t)t + 0x2D84u) = 1;
+}
+
+int net_bots_flip_side(int slot, int cls)
+{
+    const uint32_t ctl = char_ctl(slot), lives = 0x008761F8u + 0x24u * (uint32_t)slot;
+    char name[17];
+    uint8_t had;
+    int to;
+    if (!s_level || !ctl || MEM8(SLOT_KIND + (uint32_t)slot) != 0xFDu || MEM32(ctl + 0x204u) != 2u)
+        return 0;
+    to = !(MEM32(SLOT_TEAM + 4u * (uint32_t)slot) & 1u);
+    had = MEM8(lives);
+    MEM32(SLOT_TEAM + 4u * (uint32_t)slot) = (uint32_t)to;
+    MEM8(SLOT_CLASS + (uint32_t)slot) = (uint8_t)cls;
+    {
+        const uint32_t eax = g_eax, ecx = g_ecx, edx = g_edx, ebx = g_ebx;
+        const uint32_t esi = g_esi, edi = g_edi, ebp = g_ebp, esp = g_esp;
+        g_ebx = (uint32_t)slot;
+        g_edi = (uint32_t)cls;
+        g_esp -= 4;
+        MEM32(g_esp) = 0;               /* return address */
+        sub_00284C70();
+        g_eax = eax; g_ecx = ecx; g_edx = edx; g_ebx = ebx;
+        g_esi = esi; g_edi = edi; g_ebp = ebp; g_esp = esp;
+    }
+    MEM8(lives) = had;
+    ai_side(slot, to);
+    host_bot_entry(slot);               /* its entry follows (the player list, the boards) */
+    host_send_roster(1);
+    bot_name(slot, name);
+    fprintf(stderr, "[OBOTS] host: bot in slot %d (%s) changes to the %s (class %d, lives %d): Auto Balance\n", slot,
+            name, to ? "Tediz" : "SHC", cls, (int)(int8_t)had);
+    fflush(stderr);
+    return 1;
+}
+
+/* A client: the host's record gives a joined stand-in another side or class than its slot here has. */
+static void client_bot_side(int s, uint32_t fe, int team, int cls)
+{
+    const uint32_t slot = MEM32(fe + 0xA3Cu);
+    if (!s_joined[s] || slot > 15u || MEM8(SLOT_KIND + slot) != 0xF6u
+        || ((int)(MEM32(SLOT_TEAM + 4u * slot) & 1u) == team && MEM8(SLOT_CLASS + slot) == (uint8_t)cls))
+        return;
+    MEM32(SLOT_TEAM + 4u * slot) = (uint32_t)team;
+    MEM8(SLOT_CLASS + slot) = (uint8_t)cls;
+    MEM8(fe + 0x75Bu) |= 1u;            /* "new class": the game builds its character anew (0x00280940) */
+    if (s_prepared)
+        ai_side((int)slot, team);       /* should this copy become the host */
+    fprintf(stderr, "[OBOTS] client: bot %04X changes to the %s (class %d) in slot %u\n", FAKE_BASE + (unsigned)s,
+            team ? "Tediz" : "SHC", cls, slot);
+    fflush(stderr);
 }
 
 /* The new host, after its stand-ins became bots: a bot in each leaving player's slot. */

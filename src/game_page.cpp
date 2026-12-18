@@ -215,6 +215,8 @@ static struct {
     int   col;              /* a column is set this frame */
     float prompt_y;         /* to-do 355: gp_prompts_y's (0 = the page's bottom) */
     float prompt_w;         /* to-do 354: gp_prompts_fit's (0 = the column's) */
+    float prompt_x;         /* to-do 367: gp_prompts_x's */
+    int   prompt_lit;       /* ... gp_prompts_bright's */
     float prompt_k, prompt_gap; /* to-do 354: gp_prompts_size's (0 = as always) */
 } s_f;
 
@@ -230,6 +232,22 @@ extern "C" void gp_prompts_y(float y)
 extern "C" void gp_prompts_fit(float w)
 {
     s_f.prompt_w = w;
+}
+
+/* To-do 367 (the Servers page, its pane not quite in the picture's middle): see game_page.h. */
+extern "C" void gp_prompts_x(float x)
+{
+    s_f.prompt_x = x;
+}
+
+extern "C" void gp_prompts_bright(void)
+{
+    s_f.prompt_lit = 1;
+}
+
+extern "C" void gp_letters_169(void)
+{
+    s_f.tx = (4.0f / 3.0f) * GP_P00_169;
 }
 
 /* To-do 354 (the Back + Start list's prompts, the user 2026-12-05: "lower the size of and reduce
@@ -1809,6 +1827,8 @@ extern "C" int game_page_frame(void *dev, unsigned w, unsigned h)
     s_f.shade = 0.0f;
     s_f.prompt_y = 0.0f;
     s_f.prompt_w = 0.0f;
+    s_f.prompt_x = 0.0f;
+    s_f.prompt_lit = 0;
     s_f.prompt_k = s_f.prompt_gap = 0.0f;
     s_f.dl = ImGui::GetForegroundDrawList();
     halo_tune();

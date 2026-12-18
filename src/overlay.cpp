@@ -139,6 +139,8 @@
 #include "touch_filter.h"
 #include "cheats.h"
 #include "debug_tools.h"
+#include "spawn_tour.h"
+#include "wireframe.h"              /* to-do 58: the collision and trigger wireframe over the picture */
 #include "speedrun.h"
 #include "warp.h"
 #include "edit_save.h"
@@ -177,6 +179,7 @@
 #include "options.h"                /* options_set: F2's apply for those pages */
 #include "menu_layout.h"            /* the Debug menu's Boss Rush unlock (to-do 243) */
 #include "mp_keys.h"                /* to-do 368: the keys used last (mp_keys_kbm_seen) */
+#include "voice_chat.h"             /* to-do 429 */
 
 extern "C" {
 void xbox_KbmSetActive(int on);
@@ -981,7 +984,7 @@ static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
         && !(menu_typing()
              && MapVirtualKeyA((UINT)w, MAPVK_VK_TO_CHAR) != 0)) {
         if (!(l & (1L << 30)))
-            conker_SetNoclip(!conker_Noclip());
+            conker_NoclipKey();
         return 1;
     }
     /* The mark key (to-do 168, --debug; F3's photo table, default F7): the
@@ -1058,6 +1061,10 @@ static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
             return 1;
         }
     }
+    /* Spawns' keys (to-do 474, --debug): the arrows and Page Up / Down while it steps. */
+    if (m == WM_KEYDOWN && spawn_tour_on() && !(s_want_open && s_capture_idx >= 0) && s_want_open != MENU_REPORT
+        && !menu_typing() && (!s_want_open || console_free()) && spawn_tour_key((int)w))
+        return 1;
     /* A key bound to a console command (to-do 157, --debug). */
     if (m == WM_KEYDOWN && settings_debug() && !(l & (1L << 30))
         && !(s_want_open && s_capture_idx >= 0) && s_want_open != MENU_REPORT
@@ -3516,8 +3523,8 @@ static const struct { const char *key, *text; } s_descs[] = {
          "640x480 is the original Xbox size; Auto follows your monitor (at most 1440p)") },
     { "frame_rate",
       N_("Frames per second the game runs at. 30 fps is the original; higher is "
-         "smoother. The game keeps its speed at every rate. With VSync on, it can't go"
-         " above the monitor's refresh") },
+         "smoother. Highest takes the most the monitor can show (up to 120). The game "
+         "keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh") },
     { "vsync",
       N_("On: no tearing. Off: the lowest delay, but the picture can tear. G-Sync / "
          "FreeSync: for a monitor with it turned on, in full screen") },
@@ -3925,6 +3932,8 @@ static Slide s_slides[] = {
     /* Sound tab (to-do 13); the channels in conker_SetSoundChannel's order. */
     { "master_volume", 100.0f, false },
     { "music_volume", 100.0f, false },
+    { "voice_mic_volume", 100.0f, false },
+    { "voice_volume", 100.0f, false },
     { "effects_volume", 100.0f, false },
     { "dialogue_volume", 100.0f, false },
     { "other_volume", 100.0f, false },
@@ -4152,7 +4161,7 @@ static void options_apply(const char *key)
         apply_crt();
     else if (!strcmp(key, "hdr"))
         apply_hdr();
-    else if (!strcmp(key, "processing") || !strcmp(key, "output"))
+    else if (!strcmp(key, "processing") || !strcmp(key, "output") || !strcmp(key, "subwoofer"))
         audio_fx_apply_settings();
     /* Their keys switch them whatever the environment said. */
     else if (!strcmp(key, "speedrun_cutscenes"))
@@ -4268,7 +4277,7 @@ static void options_apply(const char *key)
         xbox_InputSetBackgroundPads(on);
     /* Lists: by value, or by its place in F2's list. */
     else if (!strcmp(key, "frame_rate"))
-        conker_SetFrameRate(atoi(v));
+        conker_SetFrameRate(!strcmp(v, "highest") ? -1 : atoi(v));   /* -1: Highest (to-do 435) */
     else if (!strcmp(key, "hud_shape"))
         conker_SetHudShape(!strcmp(v, "4:3"));
     else if (!strcmp(key, "bubble_shape"))
@@ -4762,12 +4771,13 @@ static void display_tab(unsigned w, unsigned h, bool *close)
         N_("G-Sync / FreeSync (VRR)"),
     };
     /* 144 and up wait for fixes (settings.c frame_rate); 240 and uncapped
-     * are listed with --debug (to-do 101, user 2026-11-06). */
+     * are listed with --debug (to-do 101, user 2026-11-06). Highest: the most
+     * of 30-120 the monitor can show (to-do 435). */
     static const char *const fps_values[] = {
-        "30", "60", "90", "120", "240", "uncapped",
+        "30", "60", "90", "120", "highest", "240", "uncapped",
     };
     static const char *const fps_names[] = {
-        N_("30 fps (original)"), "60 fps", "90 fps", "120 fps",
+        N_("30 fps (original)"), "60 fps", "90 fps", "120 fps", N_("Highest (for the monitor)"),
         "240 fps (debug)", "Uncapped (debug)",
     };
     /* RECOMP_LANGUAGE: the toolkit's answer to XGetLanguage, read once. */
@@ -4796,7 +4806,7 @@ static void display_tab(unsigned w, unsigned h, bool *close)
     choice(N_("Render resolution"), "render_resolution", res_values, res_names,
            (int)(sizeof(res_values) / sizeof(res_values[0])), true);
     choice(N_("Frame rate"), "frame_rate", fps_values, fps_names,
-           settings_debug() ? 6 : 4, true);
+           settings_debug() ? 7 : 5, true);
     /* The dip fix at 30 is on by default and a debug choice (user
      * 2026-10-22); 60 and above always have it. */
     if (settings_debug() && !strcmp(settings_get("frame_rate"), "30")) {
@@ -5327,6 +5337,30 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
     }
 }
 
+/* To-do 429: the other players in this lobby or match, a tick = muted here. Nothing for the launcher's list or the
+ * game-style pages: they come and go. */
+static void voice_mutes(void)
+{
+    VoicePerson all[16];
+    if (s_dump || s_collecting)
+        return;
+    const int n = voice_people(all, 16);
+    if (!n)
+        return;
+    ImGui::TextUnformatted(T("Mute a player (until you close the game):"));
+    for (int i = 0; i < n; i++) {
+        char label[96];
+        bool on = all[i].muted != 0;
+        snprintf(label, sizeof label, "%s##mute%d", all[i].name, all[i].id);
+        if (all[i].talking)
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(176, 222, 240, 255));
+        if (ImGui::Checkbox(label, &on))
+            voice_mute(all[i].id, on);
+        if (all[i].talking)
+            ImGui::PopStyleColor();
+    }
+}
+
 static void sound_tab(unsigned w, unsigned h, bool *close)
 {
     static const char *const mix_values[] = {
@@ -5408,6 +5442,21 @@ static void sound_tab(unsigned w, unsigned h, bool *close)
     else if (audio_fx_output() == AUDIO_OUT_HEADPHONES && !audio_fx_processing())
         note(N_("    Standard has no speaker crosstalk, so this sounds as Stereo"));
 
+    /* To-do 446 (user 2026-12-13: "a 2.1 stereo option for users with stereo
+     * speakers and a subwoofer"): off by default, as the console's stereo.
+     * 5.1 on six speakers plays the LFE on its own channel. */
+    const bool six_out = speaker_test_channels() == 6;
+    ImGui::BeginDisabled(six_out);
+    checkbox(N_("Subwoofer channel"), "subwoofer", true,
+             N_("For stereo speakers with a subwoofer (2.1), or more bass in "
+                "headphones: the game's subwoofer channel, cut to bass, mixed into "
+                "both sides. The original console leaves it out in stereo"));
+    ImGui::EndDisabled();
+    if (audio_fx_subwoofer_env_decides())
+        dnote("    RECOMP_APU_SUBWOOFER is set, so this is not used");
+    else if (six_out)
+        note(N_("    5.1 surround plays the subwoofer on its own channel"));
+
     /* To-do 231: the game's cash register on each speaker the output has
      * now (six for 5.1 on a six-speaker device, else left / right; Mono:
      * both at once). A lit button plays; pressed again, it stops. Nothing
@@ -5476,6 +5525,34 @@ static void sound_tab(unsigned w, unsigned h, bool *close)
         checkbox(N_("3D sound (HRTF)"), "hrtf", false);
     }
     checkbox(N_("Silence sound while paused"), "pause_silence", true);
+
+    /* To-do 429: voice chat (the user's answers 2026-12-14: a microphone list, the system's default first, its volume and
+     * the voices'). */
+    section(N_("Voice chat"));
+    checkbox(N_("Voice chat in online games"), "voice_chat", false,
+             N_("Talk to the others in System Link and online games: hold the Team Voice or World Voice key "
+                "(Controls, Multiplayer). Your microphone is only open while you are in such a game, and only "
+                "what you say with the key held is sent"));
+    if (voice_on()) {
+        static const char *const talk_values[] = { "hold", "toggle" };
+        static const char *const talk_names[] = { N_("Push to talk (hold the key)"),
+                                                  N_("Toggle (press to open, press again to close)") };
+        choice(N_("Voice keys"), "voice_talk_mode", talk_values, talk_names, 2, true,
+               N_("The keys of Team Voice (T) and World Voice (Y) in Controls. On the controller: hold the "
+                  "radio button (RB) for your team, tap it and then hold it for everyone"));
+        if (!s_dump) {                  /* this PC's own list: nothing for the launcher's description of F2 */
+            const char *values[17] = { "" }, *names[17] = { N_("The system's default") };
+            const int n = 1 + voice_devices(values + 1, 16);
+            for (int i = 1; i < n; i++)
+                names[i] = values[i];
+            choice(N_("Microphone"), "voice_device", values, names, n, true);
+        }
+        slider(N_("Microphone volume"), "voice_mic_volume", 0.0f, 300.0f, "100", "%.0f %%",
+               N_("Back to full (100 %)"));
+        slider(N_("Voices"), "voice_volume", 0.0f, 200.0f, "100", "%.0f %%", N_("Back to full (100 %)"));
+        checkbox(N_("Show who is talking"), "voice_names", true, N_("The names of the players you hear, above the radar"));
+        voice_mutes();
+    }
 }
 
 /* Headings and order: to-do 299 (user 2026-11-29): Camera, Cutscenes, Main
@@ -10415,12 +10492,12 @@ static void build_report(unsigned w, unsigned h, bool *close)
         note(N_("Makes a .zip to attach to a GitHub issue: this picture, the "
                 "game's last logs, its settings, the saves when ticked and the "
                 "PC's details (Linux distribution and desktop, graphics card, "
-                "processor). Your Linux user name is left out."));
+                "processor, memory). Your Linux user name is left out."));
 #else
         note(N_("Makes a .zip to attach to a GitHub issue: this picture, the "
                 "game's last logs, its settings, the saves when ticked and the "
-                "PC's details (Windows, graphics card, processor). The Windows "
-                "user name is left out."));
+                "PC's details (Windows, graphics card, processor, memory, "
+                "monitors). The Windows user name is left out."));
 #endif
         if (fresh && !s_report_by_key)
             ImGui::SetKeyboardFocusHere();
@@ -10663,6 +10740,76 @@ static void fmt_time(char *out, size_t n, double ms)
         snprintf(out, n, "%d:%02d.%02d", m, s, (int)(cs % 100));
 }
 
+extern "C" void conker_GetHud(int *shape, int *area, int *bubble43, int *pause43);     /* recomp_manual.c */
+
+static float voice_hud_x(unsigned w, unsigned h)
+{
+    /* The radar's right edge is 0.427 of the height from the left; HUD Shape and HUD Placement move it. */
+    int shape, area, bubble, pause;
+    conker_GetHud(&shape, &area, &bubble, &pause);
+    const float wide = (float)w / (float)h * 0.75f;
+    if (voice_board_up())               /* under the board's left end */
+        return wide <= 1.0f || !pause ? (float)w * 0.03f : ((float)w - h / 0.75f) * 0.5f + h * 0.04f;
+    return wide <= 1.0f ? h * 0.445f : !shape ? h * 0.445f * wide
+         : h * 0.445f + (1.0f - (float)area / 100.0f) * 0.5f * ((float)w - h / 0.75f);
+}
+
+/* Who is talking (to-do 429's "a speaker mark on who talks"): up to four names over the letter's place, the HUD's light
+ * blue, a small loudspeaker before each. */
+static int voice_talkers(VoicePerson *who)
+{
+    VoicePerson all[16];
+    int n = 0;
+    if (!voice_on() || !strcmp(settings_get("voice_names"), "0"))
+        return 0;
+    for (int i = 0, m = voice_people(all, 16); i < m && n < 4; i++)
+        if (all[i].talking && !all[i].muted)
+            who[n++] = all[i];
+    return n;
+}
+
+static void voice_talkers_draw(unsigned w, unsigned h, const VoicePerson *who, int n)
+{
+    ImDrawList *dl = ImGui::GetBackgroundDrawList();    /* our menus over it */
+    const bool board = voice_board_up() != 0;
+    const float fs = h * 0.029f, row = fs * 1.25f, u = fs * 0.1f, o = ImMax(1.0f, h / 720.0f);
+    const ImU32 ink = IM_COL32(176, 222, 240, 255), dark = IM_COL32(0, 8, 16, 190);
+    float x = voice_hud_x(w, h) + (board ? h * 0.062f : 0.0f);      /* a board: in a line right of the letter */
+    for (int i = 0; i < n; i++) {
+        const float y = board ? h * 0.91f : h * 0.72f - row * (float)(n - i), cy = y + fs * 0.5f;
+        for (int pass = 0; pass < 2; pass++) {
+            const float d = pass ? 0.0f : o;
+            const ImU32 c = pass ? ink : dark;
+            dl->AddRectFilled(ImVec2(x + d, cy - 1.6f * u + d), ImVec2(x + 2.2f * u + d, cy + 1.6f * u + d), c);
+            dl->AddTriangleFilled(ImVec2(x + 1.0f * u + d, cy + d), ImVec2(x + 4.6f * u + d, cy - 3.6f * u + d),
+                                  ImVec2(x + 4.6f * u + d, cy + 3.6f * u + d), c);
+            dl->PathArcTo(ImVec2(x + 4.6f * u + d, cy + d), 2.6f * u, -0.9f, 0.9f, 8);
+            dl->PathStroke(c, 0, 0.9f * u);
+            dl->AddText(ImGui::GetFont(), fs, ImVec2(x + 9.5f * u + d, y + d), c, who[i].name);
+        }
+        if (board)
+            x += 9.5f * u + ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0.0f, who[i].name).x + fs;
+    }
+}
+
+/* To-do 429 (the user 2026-12-15: "an unobtrusive but noticeable "W" or "T" somewhere on the hud when your microphone is
+ * active"): a small box right of the radar, dim while the microphone is open and lit while the others hear you; P in
+ * the proximity chat of the modes without teams. */
+static void voice_letter(unsigned w, unsigned h, int letter, int heard)
+{
+    ImDrawList *dl = ImGui::GetBackgroundDrawList();
+    const float x = voice_hud_x(w, h);
+    const float s = h * 0.046f, y = h * (voice_board_up() ? 0.9f : 0.735f), a = heard ? 1.0f : 0.5f;
+    const char t[2] = { (char)letter, 0 };
+    const float fs = s * 0.82f;
+    const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0.0f, t);
+    const ImU32 gold = IM_COL32(255, 214, 110, (int)(255.0f * a));
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + s, y + s), heard ? IM_COL32(40, 70, 100, 215) : IM_COL32(10, 16, 24, 130),
+                      s * 0.22f);
+    dl->AddRect(ImVec2(x, y), ImVec2(x + s, y + s), gold, s * 0.22f, 0, heard ? h / 360.0f : h / 720.0f);
+    dl->AddText(ImGui::GetFont(), fs, ImVec2(x + (s - ts.x) * 0.5f, y + (s - ts.y) * 0.5f), gold, t);
+}
+
 static void speedrun_label(unsigned w, unsigned h)
 {
     double total, part;
@@ -10699,6 +10846,34 @@ static void speedrun_label(unsigned w, unsigned h)
         }
     }
     size = ImGui::GetWindowSize();
+    ImGui::End();
+}
+
+/* The console's spawns (to-do 474, --debug): which spawn spot this is, top middle. */
+static void spawn_tour_panel(unsigned w, unsigned h, const SpawnTourView *v)
+{
+    const ImVec4 red(1.0f, 0.35f, 0.30f, 1.0f), amber(1.0f, 0.78f, 0.30f, 1.0f);
+    ImGui::SetNextWindowPos(ImVec2((float)w * 0.5f, h * 0.015f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.8f);
+    ImGui::Begin("##spawns", NULL,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs
+                 | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove
+                 | ImGuiWindowFlags_NoFocusOnAppearing
+                 | ImGuiWindowFlags_NoSavedSettings
+                 | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::SetWindowFontScale(1.4f);
+    ImGui::TextUnformatted(v->title);
+    ImGui::SetWindowFontScale(1.0f);
+    if (!v->loading) {
+        ImGui::TextUnformatted(v->kind);
+        if (v->bad)
+            ImGui::TextColored(amber, "%s", v->where);
+        else
+            ImGui::TextUnformatted(v->where);
+        if (v->note[0])
+            ImGui::TextColored(v->marked ? red : amber, "%s", v->note);
+        ImGui::TextUnformatted(v->keys);
+    }
     ImGui::End();
 }
 
@@ -11085,9 +11260,18 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     /* To-do 416: G held in a match, our grenade picker (grenade_picker_draw). */
     MpGrenadePick gpick;
     const bool gpick_up = !precompiling && !photo_active() && mp_keys_gpick_view(&gpick) != 0;
+    /* To-do 429: the microphone is open, its letter. */
+    int voice_heard = 0;
+    const int voice_ch = precompiling ? 0 : voice_mark(&voice_heard);
+    VoicePerson talkers[4];
+    const int ntalkers = precompiling ? 0 : voice_talkers(talkers);
+    /* To-do 474: the console's spawns, its panel. */
+    static SpawnTourView tour;
+    const bool tour_up = !precompiling && !photo_active() && spawn_tour_view(&tour) != 0;
     if (!s_want_open && !s_paused && !s_fps && !photo_frozen() && ring <= 0.0f
-        && cover <= 0.0f && !precompiling && !warped && !pad_shown && !sr_shown
-        && !mm_draw && !pub_x && !br_timer && !online_line && !wheel && !gpick_up)
+        && cover <= 0.0f && !precompiling && !warped && !pad_shown && !sr_shown && !voice_ch && !ntalkers
+        && !mm_draw && !pub_x && !br_timer && !online_line && !wheel && !gpick_up && !tour_up
+        && !wireframe_overlay_get())
         return 0;
     if (!s_ready) {
         if (!init_imgui(dev, ctx, h)) {
@@ -11168,6 +11352,8 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
         input_display(w, h);
     if (sr_shown)
         speedrun_label(w, h);
+    if (tour_up)
+        spawn_tour_panel(w, h, &tour);
     /* After a skip of ours: black until what follows draws (recomp_manual.c
      * conker_SkipCover); under any menu. */
     if (cover > 0.0f)
@@ -11194,6 +11380,10 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
         game_page_hud(dev, w, h);       /* to-do 341: the boss rush's timer */
     if (wheel && !(s_open && s_menu == MENU_GAME))
         weapon_wheel_draw(dev, w, h);   /* to-do 192: the Weapon Selector's wheel */
+    if (voice_ch)
+        voice_letter(w, h, voice_ch, voice_heard);
+    if (ntalkers)
+        voice_talkers_draw(w, h, talkers, ntalkers);
     if (gpick_up && !(s_open && s_menu == MENU_GAME))
         grenade_picker_draw(dev, w, h); /* to-do 416: G's grenade picker */
     if (s_open && s_menu == MENU_PHOTO)
@@ -11234,6 +11424,8 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
                     && (s_menu == MENU_QUIT || s_menu == MENU_REPORT
                         || s_menu == MENU_GAME
                         || ImGui::IsWindowFocused(ImGuiFocusedFlags_AnyWindow)));
+    if (wireframe_overlay_get() && !photo_active())
+        wireframe_overlay_draw((float)w, (float)h);
     ImGui::Render();
     focus_log_end();
 

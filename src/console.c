@@ -56,13 +56,18 @@
 #include "first_setup.h"       /* the first-time setup (to-do 320): setup */
 #include "menu_page.h"         /* the game's on-screen keyboard: type (to-do 66 tests) */
 #include "online_menus.h"      /* the online Join's keypad: type (to-do 66 tests) */
+#include "server_browser.h"    /* to-do 367: the Servers / Host Game pages' keyboards, servers */
 #include "outfit.h"            /* outfit (to-do 59) */
 #include "weapon_select.h"     /* weapon (to-do 192) */
 #include "cheat_menu.h"        /* cheatmenu (to-do 355) */
 #include "aim_assist.h"        /* aimassist (to-do 378) */
+#include "wireframe.h"         /* wireframe collide|triggers|on (to-do 58) */
 #include "mp_detail.h"         /* mpdetail (to-do 314) */
 #include "net_rules.h"         /* to-do 405: the console in an online game */
+#include "game_modes.h"        /* to-do 427: gamemode */
+#include "spawn_tour.h"        /* to-do 474: spawns */
 #include "name_filter.h"       /* namefilter (to-do 406) */
+#include "voice_chat.h"        /* voice (to-do 429) */
 
 int xbox_PadLiveLine(const char *line);
 void xbox_KbmKey(unsigned input, int down);     /* the toolkit's keyboard-and-mouse pad (key) */
@@ -637,6 +642,47 @@ static void cmd_output(int argc, char **argv)
           audio_fx_output_waits() ? " from the next start (5.1 is set when the game starts)" : "");
 }
 
+/* subwoofer [on|off|<dB>] (to-do 446): F2 Sound's "Subwoofer channel", the
+ * game's LFE below 120 Hz on both sides of a two-channel output. on / off are
+ * kept in settings.ini; a level in dB a side (-30 to 12; default +4, or
+ * RECOMP_SUBWOOFER_DB at start) is for this run and turns it on. Switches even
+ * when RECOMP_APU_SUBWOOFER was set at start. */
+static void cmd_subwoofer(int argc, char **argv)
+{
+    const char *six = speaker_test_channels() == 6
+        ? "; 5.1 on six speakers plays it on its own channel, so this adds nothing now" : "";
+    char *end;
+    double db;
+    if (argc < 2) {
+        if (audio_fx_subwoofer())
+            reply("Subwoofer channel: on, %+.1f dB a side%s%s", audio_fx_subwoofer_db(),
+                  audio_fx_subwoofer_env_decides() ? " (RECOMP_APU_SUBWOOFER was set at start)" : "",
+                  six);
+        else
+            reply("Subwoofer channel: off%s", six);
+        return;
+    }
+    if (!_stricmp(argv[1], "on") || !_stricmp(argv[1], "off")) {
+        int on = !_stricmp(argv[1], "on");
+        audio_fx_set_subwoofer(on);
+        settings_set("subwoofer", on ? "1" : "0");
+        reply("Subwoofer channel: %s%s", on ? "on" : "off", six);
+        return;
+    }
+    db = strtod(argv[1], &end);
+    if (end == argv[1] || *end || db < -30.0 || db > 12.0) {
+        complain("subwoofer wants on, off or a level in dB from -30 to 12");
+        return;
+    }
+    audio_fx_set_subwoofer_db((float)db);
+    if (!audio_fx_subwoofer()) {
+        audio_fx_set_subwoofer(1);
+        settings_set("subwoofer", "1");
+    }
+    reply("Subwoofer channel: on, %+.1f dB a side (this run's level; RECOMP_SUBWOOFER_DB sets "
+          "it at start)%s", audio_fx_subwoofer_db(), six);
+}
+
 /* speakertest [left|right|both|fl|c|fr|bl|br|sub|all|off] (to-do 231): the
  * game's cash register on that speaker (F2 Sound's "Speaker test" row). */
 static void cmd_speakertest(int argc, char **argv)
@@ -1013,18 +1059,36 @@ static void cmd_editsave(int argc, char **argv)
         reply("%s. The old save is in edit_save_backups", msg);
 }
 
+/* wireframe [models|all|off|collide|triggers|on]: the drawing as lines (to-do 34) and, over the picture, the level's
+ * collision and trigger zones (to-do 58, src/wireframe.cpp). off ends both. */
 static void cmd_wireframe(int argc, char **argv)
 {
     static const char *const names[3] = { "off", "models", "all" };
     int to = conker_Wireframe() ? 0 : 1;
 
     if (argc >= 2) {
+        int bits = -1;
+        if (!strcmp(argv[1], "collide"))
+            bits = WIREFRAME_COLLIDE;
+        else if (!strcmp(argv[1], "triggers"))
+            bits = WIREFRAME_TRIGGERS;
+        else if (!strcmp(argv[1], "on"))
+            bits = WIREFRAME_COLLIDE | WIREFRAME_TRIGGERS;
+        if (bits > 0) {
+            wireframe_overlay_set(bits);
+            reply("Wireframe overlay: %s (lines over the picture; wireframe off ends it)",
+                  bits == WIREFRAME_COLLIDE ? "the level's collision" : bits == WIREFRAME_TRIGGERS
+                  ? "the trigger zones" : "collision and trigger zones");
+            return;
+        }
         for (to = 0; to < 3 && strcmp(argv[1], names[to]); to++)
             ;
         if (to == 3) {
-            complain("wireframe wants models, all or off (no value: swaps models and off)");
+            complain("wireframe wants models, all, collide, triggers, on or off (no value: swaps models and off)");
             return;
         }
+        if (to == 0)
+            wireframe_overlay_set(0);
     }
     conker_SetWireframe(to);
     reply("Wireframe %s", names[to]);
@@ -1602,6 +1666,25 @@ static void cmd_mpstart(int argc, char **argv)
 
 /* MP-5 (to-do 66): this host's room code to the clipboard (a code holds the
  * address, so it is printed only with RECOMP_NET_LOG_IPS=1, a test switch). */
+/* To-do 367: the Servers page's rows as it shows them; `servers pick <n>` = A on row n (0 first). */
+static void cmd_servers(int argc, char **argv)
+{
+    char out[8192];
+    if (argc >= 3 && !strcmp(argv[1], "pick")) {
+        if (server_browser_pick(atoi(argv[2])))
+            reply("Servers: row %d picked", atoi(argv[2]));
+        else
+            complain("The Servers page is not up");
+        return;
+    }
+    server_browser_info(out, sizeof out);
+    for (char *l = out, *e; l; l = e) { /* a line at a time: one reply holds about three rows */
+        if ((e = strchr(l, '\n')) != NULL)
+            *e++ = 0;
+        reply("%s", l);
+    }
+}
+
 static void cmd_roomcode(int argc, char **argv)
 {
     char code[96];
@@ -1711,6 +1794,27 @@ static void cmd_type(int argc, char **argv)
     const char *c;
     if (argc < 2) {
         complain("Usage: type <text> | enter | esc");
+        return;
+    }
+    if (server_browser_up()) {          /* to-do 367: a Servers / Host Game keyboard (server_browser.cpp) */
+        char text[96];
+        size_t len = 0;
+        int n;
+        if (argc == 2 && !strcmp(argv[1], "enter")) {
+            if (server_browser_enter())
+                reply("Keyboard: Done");
+            else
+                complain("No keyboard of the server browser is up");
+            return;
+        }
+        text[0] = 0;
+        for (i = 1; i < argc && len + 1 < sizeof text; i++)
+            len += (size_t)snprintf(text + len, sizeof text - len, "%s%s", i > 1 ? " " : "", argv[i]);
+        n = server_browser_type(text);
+        if (n < 0)
+            complain("No keyboard of the server browser is up");
+        else
+            reply("Keyboard: typed %d character(s)", n);
         return;
     }
     if (online_keypad_up()) {           /* the online Join's keypad page (online_overlay.cpp) */
@@ -1827,6 +1931,189 @@ static void cmd_netrules(int argc, char **argv)
           net_rules_host_unlocks() ? "on" : "off", names[net_rules_host_debug() % 3],
           net_rules_networked() ? "an online" : "a local", net_rules_unlocks_ok() ? "allowed" : "held back",
           net_rules_debug_ok() ? "allowed" : "off");
+}
+
+/* gamemode [map|tdm|ffa] [limit <0-50>] (to-do 427): the game mode this copy hosts or plays alone, and Free for
+ * All's Kill Limit (0 = Off); the mode in force in the match now. */
+static void cmd_gamemode(int argc, char **argv)
+{
+    int i, mode = -1, lim = -1, rev = -1, ab = -1;
+    for (i = 1; i < argc; i++) {
+        if (!_stricmp(argv[i], "map"))
+            mode = GM_MAP;
+        else if (!_stricmp(argv[i], "tdm"))
+            mode = GM_TDM;
+        else if (!_stricmp(argv[i], "ffa"))
+            mode = GM_FFA;
+        else if (!_stricmp(argv[i], "gg"))
+            mode = GM_GG;
+        else if (!_stricmp(argv[i], "limit") && i + 1 < argc && atoi(argv[i + 1]) >= 0 && atoi(argv[i + 1]) <= 50)
+            lim = atoi(argv[++i]);
+        else if (!_stricmp(argv[i], "order") && i + 1 < argc
+                 && (!_stricmp(argv[i + 1], "normal") || !_stricmp(argv[i + 1], "reverse")))
+            rev = !_stricmp(argv[++i], "reverse");
+        else if (!_stricmp(argv[i], "abilities") && i + 1 < argc
+                 && (!_stricmp(argv[i + 1], "on") || !_stricmp(argv[i + 1], "off")))
+            ab = !_stricmp(argv[++i], "on");
+        else {
+            complain("gamemode [map|tdm|ffa|gg] [limit <0-50>] [order normal|reverse] [abilities on|off]");
+            return;
+        }
+    }
+    if (mode >= 0 || lim >= 0)
+        gm_choose(mode, lim);
+    if (rev >= 0 || ab >= 0)
+        gm_gg_choose(rev, ab);
+    reply("This copy's game mode: %s, Kill Limit %d%s, Gun Game order %s, abilities %s. In this match: %s",
+          gm_mode_name(gm_chosen()), gm_kill_limit_chosen(), gm_kill_limit_chosen() ? "" : " (Off)",
+          gm_gg_reverse_chosen() ? "reverse" : "normal", gm_gg_abilities_chosen() ? "on" : "off",
+          gm_ffa() ? "Free for All" : gm_gg() ? "Gun Game" : "no mode of ours");
+}
+
+/* ggstage [<player 0-15> <stage 1-11>] (to-do 425, tests): a Gun Game player's stage (its weapon, 11 = every weapon
+ * done: the win) on the machine that owns the player (the host for its bots); with nothing: every player's stage. */
+static void cmd_ggstage(int argc, char **argv)
+{
+    char line[256];
+    if (argc >= 3) {
+        const int r = gm_gg_stage_force(atoi(argv[1]), atoi(argv[2]));
+        if (r < 0) {
+            complain(r == -1 ? "Not in a Gun Game match" : "That player is not this copy's (the host owns its bots)");
+            return;
+        }
+    } else if (argc != 1) {
+        complain("ggstage [<player 0-15> <stage 1-11>]");
+        return;
+    }
+    gm_gg_stages_text(line, sizeof line);
+    reply("Gun Game stages (player:stage/kills): %s", line);
+}
+
+/* spawns [map <0-7>|<n>|next|prev|back|mark [note]|marks|list|off] (to-do 474): steps through every spawn spot of a
+ * multiplayer map, ours and the map's own, with noclip on and a panel (spawn_tour.c). */
+static void cmd_spawns(int argc, char **argv)
+{
+    static const struct { const char *word; int what; } words[] = {
+        { "next", TOUR_NEXT }, { "prev", TOUR_PREV }, { "back", TOUR_BACK }, { "mark", TOUR_MARK },
+        { "map", TOUR_MAP }, { "turn", TOUR_TURN }, { "off", TOUR_STOP },
+    };
+    char note[80] = "", line[320];
+    int what = -1, n = 0, i;
+    const char *no;
+
+    if (argc == 2 && !_stricmp(argv[1], "marks")) {
+        for (i = 0; spawn_tour_marks(i, line, sizeof line); i++)
+            reply("%s", line);
+        reply("%d spot%s marked as broken (spawn_marks.txt in the save folder)", i, i == 1 ? "" : "s");
+        return;
+    }
+    if (argc == 2 && !_stricmp(argv[1], "list")) {
+        for (i = 0; spawn_tour_list(i, line, sizeof line); i++)
+            reply("%s", line);
+        if (!i)
+            complain("Type spawns on a multiplayer map first");
+        return;
+    }
+    if (argc == 1)
+        what = TOUR_START;
+    else if (isdigit((unsigned char)argv[1][0]) && argc == 2) {
+        what = TOUR_GO;
+        n = atoi(argv[1]) - 1;
+    }
+    for (i = 0; what < 0 && i < (int)(sizeof words / sizeof words[0]); i++)
+        if (!_stricmp(argv[1], words[i].word))
+            what = words[i].what;
+    if (what < 0 || ((what == TOUR_MAP || what == TOUR_TURN) && (argc != 3 || !isdigit((unsigned char)argv[2][0])))) {
+        complain("spawns [map <0-7> | <n> | next | prev | back | turn <degrees> | mark [note] | marks | list | off]");
+        return;
+    }
+    if (what == TOUR_MAP || what == TOUR_TURN)
+        n = atoi(argv[2]);
+    for (i = 2; what == TOUR_MARK && i < argc; i++) {
+        if (i > 2)
+            strcat_s(note, sizeof note, " ");
+        if (strlen(note) + strlen(argv[i]) + 2 < sizeof note)
+            strcat_s(note, sizeof note, argv[i]);
+    }
+    if ((no = spawn_tour_refused(what, n)) != NULL) {
+        complain("%s", no);
+        return;
+    }
+    spawn_tour_ask(what, n, note);
+    if (what == TOUR_START)
+        reply("The panel names each spot: arrow keys or D-pad left / right step, down marks it as broken, up goes back "
+              "to it");
+    else if (what == TOUR_MAP)
+        reply("Loading it; the first spot comes by itself");
+}
+
+/* ffaspots [list|go <n>|redo] (to-do 427): Free for All's spawn spots of our own on this map (16, made from the bots'
+ * route nodes), player 1 at one of them as a spawn there would face (the shots for the user's check). */
+static void cmd_ffaspots(int argc, char **argv)
+{
+    float x, y, z, h;
+    int n, i;
+    if (argc >= 2 && !_stricmp(argv[1], "redo"))
+        gm_spots_redo();
+    n = gm_spot_count();
+    if (argc >= 3 && !_stricmp(argv[1], "go")) {
+        float face = argc >= 4 ? (float)atof(argv[3]) : -1.0f;    /* a heading to try (the spot shots) */
+        i = atoi(argv[2]);
+        if (argc >= 4 && (face < 0.0f || face >= 360.0f)) {
+            complain("The heading is 0-359 degrees");
+            return;
+        }
+        if (!gm_spot_go(i, face)) {
+            complain("No spot %d here (%d spots on this map)", i, n);
+            return;
+        }
+        gm_spot_get(i, &x, &y, &z, &h);
+        if (face >= 0.0f)
+            reply("At spot %d: %.0f %.0f %.0f, facing %.0f (a spawn there faces %.0f)", i, x, y, z, face, h);
+        else
+            reply("At spot %d: %.0f %.0f %.0f, facing %.0f", i, x, y, z, h);
+        return;
+    }
+    if (argc >= 2 && _stricmp(argv[1], "list") && _stricmp(argv[1], "redo")) {
+        complain("ffaspots [list | go <n> [heading] | redo]");
+        return;
+    }
+    if (!n) {
+        reply("No spots of our own on this map (no bot routes here, or not a multiplayer map)");
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        gm_spot_get(i, &x, &y, &z, &h);
+        reply("Spot %d: %.0f %.0f %.0f, facing %.0f", i, x, y, z, h);
+    }
+}
+
+/* voice [mute|unmute <n>] (to-do 429): the other players who could talk, who does, who is muted here. */
+static void cmd_voice(int argc, char **argv)
+{
+    VoicePerson who[16];
+    const int n = voice_on() ? voice_people(who, 16) : 0;
+    int i, heard;
+    if (argc >= 3 && (!_stricmp(argv[1], "mute") || !_stricmp(argv[1], "unmute"))) {
+        i = atoi(argv[2]);
+        if (i < 0 || i >= n) {
+            complain("No such player (voice lists them)");
+            return;
+        }
+        voice_mute(who[i].id, !_stricmp(argv[1], "mute"));
+        reply("%s: %s", who[i].name, !_stricmp(argv[1], "mute") ? "muted here" : "heard again");
+        return;
+    }
+    if (argc != 1) {
+        complain("voice [mute|unmute <n>]");
+        return;
+    }
+    i = voice_mark(&heard);
+    reply("Voice chat %s, the microphone %s%s; %d other player%s", voice_on() ? "on" : "off",
+          !i ? "closed" : i == 'T' ? "open to the team" : i == 'P' ? "open to the players near" : "open to everyone",
+          heard && i ? " and heard" : "", n, n == 1 ? "" : "s");
+    for (i = 0; i < n; i++)
+        reply("  %d %s%s%s", i, who[i].name, who[i].talking ? ", talking" : "", who[i].muted ? ", muted" : "");
 }
 
 /* namefilter <text> (to-do 406, tests): the text as the name filter shows another player's name. */
@@ -4117,6 +4404,18 @@ static const Command s_commands[] = {
     { "netforge", "leave|rules|table|bots|drop all|nothost|<peer>",
       "online tests: this copy sends one of the host's orders as a modified game would; only a copy whose host "
       "this is takes it, every other drops it", cmd_netforge },
+    { "gamemode", "[map|tdm|ffa|gg] [limit <0-50>] [order normal|reverse] [abilities on|off]", "the game mode this "
+      "copy hosts or plays alone (Free for All, to-do 427; Gun Game, to-do 425), Free for All's Kill Limit (0 = Off), "
+      "Gun Game's Weapon Order and Abilities; with nothing: the mode now", cmd_gamemode },
+    { "ggstage", "[<player 0-15> <stage 1-11>]", "Gun Game tests (to-do 425): set a player's stage (its weapon; 11 = "
+      "every weapon done, the win) on the copy that owns the player; with nothing: every player's stage and kills",
+      cmd_ggstage },
+    { "spawns", "[map <0-7> | <n> | next | prev | back | turn <degrees> | mark [note] | marks | list | off]",
+      "every spawn spot of a multiplayer map one by one, ours and the map's own, with noclip on (arrow keys or D-pad; "
+      "down marks a broken one, spawn_marks.txt; turn: look that way there)", cmd_spawns },
+    { "ffaspots", "[list|go <n> [heading]|redo]", "Free for All's spawn spots on this map (made from the bots' routes; "
+      "to-do 427): list them, put player 1 at one facing as a spawn there would (or the heading given), or make them "
+      "again", cmd_ffaspots },
     { "namefilter", "<text>", "online tests (to-do 406): the text as the name filter shows another player's name "
       "(a word of its list as *)", cmd_namefilter },
     { "netrules", "[unlocks on|off] [debug none|host|all]", "online tests (to-dos 404, 405): this copy's rules as "
@@ -4134,7 +4433,12 @@ static const Command s_commands[] = {
       "nobody or as the option says; load: whether the select models load with the next match; research: log "
       "lines, the Thermophile's helmet, the look after a headshot, a character's head shot off", cmd_mpdetail },
     { "type", "<text> | enter | esc",
-      "types into the game's on-screen keyboard (a profile name, the online Join's room code box)", cmd_type },
+      "types into the game's on-screen keyboard (a profile name, the online Join's room code box; the server "
+      "browser's name and password keyboards)", cmd_type },
+    { "voice", "[mute|unmute <n>]", "voice chat (to-do 429): the other players, who is talking, who is muted here; "
+      "mute n = that player's voice off on this PC until the game is closed", cmd_voice },
+    { "servers", "[pick <n>]",
+      "the Servers page's rows (online play, to-do 367); pick n = A on row n (0 first)", cmd_servers },
     { "timescale", "[0-300]", "the game's speed in percent; no value swaps with the last",
       cmd_timescale },
     { "godmode", "[on|off]", "God mode", cmd_cheat },
@@ -4177,7 +4481,8 @@ static const Command s_commands[] = {
       "hide = parts whose name holds a word left out of his draw, parts = the drawn models' parts; "
       "hat / acc = the Accessories page's choices (saved); unlock / lock = the "
       "Outfits menu's unlocks; menu opens it", cmd_outfit },
-    { "wireframe", "[models|all|off]", "draws characters and objects, or everything, as lines",
+    { "wireframe", "[models|all|collide|triggers|on|off]", "draws characters and objects, or everything, as lines; "
+      "collide / triggers / on: the level's collision and trigger zones over the picture; off ends all",
       cmd_wireframe },
     { "hud", "[stretched|4:3] | area <0-100> | bubbles <stretched|4:3> | pause <stretched|4:3> "
       "| mplist | mptest <hex> | mppiece <n> <a> | mpwidget <n> <a>",
@@ -4242,6 +4547,11 @@ static const Command s_commands[] = {
       "where the sound goes: stereo, headphones (Full DSP without the speaker crosstalk), "
       "5.1 surround (Full DSP; from the next start) or mono (both sides the same); kept in "
       "settings.ini (no value: which plays)", cmd_output },
+    { "subwoofer", "[on|off|<dB>]",
+      "the game's subwoofer channel below 120 Hz mixed into both sides (F2 Sound's Subwoofer "
+      "channel, for 2.1 speakers); on / off kept in settings.ini, a level in dB a side "
+      "(-30 to 12, default +4) for this run turns it on (no value: whether it plays)",
+      cmd_subwoofer },
     { "speakertest", "[left|right|both|fl|c|fr|bl|br|sub|all|off]",
       "the game's cash register on one speaker (as F2 Sound's speaker test; all = each speaker of "
       "the output in turn, the game's sound faded out meanwhile; no value: what plays)",

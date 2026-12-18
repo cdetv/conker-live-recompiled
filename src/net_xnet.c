@@ -102,6 +102,7 @@
 #include "tree_check.h"
 #include "aim_assist.h"         /* to-do 378: the host's Allow Aim Assist (KIND_RULES) */
 #include "net_rules.h"          /* to-do 404 / 405: Allow MP Unlocks and Debug in KIND_RULES' flags */
+#include "game_modes.h"         /* to-do 427: the game mode in KIND_RULES */
 #include "net_proof.h"          /* to-do 382: the tags */
 
 #ifndef SIO_UDP_CONNRESET
@@ -140,7 +141,7 @@
 #define KIND_ANSWER     4               /* extra = the hello's nonce; + the address we saw */
 #define KIND_TABLE      5               /* host's peer table; never to the game */
 #define KIND_REFUSE     6               /* payload: reason byte, text */
-#define KIND_KEEP       7               /* keepalive, no payload */
+#define KIND_KEEP       7               /* keepalive, no payload; extra: KEEP_SAYS_HOST (to-do 467), 0 = plain */
 #define KIND_BOTS       8               /* the host's bots (net_bots.c): their PlrTick records; never to
                                            the game's sockets */
 #define KIND_LEAVE      9               /* the host to a player it puts out (to-do 362: Max# Players
@@ -150,7 +151,11 @@
                                            game's sockets (an older copy drops the kind) */
 #define KIND_DROP       11              /* the host to its players: drop a player it put out for the session
                                            (to-do 385); payload: version 1, the id (u32 LE), the reason byte */
-#define KIND_LAST       KIND_DROP
+#define KIND_PING       12              /* to-do 367: the Servers page times a host (net_ping.c, its own socket): the
+                                           room key (u32 LE); extra = a nonce */
+#define KIND_PONG       13              /* ... the host's answer, no payload; extra = that nonce. Neither makes a
+                                           peer of anyone; an older copy drops both kinds */
+#define KIND_LAST       KIND_PONG
 #define REFUSE_OUT      6               /* a refusal's reason (to-do 385): this copy, or another from its address,
                                            was put out of the host's game for the session */
 #define RULES_MS        500u
@@ -225,7 +230,11 @@ typedef struct {
     int      in_session;                /* the game converted its XNADDR / connected */
     int      game_ref;                  /* the game has seen its IN_ADDR */
     int      in_table;                  /* the table we last got lists it */
-    int      says_host;                 /* to-do 380: its last hello / answer said it hosts */
+    int      says_host;                 /* to-do 380: its last hello / answer (467: or keepalive) said it hosts */
+    int      proven;                    /* to-do 467: a datagram of its with our shared key's tag came: its address
+                                           is real (it heard our half of the key there) */
+    int      host_tell;                 /* ... this copy stopped hosting: how often that is still said to it */
+    uint64_t host_told_at;              /* ... when this copy last said whether it hosts (host_tell_tick) */
     uint8_t  said_order;                /* to-do 380: "not the host" logged, a bit per kind (kind - 5) */
     uint32_t nonce;                     /* of our last hello */
     uint64_t hello_at;                  /* our last hello */
@@ -289,8 +298,8 @@ static int s_have_last_kid;
 static struct sockaddr_in s_join;       /* --join / system_link_join: the search goes there too */
 static int s_have_join;
 static uint32_t s_join_host;            /* to-do 66: the id first heard from s_join (0 = not yet) */
-static int s_join_refused;              /* its refusal: 2 another version, 3 another room, 5 needs its code,
-                                           6 put out of that game (to-do 385) */
+static int s_join_refused;              /* its refusal: 2 another version, 3 another room, 4 the password
+                                           (to-do 367), 5 needs its code, 6 put out of that game (to-do 385) */
 static volatile LONG s_leave_reason;    /* to-do 362: the host asked this copy to leave (0 none) */
 static uint32_t s_env_key;              /* system_link_key as started (the code box's key replaces it) */
 static int s_nofanout;                  /* RECOMP_NET_NOFANOUT=1: no loopback / LAN search (tests) */
@@ -299,10 +308,17 @@ static uint32_t s_table_from;           /* the peer whose table we hold (the hos
 static int s_seen_said;                 /* the outside view of our address was logged */
 static char s_version[16];              /* this build's game version (hello) */
 static uint32_t s_room_key;             /* MP-5's room key (0 = none) */
-static struct { uint32_t id; struct sockaddr_in a; uint64_t until; } s_searchers[8];
+static struct { uint32_t id; struct sockaddr_in a; uint64_t until; int said; } s_searchers[8];
 static struct { uint32_t ip; uint16_t port; uint64_t sec; uint32_t n; } s_rate[16];
 static uint32_t s_relayed, s_drop_rate, s_drop_hello, s_relay_out, s_relay_in;
-static int s_router_on;                 /* MP-5: net_router asked for our port */
+static int s_router_on;                 /* MP-5: net_router asked for our port (2: the test address below) */
+/* To-do 367 (the server browser): a public game's password. The host keeps its own; a joiner the one typed
+ * for the game it joins. Neither ever leaves this PC: the hello carries a check of it (FNV-1a over the room
+ * key and the password, 32 bits, in the hello's spare bytes 2-3 and 14-15), and only a host with a password
+ * checks it (reason 4 when it differs or is missing). */
+static char s_host_pw[64], s_join_pw[64];
+static uint32_t s_test_outside;         /* RECOMP_NET_TEST_OUTSIDE=<IPv4> (tests): the room code's address
+                                           without the router step (loopback copies get a code) */
 static uint32_t s_host_pin;             /* to-do 380: the host before the game's machine table names it */
 static uint32_t s_host_said;            /* the host last logged */
 static uint32_t s_drop_order;           /* to-do 380: host orders from a peer that is not the host */
@@ -333,6 +349,7 @@ static uint32_t s_mach_sig;             /* the game's machine table as the host 
 static uint8_t s_pair_secret[KEY_SIZE]; /* the host's: its players' pair keys come from it (pair_key) */
 static int s_have_pair_secret;
 static uint32_t s_drop_tag;             /* datagrams from a keyed peer without its proof */
+static uint32_t s_search_wait;          /* to-do 433: broadcasts not sent to a searcher whose hello hasn't passed */
 static int s_table_rep;                 /* the host's tables again soon after a change (1 s, 3 s) */
 static uint64_t s_table_rep_at;
 
@@ -867,6 +884,11 @@ static void net_start(void)
     e = getenv("RECOMP_NET_KEY");               /* MP-5's room key (system_link_key) */
     s_room_key = e ? (uint32_t)strtoul(e, NULL, 0) : 0;
     s_env_key = s_room_key;
+    e = getenv("RECOMP_NET_TEST_OUTSIDE");      /* to-do 367's tests: a room code for this address */
+    if (e && *e && inet_pton(AF_INET, e, &s_test_outside) == 1)
+        fprintf(stderr, "[NET] test switch: a host's room code without the router (RECOMP_NET_TEST_OUTSIDE)\n");
+    else
+        s_test_outside = 0;
     s_any_host = env_on("RECOMP_NET_ANY_HOST");
     if (s_any_host)
         fprintf(stderr, "[NET] test switch: the host's orders taken from any player (as before to-do 380)\n");
@@ -1098,16 +1120,17 @@ static void summary(int force)
         }
     }
     if (s_relayed || s_relay_out || s_relay_in || s_drop_rate || s_drop_hello || s_drop_order || s_drop_locked
-        || s_drop_shape || s_drop_msg || s_drop_tag || s_drop_out || s_conn_held || s_conn_closed)
+        || s_drop_shape || s_drop_msg || s_drop_tag || s_drop_out || s_conn_held || s_conn_closed || s_search_wait)
         fprintf(stderr, "[NET]   relayed for others %u, through a relay out %u / in %u, over the "
                 "rate cap %u, dropped waiting for a hello %u, host orders not from the host %u, from an address "
                 "locked out for wrong codes %u, game data of a wrong shape %u, game data the game's reader "
                 "stopped in %u, without proof of the sender %u, to / from players put out %u; strangers' game "
-                "connections closed %u, their game data held back %u\n", s_relayed,
+                "connections closed %u, their game data held back %u; game info not sent to searchers without a "
+                "hello %u\n", s_relayed,
                 s_relay_out, s_relay_in, s_drop_rate, s_drop_hello, s_drop_order, s_drop_locked, s_drop_shape,
-                s_drop_msg, s_drop_tag, s_drop_out, s_conn_closed, s_conn_held);
+                s_drop_msg, s_drop_tag, s_drop_out, s_conn_closed, s_conn_held, s_search_wait);
     s_relayed = s_relay_out = s_relay_in = s_drop_rate = s_drop_hello = s_drop_order = s_drop_locked = 0;
-    s_drop_shape = s_drop_msg = s_drop_tag = s_drop_out = s_conn_held = s_conn_closed = 0;
+    s_drop_shape = s_drop_msg = s_drop_tag = s_drop_out = s_conn_held = s_conn_closed = s_search_wait = 0;
     if (s_rep_odd || s_rep_held || s_rep_second || s_rep_moved || s_rep_away)   /* to-do 387 */
         fprintf(stderr, "[NET]   search replies: to the game %u, not for this copy's search %u; held until an "
                 "answered hello %u; dropped: no game makes them %u, a second game from one address %u, another "
@@ -1398,7 +1421,7 @@ static const char *kind_name(int kind)
 {
     static const char *const names[] = { "game datagram", "search", "relay request", "hello", "answer",
                                          "peer table", "refusal", "keepalive", "bots record", "leave order",
-                                         "rules", "drop order" };
+                                         "rules", "drop order", "ping", "ping's answer" };
     return kind >= 0 && kind <= KIND_LAST ? names[kind] : "datagram";
 }
 
@@ -1543,14 +1566,37 @@ static int find_peer_by_route(const struct sockaddr_in *a)
  * To-do 384: the LAN address and port are 0 unless lan_to() allows them (this
  * network, or the host this copy joins).
  * To-do 382 (v4): then our half of the key for peer p (16 bytes, 48 in all). */
+/* To-do 367: the password's check for this room (0 = no password). */
+static uint32_t pw_check(const char *pw, uint32_t key)
+{
+    uint32_t h = 2166136261u;
+    int i;
+    if (!pw || !*pw)
+        return 0;
+    for (i = 0; i < 4; i++) {
+        h ^= (key >> (8 * i)) & 0xFFu;
+        h *= 16777619u;
+    }
+    for (; *pw; pw++) {
+        h ^= (uint8_t)*pw;
+        h *= 16777619u;
+    }
+    return h ? h : 1u;
+}
+
 static void hello_fill(uint8_t *h, int lan, Peer *p)
 {
     uint16_t pb = htons(s_port);
+    uint32_t pc = s_hosting ? 0u : pw_check(s_join_pw, s_room_key);
     memset(h, 0, HELLO_SIZE);
     peer_half(p);
     memcpy(h + 32, p->half, KEY_SIZE);
     h[0] = NET_VERSION;
     h[1] = (uint8_t)(s_hosting ? 1 : 0);
+    h[2] = (uint8_t)pc;                 /* to-do 367: the joiner's password check (spare bytes before) */
+    h[3] = (uint8_t)(pc >> 8);
+    h[14] = (uint8_t)(pc >> 16);
+    h[15] = (uint8_t)(pc >> 24);
     h[4] = (uint8_t)s_room_key;
     h[5] = (uint8_t)(s_room_key >> 8);
     h[6] = (uint8_t)(s_room_key >> 16);
@@ -1622,8 +1668,9 @@ static int hello_may_rekey(const Peer *p, const struct sockaddr_in *from, const 
  * address (IPv4, any port) that tries GUESS_TRIES different wrong codes gets each refusal (the joiner's
  * pop-up), then everything it sends is dropped for GUESS_LOCK_MS: the 13-bit key cannot be guessed in the
  * ~20 s the rate cap allowed. Only the host counts; a joiner keeps the old rule (refused only when both keys
- * are set and differ), since everyone a joiner meets comes through the host's session. The server browser's
- * wrong passwords (reason 4, branch server-browser) are meant to count here too. */
+ * are set and differ), since everyone a joiner meets comes through the host's session. A Public game's wrong
+ * passwords (reason 4) count here too since to-do 467 (find 4; a script could try all 4-digit ones in 25 s), each
+ * different one once, together with the codes; a hello without a password is no guess. */
 static int ip_private(uint32_t ip_be)
 {
     uint32_t ip = ntohl(ip_be);
@@ -1664,6 +1711,12 @@ static uint32_t hello_key(const uint8_t *h)
     return (uint32_t)h[4] | (uint32_t)h[5] << 8 | (uint32_t)h[6] << 16 | (uint32_t)h[7] << 24;
 }
 
+/* To-do 367: the password check a hello carries (0 = none). */
+static uint32_t hello_pw(const uint8_t *h)
+{
+    return (uint32_t)h[2] | (uint32_t)h[3] << 8 | (uint32_t)h[14] << 16 | (uint32_t)h[15] << 24;
+}
+
 static int guess_slot(uint32_t ip, int make)
 {
     int i, old = 0;
@@ -1699,12 +1752,13 @@ static int guess_locked(uint32_t ip_be, uint64_t t)
             s_peers[k].hello_ok = 0;
             s_peers[k].hello_at = 0;
         }
-    fprintf(stderr, "[NET] t=%.1f an address's lock-out for wrong room codes ended\n", run_s());
+    fprintf(stderr, "[NET] t=%.1f an address's lock-out for wrong room codes or passwords ended\n", run_s());
     return 0;
 }
 
-/* The host refused a hello for its code (reason 3 or 5; what = the key it carried). Never logs the address. */
-static void guess_note(uint32_t ip_be, uint32_t what, uint64_t t)
+/* The host refused a hello for its code or password (kind = the words; what = the key or the password's check it
+ * carried). Never logs the address. */
+static void guess_note(uint32_t ip_be, uint32_t what, const char *kind, uint64_t t)
 {
     Guess *g = &s_guess[guess_slot(ip_be, 1)];
     int k;
@@ -1715,13 +1769,58 @@ static void guess_note(uint32_t ip_be, uint32_t what, uint64_t t)
         if (g->tried[k] == what)
             return;                     /* the same code again (a join sends several hellos): one try */
     g->tried[g->n++] = what;
-    fprintf(stderr, "[NET] t=%.1f a wrong room code from one address (%d of %d before it is ignored)\n",
-            run_s(), g->n, GUESS_TRIES);
+    fprintf(stderr, "[NET] t=%.1f a wrong %s from one address (%d of %d before it is ignored)\n",
+            run_s(), kind, g->n, GUESS_TRIES);
     if (g->n >= GUESS_TRIES) {
         g->until = t + s_guess_ms;
-        fprintf(stderr, "[NET] t=%.1f that address tried %d wrong room codes: ignored for %u s\n", run_s(),
-                g->n, (unsigned)(s_guess_ms / 1000u));
+        fprintf(stderr, "[NET] t=%.1f that address tried %d wrong %ss: ignored for %u s\n", run_s(),
+                g->n, kind, (unsigned)(s_guess_ms / 1000u));
     }
+}
+
+static int out_find_ip(uint32_t ip_be);
+
+/* To-do 367: a Servers page times this host. Answered only with this room's key (a wrong one counts as a wrong code,
+ * as a hello's: never a quicker way to guess), smaller than what was asked, and nobody becomes a peer by it. */
+static void ping_answer(const struct sockaddr_in *from, uint32_t nonce, const uint8_t *pay, int plen)
+{
+    uint32_t key;
+    if (!s_hosting || !s_room_key || plen < 4 || (s_nout && out_find_ip(from->sin_addr.s_addr) >= 0))
+        return;
+    key = (uint32_t)pay[0] | (uint32_t)pay[1] << 8 | (uint32_t)pay[2] << 16 | (uint32_t)pay[3] << 24;
+    if (key != s_room_key) {
+        guess_note(from->sin_addr.s_addr, key, "room code", now_ms());
+        return;
+    }
+    send_raw(NULL, from, 0, 0, KIND_PONG, nonce, NULL, 0);
+}
+
+/* The asking side's datagram (net_ping.c; no state: any thread) and its answer. The id is a made-up one: the host
+ * has no use for ours. */
+int net_xnet_ping_fill(uint8_t *buf, int n, uint32_t nonce, uint32_t key)
+{
+    int i;
+    if (n < HDR_SIZE + 4)
+        return 0;
+    memset(buf, 0, HDR_SIZE);
+    buf[0] = 'C';
+    buf[1] = 'K';
+    buf[2] = NET_VERSION;
+    buf[3] = KIND_PING;
+    for (i = 0; i < 4; i++) {
+        buf[8 + i] = (uint8_t)((nonce ^ 0x5A17C3E9u) >> (8 * i)) | 1u;
+        buf[12 + i] = (uint8_t)(nonce >> (8 * i));
+        buf[HDR_SIZE + i] = (uint8_t)(key >> (8 * i));
+    }
+    return HDR_SIZE + 4;
+}
+
+int net_xnet_pong_read(const uint8_t *buf, int n, uint32_t *nonce)
+{
+    if (n < HDR_SIZE || buf[0] != 'C' || buf[1] != 'K' || buf[2] != NET_VERSION || buf[3] != KIND_PONG)
+        return 0;
+    *nonce = (uint32_t)buf[12] | (uint32_t)buf[13] << 8 | (uint32_t)buf[14] << 16 | (uint32_t)buf[15] << 24;
+    return 1;
 }
 
 /* 0 = fine; else a reason (2 another game version, 3 another room key, 5 no key from outside this
@@ -1754,14 +1853,25 @@ static int hello_check(const uint8_t *h, int n, const struct sockaddr_in *from, 
         snprintf(why, nwhy, "no room code from outside this network (this game needs its code)");
         return 5;
     }
+    if (s_hosting && s_host_pw[0]) {    /* to-do 367: a public game with a password */
+        uint32_t pc = hello_pw(h);
+        if (pc != pw_check(s_host_pw, s_room_key)) {
+            snprintf(why, nwhy, pc ? "a wrong password" : "no password (this game has one)");
+            return 4;
+        }
+    }
     return 0;
 }
 
-/* A hello / answer refused: the host counts wrong codes per address (to-do 381). */
+/* A hello / answer refused: the host counts wrong codes (to-do 381) and passwords (467) per address. */
 static void hello_refused(const uint8_t *h, int n, const struct sockaddr_in *from, int r)
 {
-    if (s_hosting && (r == 3 || r == 5) && n >= HELLO_SIZE)
-        guess_note(from->sin_addr.s_addr, hello_key(h), now_ms());
+    if (!s_hosting || n < HELLO_SIZE)
+        return;
+    if (r == 3 || r == 5)
+        guess_note(from->sin_addr.s_addr, hello_key(h), "room code", now_ms());
+    else if (r == 4 && hello_pw(h))
+        guess_note(from->sin_addr.s_addr, hello_pw(h), "password", now_ms());
 }
 
 /* Kind 6's payload: the reason byte, then the refuser's game version (16
@@ -1774,7 +1884,7 @@ static void refuse(Peer *p, int pi, const struct sockaddr_in *to, int reason, co
     memcpy(r + 1, s_version, strnlen(s_version, 16));
     send_raw(p, to, 0, 0, KIND_REFUSE, 0, r, (int)sizeof r);
     if (s_have_join && p->id == s_join_host && !s_join_refused)
-        s_join_refused = reason == 2 || reason == 3 ? reason : 1;   /* to-do 66: we refused the code's host */
+        s_join_refused = reason >= 2 && reason <= 4 ? reason : 1;   /* to-do 66: we refused the code's host */
     if (!p->refused && peer_line_ok())
         fprintf(stderr, "[NET] t=%.1f peer #%d refused: %s\n", run_s(), pi, why);
     p->refused = 1;
@@ -2446,9 +2556,34 @@ static void note_searcher(uint32_t id, const struct sockaddr_in *from)
     }
     if (slot < 0)
         return;
+    if (s_searchers[slot].id != id || !same_addr(&s_searchers[slot].a, from))
+        s_searchers[slot].said = 0;
     s_searchers[slot].id = id;
     s_searchers[slot].a = *from;
     s_searchers[slot].until = t + SEARCHER_MS;
+}
+
+/* To-do 433 (Claude's network-safety review 2026-12-06): a searcher gets our broadcasts (the game's answer to its
+ * search) only once a hello passed from the search's own address: its own hello, or its answer to the hello this
+ * copy sends any new sender. A UDP sender's address can be made up, so before this anyone could make hosts send
+ * their game info at someone else's address every 2 s for 10 s with one search. A real searcher repeats its search
+ * every 2 s, so the game shows in its list one search later. */
+static int searcher_greeted(int k)
+{
+    int pi = find_peer(s_searchers[k].id);
+    const Peer *p;
+    if (pi < 0)
+        return 0;
+    p = &s_peers[pi];
+    if (p->refused || !(p->hello_ok || p->vouched) || p->route_src != 3 || !same_addr(&p->route, &s_searchers[k].a))
+        return 0;
+    if (!s_searchers[k].said) {
+        s_searchers[k].said = 1;
+        if (peer_line_ok())
+            fprintf(stderr, "[NET] t=%.1f peer #%d: its hello passed, our game info answers its searches\n",
+                    run_s(), pi);
+    }
+    return 1;
 }
 
 /* The route bookkeeping for a datagram heard directly from peer pi. */
@@ -2493,6 +2628,10 @@ static void on_hello(int pi, const uint8_t *h, int n, const struct sockaddr_in *
     int r = hello_check(h, n, from, why, sizeof why);
     if (r) {
         hello_refused(h, n, from, r);
+        if (r == 4)
+            key_from_hello(pi, h);      /* to-do 367: a password refusal carries our proof (to-do 382): the joiner
+                                           already holds our key when our hello answered its search first, and drops
+                                           an untagged refusal (the merge into main, 2026-12-12: no pop-up) */
         refuse(p, pi, from, r, why);
         return;
     }
@@ -2527,6 +2666,10 @@ static void on_answer(int pi, const uint8_t *h, int n, const struct sockaddr_in 
     r = hello_check(h, n, from, why, sizeof why);
     if (r) {
         hello_refused(h, n, from, r);
+        if (r == 4)
+            key_from_hello(pi, h);      /* to-do 367: a password refusal carries our proof (to-do 382): the joiner
+                                           already holds our key when our hello answered its search first, and drops
+                                           an untagged refusal (the merge into main, 2026-12-12: no pop-up) */
         refuse(p, pi, from, r, why);
         return;
     }
@@ -2561,10 +2704,11 @@ static void on_refuse(int pi, const uint8_t *r, int n)
         theirs[k++] = r[i] >= 0x20 && r[i] < 0x7F ? (char)r[i] : '?';
     theirs[k] = 0;
     if (s_have_join && p->id == s_join_host && !s_join_refused)
-        s_join_refused = n > 0 && (r[0] == 2 || r[0] == 3 || r[0] == 5 || r[0] == REFUSE_OUT) ? r[0] : 1;
+        s_join_refused = n > 0 && (r[0] == 2 || r[0] == 3 || r[0] == 4 || r[0] == 5 || r[0] == REFUSE_OUT) ? r[0] : 1;
     if (!p->refused && peer_line_ok())
         fprintf(stderr, "[NET] t=%.1f peer #%d refused us: %s (theirs %s, this one %s)\n",
-                run_s(), pi, n > 0 && r[0] == 3 ? "another room (the room codes differ)"
+                run_s(), pi, n > 0 && r[0] == 4 ? "the game's password (to-do 367)"
+                : n > 0 && r[0] == 3 ? "another room (the room codes differ)"
                 : n > 0 && r[0] == 5 ? "its game needs its room code (to-do 381)"
                 : n > 0 && r[0] == REFUSE_OUT ? "its host put this copy, or another from this address, out for the "
                   "session (to-do 385)"
@@ -3709,6 +3853,8 @@ static void reply_release(int pi)
         deliver_now(pi, p->rep_sport, 1001, p->rep, REPLY_LEN);
 }
 
+static void host_told(int pi, uint32_t extra);   /* to-do 467 */
+
 static void drain(void)
 {
     uint8_t buf[2048];
@@ -3771,6 +3917,11 @@ static void drain(void)
             s_drop_bad++;
             continue;
         }
+        if (kind == KIND_PING || kind == KIND_PONG) {   /* to-do 367: a Servers page's ping (before any peer) */
+            if (kind == KIND_PING && !tagged)
+                ping_answer(&from, extra, pay, plen);
+            continue;
+        }
         if (id == s_id)
             continue;                   /* our own search back from the network */
         if (s_nout) {                   /* to-do 385: players put out for the session, and (the host) their address */
@@ -3808,6 +3959,7 @@ static void drain(void)
             if (tagged && tag_ok(&s_peers[pi], buf, n - TAG_SIZE)) {
                 n -= TAG_SIZE;          /* ours checked; a relay request keeps the receiver's (relay_forward) */
                 proof = 1;
+                s_peers[pi].proven = 1;
             } else if (!((kind == KIND_HELLO || kind == KIND_ANSWER)
                          && hello_may_rekey(&s_peers[pi], &from, pay, plen, t))) {
                 tag_dropped(pi, kind, tagged);
@@ -3869,6 +4021,10 @@ static void drain(void)
         case KIND_BCAST:
             note_searcher(id, &from);
             break;
+        case KIND_KEEP:
+            if (proof)
+                host_told(pi, extra);   /* to-do 467 */
+            break;
         case KIND_LEAVE:                /* to-do 362: the host puts this copy out (Max# Players lowered) */
             if (!host_order_ok(pi, kind)) {
                 /* to-do 380: only the host's */
@@ -3920,6 +4076,10 @@ static void drain(void)
                 {
                     aim_assist_rules_heard(pay[1] & 1u);
                     net_rules_heard(pay[1]);        /* to-do 404 / 405: Allow MP Unlocks, Debug */
+                    if (plen >= 4)                  /* to-do 427: the game mode and Kill Limit (older hosts: none) */
+                        gm_rules_heard(pay[2], pay[3]);
+                    if (plen > 4)                   /* to-do 427: the match's state */
+                        gm_rules_heard_ext(pay + 4, plen - 4);
                 }
             } else
                 s_drop_bad++;
@@ -3947,8 +4107,17 @@ static void drain(void)
             s_drop_bad++;
             continue;
         }
-        if (kind == KIND_DATA && !p->key_src) {
-            pend_add(p, sport, dport, pay, plen, buf, tagp);   /* to-do 382: until its key (was: its hello) */
+        /* To-do 367: a game with a password answers no search before the searcher's hello passed (it has the
+         * password): else the game showed in the joiner's list and the refusal came only at the join, with the
+         * page's "Wrong password" hidden under the row (seen 2026-12-05, _work\sb\run1). The searcher repeats
+         * its search every 2 s, so the right password lists the game a moment after the hello. */
+        if (kind == KIND_BCAST && s_hosting && s_host_pw[0] && !p->hello_ok && !p->vouched)
+            continue;
+        /* To-do 382: until its key; to-do 467 (find 4): and until its hello passed (or the host's table vouches for
+         * it). A hello refused for its password leaves a key behind (on_hello), and a lock-out's end clears
+         * `refused`: its game data then reached the host's game, password or not. */
+        if (kind == KIND_DATA && (!p->key_src || !(p->hello_ok || p->vouched))) {
+            pend_add(p, sport, dport, pay, plen, buf, proof ? pay + plen : tagp);
             continue;
         }
         if (s_find_check && kind == KIND_BCAST && is_reply(dport, pay, plen)) {
@@ -3958,6 +4127,51 @@ static void drain(void)
         }
         deliver(pi, sport, dport, pay, plen);
     }
+}
+
+/* To-do 467 (find 8; 1.0.0 has it too): "this one hosts" was said in a hello alone, and two copies that both sat on
+ * the Join page have greeted each other already, when neither hosted. The one that then hosted never said so: the
+ * other joined it and dropped its orders ("a player who is not the host"), and the game gave up after 8 s. Now a
+ * copy that starts to host says it at once to everyone it knows, and every KEEP_MS while they are not in its game
+ * (one lost datagram changes nothing); one that stops says that too, three times, or the next host of the same
+ * network would meet the old one's word at its joiners. In a keepalive, not a new hello: a hello is checked for the
+ * room code again, and a copy in another room would refuse this one, or count its key as a wrong code. Only to a
+ * peer that answered our hello or proved its key (to-do 383: never to an address somebody made up). */
+#define KEEP_SAYS_HOST  2u              /* the keepalive's extra: bit 0 = this copy hosts */
+#define HOST_TELL_N     3
+
+static void host_tell_all(void)
+{
+    int i;
+    for (i = 0; i < MAX_PEERS; i++) {
+        s_peers[i].host_told_at = 0;
+        s_peers[i].host_tell = HOST_TELL_N;
+    }
+}
+
+static void host_tell_tick(Peer *q, uint64_t t)
+{
+    if (q->route_src != 3 || !q->hello_ok || !(q->answered || q->proven) || t - q->last_heard >= KEEP_FOR_MS
+        || (q->host_told_at && t - q->host_told_at < KEEP_MS))
+        return;
+    if (s_hosting ? game_machine(q->id) : !q->host_tell)
+        return;
+    send_raw(q, &q->route, 0, 0, KIND_KEEP, KEEP_SAYS_HOST | (s_hosting ? 1u : 0u), NULL, 0);
+    q->host_told_at = q->last_sent = t;
+    if (!s_hosting)
+        q->host_tell--;
+}
+
+static void host_told(int pi, uint32_t extra)
+{
+    Peer *p = &s_peers[pi];
+    const int on = (int)(extra & 1u);
+    if (!p->hello_ok || !(extra & KEEP_SAYS_HOST) || p->says_host == on)
+        return;
+    p->says_host = on;
+    if (peer_line_ok())
+        fprintf(stderr, "[NET] t=%.1f peer #%d says it %s (to-do 467)\n", run_s(), pi,
+                on ? "hosts now" : "no longer hosts");
 }
 
 /* Every thunk call: punching rounds, relay decisions, keepalives, hello
@@ -3974,12 +4188,16 @@ static void peer_tick(void)
     reply_tick(t);
     /* To-do 378: the host's own settings to every peer it has a hello with, every RULES_MS. */
     if (s_hosting && t - rules_at >= RULES_MS) {
-        const uint8_t r[2] = { 1u, (uint8_t)((aim_assist_host_allows() ? 1u : 0u) | net_rules_flags()) };
+        uint8_t r[4 + GM_RULES_EXT_MAX] = { 1u, (uint8_t)((aim_assist_host_allows() ? 1u : 0u) | net_rules_flags()), 0u, 0u };
+        int rn = 4;
+        gm_rules_fill(&r[2], &r[3]);    /* to-do 427: the game mode and Free for All's Kill Limit (older copies read 2) */
+        rn += gm_rules_fill_ext(&r[4], GM_RULES_EXT_MAX);    /* to-do 427: the match's state (showdown, winner, spawns; older
+                                                   copies read 4) */
         rules_at = t;
         for (i = 0; i < MAX_PEERS; i++) {
             Peer *q = &s_peers[i];
             if (q->used && q->id != s_id && !q->refused && q->hello_ok && q->have_route)
-                send_raw(q, &q->route, 0, 0, KIND_RULES, 0, r, 2);
+                send_raw(q, &q->route, 0, 0, KIND_RULES, 0, r, rn);
         }
     }
     for (i = 0; i < MAX_PEERS; i++) {
@@ -4023,6 +4241,7 @@ static void peer_tick(void)
             send_raw(q, &q->route, 0, 0, KIND_KEEP, 0, NULL, 0);
             q->last_sent = t;
         }
+        host_tell_tick(q, t);           /* to-do 467 */
         if (q->route_src == 3 && !q->hello_ok && (q->in_session || q->game_ref)
             && t - q->hello_at >= HELLO_EVERY && t - q->last_heard < KEEP_FOR_MS)
             send_hello(q, &q->route);
@@ -4179,9 +4398,15 @@ static int do_sendto(void)
         uint64_t t = now_ms();
         if (s_have_join)                /* MP-4: the address given (--join) */
             send_raw(NULL, &s_join, ts->title_port, dport, KIND_BCAST, seq, data, len);
-        for (k = 0; k < 8; k++)         /* searchers heard by unicast (a host on the internet) */
-            if (s_searchers[k].id && s_searchers[k].until >= t)
-                send_raw(NULL, &s_searchers[k].a, ts->title_port, dport, KIND_BCAST, seq, data, len);
+        for (k = 0; k < 8; k++) {       /* searchers heard by unicast (a host on the internet) */
+            if (!s_searchers[k].id || s_searchers[k].until < t)
+                continue;
+            if (!searcher_greeted(k)) { /* to-do 433: only after its hello */
+                s_search_wait++;
+                continue;
+            }
+            send_raw(NULL, &s_searchers[k].a, ts->title_port, dport, KIND_BCAST, seq, data, len);
+        }
         for (k = 0; !s_nofanout && scan_port(k, &port); k++) {
             struct sockaddr_in a = { 0 };
             if (!port || port == s_port)
@@ -4459,6 +4684,7 @@ static uint32_t call(int id)
             memcpy(s_host_kid, k, 8);
             s_hosting = 1;              /* the host (also after a migration) */
             s_table_due = 1;
+            host_tell_all();            /* to-do 467: everyone known hears it */
             s_host_pin = 0;             /* to-do 380 */
         }
         if (ARG(1))
@@ -4468,6 +4694,11 @@ static uint32_t call(int id)
          * default since 2026-12-02: only RECOMP_NET_UPNP=0 turns it off; settings.c sets no
          * variable for the default value, so "unset" must mean on here; net_router.c asks in
          * a thread). The user's first host found no code: this read env_on (unset = off). */
+        if (s_test_outside && !s_router_on) {   /* to-do 367's tests: a code without the router */
+            s_router_on = 2;
+            if (!s_room_key)
+                s_room_key = 1u + rnd32() % ROOM_KEY_MAX;
+        }
         if (s_lan_bound && !env_off("RECOMP_NET_UPNP") && !s_router_on) {
             s_router_on = 1;
             if (!s_room_key)            /* the room code's key: players with another are refused */
@@ -4504,6 +4735,9 @@ static uint32_t call(int id)
         int i = ARG(0) ? find_key((const uint8_t *)XBOX_PTR(ARG(0))) : -1;
         if (ARG(0) && s_hosting && !memcmp(s_host_kid, (const void *)XBOX_PTR(ARG(0)), 8)) {
             s_hosting = 0;
+            host_tell_all();            /* to-do 467 */
+            if (s_router_on == 2)       /* to-do 367's test address: no router to tell */
+                s_router_on = 0;
             if (s_router_on) {          /* MP-5: the router's port closed again */
                 s_router_on = 0;
                 net_router_host_stop();
@@ -4588,6 +4822,8 @@ int net_xnet_room_code(char *out, size_t n, const char **why)
         *why = "host a System Link game first";
     else if (!s_router_on)
         *why = "internet hosting is off (system_link_upnp)";
+    else if (s_router_on == 2)          /* to-do 367's tests */
+        ok = room_code_make(s_test_outside, s_port, s_room_key, out, n) == 0;
     else if (!net_router_status(&st) || st.state != NET_ROUTER_DONE)
         *why = "still asking the router";
     else if (!st.external_ip)
@@ -4612,6 +4848,8 @@ int net_xnet_room_status(void)
         r = NET_ROOM_NOT_HOSTING;
     else if (!s_router_on)
         r = NET_ROOM_OFF;
+    else if (s_router_on == 2)          /* to-do 367's tests */
+        r = NET_ROOM_READY;
     else if (!net_router_status(&st) || st.state != NET_ROUTER_DONE)
         r = NET_ROOM_ASKING;
     else if (st.cgnat)
@@ -4733,6 +4971,28 @@ void net_xnet_join_clear(void)
         join_init();                    /* --join / system_link_join, if any */
     }
     ReleaseSRWLockExclusive(&s_lock);
+}
+
+/* To-do 367: the host's password (while it hosts; "" / NULL = none) and the one a joiner typed for the game it
+ * joins next (the Servers page; "" = none, as for a room code typed on the keypad). Any thread. */
+void net_xnet_host_password(const char *pw)
+{
+    AcquireSRWLockExclusive(&s_lock);
+    strncpy_s(s_host_pw, sizeof s_host_pw, pw ? pw : "", _TRUNCATE);
+    ReleaseSRWLockExclusive(&s_lock);
+}
+
+void net_xnet_join_password(const char *pw)
+{
+    AcquireSRWLockExclusive(&s_lock);
+    strncpy_s(s_join_pw, sizeof s_join_pw, pw ? pw : "", _TRUNCATE);
+    ReleaseSRWLockExclusive(&s_lock);
+}
+
+/* The game version the hello carries (the lobby lists games by it; RECOMP_NET_VERSION_TEST in tests). */
+const char *net_xnet_version(void)
+{
+    return s_version[0] ? s_version : CONKER_VERSION_STR;
 }
 
 uint32_t net_xnet_join_host(void)

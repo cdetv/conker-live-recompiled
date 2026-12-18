@@ -62,6 +62,12 @@
 #include "online_menus.h"      /* to-do 66: online play in the game's menus */
 #include "online_dumbots.h"    /* to-do 364: the online Dumbots page in X Configure */
 #include "net_bots.h"          /* to-do 66: Dumbots in online matches */
+#include "game_modes.h"
+#include "spawn_tour.h"
+#include "open_fields.h"
+#include "winner_screen.h"        /* to-do 427: Free for All */
+#include "auto_balance.h"      /* to-do 434 */
+#include "voice_chat.h"        /* to-do 429 */
 #include "net_rules.h"         /* to-do 404: Multiplayer unlocks in online games */
 #include "mp_earned.h"         /* to-do 407: the unlocks earned by online kills */
 #include "name_filter.h"       /* to-do 406: other players' names */
@@ -173,6 +179,17 @@ static void ml_frame_time(void);
  *       g_eax = result;
  *   }
  */
+/* The radar script's per-person callback (0x0037A5E0, reached only through its pointer [0x00871B80]; [esp+4] the
+ * person's slot, plain ret): the dot cut at the ring's edge, everyone red in Free for All / Gun Game
+ * (game_modes.c gm_radar_person). */
+extern void sub_0037A5E0(void);
+static void radar_person(void)
+{
+    const uint32_t n = MEM32(g_esp + 4u);
+    sub_0037A5E0();
+    gm_radar_person(n);
+}
+
 recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
 {
     /*
@@ -211,6 +228,8 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
         return ml_frame_choc;
     if (xbox_va == 0x002050D0u)
         return ml_frame_time;
+    if (xbox_va == 0x0037A5E0u)         /* to-dos 451 / 457: the radar's dots */
+        return radar_person;
     return (recomp_func_t)0;
 }
 
@@ -522,12 +541,38 @@ static void host_fx_mark(uint32_t fx, const uint32_t *prm, unsigned n)
     MEM32(dev) = p + 8u;
 }
 
+/* To-do 471 (the user 2026-12-17: "Victory screen after match shows in 4:3 even when the screen no matter what your
+ * resolution is"): the multiplayer results screen (front-end state [0x00776574] 0xE, in level 0x47 BootCutscene) is
+ * built on the win movie (fmv\<map>\TdWin.xmv, then its loop TdWinLoop.xmv), which the toolkit squeezed to 4:3 with
+ * black bars as it does every movie, while the board and the glass over it filled the window. There the movie is
+ * zoomed to the window's width instead (toolkit xbox_SetMovieFill: its shape kept, top and bottom cut). "Stretch FMV"
+ * still wins. RECOMP_RESULTS_FILL=0: as before. */
+void xbox_SetMovieFill(int on);
+
+static void results_movie_fill(void)
+{
+    static int on = -1, fill;
+    int want;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_RESULTS_FILL");
+        on = !(e && *e == '0');
+    }
+    want = on && MEM32(0x007FA1F8u) == 0x47u && MEM32(0x00776574u) == 0xEu;
+    if (want != fill) {
+        fill = want;
+        xbox_SetMovieFill(want);
+        fprintf(stderr, "[RESULTS] the backdrop movie %s\n", want ? "zoomed to the window's width (to-do 471)"
+                : "as every movie again");
+    }
+}
+
 /* D3DDevice_Swap (0x0053D700): the frame just drawn is shown at 4:3 or
  * fills the window; a mark only when that changes (the executor keeps it). */
 void sub_0053D700_enter(void)
 {
     static int sent;
     int want = s_frame43 && s_frame43_drawn;
+    results_movie_fill();
 
     s_frame43_drawn = 0;
     if (want != sent) {
@@ -4205,6 +4250,63 @@ void sub_001A7F50(void)
             cutscene_flash_end(i, "the game's own shot");
     net_bots_probe_weapon(2, owner, MEM32(g_esp)); /* RECOMP_BOTS_LOG=1: a shot and its caller (item 49) */
     sub_001A7F50_gen();
+}
+
+/* The Tediz' shot glows under their guns (to-do 445, the user's report 2026-12-12: "It cuts to a shot of the tediz
+ * shooting down on the beach from up in a bunker, where the muzzle flash not lined up with their guns properly"; It's
+ * War's opening, BeachRunup scene 10, soldiers 0B / 0C; in 4:3 too). A script shot (event 0x5F / 2 in 0x000599C0) of a
+ * combat Tedi (+0x70 0x75 / 0x5A) puts a point a fixed offset (-113.8, -14.1, 14.5, table 0x00594D64) from one of his
+ * nodes through 0x00111F90, then 0x000E7230 (cdecl: the character, &that point, the gun attachment type 0x46, ?; its
+ * only caller, at 0x0005B827) starts a bullet there and 0x000E72F0 a glow at the same point (the same vec3 in the
+ * caller's frame): with the bunker pose the point lies below and behind the barrel. Here the point becomes the gun's
+ * own muzzle, its _LOCATOR_BARREL in the world from 0x001A81B0 (cdecl: locator 0, attachment type, 0; eax =
+ * character, ebx = &vec3 out; nothing written when the gun has none, and then the game's point stays), at the
+ * bullet's start, so the glow follows. (A flash part on the gun was tried and dropped: the user 2026-12-12, "Fix the
+ * glow, drop the flash".) RECOMP_TEDI_MUZZLE=0 = original; [CFLASH] lines with RECOMP_CUTSCENE_FLASH_LOG=1. */
+static int tedi_muzzle_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_TEDI_MUZZLE");
+        on = !(e && *e == '0');
+    }
+    return on;
+}
+
+void sub_000E7230_enter(void)
+{
+    const uint32_t c = MEM32(g_esp + 4u), pt = MEM32(g_esp + 8u), type = MEM32(g_esp + 0xCu);
+    const uint32_t eax = g_eax, ebx = g_ebx, ecx = g_ecx, edx = g_edx, esp = g_esp;
+    const uint32_t mark = 0x7FC0C0DEu;          /* a NaN: left as it is = no barrel */
+    uint32_t buf;
+    int found;
+
+    if (!tedi_muzzle_on() || !xact_va_ok(c) || !xact_va_ok(pt) || type > 0xFFu)
+        return;
+    buf = (g_esp - 0x60u) & ~0xFu;              /* below the callee's frame, not used yet */
+    MEM32(buf) = mark;
+    MEM32(buf + 4u) = mark;
+    MEM32(buf + 8u) = mark;
+    g_esp = buf;
+    g_esp -= 4; MEM32(g_esp) = 0u;
+    g_esp -= 4; MEM32(g_esp) = type;            /* the gun attachment (0x46) */
+    g_esp -= 4; MEM32(g_esp) = 0u;              /* _LOCATOR_BARREL */
+    g_esp -= 4; MEM32(g_esp) = 0u;  /* return address, popped by the callee */
+    g_eax = c; g_ebx = buf;
+    sub_001A81B0();
+    found = MEM32(buf) != mark && MEM32(buf + 4u) != mark && MEM32(buf + 8u) != mark;
+    if (cutscene_flash_log())
+        fprintf(stderr, "[CFLASH] t=%ld ms id %02X kind %02X/%02X script shot (Tedi): glow at %.1f %.1f %.1f -> %s"
+                " %.1f %.1f %.1f\n", attach_ms(), MEM8(c + 0x10Bu), MEM32(c + 0x68u) & 0xFFu,
+                MEM32(c + 0x70u) & 0xFFu, MEMF(pt), MEMF(pt + 4u), MEMF(pt + 8u),
+                found ? "the muzzle" : "kept (no barrel)", found ? MEMF(buf) : 0.0f,
+                found ? MEMF(buf + 4u) : 0.0f, found ? MEMF(buf + 8u) : 0.0f);
+    if (found) {
+        MEM32(pt) = MEM32(buf);
+        MEM32(pt + 4u) = MEM32(buf + 4u);
+        MEM32(pt + 8u) = MEM32(buf + 8u);
+    }
+    g_eax = eax; g_ebx = ebx; g_ecx = ecx; g_edx = edx; g_esp = esp;
 }
 
 /* Berri head-down in the floor (final arena, after she is shot; 2026-10-21).
@@ -8422,6 +8524,7 @@ void sub_00235450(void)
         MEM32(pad_at) |= bits;
     }
     online_menus_frame();               /* to-do 66: Online / Join / Host (System Link on) */
+    auto_balance_lobby_frame();         /* to-do 434 */
     mp_profile_menu_before();           /* to-do 374: Welcome's Profile */
     mp_options_menu_before();           /* to-do 375: Welcome's Options */
     sub_00235450_gen();
@@ -8457,9 +8560,25 @@ void sub_00218F60_enter(void)
     online_menus_roster_drawn();
 }
 
-void sub_00244870_enter(void)
+/* Configure's row builder (fastcall ecx = the row, esi = the rows' vector; plain ret): rows of ours before this one
+ * (online_menus_row_built: was its entry hook), then a game row of the other part of Configure Game left out (to-do
+ * 367 round 3; the game frees its own row object after the call either way). */
+extern void sub_00244870_gen(void);
+void sub_00244870(void)
 {
     online_menus_row_built();
+    if (online_menus_row_skip()) {
+        g_esp += 4;                     /* ret */
+        return;
+    }
+    sub_00244870_gen();
+}
+
+/* To-do 367 (online_menus.c): the Configure list's entry ([esp+4] the rows, [esp+0xC] -> the cursor, [esp+0x10] the
+ * presses): A on a Public game's Password row opens our keyboard instead. */
+void sub_00245E80_enter(void)
+{
+    online_menus_list_input();
 }
 
 /* To-do 363 (online_menus.c): the picker's draw (vtable 0x005FA124 [0]; thiscall, the row's item
@@ -8488,6 +8607,7 @@ extern void sub_00292990_gen(void);
 void sub_00292990(void)
 {
     sub_00292990_gen();
+    auto_balance_apply();               /* to-do 434: Even Teams follows Auto Balance */
     online_menus_settings_loaded();
 }
 
@@ -8522,6 +8642,29 @@ void sub_0023E5D0(void)
     sub_0023E5D0_gen();
 }
 
+/* 0x00296520 (eax 0x00862C40, ecx = the local player, [esp+4] = the class; ret 4): the pause's class list asks for a
+ * class change (from 0x001F86D1). To-do 456: in Gun Game a living player past the first weapon gets the warning box
+ * first (game_modes.c gm_class_pick; its Change Now calls this again, not from 0x001F86D6). */
+extern void sub_00296520_gen(void);
+void sub_00296520(void)
+{
+    if (MEM32(g_esp) == 0x001F86D6u && gm_class_pick(g_ecx, MEM32(g_esp + 4u))) {
+        g_esp += 8;                     /* ret 4 */
+        return;
+    }
+    sub_00296520_gen();
+}
+
+/* 0x000D1DB0 ([esp+4] = the effect): the flame stream's emitter. To-do 449: in Gun Game every class's Sinurator
+ * flames (its Thermophile test passed for the one call; game_modes.c gm_flame_begin). */
+extern void sub_000D1DB0_gen(void);
+void sub_000D1DB0(void)
+{
+    const uint32_t token = gm_flame_begin(MEM32(g_esp + 4u));
+    sub_000D1DB0_gen();
+    gm_flame_end(token);
+}
+
 /* 0x002161C0: from the multiplayer pause menu just after it read its pad. */
 extern void sub_002161C0_gen(void);
 void sub_002161C0(void)
@@ -8531,6 +8674,8 @@ void sub_002161C0(void)
         MEM32(0x007761F0u) |= cy_presses(1u, 2u, 0x100u);
         /* To-do 376: Quick Options' rows take their presses (B stays the game's). */
         quick_options_pause_input();
+        /* To-do 456: Gun Game's class change warning box takes A / B (game_modes.c). */
+        gm_pause_input();
     } else if (MEM32(g_esp) == 0x001FF409u) {
         /* To-do 360 (the user 2026-12-05: "Make respawn points clickable when respawning"):
          * the respawn-point pane (state 0xE, 0x001FF3B0; edi = the character, esi = its
@@ -8918,7 +9063,11 @@ void sub_0020C870(void)
             }
         }
         s_cy_draw = 1;
-        sub_0020C870_gen();
+        {
+            const int wt = winner_screen_list_begin();  /* the results' "[NAME] Wins" at the glass's top */
+            sub_0020C870_gen();
+            winner_screen_list_end(wt);
+        }
         s_cy_draw = 0;
         for (i = 0; i < n; i++)
             MEM8(cy_items() + CY_ITEM * (uint32_t)i + 0x108u) = icons[i];
@@ -9157,7 +9306,7 @@ static int pl_store(MenuPlatePrompt *pr)
 #define RB_Y0         558.0f
 #define RB_UNIT       20.3125f
 #define PL_RESULTS_KEY 0xE022B429u
-extern void sub_0020C150(void);         /* (cdecl name, out) a bone matrix of the MPPause model */
+extern void sub_0020C150(void);         /* (eax = the model; cdecl name, out) a bone matrix of the MPPause model */
 extern void sub_003D4F60(void);         /* a text's size (eax = text; cdecl max, &w, &h, tail) */
 extern void sub_0024EDF0(void);         /* the game's malloc (cdecl size) */
 static uint32_t s_rb_buf;               /* guest: "left_side" (+0), the matrix (+0x10), the measure (+0x50 w, +0x54 h) */
@@ -9196,7 +9345,9 @@ static void results_press_text(void)
     g_esp -= 4; MEM32(g_esp) = 0;
     sub_003D4F60();
     g_esp = r_esp;
-    /* the pane's bone */
+    /* the pane's bone, of the model in eax (0x0020C159: [eax + 8]). Not set before 2026-12-16 (to-do 468): what the
+     * measure left there was read as the model, a crash at the results board in 3 of 4 matches with bots. */
+    g_eax = MEM32(0x00849AA4u);
     g_esp -= 4; MEM32(g_esp) = s_rb_buf + 0x10u;
     g_esp -= 4; MEM32(g_esp) = s_rb_buf;
     g_esp -= 4; MEM32(g_esp) = 0;
@@ -10127,9 +10278,101 @@ void sub_0020DC60(void)
  * scrolling, its picture centred on where the words start (half sizes
  * [0x0075E17C] / [0x0075E178]). */
 extern void sub_002162C0_gen(void);
-void sub_002162C0(void)
+
+/* To-do 367 round 3 (Configure Game): our "X Configure Game" (and its translations) is wider than the hint line's
+ * window, the map list's middle column (first look: "Tab Configure Ga", both ends cut). The line's size
+ * (0x0075E190 / 0x0075E194, set into the text size just before this draw measures, centres and places its picture)
+ * is made smaller for the call, so the game lays the smaller words and the picture out as before. HINT_ROOM: the
+ * window in the line's texture units (RECOMP_HINT_ROOM tries another). Only our words; the game's own hints fit. */
+#define HINT_SX   0x0075E190u
+#define HINT_SY   0x0075E194u
+#define HINT_PW   0x0075E17Cu           /* the line's picture half sizes (the key's name drawn by its size: to-do 422) */
+#define HINT_PH   0x0075E178u
+#define HINT_ROOM 190.0f
+static uint32_t s_hf_buf;               /* guest: the measure's w (+0), h (+4) */
+static float s_hf_sx, s_hf_sy, s_hf_pw, s_hf_ph;
+static int s_hf_on;
+
+static float hint_room(void)
 {
-    int hint = MEM8(g_esp + 8u) != 0, b = 0;
+    static float room = -1.0f;
+    if (room < 0.0f) {
+        const char *e = getenv("RECOMP_HINT_ROOM");
+        room = e && atof(e) > 10.0 ? (float)atof(e) : HINT_ROOM;
+    }
+    return room;
+}
+
+static void hint_fit_begin(void)
+{
+    const uint32_t text = MEM32(0x0085E578u);
+    const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    const uint32_t r_esi = g_esi, r_edi = g_edi, r_ebp = g_ebp, r_esp = g_esp;
+    const float sx0 = MEMF(0x0080765Cu), sy0 = MEMF(0x00807660u);
+    static float said_w = -1.0f;
+    float w, room = hint_room();
+    s_hf_on = 0;
+    if (!xact_va_ok(text) || !online_menus_is_cfg_hint(text))
+        return;
+    if (!s_hf_buf) {
+        g_esp -= 4; MEM32(g_esp) = 0x10u;
+        g_esp -= 4; MEM32(g_esp) = 0;
+        sub_0024EDF0();
+        s_hf_buf = g_eax;
+        g_eax = r_eax; g_esp = r_esp;
+        if (!xact_va_ok(s_hf_buf)) {
+            s_hf_buf = 0;
+            return;
+        }
+    }
+    MEMF(0x0080765Cu) = MEMF(HINT_SX);  /* the line's own size, as the draw sets it */
+    MEMF(0x00807660u) = MEMF(HINT_SY);
+    MEMF(s_hf_buf) = 0.0f;
+    MEMF(s_hf_buf + 4u) = 0.0f;
+    g_eax = text;
+    g_esp -= 4; MEM32(g_esp) = 0x005F59F0u;
+    g_esp -= 4; MEM32(g_esp) = s_hf_buf + 4u;
+    g_esp -= 4; MEM32(g_esp) = s_hf_buf;
+    g_esp -= 4; MEM32(g_esp) = 0x7FFFFFFFu;
+    g_esp -= 4; MEM32(g_esp) = 0;
+    sub_003D4F60();
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_ebp = r_ebp; g_esp = r_esp;
+    MEMF(0x0080765Cu) = sx0;
+    MEMF(0x00807660u) = sy0;
+    w = MEMF(s_hf_buf);
+    if (w != said_w) {
+        said_w = w;
+        fprintf(stderr, "[MPROMPT] the hint line \"X Configure Game\": %.1f wide at size %.3f, room %.1f%s\n",
+                (double)w, (double)MEMF(HINT_SX), (double)room, w > room ? ": drawn smaller" : "");
+    }
+    if (!(w > room) || !(w < 2000.0f))
+        return;
+    s_hf_sx = MEMF(HINT_SX);
+    s_hf_sy = MEMF(HINT_SY);
+    s_hf_pw = MEMF(HINT_PW);
+    s_hf_ph = MEMF(HINT_PH);
+    MEMF(HINT_SX) = s_hf_sx * room / w;
+    MEMF(HINT_SY) = s_hf_sy * room / w;
+    MEMF(HINT_PW) = s_hf_pw * room / w;
+    MEMF(HINT_PH) = s_hf_ph * room / w;
+    s_hf_on = 1;
+}
+
+static void hint_fit_end(void)
+{
+    if (s_hf_on) {
+        MEMF(HINT_SX) = s_hf_sx;
+        MEMF(HINT_SY) = s_hf_sy;
+        MEMF(HINT_PW) = s_hf_pw;
+        MEMF(HINT_PH) = s_hf_ph;
+        s_hf_on = 0;
+    }
+}
+
+static void band_or_hint_draw(int hint)
+{
+    int b = 0;
     uint32_t item = 0x0084C9C8u;
     if (!s_pl_on && !hint) {
         b = pl_band_button(item);
@@ -10145,6 +10388,16 @@ void sub_002162C0(void)
     } else {
         sub_002162C0_gen();
     }
+}
+
+void sub_002162C0(void)
+{
+    const int hint = MEM8(g_esp + 8u) != 0;
+    if (hint)
+        hint_fit_begin();               /* to-do 367 round 3: "X Configure Game" smaller when it doesn't fit */
+    band_or_hint_draw(hint);
+    if (hint)
+        hint_fit_end();
 }
 
 static void pl_env(void)
@@ -13420,6 +13673,7 @@ void sub_0004FF00(void)
  * (device +0x1DE8) per second, and game time against wall time (the step
  * counted as 1/30 s, and dt). */
 static volatile int g_fps = -1;        /* frame rate; < 0 = not read yet */
+static volatile int g_fps_highest;     /* frame_rate = highest (to-do 435): highest_rate() */
 static volatile int g_dip_fix = -1;    /* dip fix at 30; < 0 = not read yet */
 static uint32_t g_asked_interval;      /* the game's own, from the reset */
 
@@ -13542,8 +13796,12 @@ static void timescale_frame(void)
 }
 
 #define FRAME_UNCAPPED 1000           /* "uncapped": the clock's top rate */
+#define FRAME_HIGHEST  (-1)           /* "highest" (to-do 435): conker_SetFrameRate's value for it */
 extern void xbox_SetVblankRate(int hz);
 extern int xbox_VsyncCapHz(void);
+extern void *xbox_FramebufferWindowHandle(void);
+extern void *xbox_FramebufferWindowMonitor(void *hwnd);
+extern int xbox_FramebufferMonitorHz(void *monitor);
 
 static int framestep_log_on(void)
 {
@@ -13653,15 +13911,55 @@ static float late_frame_vblanks(uint32_t vb)
     return e + pay;
 }
 
-/* 30 (original), 60, or above (90-1000; "uncapped" = 1000). */
+/* Frame rate "Highest" (to-do 435; giacomozama's idea, approved by the user 2026-12-12): the highest of F2's
+ * steps (30 / 60 / 90 / 120) the monitor the window is on can show (59 Hz counts as 60), looked at again once a
+ * second so a move to another monitor follows, as to-dos 349 / 350 do. No window or no refresh known yet: 60.
+ * Any thread (frame_rate's callers); the statics are plain ints, a race only repeats the look. */
+static int highest_rate(void)
+{
+    static const int steps[] = { 120, 90, 60, 30 };
+    static int rate = 60, hz = -1;
+    static uint64_t t;
+    const uint64_t now = GetTickCount64();
+
+    if (hz < 0 || now - t >= 1000u) {
+        void *w = xbox_FramebufferWindowHandle();
+        const int h = w ? xbox_FramebufferMonitorHz(xbox_FramebufferWindowMonitor(w)) : 0;
+
+        t = now;
+        if (h != hz) {
+            int r = 60;
+            if (h > 0) {
+                r = 30;
+                for (size_t i = 0; i < sizeof(steps) / sizeof(steps[0]); i++)
+                    if (steps[i] <= h + 2) {
+                        r = steps[i];
+                        break;
+                    }
+            }
+            hz = h;
+            rate = r;
+            fprintf(stderr, "[FPS] Frame rate Highest: monitor %d Hz, %d fps\n", h, r);
+            fflush(stderr);
+        }
+    }
+    return rate;
+}
+
+/* 30 (original), 60, or above (90-1000; "uncapped" = 1000); "highest" = highest_rate(). */
 static int frame_rate(void)
 {
     if (g_fps < 0) {
         const char *e = getenv("RECOMP_FRAME_RATE");
-        int r = !e ? 30 : !_stricmp(e, "uncapped") ? FRAME_UNCAPPED : atoi(e);
-        g_fps = r < 60 ? 30 : r > FRAME_UNCAPPED ? FRAME_UNCAPPED : r;
+        if (e && !_stricmp(e, "highest")) {
+            g_fps_highest = 1;
+            g_fps = 60;
+        } else {
+            int r = !e ? 30 : !_stricmp(e, "uncapped") ? FRAME_UNCAPPED : atoi(e);
+            g_fps = r < 60 ? 30 : r > FRAME_UNCAPPED ? FRAME_UNCAPPED : r;
+        }
     }
-    return g_fps;
+    return g_fps_highest ? highest_rate() : g_fps;
 }
 
 /* The vblank clock for the game's interval: 60, or the frame rate above
@@ -13940,13 +14238,19 @@ static int frame_dt_fix_on(void)
     return on;
 }
 
-/* From the F2 menu (overlay.cpp): 30, 60 or above (0 = uncapped);
+/* From the F2 menu (overlay.cpp): 30, 60 or above (0 = uncapped, -1 = highest, to-do 435);
  * applies from the next frame. */
 void conker_SetFrameRate(int fps)
 {
+    if (fps == FRAME_HIGHEST) {
+        g_fps = 60;
+        g_fps_highest = 1;
+        return;
+    }
     if (fps == 0)
         fps = FRAME_UNCAPPED;
     g_fps = fps < 60 ? 30 : fps > FRAME_UNCAPPED ? FRAME_UNCAPPED : fps;
+    g_fps_highest = 0;
 }
 
 /* For Automatic resolution (overlay.cpp, to-do 220): the frame rate the
@@ -16011,7 +16315,8 @@ void sub_00046490(void)
     float dx, dz, eye[3], at[3];
     int i;
 
-    if (follow_camera(cam)) {           /* to-do 241: the follow cam sets the controller's own view */
+    if (gm_winner_camera(cam) || follow_camera(cam)) {  /* to-do 427: the winner shown at the end; to-do 241: the
+                                                         * follow cam (each sets the controller's own view) */
         sub_00046490_gen();
         return;
     }
@@ -16422,6 +16727,7 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
          || (s_ucam_wtframe && s_ucam_wtframe + 2u >= s_ctl_frame))   /* under water, to-do 256 */
         && (st->Gamepad.wButtons & XBOX_GAMEPAD_DPAD_UP))
         st->Gamepad.sThumbRY = 0;
+    spawn_tour_pad(&st->Gamepad.wButtons);      /* to-do 474: spawns steps with the D-pad */
     /* The Weapon Selector's wheel (to-do 192, weapon_select.c): D-pad left held opens it,
      * the right stick points; the game gets neither while it is open. */
     weapon_wheel_pad(&st->Gamepad.wButtons, &st->Gamepad.sThumbRX, &st->Gamepad.sThumbRY);
@@ -16471,7 +16777,7 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
 
         InterlockedExchange(&s_game_chord_used, (LONG)used);
         if (fired & CHORD_FN_BIT(CHORD_NOCLIP))
-            conker_SetNoclip(!conker_Noclip());
+            conker_NoclipKey();
         if (fired & CHORD_FN_BIT(CHORD_BULLET))
             conker_BulletToggle();
         if (fired & CHORD_FN_BIT(CHORD_BAT))
@@ -17391,6 +17697,8 @@ void sub_00378620_enter(void)
 
     tree_check_point("frame start", 0); /* to-do 66: the online crash at 120 fps */
     net_bots_tick();                   /* to-do 66: the host's bot roster (lobby, match) */
+    online_menus_tick();               /* to-do 367: a Public game's listing on the lobby server */
+    voice_frame();                     /* to-do 429: voice chat's keys, devices and distances */
 
     s_ft.dt_even = 0;
     if (!s_ft.armed) {
@@ -17502,6 +17810,7 @@ extern void sub_002CB8A0_gen(void);
 void sub_002CB8A0(void)
 {
     uint32_t held = follow_hold_begin();
+    gm_state_frame();                   /* to-do 427: Free for All skips the respawn-point pane */
     sub_002CB8A0_gen();
     follow_hold_end(held);
 }
@@ -17527,8 +17836,23 @@ void sub_00352A50(void)
 {
     const uint32_t map = g_eax, prof = g_ecx, ret = MEM32(g_esp);
     sub_00352A50_gen();
+    if (g_eax)
+        auto_balance_record(g_eax);     /* to-do 434: the Details panel shows the setting */
     if (g_eax && mpcfg_on())
         mpcfg_record_seen(prof, (int32_t)map, g_eax, ret);
+}
+
+/* mp_settings_defaults (eax = map index, [esp+4] = the block to fill; cdecl): the map's own defaults. The Details
+ * panel (its call returns to 0x00220316) draws them for a map whose settings were never saved, and the game's
+ * default there is on: Auto Balance showed a tick on a first visit while the setting was off (to-do 478). Only the
+ * panel's copy is changed; the other callers' blocks follow the setting elsewhere. */
+extern void sub_002928E0_gen(void);
+void sub_002928E0(void)
+{
+    const uint32_t ret = MEM32(g_esp), block = MEM32(g_esp + 4u);
+    sub_002928E0_gen();
+    if (ret == 0x00220316u && block)
+        auto_balance_record(block);
 }
 
 /* dumbots_setup_load (eax = map index: finds or makes its entry, copies it into 0x008626F8):
@@ -17559,8 +17883,11 @@ void sub_0023B5D0(void)
 /* To-do 66, Dumbots in online matches (net_bots.c; docs/research/mp/66-online-bots-plan.md step 1):
  * the host of a System Link match runs the bots the original runs only in a local game. */
 extern void sub_0025B170_gen(void);
+static int s_mpstart_match;             /* this match is the console's mpstart */
 void sub_0025B170(void)                 /* mp_match_start */
 {
+    s_mpstart_match = 0;
+    auto_balance_match_start();         /* to-do 434: solo Dumbots' teams evened */
     net_bots_match_start(1);
     sub_0025B170_gen();
     net_bots_match_start(0);
@@ -17569,6 +17896,7 @@ void sub_0025B170(void)                 /* mp_match_start */
 extern void sub_002408C0_gen(void);
 void sub_002408C0(void)                 /* mp_match_setup (also conker_MpStart's) */
 {
+    gm_match_setup();                   /* to-do 427: Free for All's state of the last match forgotten */
     net_bots_match_setup();
     sub_002408C0_gen();
 }
@@ -17588,6 +17916,9 @@ void sub_00369590(void)                 /* task_mp_update */
     tree_check_point("after mp update", 0);
     net_bots_frame();
     tree_check_point("after the bots' frame", 0);
+    gm_mp_frame();                      /* to-do 427: Free for All's Kill Limit */
+    winner_screen_match_over();
+    auto_balance_frame();               /* to-do 434 */
 }
 
 extern void sub_003694A0_gen(void);
@@ -17618,6 +17949,7 @@ void sub_00371160(void)                 /* bots_update's team strategy */
 {
     sub_00371160_gen();
     net_bots_strategy_done();
+    gm_bots_sight_after();              /* to-do 450: Free for All / Gun Game, same-side pairs see each other */
 }
 
 extern void sub_0028FA80_gen(void);
@@ -17625,6 +17957,8 @@ void sub_0028FA80(void)                 /* lobby_no_opposition */
 {
     sub_0028FA80_gen();
     net_bots_no_opposition();
+    if (g_eax && gm_one_side_ok())      /* to-do 427: Free for All on one side is a match */
+        g_eax = 0;
 }
 
 extern void sub_00281B00_gen(void);
@@ -17790,16 +18124,36 @@ void sub_00355B40(void)                 /* tree_flush_pending ([esp+4] = tree; r
     tree_check_leave(t, 0);
 }
 extern void sub_002CC0A0_gen(void);
+static int noclip_keeps_alive(uint32_t ch);
 void sub_002CC0A0(void)                 /* char_die (eax = the character): then a host bot's death credited */
 {
-    uint32_t ch = g_eax, from = MEM32(g_esp), kind = MEM32(g_esp + 4u);
+    uint32_t ch = g_eax, from = MEM32(g_esp), kind = MEM32(g_esp + 4u), alive;
+    if (noclip_keeps_alive(ch)) {       /* to-do 474: flying in a multiplayer match nothing kills the player */
+        g_esp += 4;
+        return;
+    }
     if (net_bots_hold_death(ch, kind)) {   /* a client's stand-in: waits for the host's word (plain ret) */
         g_esp += 4;
         return;
     }
     net_bots_probe_death(ch, from, kind);  /* RECOMP_BOTS_LOG=1: this machine's own player */
+    alive = gm_char_alive_before(ch);   /* to-do 427 */
     sub_002CC0A0_gen();
     net_bots_char_died(ch, from, kind);
+    gm_char_died(ch, alive);            /* to-do 427: Free for All, a fall costs a kill */
+}
+extern void sub_002CB810_gen(void);
+void sub_002CB810(void)                 /* char_set_dead (esi = the character, [esp+4] = the kind; plain ret): the step
+                                         * every death takes (char_die and the movement routines' own copies of it):
+                                         * a host bot's kill scored whichever way it died (to-do 477, net_bots.c) */
+{
+    const uint32_t ch = g_esi, from = MEM32(g_esp), kind = MEM32(g_esp + 4u);
+    if (noclip_keeps_alive(ch)) {       /* to-do 474 */
+        g_esp += 4;
+        return;
+    }
+    sub_002CB810_gen();
+    net_bots_dead_state(ch, from, kind);
 }
 extern void sub_00345B30_gen(void);
 void sub_00345B30(void)                 /* net_informkiller_send (ebx = the dead, [esp+4] = its last-hit
@@ -17820,6 +18174,292 @@ void sub_00240F70(void)                 /* the kill bookkeeping's owner of a hit
     sub_00240F70_gen();
     g_eax = net_bots_kill_owner(obj, g_eax);
 }
+/* ---- Free for All (to-do 427, game_modes.c; docs/game-modes.md) --------------------------------------------
+ * Each wrapper passes straight through outside Free for All. The research behind each: _work\ffa_research\*.md
+ * (2026-12-12), conker-notes "Free for All". */
+extern void sub_00241000_gen(void);
+void sub_00241000(void)                 /* mp_kill_bookkeeping (eax = the hitter, [esp+4] = the victim; plain ret) */
+{
+    uint32_t t;
+    gm_kill_args(g_esp);                /* to-do 425: Gun Game's Dagger kills */
+    t = gm_kill_begin(g_eax, MEM32(g_esp + 4u));
+    sub_00241000_gen();
+    gm_kill_end(t);
+}
+extern void sub_00344F50_gen(void);
+void sub_00344F50(void)                 /* mp_event_points (ecx = the event, esi -> the kills it adds) */
+{
+    uint32_t ev = g_ecx, pk = g_esi;
+    sub_00344F50_gen();
+    gm_event_points(ev, pk);
+}
+extern void sub_002FA7B0_gen(void);
+void sub_002FA7B0(void)                 /* aim_assist_list_enemies (stdcall, ret 16: [esp+8] the list, [esp+0xC] the
+                                         * looking player's team; eax = the count) */
+{
+    uint32_t list = MEM32(g_esp + 8u), t = gm_aim_begin(MEM32(g_esp + 0xCu));
+    sub_002FA7B0_gen();
+    g_eax = gm_aim_end(t, list, g_eax);
+}
+extern void sub_0036FD40_gen(void);
+void sub_0036FD40(void)                 /* bot_target_ok (ecx = the bot, esi = the candidate; plain ret, al) */
+{
+    uint32_t t = gm_swap_begin(g_esi, g_ecx);
+    sub_0036FD40_gen();
+    gm_swap_end(t);
+}
+/* The bots' friend checks in the modes without teams (game_modes.c gm_bot_foes_begin; plain rets). */
+extern void sub_00335130_gen(void);
+void sub_00335130(void)                 /* a friend in the line of fire (eax = the bot's AI, ebx = the bot) */
+{
+    uint32_t t = gm_bot_foes_begin(g_ebx);
+    sub_00335130_gen();
+    gm_swap_end(t);
+}
+extern void sub_00333030_gen(void);
+void sub_00333030(void)                 /* a blast worth its friends (eax = the AI, [esp+4] = the bot; al) */
+{
+    uint32_t t = gm_bot_foes_begin(MEM32(g_esp + 4u));
+    sub_00333030_gen();
+    gm_swap_end(t);
+}
+extern void sub_0036C100_gen(void);
+void sub_0036C100(void)                 /* a weapon's score against a target (cdecl, [esp+0x10] = the bot; al) */
+{
+    uint32_t t = gm_bot_foes_begin(MEM32(g_esp + 0x10u));
+    sub_0036C100_gen();
+    gm_swap_end(t);
+}
+extern void sub_0036D6D0_gen(void);
+/* a bot thinks ([esp+4] = its slot): notices who aims at it, its danger meter, where it wanders, its target and weapon */
+void sub_0036D6D0(void)
+{
+    uint32_t t = gm_bot_foes_begin(gm_char(MEM32(g_esp + 4u)));
+    sub_0036D6D0_gen();
+    gm_swap_end(t);
+}
+extern void sub_0033C840_gen(void);
+/* turns to who hit it (ecx = the AI, [esp+4] = the bot) */
+void sub_0033C840(void)
+{
+    uint32_t t = gm_bot_foes_begin(MEM32(g_esp + 4u));
+    sub_0033C840_gen();
+    gm_swap_end(t);
+}
+extern void sub_0033D820_gen(void);
+/* goes to a hurt friend with the Med Gun ([esp+4] = the bot) */
+void sub_0033D820(void)
+{
+    uint32_t t = gm_bot_foes_begin(MEM32(g_esp + 4u));
+    sub_0033D820_gen();
+    gm_swap_end(t);
+}
+extern void sub_00342B50_gen(void);
+/* enemies in range, before hacking or a gun seat ([esp+4] = the bot) */
+void sub_00342B50(void)
+{
+    uint32_t t = gm_bot_foes_begin(MEM32(g_esp + 4u));
+    sub_00342B50_gen();
+    gm_swap_end(t);
+}
+extern void sub_0036A010_gen(void);
+/* boards a friend's vehicle ([esp+4] = the bot) */
+void sub_0036A010(void)
+{
+    uint32_t t = gm_bot_foes_begin(MEM32(g_esp + 4u));
+    sub_0036A010_gen();
+    gm_swap_end(t);
+}
+extern void sub_00335490_gen(void);
+/* a driver waits for friends in its way ([esp+4] = the bot) */
+void sub_00335490(void)
+{
+    uint32_t t = gm_bot_foes_begin(MEM32(g_esp + 4u));
+    sub_00335490_gen();
+    gm_swap_end(t);
+}
+extern void sub_003488E0_gen(void);
+void sub_003488E0(void)                 /* tag_is_friend (cdecl target, viewer; eax 1 = green) */
+{
+    uint32_t target = MEM32(g_esp + 4u), viewer = MEM32(g_esp + 8u);
+    /* It also puts the target's side back to its entry in the player list every 2 s. mpstart deals its own sides and
+     * leaves the Dumbots setup's list as it was, so its bots changed sides under the test (found 2026-12-16). */
+    const uint32_t rec = s_mpstart_match && xact_va_ok(target) ? MEM32(target + 0x238u) : 0u;
+    const uint32_t side = rec && xact_va_ok(rec) ? MEM32(rec) : 0u;
+    sub_003488E0_gen();
+    if (rec && xact_va_ok(rec) && MEM32(rec) != side) {
+        MEM32(rec) = side;
+        g_esp -= 4;
+        MEM32(g_esp) = 0;               /* asked again (a return address; the list is looked at every 2 s only) */
+        sub_003488E0_gen();
+        MEM32(rec) = side;
+    }
+    g_eax = gm_tag_friend(target, viewer, g_eax);
+}
+extern void sub_00348B40_gen(void);
+void sub_00348B40(void)                 /* tag_hidden_from_viewer (edx = the target, edi = the viewer) */
+{
+    uint32_t t = gm_swap_begin(g_edx, g_edi);
+    sub_00348B40_gen();
+    gm_swap_end(t);
+}
+extern void sub_0027A1F0_gen(void);
+void sub_0027A1F0(void)                 /* a kill list line (cdecl kind, picture, friendly fire; ebx = the text) */
+{
+    if (MEM32(g_esp) == 0x002606EFu)    /* from mp_kill_line_build */
+        gm_kill_line_args(g_esp);
+    sub_0027A1F0_gen();
+    gm_kill_line_added();               /* to-do 467: a name with % */
+}
+extern void sub_003BBFE0_gen(void);
+void sub_003BBFE0(void)                 /* sentry_ground_target_pick (eax = the sentry; eax = target slot + 1) */
+{
+    if (gm_turret_idle(g_eax)) {
+        g_eax = 0;
+        g_esp += 4;
+        return;
+    }
+    sub_003BBFE0_gen();
+}
+extern void sub_0023BD70_gen(void);
+void sub_0023BD70(void)                 /* dumbots_team_greyed: al 1 = the side is greyed */
+{
+    sub_0023BD70_gen();
+    if (gm_team_greyed_off())
+        g_eax &= ~0xFFu;
+}
+/* A joiner of a Free for All / Gun Game game (2026-12-13, game_modes.c gm_even_teams_off): the lobby's team page, its
+ * pad input and 0x00290160 read Even Teams [0x00862C88] as off, so the joiner gets the team page and picks a side. */
+static void even_teams_off_call(void (*gen)(void))
+{
+    const uint8_t was = MEM8(0x00862C88u);
+    if (!was || !gm_even_teams_off()) {
+        gen();
+        return;
+    }
+    MEM8(0x00862C88u) = 0;
+    gen();
+    if (!MEM8(0x00862C88u))
+        MEM8(0x00862C88u) = was;        /* the host's value again (a PlrList inside the call would have written it) */
+}
+extern void sub_0028E590_gen(void);
+void sub_0028E590(void)                 /* lobby_team_page */
+{
+    even_teams_off_call(sub_0028E590_gen);
+}
+extern void sub_0028EBD0_gen(void);
+void sub_0028EBD0(void)                 /* the lobby's pad input (cdecl port) */
+{
+    even_teams_off_call(sub_0028EBD0_gen);
+}
+extern void sub_00290160_gen(void);
+void sub_00290160(void)
+{
+    even_teams_off_call(sub_00290160_gen);
+}
+extern void sub_002B6FD0_gen(void);
+void sub_002B6FD0(void)                 /* mp_spawn_point_get (cdecl; eax 0 = written) */
+{
+    uint32_t sp = g_esp;
+    gm_points_turn();
+    sub_002B6FD0_gen();
+    gm_spawn_point(sp, g_eax);
+}
+/* Free for All, the rest (2026-12-13; research _work\ffa_research\endcheck / boards / medgun_ordnance_routes
+ * _20261213.md). */
+extern void sub_00241760_gen(void);
+void sub_00241760(void)                 /* mp_round_end_check (no arguments, plain ret, eax 0 / 1) */
+{
+    int r = gm_end_check();
+    if (r < 0) {
+        sub_00241760_gen();
+        return;
+    }
+    g_eax = (uint32_t)r;
+    g_esp += 4;
+}
+extern void sub_002281A0_gen(void);
+void sub_002281A0(void)                 /* mp_board_fill_compare (edx list A, ecx list B, eax out; [esp+4] &winner,
+                                         * [esp+8] &tie, [esp+0xC] flag; plain ret, al = "local team won") */
+{
+    const uint32_t a = g_edx, b = g_ecx, pw = MEM32(g_esp + 4u), pt = MEM32(g_esp + 8u), fa = g_esp + 0xCu;
+    const uint32_t flag = MEM32(fa);
+    const int on = gm_board_begin(fa);
+    sub_002281A0_gen();
+    if (on) {
+        MEM32(fa) = flag;               /* the caller's own argument back (it pops it) */
+        g_eax = gm_board_end(a, b, pw, pt, g_eax);
+    }
+}
+extern void sub_0022D760_gen(void);
+void sub_0022D760(void)                 /* a board row pushed (eax = the list, ecx = the row; plain ret) */
+{
+    gm_board_row_push(MEM32(g_esp), g_ecx, g_esi);
+    sub_0022D760_gen();
+}
+extern void sub_0022AD60_gen(void);
+void sub_0022AD60(void)                 /* mp_board_draw (cdecl board, 0 pause / 1 results) */
+{
+    const uint32_t s = gm_board_draw_begin();
+    const uint32_t which = MEM32(g_esp + 8u);
+    gm_board_draw_swap(s, 1);
+    sub_0022AD60_gen();
+    gm_board_draw_swap(s, 0);
+    winner_screen_board_drawn(which);   /* Free for All / Gun Game: the winner in the glass */
+    voice_board_drawn();                /* to-do 429: the HUD's talkers go under it */
+}
+extern void sub_002284F0_gen(void);
+void sub_002284F0(void)                 /* the boards' team scores and pictures (esi layout; cdecl, caller pops) */
+{
+    if (gm_board_team_scores_off()) {
+        g_esp += 4;
+        return;
+    }
+    sub_002284F0_gen();
+}
+extern void sub_0032DE20_gen(void);
+void sub_0032DE20(void)                 /* mpclass_build (cdecl inventory, class, x): no Med Gun in Free for All */
+{
+    const uint32_t inv = MEM32(g_esp + 4u);
+    sub_0032DE20_gen();
+    gm_class_built(inv);
+}
+extern void sub_002B5870_gen(void);
+void sub_002B5870(void)                 /* mp_object_init_from_name (eax name, ebx index; [esp+4] record, [esp+8]
+                                         * count): no Specialist Ordnance in Free for All and Gun Game; Gun Game
+                                         * also no vehicles and no mounted turrets */
+{
+    const uint32_t t = gm_objects_begin(), name = g_eax, rec = MEM32(g_esp + 4u);
+    sub_002B5870_gen();
+    gm_objects_end(t);
+    gm_objects_name(name, rec);
+}
+/* Gun Game (to-do 425, game_modes.c "Gun Game"; research _work\ffa_research\gungame_20261213.md). */
+extern void sub_00242BC0_gen(void);
+void sub_00242BC0(void)                 /* mp_score_event (edi = the event; cdecl scorer, other, flag) */
+{
+    const uint32_t scorer = MEM32(g_esp + 4u), ev = g_edi;
+    const uint32_t row = gm_score_begin(scorer);
+    sub_00242BC0_gen();
+    gm_score_event(scorer, ev, row);
+}
+extern void sub_002435B0_gen(void);
+void sub_002435B0(void) { sub_002435B0_gen(); }   /* mp_end_movie_pick (a hook point for later) */
+extern void sub_0032D650_gen(void);
+void sub_0032D650(void)                 /* mpclass_new (cdecl class, character, flag; eax = the inventory) */
+{
+    gm_class_new_begin(MEM32(g_esp + 8u), MEM32(g_esp + 0xCu));
+    sub_0032D650_gen();
+    gm_class_new_end(g_eax);
+}
+extern void sub_00331BF0_gen(void);
+void sub_00331BF0(void)                 /* weapon_ammo_spend (eax = the mode; cdecl record, amount, character;
+                                         * plain ret, al = spent) */
+{
+    const uint32_t t = gm_ammo_begin(g_eax, MEM32(g_esp + 4u), MEM32(g_esp + 0xCu));
+    sub_00331BF0_gen();
+    gm_ammo_end(t);
+}
 extern void sub_002839C0_gen(void);
 void sub_002839C0(void) { sub_002839C0_gen(); }   /* msg_proj_fill_owner (step 3) */
 extern void sub_003030C0_gen(void);
@@ -17827,7 +18467,15 @@ void sub_003030C0(void)                 /* the projectile fire ([esp+4] = the sh
                                          * bot's new projectile queued for the clients as a human's is
                                          * (net_bots.c "the host's bots' projectiles") */
 {
+    static int log_on = -1;
     uint32_t ctl = net_bots_fire_begin(MEM32(g_esp + 4u));
+    if (log_on < 0) {
+        const char *e = getenv("RECOMP_PROJ_LOG");
+        log_on = e && *e == '1';
+    }
+    if (log_on)                         /* to-do 449 (the Sinurator): who fires which projectile kind, from where */
+        fprintf(stderr, "[PROJ] shooter %08X kind %u flags %X from %08X <- %08X\n", MEM32(g_esp + 4u),
+                MEM32(g_esp + 0x1Cu), MEM32(g_esp + 0x28u), MEM32(g_esp), MEM32(g_esp + 0x40u));
     sub_003030C0_gen();
     net_bots_fire_end(ctl);
 }
@@ -17848,7 +18496,11 @@ void sub_0025DD40(void)                 /* net_host_migrate (step 6): to-do 386,
 {
     int was_host = MEM8(0x00862C5Cu) != 0;
     net_bots_migrating();               /* the leaving host's players as this copy has them (step 4) */
+    gm_host_moving(online_menus_in_match());    /* to-do 467: the old host's game mode stays for this match */
+    net_rules_host_moving(online_menus_in_match());     /* to-do 470: ... and its Aim Assist, MP Unlocks, Auto Balance */
     sub_0025DD40_gen();
+    gm_host_moved();
+    net_rules_host_moved();
     net_bots_migrated(was_host);
 }
 
@@ -17864,16 +18516,22 @@ extern void sub_003674B0_gen(void);
 void sub_003674B0(void)                 /* the level scripts' multiplayer commands ([esp+8] = which, [esp+0xC] =
                                          * the arguments; cdecl, plain ret): to-do 386's probe */
 {
-    net_bots_script_cmd(MEM32(g_esp + 8u), MEM32(g_esp + 0xCu));
+    const uint32_t args = MEM32(g_esp + 0xCu);
+    uint32_t t;
+    net_bots_script_cmd(MEM32(g_esp + 8u), args);
+    t = open_fields_cmd_begin(MEM32(g_esp + 8u), args, gm_no_teams());  /* no force fields without teams */
     sub_003674B0_gen();
+    open_fields_cmd_end(t, args);
 }
 
 extern void sub_00348480_gen(void);
 void sub_00348480(void)                 /* a name tag's / kill list line's name ([esp+8] = the character) */
 {
-    uint32_t t = net_bots_name_begin(MEM32(g_esp + 8u));
+    const uint32_t ch = MEM32(g_esp + 8u);
+    uint32_t t = net_bots_name_begin(ch);
     sub_00348480_gen();
     net_bots_type_end(t);
+    gm_name_seen(ch, g_eax);            /* to-do 427: the winner's name at the end */
 }
 
 /* 0x00204060 (frontend_draw.cpp, "UIPause"; reached through the draw's
@@ -19716,6 +20374,7 @@ void sub_001C7C60(void)
 {
     int was = s_mp_in, b = mp_piece_begin(17);
     mp_keys_gpick_hud(MEM32(g_esp + 4u), 1);   /* to-do 416: G's picker as the game's grenade wheel */
+    gm_hud_view(MEM32(g_esp + 4u));     /* to-do 427: whose kills the HUD shows */
     s_mp_in = 1;
     sub_001C7C60_gen();
     s_mp_in = was;
@@ -19862,6 +20521,136 @@ static int mp_quad_begin(void)
     return 1;
 }
 
+/* 0x0021B700 (mp_join_page_draw; the tail jump of the panes step at 0x00208999; plain ret): the Join page's three
+ * plates, its title and the found games' cards on the MPFrontend pane's right_side bone. To-do 367 round 4 (the user
+ * 2026-12-12: the server list "built into the games menus ... The multiplayers "Join" screen ... has a nice wide
+ * square backdrop ... we could build the server list on top of it"): while the Servers page sits on the Join page,
+ * the pane is its backdrop and nothing of the game's own is drawn on it (online_menus.c's state and [0x00862C6C]
+ * untouched: net_tick reads them). */
+extern void sub_0021B700_gen(void);
+void sub_0021B700(void)
+{
+    if (online_menus_servers_on_join()) { g_esp += 4; return; }
+    sub_0021B700_gen();
+}
+
+/* ---- Voice chat (to-do 429; voice_chat.c, docs/research/mp/voice-chat.md): the original's voice engine (XHV) and
+ * Conker's own voice messages with our microphone and playback. Each wrapper only runs the game's code while voice chat
+ * is off. ---- */
+
+/* 0x00420110 (pad; plain ret, the caller pops): signed in to Xbox Live; "yes" to the two voice mode pickers. */
+extern void sub_00420110_gen(void);
+void sub_00420110(void)
+{
+    if (voice_mode_pick(MEM32(g_esp))) {
+        g_eax = 1;
+        g_esp += 4;
+        return;
+    }
+    sub_00420110_gen();
+}
+
+/* 0x00449E60 (plain ret, eax 0 = yes): the voice codec's "family 6 with SSE?" by cpuid, which the translated code has
+ * no answer for: without a yes neither its encoder nor its decoder starts (found 2026-12-15: why the game encoded
+ * nothing). */
+extern void sub_00449E60_gen(void);
+void sub_00449E60(void)
+{
+    if (voice_on()) {
+        g_eax = 0;
+        g_esp += 4;
+        return;
+    }
+    sub_00449E60_gen();
+}
+
+/* 0x0055A4D6 XPeekDevices (type, insertions, removals; plain ret). */
+extern void sub_0055A4D6_gen(void);
+void sub_0055A4D6(void)
+{
+    voice_peek(MEM32(g_esp + 4u));
+    sub_0055A4D6_gen();
+}
+
+/* 0x00434533, XHV's 20 ms timer DPC (stdcall Dpc, context, arg1, arg2). */
+extern void sub_00434533_gen(void);
+void sub_00434533(void)
+{
+    voice_pump();
+    sub_00434533_gen();
+}
+
+/* 0x00559E51, XAPI's media object Process (stdcall this, input packet, output packet). */
+extern void sub_00559E51_gen(void);
+void sub_00559E51(void)
+{
+    if (voice_process(MEM32(g_esp + 4u), MEM32(g_esp + 8u), MEM32(g_esp + 12u))) { g_esp += 16; return; }
+    sub_00559E51_gen();
+}
+
+/* 0x0055A2B6, its Release (stdcall this). */
+extern void sub_0055A2B6_gen(void);
+void sub_0055A2B6(void)
+{
+    if (voice_release(MEM32(g_esp + 4u))) { g_esp += 8; return; }
+    sub_0055A2B6_gen();
+}
+
+/* 0x0055A11D XVoiceCreateMediaObjectEx (stdcall: device type, port, max packets, format, callback, context, out). */
+extern void sub_0055A11D_gen(void);
+void sub_0055A11D(void)
+{
+    uint32_t a[7];
+    int k;
+    for (k = 0; k < 7; k++)
+        a[k] = MEM32(g_esp + 4u + 4u * (uint32_t)k);
+    if (voice_create(a)) { g_esp += 32; return; }
+    sub_0055A11D_gen();
+}
+
+/* 0x0028B890 (Conker queues one encoded voice packet from XHV; plain ret). */
+extern void sub_0028B890_gen(void);
+void sub_0028B890(void)
+{
+    voice_encoded();
+    sub_0028B890_gen();
+}
+
+/* 0x0028A2F0 (ecx a channel, esi the local player): he talks on that channel (al). */
+extern void sub_0028B8F0_gen(void);
+void sub_0028B8F0(void)                 /* a local player's queued voice packets out ([esp+4] = the player) */
+{
+    const uint32_t player = MEM32(g_esp + 4u);
+    const int keep = voice_send_begin(player);
+    sub_0028B8F0_gen();
+    voice_send_end(player, keep);
+}
+extern void sub_0028A2F0_gen(void);
+void sub_0028A2F0(void)
+{
+    const uint32_t t = voice_channel_begin(g_esi);
+    sub_0028A2F0_gen();
+    voice_channel_end(t);
+}
+
+/* 0x0028B620 (ecx a VoiceD message, as received). */
+extern void sub_0028B620_gen(void);
+void sub_0028B620(void)
+{
+    const uint32_t msg = g_ecx;
+    sub_0028B620_gen();
+    voice_received(msg);
+}
+
+/* 0x00436E54 (ecx an XHV remote talker): 20 ms of him decoded. */
+extern void sub_00436E54_gen(void);
+void sub_00436E54(void)
+{
+    const uint32_t talker = g_ecx;
+    sub_00436E54_gen();
+    voice_decoded(talker);
+}
+
 extern void sub_001CAAA0_gen(void);
 void sub_001CAAA0(void)
 {
@@ -19896,6 +20685,10 @@ void sub_001CB1A0(void)
 extern void sub_001CB330_gen(void);
 void sub_001CB330(void)
 {
+    if (gm_hud_scores_off()) {          /* to-do 427: Free for All, Gun Game: no team scores (plain ret) */
+        g_esp += 4;
+        return;
+    }
     mp_piece(7, sub_001CB330_gen);
 }
 
@@ -19926,6 +20719,10 @@ void sub_001CC030(void)
 extern void sub_001CC770_gen(void);
 void sub_001CC770(void)
 {
+    if (MEM32(g_esp) == 0x001C919Bu && gm_mode_icon_off()) {   /* Gun Game: no mode picture by L with the Dagger */
+        g_esp += 4;                     /* its plain ret; the caller pops its three arguments */
+        return;
+    }
     mp_piece(12, sub_001CC770_gen);
 }
 
@@ -19942,8 +20739,13 @@ void sub_001CCDD0(void)
 }
 
 extern void sub_001CCF80_gen(void);
-void sub_001CCF80(void)
+void sub_001CCF80(void)                 /* the spectator overlay ("Spectator", Next / Previous Player; ecx = the view's
+                                         * character, cdecl two more, plain ret; from mp_hud_draw) */
 {
+    if (follow_spectator_hud_off(g_ecx)) {  /* to-do 475: our follow cam has that spectator */
+        g_esp += 4;                     /* ret */
+        return;
+    }
     mp_piece(15, sub_001CCF80_gen);
 }
 
@@ -21404,10 +22206,15 @@ void sub_0053B140_enter(void)
  * selected, flags; eax = menu id) and 0x0020C200. */
 static int live_hidden(void)
 {
-    /* MP-2: with the System Link switch (net_xnet.c) Xbox Live stays
-     * hidden under --debug too; only the Welcome menu's System Link item
-     * comes back. */
-    return !settings_debug() || net_system_link();
+    /* Always (to-do 458, the user 2026-12-13: "I noticed all the xbox live /
+     * system link stuff is still listed in the Multiplayer main menu/pause
+     * menus. Can we remove all this to make it match the normal build?";
+     * their answer: just hide the entries). Until then --debug with
+     * system_link = 0 kept the game's Xbox Live and System Link items; online
+     * tests go through the host's X Configure "Debug" row (to-do 405). With
+     * System Link on, the Welcome menu keeps its System Link item (our Online
+     * menu); off, both go (welcome_cut). */
+    return 1;
 }
 
 static int menu_log_on(void)
@@ -21752,6 +22559,11 @@ void sub_0020C200(void)
 
     controls_list_drawn();
     menu_log_items("list2", MEM32(g_esp + 4), count);
+    if (winner_screen_title_begin(MEM32(g_esp), g_esp + 8u)) {   /* the results of Free for All / Gun Game */
+        sub_0020C200_gen();
+        winner_screen_title_end(1);
+        return;
+    }
     /* To-do 376: the Controller page (items 0x0075DFCC, Inverted / Normal) is Quick Options': our six rows
      * in the pause's own list in place of the game's two (quick_options.c; cdecl: the caller pops the
      * arguments). */
@@ -21862,8 +22674,11 @@ void sub_00236030_enter(void)
 /* ...and its icons (one per item, the caller's array of 6) move up alike. */
 void sub_002401F0_enter(void)
 {
-    uint32_t icons = MEM32(g_esp + 20), i, cut = welcome_cut();
+    uint32_t icons, i, cut;
 
+    online_menus_list_built();          /* to-do 367: the Online menu's Servers row (its own table) */
+    icons = MEM32(g_esp + 20);
+    cut = welcome_cut();
     if (!live_hidden() || MEM32(g_esp + 4) != 0x0075E718u || !icons)
         return;
     for (i = 0; i < 6; i++)
@@ -22174,11 +22989,14 @@ void sub_0042E562_enter(void)
 
 /* The story's pause menu, or Options on the main menu: board 1, highlighted or
  * opened (user 2026-11-08: no need to open it), not turning or zooming, nothing
- * playing over it, the Live box closed. Any thread: it only reads. */
+ * playing over it, the Live box closed. Any thread: it only reads. Never in a
+ * multiplayer match's pause menu (to-do 473, the user 2026-12-17: "The cheat code
+ * sound effect/activation still plays in the multiplayer pause menu remove this"):
+ * RB there is the game's own again, no sound, no code. */
 int conker_CheatScreen(void)
 {
     if (MEM8(0x007FA275u))
-        return 2;
+        return MEM8(0x007819D5u) ? 0 : 2;
     /* To-do 304 (the user 2026-11-29): in the Pub Crawl walk, at the Options spot by
      * the fireplace (its prompt showing), as Options highlighted on the boards. Its
      * page over the walk is the boards' own state 3 and passes below. */
@@ -22368,6 +23186,40 @@ static void imp_sizzle(uint32_t imp)
     g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
 }
 
+/* RECOMP_DAMAGE_LOG=1 (the user's damage question 2026-12-12; conker-notes 2026-12-12 "weapon damage"): a [DMG]
+ * line per hit taken here: the victim (type +0x68, category +0x64, energy +0x3AE before and after), the attacker,
+ * the attack entry (param 3's table + index x 0x30: hit kind, damage byte +0x10, damage key +0x2C), arg 7 (the
+ * hitter's damage key), the float multiplier (arg 12) and the distance; plus the damage 0x002F7D20 is asked for
+ * (sub_002F7D20_enter). For measuring, nothing changes. */
+static int damage_log_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_DAMAGE_LOG");
+        on = e && *e && *e != '0';
+    }
+    return on;
+}
+
+static void damage_log_hit(uint32_t victim, int before)
+{
+    const uint32_t att = MEM32(g_esp + 4u), tab = MEM32(g_esp + 0xCu), idx = MEM32(g_esp + 0x10u);
+    const uint32_t entry = tab + idx * 0x30u, key7 = MEM32(g_esp + 0x1Cu);
+    const float mul = MEMF(g_esp + 0x30u);
+    float d = -1.0f;
+
+    if (xact_va_ok(att)) {
+        const float dx = MEMF(att + 0x78u) - MEMF(victim + 0x78u), dy = MEMF(att + 0x7Cu) - MEMF(victim + 0x7Cu);
+        const float dz = MEMF(att + 0x80u) - MEMF(victim + 0x80u);
+        d = sqrtf(dx * dx + dy * dy + dz * dz);
+    }
+    fprintf(stderr, "[DMG] hit: victim type 0x%X cat 0x%X energy %d -> %d | attacker type 0x%X | entry %u kind 0x%02X "
+            "byte %u key %u | arg7 %u x%.2f | dist %.0f\n", MEM32(victim + 0x68u), MEM32(victim + 0x64u), before,
+            (int)(int16_t)MEM16(victim + 0x3AEu), xact_va_ok(att) ? MEM32(att + 0x68u) : 0xFFFFFFFFu, idx,
+            xact_va_ok(entry) ? MEM8(entry) & 0x7Fu : 0xFFu, xact_va_ok(entry) ? MEM8(entry + 0x10u) : 0u,
+            xact_va_ok(entry) ? MEM32(entry + 0x2Cu) : 0u, key7, mul, d);
+}
+
 void sub_002EDDD0(void)
 {
     static unsigned said;
@@ -22391,15 +23243,26 @@ void sub_002EDDD0(void)
     }
     /* W-12: the field's gargoyle before his Scene 12 takes no hits (weapon_select.c). The three
      * callers (0x002EF525, 0x002F06B1, 0x002F08F4) don't read eax after it. */
-    if (weapon_select_hit_ignored(victim)) {
+    if (weapon_select_hit_ignored(victim) || gm_hit_ignored(victim)) {  /* to-do 427: none while the winner shows */
         g_esp += 4;
         return;
     }
     {   /* online bots' probe (RECOMP_BOTS_LOG=1): this machine's own player hit, by whom, what it records */
-        const uint32_t attacker = MEM32(g_esp + 4u), from = MEM32(g_esp);
+        const uint32_t attacker = MEM32(g_esp + 4u), from = MEM32(g_esp), esp0 = g_esp;
+        const int before = xact_va_ok(victim) ? (int)(int16_t)MEM16(victim + 0x3AEu) : 0;
+        const float scale = gm_hit_scale(victim, attacker);     /* Gun Game: the Dagger kills with one hit */
+        if (scale > 0.0f)
+            MEMF(g_esp + 0x30u) = MEMF(g_esp + 0x30u) * scale;
         net_bots_probe_hit(victim, attacker, from, 0);
         sub_002EDDD0_gen();
         net_bots_probe_hit(victim, attacker, from, 1);
+        gm_hit_taken(victim, attacker, before);
+        if (damage_log_on() && xact_va_ok(victim)) {
+            const uint32_t now = g_esp;
+            g_esp = esp0;               /* the arguments as they came (the plain ret popped only its address) */
+            damage_log_hit(victim, before);
+            g_esp = now;
+        }
     }
 }
 
@@ -25854,6 +26717,7 @@ int conker_MpStart(int map, int bots, int minutes)
     MEM8(0x00771130u) = 0;              /* the soak test's hold off */
     fprintf(stderr, "[MPSTART] map %d, %d bots%s, the player on %s, %d min (no menus)\n", map, bots,
             alone ? " all on the other side (the player alone)" : "", side ? "Tediz" : "SHC", minutes);
+    s_mpstart_match = 1;
     g_esp -= 4;
     MEM32(g_esp) = 0;                   /* return address, as warp_soak_go */
     sub_002408C0();
@@ -26090,6 +26954,66 @@ static void qm_prepare(int map)
         MEM8(a) = 0;                    /* the kill lines' timers */
 }
 
+/* `spawns` (spawn_tour.c, to-do 474): Quick Match's way in, without its cover. The soak test's load of the menus' level
+ * (conker_MpFrontendAsk) is enough to compile shaders, but the player of a match started from it can't move: the pad
+ * has no slot (qm_prepare gives it) and no profile was loaded. */
+static volatile LONG g_mp_enter_ask;
+
+void conker_MpEnterAsk(int on)
+{
+    InterlockedExchange(&g_mp_enter_ask, on);
+}
+
+static void mp_enter_frame(void)
+{
+    if (!g_mp_enter_ask || MEM8(0x007819D6u) || MEM8(0x0076EC82u))
+        return;
+    if (MEM32(0x007FA1F8u) != 0x1Du) {
+        InterlockedExchange(&g_mp_enter_ask, 0);
+        return;
+    }
+    if (!MEM32(0x00776574u) && !s_pub_page && s_menu_walk) {
+        pub_page_open(0);               /* the walk's Multiplayer door: the zoom, then the menus load */
+    } else if (MEM32(0x00776574u) == 3u && !s_pub_page) {
+        MEM8(0x00771130u) = 0;          /* the boards at rest: as qm_frame's first step */
+        MEM8(0x0077625Du) = MEM8(0x0077625Eu) = MEM8(0x0077625Fu) = 0;
+        MEM32(0x00849B84u) = 0;
+        MEMF(0x00776218u) = 0.0f;
+        MEMF(0x0077621Cu) = 0.0f;
+        MEMF(0x00776224u) = 0.0f;
+        MEMF(0x00776220u) = 1.0f;
+        MEM8(0x00776278u) = 0;
+    } else
+        return;                         /* a page is up, or the walk-in still plays: next frame */
+    InterlockedExchange(&g_mp_enter_ask, 0);
+    fprintf(stderr, "[MPSTART] into the multiplayer menus\n");
+}
+
+int conker_MpWelcomeUp(void)
+{
+    return MEM32(0x007FA1F8u) == 0x46u && !MEM8(0x007819D6u) && !MEM8(0x0076EC82u) && MEM32(0x00776574u) == 3u
+           && !MEM8(0x0077625Eu) && MEMF(0x00776220u) == 1.0f && !MEM32(0x00849B84u) && !MEM8(0x0075E6FCu);
+}
+
+int conker_MpEmptyMatch(int map)
+{
+    const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+    const uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+    int ok;
+
+    qm_prepare(map);
+    MEM8(0x00862C9Cu) = 1;              /* Team Deathmatch over the map's default, as Free for All has it, and what */
+    MEM8(0x00862C66u) = 1;              /* mp_match_start 0x0025B170 makes of it (conker_MpStart skips that): no objectives */
+    conker_MpStartClass(3);             /* the Grunt: the first class, the Demolisher, can't jump */
+    if ((ok = conker_MpStart(map, 0, 99)) != 0) {
+        g_esp -= 4; MEM32(g_esp) = 0;
+        sub_00288240();                 /* the per-match profile stats reset, as mp_match_start does */
+    }
+    g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+    g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+    return ok;
+}
+
 static void qm_frame(void)
 {
     const uint32_t lv = MEM32(0x007FA1F8u);
@@ -26266,6 +27190,7 @@ static void warp_frame(void)
                 "test loads a map (from level 0x%02X)\n", MEM32(0x007FA1F8u));
     }
     qm_frame();                         /* to-do 240 */
+    mp_enter_frame();                   /* to-do 474 */
     g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
     g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
     warp_spot_frame();
@@ -28949,6 +29874,10 @@ void sub_002F7D20_enter(void)
 {
     uint32_t on = cheats_active();
 
+    if (damage_log_on() && xact_va_ok(MEM32(g_esp + 4u)))
+        fprintf(stderr, "[DMG] damage %d to type 0x%X (energy %d)\n", (int32_t)MEM32(g_esp + 8u),
+                MEM32(MEM32(g_esp + 4u) + 0x68u), (int)(int16_t)MEM16(MEM32(g_esp + 4u) + 0x3AEu));
+
     if ((on & CHEAT_BIT(CHEAT_GLASS)) && !(on & CHEAT_BIT(CHEAT_GOD))
         && CHEAT_STORY() && MEM32(g_esp + 4u) == MEM32(0x0084A5F8u)
         && (int32_t)MEM32(g_esp + 8u) > 0
@@ -29504,6 +30433,7 @@ void sub_00086490(void)
         }
     }
     sub_00086490_gen();
+    g_eax = winner_screen_model_wait(g_eax);    /* the results screen's winner: his gun's file read first */
 }
 
 /* ---- Edit Save (--debug; to-do 147, SPEC 10.3) ---- */
@@ -29633,6 +30563,8 @@ static uint32_t s_noclip_cam;           /* the camera flags before he took off *
 static int s_noclip_backing;
 static float s_noclip_back_yaw;
 static int s_noclip_up, s_noclip_sight;
+static uint32_t s_noclip_frame;         /* s_ctl_frame at his last movement */
+static int s_noclip_still;              /* put somewhere by `spawns` and not flown since: the camera's own wall test */
 static int s_noclip_loaded;             /* a level loaded since he last flew */
 static uint32_t s_noclip_wf_ctl;         /* camera controller whose water floor byte is kept */
 static uint8_t s_noclip_wf;              /* that byte before he took off */
@@ -29741,7 +30673,7 @@ void sub_00038950(void)
 extern void sub_00042F90_gen(void);
 void sub_00042F90(void)
 {
-    s_noclip_sight = s_noclip_up && noclip_cam_fix();
+    s_noclip_sight = s_noclip_up && noclip_cam_fix() && !s_noclip_still;
     sub_00042F90_gen();
     s_noclip_sight = 0;
 }
@@ -29794,18 +30726,45 @@ int conker_Noclip(void)
 /* He flies now (noclip on, and not in a cutscene or on a vehicle). */
 static int noclip_flying(void)
 {
-    return s_noclip_up;
+    return s_noclip_up && s_noclip_frame + 4u >= s_ctl_frame;   /* not behind the pause menu or after the match: the
+                                                                 * pad's A, B and RT are theirs (to-do 474) */
+}
+
+/* Noclip in a multiplayer match (to-do 474, the user 2026-12-17: "No clip would help too"): a local one only. The
+ * player keeps the pose they had (the tail spin is Conker's), and their death is kept from them here: the match's own
+ * ways to die (a kill height, a hit) don't go through player_died. */
+static int noclip_place_ok(void)
+{
+    return CHEAT_STORY() || !net_rules_networked();
+}
+
+static int noclip_keeps_alive(uint32_t ch)
+{
+    return s_noclip_up && !CHEAT_STORY() && ch == MEM32(0x0084A5F8u);
 }
 
 const char *conker_NoclipRefused(void)
 {
     uint32_t lv = MEM32(0x007FA1F8u);
 
-    if (MEM8(0x007819D5u))
-        return "Not in a multiplayer match";
     if (conker_OnMainMenu() || lv == 0x46u)
         return "Not on the menus";
+    if (!noclip_place_ok())
+        return "Not in a System Link or online game";
     return NULL;
+}
+
+void conker_NoclipStill(void)
+{
+    s_noclip_still = 1;
+}
+
+/* Its key and chord: in a multiplayer match Z and RB + A are the game's (prone, a jump), so they swap it there only while
+ * `spawns` runs or it is on. */
+void conker_NoclipKey(void)
+{
+    if (CHEAT_STORY() || spawn_tour_on() || g_noclip)
+        conker_SetNoclip(!g_noclip);
 }
 
 void conker_SetNoclip(int on)
@@ -29818,17 +30777,23 @@ void conker_SetNoclip(int on)
 extern void sub_002F48A0(void);
 extern void sub_002EF810(void);
 
+extern void sub_00300F20(void);
+
 static void noclip_fly(uint32_t c, int first)
 {
     uint32_t cam = MEM32(0x0084A13Cu), ctl = MEM32(c + 0x568u), cams = MEM32(0x008470DCu);
     float fwd, side, vert, speed, dt = MEMF(0x007FA21Cu), pos[3];
     float yaw = 0.0f, dx, dz;
 
+    photo_fly_input(&fwd, &side, &vert, &speed);
+    if (fwd != 0.0f || side != 0.0f || vert != 0.0f || CHEAT_STORY())
+        s_noclip_still = 0;
     /* Each frame: a camera zone or mode change rewrites the flags (0x000394D0 clears
      * no-hits and Tony-off, 0x00038070 clears no-hits). */
     if (xact_va_ok(cams) && (first || noclip_cam_fix())) {
         uint32_t f = MEM32(cams + 0x118u);
-        uint32_t want = noclip_cam_fix() ? (f | NOCLIP_CAM_ON) & ~NOCLIP_CAM_OFF : f | 0x200u;
+        uint32_t want = s_noclip_still ? (f & ~(NOCLIP_CAM_ON | NOCLIP_CAM_OFF)) | s_noclip_cam
+                      : noclip_cam_fix() ? (f | NOCLIP_CAM_ON) & ~NOCLIP_CAM_OFF : f | 0x200u;
         if (f != want) {
             if (noclip_log_on())
                 fprintf(stderr, "[NOCLIP] camera flags %08X -> %08X\n", f, want);
@@ -29839,7 +30804,6 @@ static void noclip_fly(uint32_t c, int first)
         noclip_water_camera(c, first);
     if (xact_va_ok(cam) && xact_va_ok(cam = MEM32(cam + 0x144u)))
         yaw = atan2f(-MEMF(cam + 0x50u + 8u * 4u), -MEMF(cam + 0x50u + 10u * 4u));
-    photo_fly_input(&fwd, &side, &vert, &speed);
     /* Backward he flies at the camera, faster than it backs off: he passes it and it
      * swings round. The way he is going stays as it was while the key is down. */
     if (fwd < 0.0f && noclip_cam_fix()) {
@@ -29858,7 +30822,7 @@ static void noclip_fly(uint32_t c, int first)
     MEMF(c + 0x78u) = MEMF(c + 0x30u) = pos[0];
     MEMF(c + 0x7Cu) = MEMF(c + 0x34u) = pos[1];
     MEMF(c + 0x80u) = MEMF(c + 0x38u) = pos[2];
-    if (dx != 0.0f || dz != 0.0f)
+    if ((dx != 0.0f || dz != 0.0f) && CHEAT_STORY())
         MEMF(c + 0x114u) = atan2f(dx, dz) * 180.0f / 3.14159265f;
     MEMF(c + 0xD0u) = 0.0f;
     MEMF(c + 0xD4u) = 0.0f;
@@ -29872,6 +30836,32 @@ static void noclip_fly(uint32_t c, int first)
     if (xact_va_ok(ctl)) {
         MEMF(ctl + 0x3D8u) = 0.0f;
         MEM32(ctl + 0x204u) = 0;
+    }
+    /* A multiplayer class: no swing, no tail spin. The right stick and the mouse turn the view in the human aim update,
+     * which the movement left out above also held (0x00300F20, eax = the character, plain ret; from 0x002D863B). */
+    if (!CHEAT_STORY()) {
+        const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+        const uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+        const uint32_t view = xact_va_ok(ctl) ? MEM32(ctl + 0x4D4u) : 0u;
+        uint16_t a;
+        if (!xact_va_ok(view))
+            return;
+        /* The mouse's turn is the upper body's twist (ctl +0x14), which the movement turns into the view's yaw (+4 of
+         * the look record) and the body's: here at once, and none kept (it all came in one jump at noclip's end). The
+         * twist he takes off with is in the view already: only dropped. */
+        if (!first)
+            MEMF(view + 4u) = fmodf(MEMF(view + 4u) - MEMF(ctl + 0x14u) + 720.0f, 360.0f);
+        MEMF(ctl + 0x14u) = MEMF(ctl + 0x4D8u) = 0.0f;
+        g_eax = c;
+        g_esp -= 4; MEM32(g_esp) = 0;   /* return address, popped by the callee */
+        sub_00300F20();
+        g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+        g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+        MEMF(ctl + 0x14u) = MEMF(ctl + 0x4D8u) = 0.0f;
+        a = (uint16_t)(int)lrintf((MEMF(view + 4u) - 90.0f) * 65536.0f / 360.0f);
+        MEM16(c + 0x170u) = MEM16(c + 0x172u) = MEM16(c + 0x174u) = a;
+        MEMF(c + 0x114u) = (float)(int16_t)(uint16_t)(a + 0x4000u) * 0.005493164f;
+        return;
     }
     /* Swing While Jumping with Free Swing (to-do 48, swing.c): the movement left out
      * above also held the B / weapon step (0x002F48A0, cdecl: character, his height
@@ -30335,12 +31325,19 @@ static void noclip_move(void)
     static int flying;
     uint32_t c = MEM32(g_esp + 4u), cams = MEM32(0x008470DCu);
     const int mine = c == MEM32(0x0084A5F8u);
-    const int on = g_noclip && mine && CHEAT_STORY() && MEM8(0x0076F0E0u) != 1
-                   && !MEM8(c + 0x135u);
+    int on = g_noclip && mine && noclip_place_ok() && MEM8(0x0076F0E0u) != 1
+             && !MEM8(c + 0x135u);
     int first = 0;
 
-    if (mine)
+    /* A dead player of a match stays dead: the respawn is the game's (energy 0 or the state ctl +0x204). */
+    if (on && !CHEAT_STORY() && !flying
+        && (!MEM16(c + CHAR_ENERGY) || !xact_va_ok(MEM32(c + 0x568u)) || MEM32(MEM32(c + 0x568u) + 0x204u)))
+        on = 0;
+
+    if (mine) {
         s_noclip_up = on;
+        s_noclip_frame = s_ctl_frame;
+    }
     if (mine && s_pub_page) {           /* to-do 296: still while a menu page is up over the walk */
         g_esp += 4;                     /* ret */
         return;
@@ -30371,8 +31368,8 @@ static void noclip_move(void)
         if (!on) {
             noclip_water_camera_off();
             /* No push yet: one frame of his own movement first finds the water
-             * where he is (noclip_landing). */
-            s_noclip_falling = 1;
+             * where he is (noclip_landing). In a match the fall hurts as a spawn's there would. */
+            s_noclip_falling = CHEAT_STORY();
             s_noclip_settle = 1;
             MEMF(c + 0xD0u) = 0.0f;
             MEMF(c + 0xD4u) = 0.0f;

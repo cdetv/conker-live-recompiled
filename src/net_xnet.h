@@ -78,7 +78,19 @@ int net_xnet_heard_from_outside(void);
 void net_xnet_join_set(uint32_t ip_be, uint16_t port, uint32_t key);
 void net_xnet_join_clear(void);
 uint32_t net_xnet_join_host(void);
-int net_xnet_join_refused(void);
+int net_xnet_join_refused(void);        /* ... 4 = the host's password (to-do 367) */
+
+/* To-do 367 (the server browser): a public game's password, never sent anywhere (the hello carries a check of
+ * it). The host's own while it hosts ("" = none); the one a joiner typed for the game it joins next ("" = none).
+ * The game version the hello carries (what the lobby lists games by). Any thread. */
+void net_xnet_host_password(const char *pw);
+void net_xnet_join_password(const char *pw);
+const char *net_xnet_version(void);
+
+/* To-do 367, the Servers page's real ping (net_ping.c): the datagram that asks a host with that room key (its length,
+ * 0 = n too small), and 1 with the nonce when buf is a host's answer. No state, any thread. */
+int net_xnet_ping_fill(uint8_t *buf, int n, uint32_t nonce, uint32_t key);
+int net_xnet_pong_read(const uint8_t *buf, int n, uint32_t *nonce);
 
 /* The reply code (to-do 66; docs/research/mp/66-reply-code-plan.md), any thread outside
  * net_xnet_call. The joiner's (its outside address as STUN saw the game's port, and the code's room
