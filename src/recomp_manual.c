@@ -3262,6 +3262,15 @@ void sub_002AADC0(void)
     s_ld.t0 = skip_ms();
     s_ld.mode = mode;
     s_ld.active = 1;
+    {
+        extern void tex_packs_level(const char *folder, int kind);      /* tex_packs.h */
+        const uint32_t s = to < 0x100u ? MEM32(0x0069CF90u + to * 4u) : 0;
+        const char *name = to == 0x1Du ? "Frontend" : to == 0x46u ? "Mp_Frontend"
+                         : xact_va_ok(s) && MEM8(s) ? (const char *)&MEM8(s) : NULL;
+        const uint32_t setup = MEM32(0x006BD92Cu);      /* the match's: +4 = 1 in the future */
+        tex_packs_level(name, !name || _strnicmp(name, "mp", 2) ? 0 : to == 0x46u ? 1
+                              : xact_va_ok(setup) && MEM32(setup + 4u) == 1u ? 3 : 2);
+    }
     if (mode == LS_OFF) {
         g_lc_t1 = 0.0;
         g_lc_t0 = s_ld.t0;
@@ -14067,7 +14076,7 @@ static int bullet_now(void)
 /* Each frame, before the frame timer. */
 static void timescale_frame(void)
 {
-    static int was = 100, frozen;
+    static int was = 100, frozen, waited;
     int want = g_ts_percent;
 
     if (want != was) {
@@ -14075,6 +14084,7 @@ static void timescale_frame(void)
         if (want == 0) {
             overlay_timescale_pause(1);
             frozen = 1;
+            waited = 0;                 /* else every use before counted along, and a later one gave up at once */
         } else if (was == 0) {
             overlay_timescale_pause(0);
             frozen = 0;
@@ -14083,9 +14093,8 @@ static void timescale_frame(void)
     }
     if (frozen && !photo_frozen() && want == 0) {
         /* Resumed with P, or the freeze was refused here: it counts as 100 %. */
-        static int waited;
         if (++waited > 5) {
-            waited = 0;
+            overlay_timescale_pause(0); /* nor may the pause asked for come after all */
             frozen = 0;
             g_ts_percent = was = 100;
             fprintf(stderr, "[TIMESCALE] not frozen: 100%%\n");
@@ -15888,9 +15897,14 @@ const char *conker_BKindName(int k)
 #define KIND_CROSSBOW  0x3Bu /* Van Helsing's: the shotgun's laser and fire (W-10) */
 #define KIND_SLING     0x02u /* a slingshot pad (0x13 too: both 0x0032B260) */
 #define KIND_SLING2    0x13u
+#define KIND_PEE       0x03u
+#define KIND_SCRIPT    0x04u /* the level's script does it: the boulder, the helmet, the egg, Buga's behind ... */
+#define KIND_BRICK     0x07u
+#define KIND_TORCH     0x0Bu /* the flamethrower against the bats */
 #define LEVEL_VERTEX   0x36u /* Heist, "Enter the Vertex" */
 #define MODERN_B_MS    100   /* one press of B, about three frames */
 #define MODERN_WAIT_MS 700   /* then the game's answer, before another */
+#define MODERN_AWAY_MS 900   /* a put-away B: its clip runs so long (the shotgun's 0.87 s) and B is ignored in it */
 #define MODERN_FIRE_MS 150   /* the shotgun fires on letting go of RT */
 
 /* Modern on the controller too (user 2026-10-30), player 1 in single
@@ -15908,6 +15922,9 @@ const char *conker_BKindName(int k)
 #define PAD_FOOT   1     /* on foot, modern_poll */
 
 static volatile LONG s_pad_mode;
+static volatile LONG s_ctx_attack;       /* Modern: Attack does a context action now, no swing */
+static volatile LONG s_ctx_throw;        /* ... what he carries or Haybot's button */
+static volatile LONG s_ctx_ride_b;       /* ... riding: the controller's Attack (or X) is B there */
 static volatile LONG s_pad_in_b, s_pad_in_lt, s_pad_in_rt;   /* pad, port 1 */
 static volatile LONG s_pad_out_b, s_pad_out_rt, s_pad_out_lt;
 /* Controller binds (to-do 39, pad_binds.c): the bat's two aim rows held, and
@@ -17404,7 +17421,7 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
         a[XBOX_BUTTON_X] = 0;
     /* Free Swing's controller button: Reload's (the game's X after the
      * binds); swing.c's final hook keeps it from the game where it applies. */
-    swing_pad_x(a[XBOX_BUTTON_X] > XBOX_ANALOG_BUTTON_THRESHOLD);
+    swing_pad_x(a[XBOX_BUTTON_X] > XBOX_ANALOG_BUTTON_THRESHOLD && !s_ctx_attack);
     /* W-16: with Open Hand picked X is its punch (open_hand_poll), kept from the game. */
     InterlockedExchange(&s_oh_pad_x, a[XBOX_BUTTON_X] > XBOX_ANALOG_BUTTON_THRESHOLD);
     if (s_oh_on)
@@ -17469,6 +17486,10 @@ static int pad_final(DWORD port, XBOX_INPUT_STATE *st)
         *lx = *lx == -32768 ? 32767 : (SHORT)-*lx;
         *rx = *rx == -32768 ? 32767 : (SHORT)-*rx;
     }
+    if (port == 0 && s_ctx_throw)       /* Modern, something carried: the crouch's right trigger throws it too */
+        st->Gamepad.bAnalogButtons[XBOX_BUTTON_RTRIGGER] = 0;
+    if (port == 0 && s_ctx_ride_b)
+        st->Gamepad.bAnalogButtons[XBOX_BUTTON_B] = 255;
     if (port == 0 && outfit_suit_walk_only()) {
         memset(st->Gamepad.bAnalogButtons, 0, sizeof st->Gamepad.bAnalogButtons);
         st->Gamepad.wButtons &= (WORD)~(XBOX_GAMEPAD_LEFT_THUMB | XBOX_GAMEPAD_RIGHT_THUMB);
@@ -17546,9 +17567,77 @@ static void modern_log(long now, uint32_t aim, int ctx, int aiming, int att,
  * runs while either is Modern and reads only the Modern one's inputs; the
  * keys' B and RT are forced only while the keys are Modern (Classic keys
  * press their own), the controller's only in PAD_FOOT (pad_filter). */
+static volatile LONG s_pee_held, s_pee_on;      /* Modern's Aim holds the pee; Attack is held */
+/* Haybot's red button can be hit now: no kind of B's says so, the level's script reads B itself while the player is in
+ * its zone 6, which it puts at the button and turns on only while Haybot is short-circuited (TerminatorHaystack2; on
+ * foot or riding Frankie). That is the script's own test: the player's zone bits (0x003C68E0), cleared when a zone is
+ * turned off. (The light bulb is no sign of it: shown once, for a second, and never while he rides.) */
+static int haybot_button(int foot, uint32_t zone, long now)
+{
+    static uint32_t level = ~0u;
+    static int arena;
+    static int was;
+    int is;
+
+    if (MEM32(0x007FA1F8u) != level) {
+        const char *name;
+        level = MEM32(0x007FA1F8u);
+        name = conker_WarpLevelName((int)level);
+        arena = name && !_stricmp(name, "BarnArena");
+    }
+    is = arena && !(foot && (zone & 0x7Fu)) && (MEM32(0x00802080u) & (1u << 6)) != 0;
+    if (is != was)
+        fprintf(stderr, "[CONTROLS] t=%ld Haybot's button: %s\n", now, is ? "in reach" : "out of reach");
+    was = is;
+    return is;
+}
+
+/* The pee's update (eax = the character): out, it starts the stream when ctl +0xD is 0 and sets it. Held out by Modern's
+ * Aim it starts only with Attack, and the drink isn't used up meanwhile. */
+extern void sub_0032C160_gen(void);
+void sub_0032C160(void)
+{
+    static int on;
+    const uint32_t chr = g_eax, ctl = MEM32(chr + 0x568u);
+    const int ours = s_pee_held && chr == MEM32(0x0084A5F8u) && xact_va_ok(ctl) && MEM32(ctl + 0xA0u) == KIND_PEE;
+    const int want = ours && s_pee_on;
+    uint16_t drink = 0;
+
+    if (ours) {
+        if (!want)
+            MEM8(ctl + 0xDu) = 1;               /* "runs already": no stream */
+        else if (!on)
+            MEM8(ctl + 0xDu) = 0;               /* a new one */
+        drink = MEM16(ctl + 8u);
+    }
+    on = want;
+    sub_0032C160_gen();
+    if (ours && !want && MEM32(ctl + 0xA0u) == KIND_PEE)
+        MEM16(ctl + 8u) = drink;
+}
+
+/* The stream's source (cdecl: its object, +0x144 -> its owner): it ends by itself once the owner's B kind isn't the pee. */
+extern void sub_00147AB0_gen(void);
+void sub_00147AB0(void)
+{
+    const uint32_t obj = MEM32(g_esp + 4u), data = xact_va_ok(obj) ? MEM32(obj + 0x144u) : 0;
+    const uint32_t chr = xact_va_ok(data) ? MEM32(data) : 0;
+    const uint32_t ctl = xact_va_ok(chr) ? MEM32(chr + 0x568u) : 0;
+    const int stop = s_pee_held && !s_pee_on && xact_va_ok(ctl) && chr == MEM32(0x0084A5F8u)
+                     && MEM32(ctl + 0xA0u) == KIND_PEE;
+    if (stop)
+        MEM32(ctl + 0xA0u) = 0;
+    sub_00147AB0_gen();
+    if (stop)
+        MEM32(ctl + 0xA0u) = KIND_PEE;
+}
+
 static int modern_poll(int set)
 {
-    static int on_was, att_was, rt_was, owned;
+    static int on_was, att_was, rt_was, owned, ctx_was, weapon_was, pad_b_was, tog_out, tog_away;
+    static long tog_at, away_at;        /* the press; when B last put the weapon away */
+    static int tog_try;                 /* a take-out B sent, and how often */
+    static uint32_t tog_pad;            /* the press was on this kind of pad, 0 on none */
     static long b_until, wait_until, fire_until;
     uint32_t cam = MEM32(0x008470DCu);
     uint32_t chr = cam ? MEM32(cam + 0x3E0u) : 0;
@@ -17556,7 +17645,8 @@ static int modern_poll(int set)
     uint32_t act, cur;
     ControlKeys ctx_k, aim_k, att_k;
     int ctx, aiming, att, out, pad, foot;
-    int vertex, mpad, mjump, sling;
+    int vertex, mpad, mjump, tog, on_pad, carry, button, easy, reload, att_key, ride_b;
+    uint32_t zone;
     int b = 0, rt = 0;
     long now = attach_ms();
     const int keys_m = controls_modern(&ctx_k, &aim_k, &att_k);
@@ -17570,8 +17660,14 @@ static int modern_poll(int set)
         /* Photo mode and the pause menu keep whose the weapon is: the aim
          * key let go there puts it away on return (user 2026-10-30). */
         if (set != CONTROLS_PHOTO && set != CONTROLS_PAUSE)
-            owned = 0;
+            owned = tog_out = 0;
         on_was = att_was = rt_was = 0;
+        ctx_was = weapon_was = pad_b_was = 1;   /* a key held on the way back is no new press */
+        InterlockedExchange(&s_ctx_throw, 0);
+        InterlockedExchange(&s_ctx_attack, 0);
+        InterlockedExchange(&s_ctx_ride_b, 0);
+        InterlockedExchange(&s_pee_held, 0);
+        tog_at = 0;
         b_until = wait_until = fire_until = 0;
         /* Leaving photo mode stops the shotgun's laser while the game still
          * has RT held, and until RT is let go B does not put it away: aimed
@@ -17586,7 +17682,7 @@ static int modern_poll(int set)
     on_was = 1;
     ctx = keys_m && controls_keys_held(CONTROLS_STORY, ctx_k);
     aiming = keys_m && controls_keys_held(CONTROLS_STORY, aim_k);
-    att = keys_m && controls_keys_held(CONTROLS_STORY, att_k);
+    att = att_key = keys_m && controls_keys_held(CONTROLS_STORY, att_k);
     act = MEM8(aim + 0x97u) & 0x7Fu;
     if (!act)
         act = MEM32(aim + 0xACu);
@@ -17608,11 +17704,67 @@ static int modern_poll(int set)
     vertex = MEM32(0x007FA1F8u) == LEVEL_VERTEX;
     mpad = vertex && MEM32(chr + 0x534u) == 1u;
     mjump = vertex && MEM32(0x0084A680u) != 0;
-    /* Slingshot Aim = Toggle (story_slingshot_aim; user 2026-10-30): on a
-     * slingshot pad the context key turns the slingshot on and off, as
-     * Classic's B, and the aim key does nothing there. */
-    sling = (act == KIND_SLING || act == KIND_SLING2)
-            && controls_sling_toggle();
+    /* What each context action takes (the user's list, 2026-12-26; SPEC 10.1 "Context actions in Modern"):
+     * - Something carried: the context key or Attack throws it (Aim did); pad_final keeps the crouch's RT out.
+     * - Haybot's red button: the context key, Attack, and the controller's Reload button with Free Swing on.
+     * - A pad with a simple action: the context key; the flamethrower and the bricks Attack's key too (and that button).
+     * - A pad with a weapon to aim: the context key takes it out and puts it away, as Classic's, or Aim held.
+     * - Anywhere else: story_weapon's key and the controller's B take the level's weapon out and put it away
+     *   ("re-gain the press-to toggle bind. E for context pads should remain it's own separate bind"), or Aim held. */
+    zone = MEM8(aim + 0x97u);
+    on_pad = (zone & 0x7Fu) != 0 && !(zone & 0x80u);    /* a script's gun has bit 0x80 */
+    carry = foot && MEM8(chr + 0x250u) != 0;
+    button = !carry && haybot_button(foot, zone, now);
+    easy = foot && !carry && on_pad && (act == KIND_TORCH || act == KIND_BRICK);
+    reload = swing_free() && s_oh_pad_x;
+    /* Riding, the controller is the game's: its Attack goes to B at the button and at Buga's behind (pad_final). */
+    ride_b = !foot && (button || (on_pad && act == KIND_SCRIPT));
+    InterlockedExchange(&s_ctx_ride_b, ride_b && ((pad_m && s_oh_pad_rt) || (button && reload)));
+    InterlockedExchange(&s_ctx_throw, carry || button || (ride_b && pad_m));
+    InterlockedExchange(&s_ctx_attack, carry || button || easy);
+    {
+        const int weapon = keys_m && controls_keys_held(CONTROLS_STORY, controls_modern_weapon());
+        const int pad_b = foot && s_pad_in_b;
+        /* An edge of the key itself: one still held from a throw or a pad is no new press. */
+        /* (Kind 0: nothing of the level's, then B is the bat or the frying pan.) */
+        tog = foot && !carry && !button && (!act || weapon_kind(act)) && act != KIND_PEE
+              && (on_pad ? ctx && !ctx_was : (weapon && !weapon_was) || (pad_b && !pad_b_was));
+        ctx_was = ctx;
+        weapon_was = weapon;
+        pad_b_was = pad_b;
+    }
+    if (!out && now >= wait_until && !weapon_select_swapping()) {
+        /* B is ignored while the put-away's clip still runs (a shotgun's 0.87 s): pressed again for him. Not with kind 0:
+         * before he has the bat or the pan B is a punch, one a press. */
+        if (tog_out && act && tog_try && tog_try < 4 && !aiming && !cur && MEM32(aim + 0x1F8u) == 0u)
+            tog_at = now;
+        else
+            tog_try = 0;
+        tog_out = 0;
+    } else if (out) {
+        tog_try = 0;
+    }
+    /* A press while the weapon still comes out is ignored by the game (Classic's too): still in his hands after the
+     * wait, it is the toggle's as before, or Attack would no longer fire it. */
+    if (tog_away && now >= wait_until) {
+        if (out && MEM32(aim + 0x1F8u) == 2u && !aiming) {
+            tog_out = 1;
+            if (tog_away < 4)
+                tog_at = now;           /* pressed again for him: the press meant "away" */
+            else
+                tog_away = 0;
+        } else {
+            tog_away = 0;
+        }
+    }
+    /* A press counts for a moment: one made while the last is still being answered is not lost. */
+    if (tog) {
+        tog_at = now;
+        tog_away = 0;
+        tog_pad = on_pad ? act : 0;
+    }
+    if (pad || carry || button || tog_pad != (on_pad ? act : 0))
+        tog_at = tog_try = 0;           /* B did something else, or he left the pad it was for: no weapon after it */
     /* A weapon out is the aim input's once it is held with the weapon out
      * (or took it out). Only that one is put away when it is let go, not
      * one the game or Classic's B took out (user 2026-10-30). In the
@@ -17620,7 +17772,7 @@ static int modern_poll(int set)
      * the level starts and after each jump (user 2026-10-30). */
     if (!out && !weapon_select_swapping())
         owned = 0;
-    else if (out && (aiming || vertex))
+    else if (out && !tog_out && (aiming || vertex))
         owned = 1;
 
     if (!foot) {
@@ -17628,6 +17780,10 @@ static int modern_poll(int set)
          * draw; the context key is B and Attack the right trigger. */
         b = ctx;
         rt = att;
+        if (att && ride_b) {        /* Haybot's button from Frankie, Buga's behind from the raptor: Attack too */
+            b = 1;
+            rt = 0;
+        }
         b_until = wait_until = fire_until = 0;
     } else if (now < b_until) {
         b = 1;
@@ -17637,16 +17793,32 @@ static int modern_poll(int set)
         /* A slow-motion pad with the gun out: the context key is the jump;
          * letting go of the aim key puts nothing away (that B would jump). */
         b = ctx;
-    } else if (pad || sling) {
-        /* A B pad: the context key, nothing else (the game has put a
-         * weapon away by itself). A slingshot pad toggled the same way. */
-        b = ctx;
+    } else if (carry || button) {
+        b = ctx || att || (button && reload);
+    } else if (pad) {
+        /* A B pad: the context key (the game has put a weapon away by itself). */
+        b = ctx || (easy && (att_key || reload));
     } else if (weapon_select_swapping()) {
         /* The Weapon Selector swaps the weapon in his hands (one frame with
          * none out): no B, the new one comes out aimed by itself. */
     } else if (s_oh_on) {
         /* W-16: Open Hand picked: the aim key has nothing to take out (its B
          * was a punch every 0.7 s); Attack and X punch (open_hand_poll). */
+    } else if (tog_at && now - tog_at < 2000 && !aiming && now >= wait_until && (out || !cur)
+               && (MEM32(aim + 0x1F8u) == 0u || MEM32(aim + 0x1F8u) == 2u)       /* not while it goes in or out */
+               && (out || now - away_at >= MODERN_AWAY_MS)) {
+        tog_at = 0;
+        b = 1;
+        b_until = now + MODERN_B_MS;
+        wait_until = now + MODERN_WAIT_MS;
+        tog_away = out && tog_out ? tog_away + 1 : 0;
+        tog_try = out ? 0 : tog_try + 1;
+        if (out)
+            away_at = now;
+        tog_out = !out;
+        owned = 0;
+        fprintf(stderr, "[CONTROLS] t=%ld modern: B to %s on a press (kind 0x%02X, now 0x%02X)\n", now,
+                tog_out ? "take out" : "put away", act, cur);
     } else if (aiming != out && (aiming || owned) && now >= wait_until) {
         /* Take the weapon out or put it away: one press of B, then wait
          * for the game's answer in +0xA0. */
@@ -17657,8 +17829,13 @@ static int modern_poll(int set)
                 "now 0x%02X)\n", now, aiming ? "take out" : "put away",
                 act, cur);
     }
-    if (foot && out && (aiming || mjump || sling)) {
-        /* In a slow-motion jump, and with the slingshot toggled on, Attack
+    /* The pee: Aim held only aims, Attack held pees (pee_update). */
+    InterlockedExchange(&s_pee_held, foot && out && owned && cur == KIND_PEE);
+    InterlockedExchange(&s_pee_on, att);
+    if (carry || button || cur == KIND_PEE) {
+        /* Attack is B's or the pee's here. */
+    } else if (foot && out && (aiming || mjump || tog_out)) {
+        /* In a slow-motion jump, and with the weapon toggled out, Attack
          * fires without the aim key. */
         if (cur == KIND_SHOTGUN || cur == KIND_CROSSBOW) {
             /* Aiming holds RT (the laser); Attack lets go for a moment,
@@ -18127,7 +18304,7 @@ static void controls_poll(void)
             int atk, aiming;
             controls_modern(NULL, &aim_k, &att_k);
             /* Open Hand's punch has the Attack key now (W-16): not Free Swing's. */
-            atk = controls_keys_held(CONTROLS_STORY, att_k) && !s_oh_on;
+            atk = controls_keys_held(CONTROLS_STORY, att_k) && !s_oh_on && !s_ctx_attack;
             aiming = controls_keys_held(CONTROLS_STORY, aim_k) || s_pad_in_lt;
             swing_frame(set, ok ? chr : 0,
                         ok && !driven_vehicle(chr) && !MEM8(chr + 0x1B5u), atk, aiming);
@@ -18562,6 +18739,16 @@ void sub_00371160(void)                 /* bots_update's team strategy */
     sub_00371160_gen();
     net_bots_strategy_done();
     gm_bots_sight_after();              /* to-do 450: Free for All / Gun Game, same-side pairs see each other */
+}
+
+extern void sub_002278E0_gen(void);
+void sub_002278E0(void)                 /* team_head_count (esi = the player list, [esp+4] = the team; ret 4) */
+{
+    const uint32_t ret = MEM32(g_esp), team = MEM32(g_esp + 4u);
+    sub_002278E0_gen();
+    if (ret == 0x00242AAFu || ret == 0x00242ABCu        /* mp_kill_event's two */
+        || ret == 0x003783E4u || ret == 0x003783F1u)    /* "is a side empty?" (script_query): "Scoring Disabled." */
+        g_eax = gm_head_count(team, g_eax);
 }
 
 extern void sub_0028FA80_gen(void);
@@ -22053,6 +22240,7 @@ static float bubble_text_height(uint32_t text)
 /* Our wrap (0x000DFD90, cdecl: [esp+4] the paragraph, [esp+8] the bubble):
  * the game's, with BUBBLE_WIDE_W as the least width when wide. */
 extern void sub_000DFD90_gen(void);
+extern void prompt_keys_page(uint32_t text, uint32_t bubble);    /* prompt_keys.c */
 void sub_000DFD90(void)
 {
     uint32_t text = MEM32(g_esp + 4u), b = MEM32(g_esp + 8u);
@@ -22062,6 +22250,7 @@ void sub_000DFD90(void)
     uint16_t c;
 
     cutedits_text(text, b);     /* Update Cutscene: Gregg's bat line (to-do 334) */
+    prompt_keys_page(text, b);
     if (!bubbles_wide()) {
         sub_000DFD90_gen();
         return;

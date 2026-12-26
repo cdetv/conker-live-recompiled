@@ -420,6 +420,9 @@ ja: しゃがむ(押し続ける)
 en: Right trigger
 ja: 右トリガー
 
+en: Weapon out / away
+ja: 武器を出す／しまう
+
 en: Weapon out / away, context action
 ja: 武器を出す / しまう、アクション
 

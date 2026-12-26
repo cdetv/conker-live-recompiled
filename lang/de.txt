@@ -420,6 +420,9 @@ de: In die Hocke (halten)
 en: Right trigger
 de: Rechter Trigger
 
+en: Weapon out / away
+de: Waffe ziehen / wegstecken
+
 en: Weapon out / away, context action
 de: Waffe zücken / wegstecken, Aktion
 

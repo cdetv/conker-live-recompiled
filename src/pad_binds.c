@@ -104,7 +104,7 @@ static const struct {
 } s_actions[PADB_ACTIONS] = {
     { "jump", { N_("Jump"), N_("Jump") }, 0 },
     { "crouch", { N_("Crouch (hold)"), N_("Crouch (hold)") }, 0 },
-    { "context", { N_("Weapon out / away, context action"), N_("Context action") }, 0 },
+    { "context", { N_("Weapon out / away, context action"), N_("Weapon out / away, context action") }, 0 },
     { "aim", { NULL, N_("Aim weapon (hold)") }, 0 },
     { "attack", { N_("Attack (while aiming)"), N_("Attack (while aiming)") }, 0 },
     { "reload", { N_("Reload"), N_("Reload") }, 0 },

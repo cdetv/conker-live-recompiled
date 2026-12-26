@@ -543,8 +543,10 @@ off switch.
   without the mouse cursor showing
   (F2 → Display → **Show cursor for touch** brings it back).
 - Two single-player layouts: **Classic** (the controller one-to-one) and
-  **Modern** (hold the right mouse button to aim, a separate action key),
-  chosen apart for the keyboard and the controller.
+  **Modern**, chosen apart for the keyboard and the controller. In Modern you
+  hold the right mouse button (or LT) to aim, or press **Q** (or B) to take
+  the weapon out and put it away; **E** (or B) is for the context pads and
+  other actions.
 - **PlayStation 4 and 5 controllers** (DualShock 4, DualSense) and **Switch
   controllers** (Pro Controller, a pair of Joy-Cons) work directly, no extra
   programs. Xbox controllers of course too.
@@ -593,7 +595,8 @@ each pad in its own wood, metal or stone, some of them in 3D. They are an extra
 download, in **full colour** (157 MB) or **256 colours** (37 MB, slightly
 rougher shading): the launcher and the first-time setup offer them, and the
 launcher's **Files** tab installs or removes them at any time. Without them the
-pads keep their B.
+pads keep their B. With Modern, a pad that gives you a weapon to aim shows your
+Aim button, every other pad your context button.
 
 ### Camera
 

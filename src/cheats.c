@@ -190,14 +190,17 @@ uint32_t cheats_active(void)
 /* The log says which cheats are on, so a Report Bug zip shows it (SPEC 10.3). */
 static void log_active(const char *why)
 {
-    char text[256] = "";
+    char text[1024] = "";               /* every name together is under 600; a longer list is cut, never fatal (1.1.1:
+                                         * strcat_s into 256 bytes ended the game at about 18 cheats, and each start after) */
     uint32_t on = cheats_active();
+    size_t len = 0;
 
     for (int i = 0; i < CHEAT_COUNT; i++)
-        if (on & CHEAT_BIT(i)) {
-            if (text[0])
-                strcat_s(text, sizeof(text), ", ");
-            strcat_s(text, sizeof(text), s_cheats[i].name);
+        if ((on & CHEAT_BIT(i)) && len < sizeof(text) - 1) {
+            const int n = snprintf(text + len, sizeof(text) - len, "%s%s", len ? ", " : "", s_cheats[i].name);
+            if (n < 0)
+                break;
+            len += (size_t)n;
         }
     fprintf(stderr, "[CHEATS] on (%s): %s\n", why, text[0] ? text : "none");
     fflush(stderr);

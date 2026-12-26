@@ -79,6 +79,9 @@ Any image editor that saves PNG will do.
   smaller versions it needs itself. Keep the same shape (the same width to height), or the
   picture is stretched over the same spot. Bigger costs memory: 4 times the width and
   height is 16 times the pixels.
+- **Far away** your picture does what the original does: ground detail that fades out with
+  distance still fades, and thin things such as barbed wire stay whole. You don't have to do
+  anything for it.
 - **Keep transparency** where the original has it (fur edges, leaves, decals): the exported
   PNG shows where it is.
 - **Distortion maps:** 67 files aren't pictures but tell the game how to ripple or bend

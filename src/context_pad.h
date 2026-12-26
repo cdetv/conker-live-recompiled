@@ -15,7 +15,8 @@ extern "C" {
  * action's button, named as that controller names it (Xbox, PlayStation,
  * Switch). A combo, no bind or a bind without a shape is the lightbulb.
  * A fixed string; any thread. */
-const char *context_pad_name(void);
+/* aimed: a pad that gives a weapon to aim, which Modern draws while Aim is held. */
+const char *context_pad_name(int aimed);
 
 /* The console's pad3d: a name of the 59 shown whatever the bind, "off" for
  * the game's own B, "auto" for the bind again. 0 for a word that is none. */

@@ -69,7 +69,7 @@ extern void sub_001F73C0(void);     /* the pause menu's Quit: the main menu load
 extern void sub_0004EC10(void);     /* cutscene_start(level, scene, slot, 0, 0) */
 extern void sub_002F50C0(void);     /* char_remove(char, 0, 1), cdecl: the scripts' DESTROY */
 #define CHAR_SIZE    0x6D0u         /* the character records from [CHARS] */
-#define CHAR_RECS    0x0084A1ACu    /* -> the spawn records, 0x54 each (index char +0x60) */
+#define CHAR_RECS    0x0084A1ACu    /* -> the spawn records, 0x54 each (index: the u8 at char +0x253, 0xFE / 0xFF none) */
 void conker_PlayCue(int cue);       /* recomp_manual.c: next frame */
 
 /* The Grim Reaper's hand (the user 2026-12-02: "at the start of each fight, you are placed in the level by the
@@ -707,8 +707,15 @@ static void gone_remove(uint32_t c)
     const uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
     const uint32_t recs = MEM32(CHAR_RECS);
 
-    if (va_ok(recs))
-        MEM8(recs + (uint32_t)MEM16(c + 0x60u) * 0x54u + 0xAu) = 1;
+    /* His own record's number (char_free 0x002F50C0 reads the same byte). Until 1.1.1 this was char +0x60, his place in
+     * the character array: another character's record was marked "don't spawn again". */
+    const uint32_t rec = MEM8(c + 0x253u);
+
+    if (va_ok(recs) && rec < 0xFEu) {
+        MEM8(recs + rec * 0x54u + 0xAu) = 1;
+        fprintf(stderr, "[BOSSRUSH] spawn record %u marked as gone (his place in the array: %u)\n", rec,
+                MEM16(c + 0x60u));
+    }
     g_esp -= 12;
     MEM32(g_esp) = c;
     MEM32(g_esp + 4u) = 0;

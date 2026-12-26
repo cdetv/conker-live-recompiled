@@ -68,6 +68,10 @@ const char *tex_packs_root(void);
 /* F2 "Sharper Text and Buttons" on. */
 int sharp_gui_on(void);
 
+/* A level starts to load: the packs' pictures for it are decoded ahead. folder = its name below zpackage\Level. */
+enum { TEX_LEVEL_STORY, TEX_LEVEL_MP_MENUS, TEX_LEVEL_MP_WWII, TEX_LEVEL_MP_FUTURE };
+void tex_packs_level(const char *folder, int kind);
+
 /* The packs on now, as tex_packs_set takes them ("" for none). */
 const char *tex_packs_on(void);
 

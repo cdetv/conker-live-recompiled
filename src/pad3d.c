@@ -144,27 +144,31 @@ static int s_shapes = -1;       /* -1 not looked at */
 static char s_dir[600];
 static char s_pack[600];        /* RECOMP_PADS_PACK: the form that ships, its pictures' folder */
 static char s_pack_shapes[600]; /* and its shape files' (the same folder when loose, shapes/ in a package) */
-static char s_name[16];
+static char s_name[2][16];      /* [1]: the pads that give a weapon to aim (Modern shows Aim's key on them) */
 static uint32_t s_gone[PAD3D_SHAPES * (2 * PAD3D_SLOTS + 1)];
 static int s_gones;
 static const char *const k_pads[] = { "BarnOutside", "DogFishNursery", "HarbourButton", "HarbourFloor",
                                       "TankFactory", "WarBoss" };
+/* 1 = the pad gives a weapon to aim (the user 2026-12-26: "Show the hold to aim bind's context pad art for modern"): the
+ * Harbour's button the flaming slingshot, the War Boss' the bazooka; the Harbour's floor pad is the door to knock on. */
+static const char k_pads_aim[] = { 0, 0, 1, 0, 0, 1 };
 /* The picture-only pads: one picture each, <folder>/whole/<NAME>.png for the game's picture of that hash
  * (docs/research/button-prompts.md, "The B pads"). Cog Land's picture is shown one way on its beam and another on
  * Poo Cabin's trap doors (one hash): Poo Cabin takes the doors' version. */
 static const struct {
     uint64_t hash;
     const char *folder, *in_poo_cabin;
+    char aim[2];                                            /* gives a weapon to aim: anywhere, in Poo Cabin */
 } k_flat[] = {
-    { 0xD9193E4528542469ull, "TrainingLevel", NULL },
-    { 0x693581EE7CFC3820ull, "Windmill", NULL },            /* also at night and exploded */
-    { 0xE1AD54509238239Eull, "BarnInside", NULL },          /* also Poo Cabin */
-    { 0xE3016B37FAE18FADull, "BarnArena", NULL },
-    { 0x15F02BED87BEAA63ull, "CogLand", "CogLandDoors" },
-    { 0x85E07C2246562E30ull, "PooBoss", NULL },
-    { 0xFD796E75A5B1E20Cull, "BrontoCavern", NULL },
-    { 0x1B84EB7FEE95D8F2ull, "HauntedHouse", NULL },
-    { 0x1C153A7A2934302Aull, "Canyon", NULL },
+    { 0xD9193E4528542469ull, "TrainingLevel", NULL, { 0, 0 } },
+    { 0x693581EE7CFC3820ull, "Windmill", NULL, { 0, 0 } },  /* the plunger; also at night and exploded */
+    { 0xE1AD54509238239Eull, "BarnInside", NULL, { 1, 0 } },/* the knives; in Poo Cabin the vitamins */
+    { 0xE3016B37FAE18FADull, "BarnArena", NULL, { 1, 1 } }, /* the knives */
+    { 0x15F02BED87BEAA63ull, "CogLand", "CogLandDoors", { 0, 0 } },
+    { 0x85E07C2246562E30ull, "PooBoss", NULL, { 1, 1 } },   /* the toilet paper */
+    { 0xFD796E75A5B1E20Cull, "BrontoCavern", NULL, { 1, 1 } },      /* the slingshot */
+    { 0x1B84EB7FEE95D8F2ull, "HauntedHouse", NULL, { 1, 1 } },      /* the crossbow */
+    { 0x1C153A7A2934302Aull, "Canyon", NULL, { 1, 1 } },    /* the bazooka */
 };
 #define PAD3D_FLATS (sizeof k_flat / sizeof k_flat[0])
 /* The pictures the 3D pads change (the form that ships: layers over the game's own). */
@@ -361,6 +365,15 @@ static void default_pack(void)
     }
 }
 
+static int pad_aimed(const char *pad)
+{
+    size_t i;
+    for (i = 0; i < sizeof k_pads / sizeof k_pads[0]; i++)
+        if (!strcmp(pad, k_pads[i]))
+            return k_pads_aim[i];
+    return 0;
+}
+
 static volatile LONG s_pack_changed;
 
 void pad3d_pack_changed(void)
@@ -370,7 +383,7 @@ void pad3d_pack_changed(void)
 
 /* The picture-only pads from the form that ships: a patch and a letter over the game's own picture, Cog Land's
  * letter in its place. */
-static void packed_pictures(const char *want, int poo_cabin)
+static void packed_pictures(const char *const names[2], int poo_cabin)
 {
     static char lpath[PAD3D_LAYERS][sizeof s_pack + 96], fpath[PAD3D_FLATS][sizeof s_pack + 96];
     uint64_t lhash[PAD3D_LAYERS], fhash[PAD3D_FLATS];
@@ -380,8 +393,11 @@ static void packed_pictures(const char *want, int poo_cabin)
     size_t i;
     int nl = 0, nf = 0;
 
-    for (i = 0; *want && i < PAD3D_FLATS; i++) {
+    for (i = 0; i < PAD3D_FLATS; i++) {
         const char *folder = poo_cabin && k_flat[i].in_poo_cabin ? k_flat[i].in_poo_cabin : k_flat[i].folder;
+        const char *want = names[(int)k_flat[i].aim[poo_cabin != 0]];
+        if (!*want)
+            continue;                           /* the game's own B */
         if (k_flat[i].in_poo_cabin) {           /* Cog Land: the letter is the picture */
             snprintf(fpath[nf], sizeof fpath[0], "%s/%s/%s.png", s_pack, folder, want);
             if (!readable(fpath[nf])) {
@@ -405,8 +421,11 @@ static void packed_pictures(const char *want, int poo_cabin)
         nl += 2;
     }
     /* The 3D pads' pictures: what every name changes, then what this name changes; either may be missing. */
-    for (i = 0; *want && i < PAD3D_TEX3D; i++) {
+    for (i = 0; i < PAD3D_TEX3D; i++) {
+        const char *want = names[pad_aimed(k_tex3d[i].pad)];
         int k;
+        if (!*want)
+            continue;
         for (k = 0; k < 2 && nl + n3 < PAD3D_LAYERS; k++) {
             char *q = lpath[nl + n3];
             if (k == 0)
@@ -430,8 +449,9 @@ static void packed_pictures(const char *want, int poo_cabin)
     had = nl || nf;
     s_flats = (nl - n3) / 2 + nf;
     s_poo_cabin = poo_cabin;
-    fprintf(stderr, "[PAD3D] the picture-only pads: %d patched and lettered, %d replaced, the 3D pads' pictures: %d layers, for %s (Cog Land's: %s)\n",
-            (nl - n3) / 2, nf, n3, *want ? want : "the game's own B", poo_cabin ? "Poo Cabin's trap doors" : "the beam");
+    fprintf(stderr, "[PAD3D] the picture-only pads: %d patched and lettered, %d replaced, the 3D pads' pictures: %d layers, for %s, to aim %s (Cog Land's: %s)\n",
+            (nl - n3) / 2, nf, n3, *names[0] ? names[0] : "the game's own B", *names[1] ? names[1] : "the game's own B",
+            poo_cabin ? "Poo Cabin's trap doors" : "the beam");
 }
 
 /* 1 in Poo Cabin (the level's name, as the warp list has it). */
@@ -442,7 +462,7 @@ static int in_poo_cabin(void)
 }
 
 /* The picture-only pads' pictures for a name ("" = the game's own): single files above every texture pack. */
-static void flat_pictures(const char *want, int poo_cabin)
+static void flat_pictures(const char *const names[2], int poo_cabin)
 {
     static char path[PAD3D_FLATS][sizeof s_dir + 96];
     uint64_t hash[PAD3D_FLATS];
@@ -452,11 +472,14 @@ static void flat_pictures(const char *want, int poo_cabin)
     FILE *f;
 
     if (s_pack[0]) {
-        packed_pictures(want, poo_cabin);
+        packed_pictures(names, poo_cabin);
         return;
     }
-    for (i = 0; *want && i < PAD3D_FLATS; i++) {
+    for (i = 0; i < PAD3D_FLATS; i++) {
         const char *folder = poo_cabin && k_flat[i].in_poo_cabin ? k_flat[i].in_poo_cabin : k_flat[i].folder;
+        const char *want = names[(int)k_flat[i].aim[poo_cabin != 0]];
+        if (!*want)
+            continue;
         snprintf(path[n], sizeof path[0], "%s/%s/whole/%s.png", s_dir, folder, want);
         if (!(f = fopen(path[n], "rb"))) {
             fprintf(stderr, "[PAD3D] no picture %s: that pad keeps the game's B\n", path[n]);
@@ -472,7 +495,7 @@ static void flat_pictures(const char *want, int poo_cabin)
     s_flats = n;
     s_poo_cabin = poo_cabin;
     fprintf(stderr, "[PAD3D] the picture-only pads: %d pictures for %s (Cog Land's: %s)\n", n,
-            *want ? want : "the game's own B", poo_cabin ? "Poo Cabin's trap doors" : "the beam");
+            *names[0] ? names[0] : "the game's own B", poo_cabin ? "Poo Cabin's trap doors" : "the beam");
 }
 
 /* The bind's name changed: the old name's swaps undone, the new name's files in. */
@@ -480,7 +503,7 @@ static void follow(void)
 {
     static ULONGLONG checked, changed;
     const ULONGLONG now = GetTickCount64();
-    const char *want, *tex[sizeof k_pads / sizeof k_pads[0]];
+    const char *names[2], *tex[sizeof k_pads / sizeof k_pads[0]];
     char path[sizeof s_dir + 96], texdir[sizeof k_pads / sizeof k_pads[0]][sizeof s_dir + 96];
     int i, k, undone = 0, ntex = 0;
     size_t p, f;
@@ -488,15 +511,16 @@ static void follow(void)
     if (now - checked < PAD3D_CHECK_MS)
         return;
     checked = now;
-    want = context_pad_name();
-    if (strlen(want) >= sizeof s_name)
+    names[0] = context_pad_name(0);
+    names[1] = context_pad_name(1);
+    if (strlen(names[0]) >= sizeof s_name[0] || strlen(names[1]) >= sizeof s_name[1])
         return;
-    if (!strcmp(want, s_name)) {
+    if (!strcmp(names[0], s_name[0]) && !strcmp(names[1], s_name[1])) {
         /* The same name in another level: only Cog Land's picture has a version per level. */
         const int poo_cabin = in_poo_cabin();
         if (poo_cabin != s_poo_cabin && (!changed || now - changed >= PAD3D_SETTLE_MS)) {
             changed = now;
-            flat_pictures(want, poo_cabin);
+            flat_pictures(names, poo_cabin);
         }
         return;
     }
@@ -526,9 +550,11 @@ static void follow(void)
     }
     memset(s_shape, 0, sizeof s_shape);
     s_shapes = 0;
-    for (p = 0; *want && p < sizeof k_pads / sizeof k_pads[0]; p++) {
-        const char *base = s_pack[0] ? s_pack_shapes : s_dir;
+    for (p = 0; p < sizeof k_pads / sizeof k_pads[0]; p++) {
+        const char *base = s_pack[0] ? s_pack_shapes : s_dir, *want = names[(int)k_pads_aim[p]];
         int got = 0;
+        if (!*want)
+            continue;
         for (f = 0; f < sizeof k_files / sizeof k_files[0] && s_shapes < PAD3D_SHAPES; f++) {
             int one;
             snprintf(path, sizeof path, "%s/%s/%s/%s", base, k_pads[p], want, k_files[f]);
@@ -550,10 +576,12 @@ static void follow(void)
         }
     }
     tex_packs_pads(tex, ntex);
-    flat_pictures(want, in_poo_cabin());
-    fprintf(stderr, "[PAD3D] the context pads show %s (was %s): %d swaps undone, %d shape files read\n",
-            *want ? want : "the game's own B", *s_name ? s_name : "the game's own B", undone, s_shapes);
-    strcpy(s_name, want);
+    flat_pictures(names, in_poo_cabin());
+    fprintf(stderr, "[PAD3D] the context pads show %s and to aim %s (was %s, %s): %d swaps undone, %d shape files read\n",
+            *names[0] ? names[0] : "the game's own B", *names[1] ? names[1] : "the game's own B",
+            *s_name[0] ? s_name[0] : "the game's own B", *s_name[1] ? s_name[1] : "the game's own B", undone, s_shapes);
+    strcpy(s_name[0], names[0]);
+    strcpy(s_name[1], names[1]);
 }
 
 /* 16-bit indices as ARRAY_ELEMENT16 words (two each), an odd last one as ARRAY_ELEMENT32. */
@@ -777,7 +805,7 @@ void pad3d_run(uint32_t pb)
     if (s_default && InterlockedExchange(&s_pack_changed, 0)) {
         s_pack[0] = 0;                  /* the download came in or was replaced: looked for again, */
         default_pack();
-        strcpy(s_name, "\001");         /* and the name shown read again from it (follow) */
+        s_name[0][0] = 1; s_name[0][1] = 0;         /* and the name shown read again from it (follow) */
     }
     if (s_dir[0] || s_pack[0])
         follow();
@@ -809,7 +837,7 @@ const char *pad3d_state(void)
                  : "off (RECOMP_PADS_DIR names no folder)", s_shapes);
     else
         snprintf(line, sizeof line, "showing %s, %d shape files, %d pictures of the picture-only pads%s",
-                 *s_name ? s_name : "the game's own B", s_shapes < 0 ? 0 : s_shapes, s_flats,
+                 *s_name[0] ? s_name[0] : "the game's own B", s_shapes < 0 ? 0 : s_shapes, s_flats,
                  s_poo_cabin > 0 ? " (Cog Land's for Poo Cabin's trap doors)" : "");
     return line;
 }

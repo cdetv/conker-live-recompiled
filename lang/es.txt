@@ -420,6 +420,9 @@ es: Agacharse (mantener)
 en: Right trigger
 es: Gatillo derecho
 
+en: Weapon out / away
+es: Sacar / guardar el arma
+
 en: Weapon out / away, context action
 es: Sacar / guardar arma, acción contextual
 

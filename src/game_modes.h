@@ -53,6 +53,7 @@ int      gm_even_teams_off(void);                             /* a joiner's lobb
 int      gm_gg_stage_force(int player, int stage);            /* console ggstage: -1 no Gun Game, -2 not ours */
 void     gm_gg_stages_text(char *out, size_t n);              /* "player:stage/kills ..." */
 int      gm_one_side_ok(void);                                /* lobby_no_opposition 0x0028FA80: 1 = one side may start */
+uint32_t gm_head_count(uint32_t team, uint32_t n);            /* team_head_count 0x002278E0 as mp_kill_event asks it */
 void     gm_spawn_point(uint32_t esp_at_entry, uint32_t gen_ret);   /* mp_spawn_point_get 0x002B6FD0, after it */
 void     gm_state_frame(void);                                /* player_state_machine's wrapper, before the call */
 void     gm_mp_frame(void);                                   /* task_mp_update's wrapper, after the call */

@@ -479,11 +479,6 @@ static void scheme_rows(bool pad)
                                                   "on the Keyboard tab.")
                                              : N_("For the keyboard and mouse; the controller "
                                                   "has its own on the Controller tab.")));
-    if (pad ? pad_modern() : story_modern())
-        choice_row(N_("Slingshot Aim"), "story_slingshot_aim", SLING_V, SLING_N, 2,
-                   N_("On a slingshot pad. One setting for the keyboard and the controller "
-                      "(when Modern)."))
-            .indent = 1;
     if (pad) {                          /* to-do 495 (approved 2026-12-21): the controller only, for now */
         choice_row(N_("Crouch"), "story_crouch_mode", SLING_V, SLING_N, 2,
                    N_("Hold: crouched while the button is held. Toggle: a press crouches, the next stands "

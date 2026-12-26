@@ -969,13 +969,35 @@ int gm_even_teams_off(void)
 int gm_one_side_ok(void)
 {
     static int said;
-    if (joiner() || (gm_chosen() != GM_FFA && gm_chosen() != GM_GG))
+    const int m = joiner() ? (int)s_heard_mode : gm_chosen();   /* a joiner: the host's (1.1.1 refused it there) */
+    if (m != GM_FFA && m != GM_GG)
         return 0;
     if (!said) {
         said = 1;
-        fprintf(stderr, "[FFA] one side only: the match may start (%s)\n", gm_mode_name(gm_chosen()));
+        fprintf(stderr, "[FFA] one side only: the match may start (%s)\n", gm_mode_name(m));
     }
     return 1;
+}
+
+/* team_head_count 0x002278E0's answer for mp_kill_event 0x00242A80, which books a kill only with somebody on both sides:
+ * without teams (Free for All, Gun Game) two players anywhere are enough. team 0 is asked first, then 1. */
+uint32_t gm_head_count(uint32_t team, uint32_t n)
+{
+    static uint32_t first;
+    static int said;
+    if (!gm_no_teams())
+        return n;
+    if (!team) {
+        first = n;
+        return n ? n : 1u;
+    }
+    if (first + n < 2u)
+        return 0;
+    if ((!first || !n) && !said) {
+        said = 1;
+        fprintf(stderr, "[FFA] everybody is on one side (%u and %u): kills count\n", first, n);
+    }
+    return n ? n : 1u;
 }
 
 /* ---- the Med Gun and Specialist Ordnance off (the user 2026-12-13) ------------------------------ */

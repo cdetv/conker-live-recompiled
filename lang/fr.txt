@@ -420,6 +420,9 @@ fr: S'accroupir (maintenir)
 en: Right trigger
 fr: Gâchette droite
 
+en: Weapon out / away
+fr: Sortir / ranger l'arme
+
 en: Weapon out / away, context action
 fr: Arme sortie / rangée, action contextuelle
 

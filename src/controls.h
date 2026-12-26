@@ -219,12 +219,11 @@ int controls_modern(ControlKeys *context, ControlKeys *aim, ControlKeys *attack)
  * story_context, Classic's story_weapon), as last applied; any thread (the
  * context pads' letter, context_pad.c). */
 ControlKeys controls_context_keys(void);
+/* Modern: the keys that take the weapon out and put it away on a press (story_weapon, as Classic's); 0 in Classic. */
+ControlKeys controls_modern_weapon(void);
 /* The controller's own scheme (story_pad_scheme, to-do 369; apart from the
  * keys' above): 1 for Modern, as last applied; any thread. */
 int controls_pad_modern(void);
-/* Modern's slingshot (story_slingshot_aim = toggle): 1 when the context key
- * turns a slingshot pad's slingshot on and off instead of the aim key. */
-int controls_sling_toggle(void);
 /* Multiplayer's zoom held (mp_zoom_mode = hold): 1 when chosen, with the
  * zoom keys; the game thread zooms by the game's state (recomp_manual.c). */
 int controls_zoom_hold(ControlKeys *zoom);

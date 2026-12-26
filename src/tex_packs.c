@@ -45,6 +45,7 @@
 typedef uint64_t (*TexReplaceNamer)(const char *path_in_pack, void *ctx);
 extern void tex_replace_set_namer(TexReplaceNamer namer, void *ctx);
 extern int  tex_replace_set_packs(const char *const *dirs, int n);
+extern void tex_replace_prefetch(const uint64_t *hashes, int n);
 typedef void (*TexReplaceEditor)(uint64_t hash, uint32_t *px, uint32_t w, uint32_t h, void *ctx);
 extern void tex_replace_set_editor(const uint64_t *hashes, int n, TexReplaceEditor fn, void *ctx);
 static void fixes_start(void);
@@ -579,6 +580,44 @@ static int packs_set(const char *v)
     for (i = 0; i < ndirs; i++)
         free(dirs[i]);
     return ok ? n : -1;
+}
+
+/* A level starts to load (the game's thread): the pictures the packs have for it are decoded ahead, on threads of the
+ * toolkit's, while the loading screen is up. Before, the renderer read them one by one as each was first drawn: with a
+ * pack of the whole game's textures the first frames froze for 2 to 5 s at every level change (the user 2026-12-26).
+ * The kit's name table says which: a level's own folder names every picture in its package, the shared ones too (98 %
+ * of what twelve level loads drew, with the general ones). A multiplayer map's players and guns are in folders of their
+ * own, by era. */
+void tex_packs_level(const char *folder, int kind)
+{
+    const int mp = kind != TEX_LEVEL_STORY, map = kind == TEX_LEVEL_MP_WWII || kind == TEX_LEVEL_MP_FUTURE;
+    char dir[4][160];
+    uint64_t *hash;
+    int d, n = 0;
+    uint32_t i;
+
+    if (!s_slot || !s_on[0] || !folder || strlen(folder) > 100 || !(hash = malloc((size_t)s_names * sizeof *hash)))
+        return;
+    snprintf(dir[0], sizeof dir[0], "zpackage\\level\\%s\\", folder);
+    snprintf(dir[1], sizeof dir[1], "zpackage\\general\\%s\\", mp ? "multiplayer" : "singleplayer");
+    snprintf(dir[2], sizeof dir[2], "zpackage\\timezone\\%s\\", kind == TEX_LEVEL_MP_FUTURE ? "future" : "wwii");
+    snprintf(dir[3], sizeof dir[3], "zpackage\\characters\\multi");
+    for (d = 0; d < (map ? 4 : 2); d++) {       /* what is seen first, first */
+        size_t len;
+        fold(dir[d]);
+        len = strlen(dir[d]);
+        for (i = 0; i < NAME_SLOTS && n < s_names; i++) {
+            const char *p = s_slot[i].path;
+            if (!p || !s_slot[i].hash || strncmp(p, dir[d], len))
+                continue;
+            if (d == 3 && (!strncmp(p + len, "frontend", 8)     /* the menus' copies */
+                           || (strstr(p, "wwii") != NULL) == (kind == TEX_LEVEL_MP_FUTURE)))
+                continue;
+            hash[n++] = s_slot[i].hash;
+        }
+    }
+    tex_replace_prefetch(hash, n);
+    free(hash);
 }
 
 const char *tex_packs_on(void)

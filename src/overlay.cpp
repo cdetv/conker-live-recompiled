@@ -4271,7 +4271,7 @@ static void options_apply(const char *key)
         controls_apply_gyro();
     else if (!strcmp(key, "keyboard_mouse") || strstr(key, "_invert_y"))
         controls_apply();
-    else if (!strcmp(key, "mp_zoom_mode") || !strcmp(key, "story_slingshot_aim")
+    else if (!strcmp(key, "mp_zoom_mode")
              || !strcmp(key, "story_crouch_mode") || !strcmp(key, "story_aim_mode")) {   /* to-do 495 */
         controls_apply();
         fprintf(stderr, "[OVERLAY] %s = %s\n", key, v);
@@ -9293,17 +9293,6 @@ static void story_tab(void)
                       + (wk > wc ? wk : wc);
         scheme_choice(N_("Keyboard scheme"), "story_scheme", x);
         scheme_choice(N_("Controller scheme"), "story_pad_scheme", x);
-    }
-    /* Modern only (user 2026-10-30): the context key toggles a slingshot
-     * pad's slingshot, as Classic's B, instead of the aim key holding it.
-     * One setting for Modern's keys and Modern's controller (to-do 369). */
-    if (story_modern() || pad_modern() || s_dump) {
-        static const char *const sling_values[] = { "hold", "toggle" };
-        static const char *const sling_names[] = { N_("Hold"), N_("Toggle") };
-        s_dump_scheme = "modern";
-        choice(N_("Slingshot Aim"), "story_slingshot_aim", sling_values,
-               sling_names, 2, true);
-        s_dump_scheme = NULL;
     }
     {   /* To-do 495 (approved 2026-12-21): the controller's crouch and Modern's aim on a press. */
         static const char *const hold_values[] = { "hold", "toggle" };

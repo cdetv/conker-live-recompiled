@@ -204,6 +204,7 @@ extern void xbox_HostLogLine(void);
 
 static char s_game_dir[MAX_PATH];
 static char s_save_dir[MAX_PATH];
+static void old_copy_wait(void);        /* above main */
 /* The game wrote its log into <save dir>\logs (open_log), so a player's report
  * holds this run; run.ps1 and other scripts capture it themselves. */
 static int s_own_log;
@@ -1883,6 +1884,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     g_xbox_mem_offset = xbox_GetMemoryOffset();
     printf("Xbox memory mapped. Offset: 0x%llX\n", (unsigned long long)g_xbox_mem_offset);
 
+    old_copy_wait();
+
     /* The carved-asset cache (src/caff_cache.c, to-do 43): carved now only
      * when a feature that is on needs a file it lacks (the launcher carves
      * after an import). The game's unpacker needs guest memory and a stack,
@@ -2179,6 +2182,61 @@ static BOOL load_xbe(const char *path, void **out_data, size_t *out_size)
 }
 
 /* Console entry point (for debugging -- lets you see printf output) */
+/* The game started again while the last one still closes: for some seconds after its window is gone the old copy holds its
+ * sound banks (<save>\\Cache\\Audio, the uncensored ones in CacheUncensored\\Audio), the new one could not copy them there and halted on the loading picture for good.
+ * So wait until nobody holds one, at most OLD_COPY_MS (a copy that plays on with the same saves). Linux has no share modes. */
+#define OLD_COPY_MS 30000u
+static void old_copy_wait(void)
+{
+#ifdef _WIN32
+    static const char *const caches[2] = { "Cache", "CacheUncensored" };
+    char dir[MAX_PATH], path[MAX_PATH];
+    const DWORD t0 = GetTickCount();
+    int said = 0;
+
+    for (;;) {
+        WIN32_FIND_DATAA f;
+        HANDLE find;
+        int held = 0;
+
+        for (int i = 0; i < 2 && !held; i++) {
+            if (snprintf(dir, sizeof dir, "%s\\%s\\Audio\\", s_save_dir, caches[i]) >= (int)sizeof dir
+                || snprintf(path, sizeof path, "%s*.xwb", dir) >= (int)sizeof path)
+                return;
+            find = FindFirstFileA(path, &f);
+            if (find != INVALID_HANDLE_VALUE) {
+                do {
+                    HANDLE h;
+                    if (snprintf(path, sizeof path, "%s%s", dir, f.cFileName) >= (int)sizeof path)
+                        continue;
+                    h = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+                    if (h != INVALID_HANDLE_VALUE)
+                        CloseHandle(h);
+                    else if (GetLastError() == ERROR_SHARING_VIOLATION)
+                        held = 1;
+                } while (!held && FindNextFileA(find, &f));
+                FindClose(find);
+            }
+        }
+        if (!held) {
+            if (said)
+                fprintf(stderr, "[START] the other copy is gone after %lu ms\n", GetTickCount() - t0);
+            return;
+        }
+        if (!said) {
+            said = 1;
+            fprintf(stderr, "[START] another copy still holds %s: waiting for it to close\n", path);
+            fflush(stderr);
+        }
+        if (GetTickCount() - t0 >= OLD_COPY_MS) {
+            fprintf(stderr, "[START] still held after %u ms: going on\n", OLD_COPY_MS);
+            return;
+        }
+        Sleep(100);
+    }
+#endif
+}
+
 int main(int argc, char **argv)
 {
 #ifndef _WIN32

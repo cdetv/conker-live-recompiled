@@ -84,7 +84,7 @@ static const char *of_button(unsigned bit, int kind)
     return k_bulb;                              /* Start, a stick click, none */
 }
 
-const char *context_pad_name(void)
+const char *context_pad_name(int aimed)
 {
     const char *f = s_forced;
     int pad;
@@ -92,11 +92,13 @@ const char *context_pad_name(void)
     if (f)
         return f;
     if (controls_player_kbm(0)) {
-        ControlKeys k = controls_context_keys();
+        ControlKeys k = controls_context_keys(), aim;
+        if (aimed && controls_modern(NULL, &aim, NULL))
+            k = aim;
         return of_key(controls_keys_count(k) ? controls_keys_get(k, 0) : 0);
     }
     pad = controls_pad_of_port(0);
-    return of_button(pad_binds_get(PADB_CONTEXT, controls_pad_modern()),
+    return of_button(pad_binds_get(aimed && controls_pad_modern() ? PADB_AIM : PADB_CONTEXT, controls_pad_modern()),
                      pad >= 0 ? xbox_InputHostPadKind((DWORD)pad) : 0);
 }
 

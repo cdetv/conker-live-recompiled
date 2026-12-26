@@ -420,6 +420,9 @@ it: Chinati (tieni premuto)
 en: Right trigger
 it: Grilletto destro
 
+en: Weapon out / away
+it: Estrai / riponi l'arma
+
 en: Weapon out / away, context action
 it: Arma fuori / via, azione contestuale
 

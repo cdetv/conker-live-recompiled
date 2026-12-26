@@ -205,11 +205,70 @@ static void tip_text(uint32_t text)
     }
 }
 
+/* The line's picture codes: the game's own (was) and one button per key (now). With a controller's pictures the game's
+ * own codes have to stand in the text, or the bubble names the wrong buttons. Game thread. */
+#define RW_MOST 12
+static struct { uint32_t text; int line, n, keys; uint16_t was[RW_MOST], now[RW_MOST]; } s_rw;
+
+/* What is drawn is the page's copy of the text (0x000DFD90: the bubble +8, one character for one, up to 0xBD): the page
+ * laid out last, for a change of input while it is up. */
+static uint32_t s_page, s_page_copy;
+
+void prompt_keys_page(uint32_t text, uint32_t bubble)
+{
+    s_page = text;
+    s_page_copy = bubble + 8u;
+}
+
+static int is_picture(uint16_t c)
+{
+    return c == ICON_A || c == ICON_B || c == ICON_X || c == ICON_Y || c == ICON_L || c == ICON_R || c == ICON_STICK
+           || c == ICON_TXT_STICK;
+}
+
+/* Writes the codes for what is shown now; first = the text was just made (its codes may be the game's again). */
+static void rewrite(uint32_t text, int at, int first)
+{
+    const Line *l = &k_lines[at];
+    const int keys = prompt_keys_pictures();
+    uint16_t c, found[RW_MOST];
+    uint32_t t, place[RW_MOST];
+    int i, n = 0, ours;
+
+    for (t = text; (c = MEM16(t)) != 0 && n < RW_MOST; t += 2)
+        if (is_picture(c)) {
+            found[n] = c;
+            place[n++] = t;
+        }
+    ours = s_rw.text == text && s_rw.line == at && s_rw.n == n;
+    for (i = 0; ours && i < n; i++)
+        ours = found[i] == (s_rw.keys ? s_rw.now[i] : s_rw.was[i]);
+    if (!ours) {
+        if (!first)
+            return;                                     /* another text stands there now */
+        s_rw.text = text;
+        s_rw.line = at;
+        s_rw.n = n;
+        for (i = 0; i < n; i++) {
+            const int b = l->pic[i < l->n ? i : l->n - 1].button;
+            s_rw.was[i] = found[i];
+            s_rw.now[i] = b == PROMPT_STICK && (found[i] == ICON_STICK || found[i] == ICON_TXT_STICK)
+                              ? found[i] : k_code[b];   /* the stick stays the kind of stick it was */
+        }
+    }
+    s_rw.keys = keys;
+    for (i = 0; i < n; i++)
+        MEM16(place[i]) = keys ? s_rw.now[i] : s_rw.was[i];
+    if (!first && s_page >= text && s_page <= t)
+        for (i = 0; (c = MEM16(s_page + 2u * (uint32_t)i)) != 0 && c != 0xBDu; i++)
+            if (is_picture(MEM16(s_page_copy + 2u * (uint32_t)i)))
+                MEM16(s_page_copy + 2u * (uint32_t)i) = c;
+}
+
 void prompt_keys_text(uint32_t ret, uint32_t text)
 {
-    int at = -1, i = 0;
+    int at = -1;
     uint32_t row;
-    uint16_t c;
 
     if (ret == RET_CUTSCENE) {
         at = (int)InterlockedExchange(&s_cut_next, -1);
@@ -226,20 +285,9 @@ void prompt_keys_text(uint32_t ret, uint32_t text)
     }
     if (at < 0 || !text)
         return;
-    /* One button per key the line names. By the picture's place in the text, so a second pass over the same text
-     * (a reminder is laid out again each time it opens) writes the same. */
-    for (; (c = MEM16(text)) != 0; text += 2) {
-        const Line *l = &k_lines[at];
-        int b;
-        if (c != ICON_A && c != ICON_B && c != ICON_X && c != ICON_Y && c != ICON_L && c != ICON_R
-            && c != ICON_STICK && c != ICON_TXT_STICK)
-            continue;
-        b = l->pic[i < l->n ? i : l->n - 1].button;
-        i++;
-        if (b == PROMPT_STICK && (c == ICON_STICK || c == ICON_TXT_STICK))
-            continue;                                   /* the stick stays the kind of stick it was */
-        MEM16(text) = k_code[b];
-    }
+    /* One button per key the line names, by the picture's place in the text. */
+    prompt_set_now();
+    rewrite(text, at, 1);
     InterlockedExchange(&s_line, at);
 }
 
@@ -281,6 +329,9 @@ int prompt_keys_question_up(void)
     uint32_t row;
     int at;
 
+    if (MEM8(REMINDER_UP) && s_rw.text && s_line >= FIRST_REMINDER && s_rw.line == s_line
+        && s_rw.keys != prompt_keys_pictures())
+        rewrite(s_rw.text, s_rw.line, 0);               /* keyboard <-> controller while the bubble is up */
     if (!yes_no_keys() || !MEM8(REMINDER_UP) || !(row = MEM32(REMINDER_ROW)))
         return 0;
     at = line_of(MEM32(row + 4u), FIRST_REMINDER, LINES);

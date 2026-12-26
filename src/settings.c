@@ -1121,11 +1121,6 @@ static const Option s_options[] = {
       "Classic). story_aim_mode: Modern's Aim on the controller, hold (default)\n"
       "or toggle (a press aims, the next stops).") },
     { "controls_story", "story_aim_mode", OPT_CHOICE, "hold", "hold", NULL, "hold toggle", NULL },
-    { "controls_story", "story_slingshot_aim", OPT_CHOICE, "hold", "hold", NULL,
-      "hold toggle",
-      N_("Modern only: how a slingshot pad's slingshot aims. hold (default;\n"
-      "aimed while story_aim is held, as the other weapons) or toggle\n"
-      "(story_context turns it on and off, as Classic's weapon key).") },
     { "controls_story", "story_move_forward", OPT_KEY, "w", "w", NULL, NULL,
       "Up to three keys per action, a list: space, mouse4, shift+e (a\n"
       "combo: hold shift, then press e). F3 says what each does (menus\n"
