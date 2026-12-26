@@ -26,6 +26,15 @@ public static partial class ShaderCache
     [GeneratedRegex(@"^[0-9A-Fa-f]{16}\.(vso|cso)$")]
     private static partial Regex CacheName();
 
+    /// <summary>The two packed files most of the cache is in: "SPK1", then how many shaders (toolkit shader_pack.c).</summary>
+    private static readonly string[] Packs = ["vso.pack", "cso.pack"];
+
+    private static int PackCount(string file)
+    {
+        using BinaryReader r = new(File.OpenRead(file));
+        return r.BaseStream.Length >= 8 && r.ReadUInt32() == 0x314B5053 ? (int)Math.Min(r.ReadUInt32(), 1_000_000) : 0;
+    }
+
     /// <summary>The last run's result; null when none ran (or the file can't be read).</summary>
     public static PrecompileResult? ReadResult()
     {
@@ -84,6 +93,7 @@ public static partial class ShaderCache
         {
             return Directory.Exists(Folder)
                    && (File.Exists(ResultFile)
+                       || Packs.Any(p => File.Exists(Path.Combine(Folder, p)))
                        || Directory.EnumerateFiles(Folder).Any(f => CacheName().IsMatch(Path.GetFileName(f))));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -93,8 +103,8 @@ public static partial class ShaderCache
     }
 
     /// <summary>
-    /// Delete Shaders: every .vso / .cso the game wrote and precompiled.ini (nothing else in
-    /// the folder). Returns how many shader files went; throws if one could not be deleted.
+    /// Delete Shaders: every .vso / .cso the game wrote, its two packed files and precompiled.ini
+    /// (nothing else in the folder). Returns how many shader files went; throws if one could not be deleted.
     /// </summary>
     public static int Delete()
     {
@@ -111,6 +121,13 @@ public static partial class ShaderCache
                 File.Delete(file);
                 n++;
             }
+        }
+
+        foreach (string pack in Packs.Select(p => Path.Combine(Folder, p)).Where(File.Exists))
+        {
+            int held = PackCount(pack);
+            File.Delete(pack);
+            n += held;
         }
 
         File.Delete(ResultFile);

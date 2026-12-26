@@ -85,7 +85,7 @@ enum { W_ENTER_CODE, W_BOX_TITLE, W_LOOKING, W_NOT_FOUND, W_BAD, W_ROOM, W_VERSI
        W_QUICK_OPTIONS, W_ALLOW_AIM, W_AIM_LINE, W_NEED_CODE, W_BLOCKED, W_ALLOW_UNLOCKS, W_DEBUG, W_DEBUG_NONE,
        W_DEBUG_HOST, W_DEBUG_ALL, W_FFA, W_KILL_LIMIT, W_GG, W_GG_ORDER, W_NORMAL, W_REVERSE, W_ABILITIES,
        W_SERVER, W_PUBLIC, W_SERVER_NAME, W_PUBLIC_GAME, W_CFG_HINT, W_QUICK_MATCH,
-       W_AUTO_BALANCE,
+       W_AUTO_BALANCE, W_STREAMER, W_HIDE_NAME,
        W_COUNT };
 static const char *const k_words[W_COUNT] = {
     N_("Enter Code"),
@@ -136,6 +136,8 @@ static const char *const k_words[W_COUNT] = {
                                            button's picture goes over it */
     N_("Quick Match"),                  /* to-do 240: the Online menu's first row (joins the best public game) */
     N_("Auto Balance"),                 /* to-do 434: Configure Game's row (even teams) */
+    N_("Streamer Mode"),                /* to-do 486: Configure Game's Server part (F2's setting) */
+    N_("Hide Server Name"),             /* ... its second row, shown while that is on */
 };
 
 #define WORD_UNITS 96u                  /* wide characters a word may take, with its end */
@@ -196,7 +198,15 @@ static const char *const k_words[W_COUNT] = {
 #define OFF_BL_ROW (OFF_BL_OBJ + 0x10u)
 #define OFF_BL_KEY (OFF_BL_ROW + 0x10u)
 #define OFF_BL_VAL (OFF_BL_KEY + 0x40u)
-#define BLOCK      (OFF_BL_VAL + 4u)
+#define OFF_SM_OBJ (OFF_BL_VAL + 4u)                        /* to-do 486: Streamer Mode's checkbox (0x10) */
+#define OFF_SM_ROW (OFF_SM_OBJ + 0x10u)
+#define OFF_SM_KEY (OFF_SM_ROW + 0x10u)
+#define OFF_SM_VAL (OFF_SM_KEY + 0x40u)
+#define OFF_HN_OBJ (OFF_SM_VAL + 4u)                        /* ... Hide Server Name's */
+#define OFF_HN_ROW (OFF_HN_OBJ + 0x10u)
+#define OFF_HN_KEY (OFF_HN_ROW + 0x10u)
+#define OFF_HN_VAL (OFF_HN_KEY + 0x40u)
+#define BLOCK      (OFF_HN_VAL + 4u)
 
 static uint32_t s_block;                /* our guest block (the game's allocator) */
 static int s_word_lang[W_COUNT];        /* the language each word was last written in (+1) */
@@ -292,6 +302,8 @@ static uint32_t block(void)
         put_wide(s_block + OFF_PU_KEY, "RECOMP_CFG_PUBLIC", 32u);
         put_wide(s_block + OFF_NM_KEY, "RECOMP_CFG_NAME", 32u);
         put_wide(s_block + OFF_BL_KEY, "RECOMP_AUTO_BALANCE", 32u);     /* to-do 434 */
+        put_wide(s_block + OFF_SM_KEY, "RECOMP_STREAMER", 32u);         /* to-do 486 */
+        put_wide(s_block + OFF_HN_KEY, "RECOMP_HIDE_NAME", 32u);
         for (i = 0; key[i]; i++)
             MEM16(s_block + OFF_AA_KEY + 2u * i) = (uint16_t)key[i];
         for (i = 0; key_mu[i]; i++)
@@ -764,6 +776,48 @@ static int current_code(char *out, size_t n)
     return 0;
 }
 
+/* To-do 486, streamer mode (settings.ini [display] streamer_mode, F2's Multiplayer rows; RECOMP_STREAMER_MODE): a room
+ * code holds the host's address, so a player who streams shows codes as stars on screen (the lobby's line, the Join
+ * page's reply code, the keypad's field, the match's pause band). Copy, Paste Reply and Ctrl+V keep the real code.
+ * The user 2026-12-22: the password keyboards too, and "Hide Server Name" (streamer_hide_name) for the host's own
+ * server name and the one being joined. One setting each, shown in three places: F2, the game's Options >
+ * Multiplayer and Configure Game's Server part (streamer_rows). Read again every half second. */
+static volatile long s_streamer_at;     /* GetTickCount of the last read, 0 = read again now */
+static volatile long s_streamer_bits;   /* 1 streamer mode, 2 its Hide Server Name */
+
+static int streamer_bits(void)
+{
+    const DWORD now = GetTickCount();
+    if (!s_streamer_at || now - (DWORD)s_streamer_at > 500u) {
+        const char *v = settings_live("streamer_mode");    /* RECOMP_STREAMER_MODE wins, as F2 says */
+        const char *h = settings_live("streamer_hide_name");
+        _InterlockedExchange(&s_streamer_bits, !(v && *v == '1') ? 0 : h && *h == '1' ? 3 : 1);
+        _InterlockedExchange(&s_streamer_at, (long)(now | 1u));
+    }
+    return (int)s_streamer_bits;
+}
+
+int online_menus_streamer(void)
+{
+    return streamer_bits() & 1;
+}
+
+int online_menus_streamer_name(void)
+{
+    return (streamer_bits() & 2) != 0;
+}
+
+/* The code as streamer mode shows it: every character a star, the dashes between its groups kept. */
+void online_menus_hide_code(const char *in, char *out, size_t n)
+{
+    size_t i;
+    if (!n)
+        return;
+    for (i = 0; in && in[i] && i + 1 < n; i++)
+        out[i] = in[i] == '-' ? '-' : '*';
+    out[i] = 0;
+}
+
 static void clip_set(const char *text)
 {
     size_t len = strlen(text) + 1;
@@ -801,6 +855,8 @@ int online_menus_pause_item(void)
     uint32_t w, i;
     if (!current_code(code, sizeof code) || !(w = word(W_ROOM_CODE)))
         return 0;
+    if (online_menus_streamer())        /* to-do 486: the band as stars (item 2 still copies the code) */
+        online_menus_hide_code(code, code, sizeof code);
     {
         uint16_t want[64];
         uint32_t k = 0, j;
@@ -1434,8 +1490,9 @@ void online_menus_picker_drawn(uint32_t self, uint32_t item)
         char nm[32];
         online_menus_host_name(nm, sizeof nm);
         if (nm[0]) {
+            const int stars = online_menus_streamer_name();     /* to-do 486 */
             for (i = 0; nm[i] && i + 1u < 0x40u; i++)
-                MEM16(item + 0x80u + 2u * i) = (uint8_t)nm[i];
+                MEM16(item + 0x80u + 2u * i) = stars ? (uint8_t)'*' : (uint8_t)nm[i];
             MEM16(item + 0x80u + 2u * i) = 0;
             return;
         }
@@ -1569,6 +1626,10 @@ static uint32_t allow_aim_text(uint32_t ret, uint32_t key)
         return word(W_SERVER_NAME);
     if (key == s_block + OFF_BL_KEY)
         return word(W_AUTO_BALANCE);    /* to-do 434 */
+    if (key == s_block + OFF_SM_KEY)
+        return word(W_STREAMER);        /* to-do 486 */
+    if (key == s_block + OFF_HN_KEY)
+        return word(W_HIDE_NAME);
     return 0;
 }
 
@@ -2494,6 +2555,20 @@ static void joined_frame(uint32_t session)
     fflush(stderr);
 }
 
+/* To-do 384 (the user 2026-12-06: "Yes, host only."; 2026-12-25: "Put it in 1.2.0"): a Public game's joiners get no
+ * address of each other and talk through this host. On from the first frame this copy hosts a Public game, before the
+ * listing goes out, and kept on until that session ends: turned to Private later, the strangers who joined from the
+ * Servers page are still in it. A game that was never Public stays direct (its room code is the gate). */
+static void host_only_frame(int hosts_public, uint32_t session)
+{
+    static int on;
+    const int want = hosts_public || (on && session != 0u && session != 5u);
+    if (want != on) {
+        on = want;
+        net_xnet_set_host_only(on);
+    }
+}
+
 /* Every frame (the frame timer, also in a match): a Public game's listing on the lobby server. */
 void online_menus_tick(void)
 {
@@ -2514,7 +2589,9 @@ void online_menus_tick(void)
     strcpy_s(name, sizeof name, s_pub.name);
     strcpy_s(pw, sizeof pw, s_pub.pw);
     ReleaseSRWLockShared(&s_pub_lock);
-    if (pub && !s_joined && MEM32(GAME_TYPE) == 2u && MEM8(HOST_FLAG) && (session == 2u || session == 3u)) {
+    pub = pub && !s_joined && MEM32(GAME_TYPE) == 2u && MEM8(HOST_FLAG) && (session == 2u || session == 3u);
+    host_only_frame(pub, session);
+    if (pub) {
         const char *why = "";
         unsigned map = MEM8(MAP_INDEX);
         int most = (int8_t)MEM8(MOST_PLAYERS), humans = session_humans(NULL);
@@ -2905,7 +2982,50 @@ static void name_row(void)
     add_row(row);
 }
 
-/* The Server part, at Max# Players' row: Public, Server Name and Password before it (with the server browser). */
+/* To-do 486 (the user 2026-12-22): Streamer Mode and, while it is on, Hide Server Name: checkboxes on F2's own
+ * settings, so a change in any of the three places shows in the others. */
+static void setting_box(uint32_t off_obj, uint32_t off_row, uint32_t off_key, uint32_t off_val, const char *name,
+                        int now_on, int *shown, DWORD *at)
+{
+    const uint32_t obj = s_block + off_obj, row = s_block + off_row, val = s_block + off_val;
+    if (*shown >= 0 && GetTickCount() - *at <= CFG_SEEN_MS && (int)MEM8(val) != *shown) {
+        now_on = MEM8(val) != 0;        /* the checkbox changed it (A / left / right) */
+        settings_set(name, now_on ? "1" : "0");
+        _InterlockedExchange(&s_streamer_at, 0);
+        fprintf(stderr, "[ONLINE] Configure Game: %s %s\n", name, now_on ? "on" : "off");
+        fflush(stderr);
+        now_on = !strcmp(settings_live(name), "1");     /* the environment wins, as F2 says */
+    }
+    MEM8(val) = now_on ? 1u : 0u;
+    *shown = MEM8(val);
+    *at = GetTickCount();
+    MEM32(obj) = VT_CHECKBOX;
+    if (MEM32(obj + 4u) < PICKER_REFS)
+        MEM32(obj + 4u) = PICKER_REFS;
+    MEM32(obj + 8u) = val;
+    MEM8(obj + 0xCu) = 0;
+    MEM32(row) = obj;
+    MEM32(row + 4u) = s_block + off_key;
+    MEM32(row + 8u) = CB_ALWAYS;
+    MEM32(row + 0xCu) = 3u;
+    add_row(row);
+}
+
+static void streamer_rows(void)
+{
+    static int sm_shown = -1, hn_shown = -1;
+    static DWORD sm_at, hn_at;
+    if (!block())
+        return;
+    setting_box(OFF_SM_OBJ, OFF_SM_ROW, OFF_SM_KEY, OFF_SM_VAL, "streamer_mode",
+                !strcmp(settings_live("streamer_mode"), "1"), &sm_shown, &sm_at);
+    if (sm_shown == 1)
+        setting_box(OFF_HN_OBJ, OFF_HN_ROW, OFF_HN_KEY, OFF_HN_VAL, "streamer_hide_name",
+                    !strcmp(settings_live("streamer_hide_name"), "1"), &hn_shown, &hn_at);
+}
+
+/* The Server part, at Max# Players' row: Public, Server Name and Password before it (with the server browser), then
+ * Streamer Mode. */
 static void server_top_rows(void)
 {
     static int logged;
@@ -2914,6 +3034,7 @@ static void server_top_rows(void)
     public_row();
     name_row();
     password_row(s_pub.on ? CB_ALWAYS : CB_NEVER);
+    streamer_rows();
     if (!logged) {
         logged = 1;
         fprintf(stderr, "[ONLINE] Configure Game: Server (Public %s)\n", s_pub.on ? "on" : "off");

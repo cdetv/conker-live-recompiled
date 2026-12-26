@@ -45,6 +45,7 @@
 #include <wctype.h>
 
 #include "host_path.h"
+#include "save_backups.h"
 #include "save_names.h"
 #include "settings.h"
 
@@ -389,6 +390,7 @@ static int redirect(const char *xbox_path, HOST_CHAR *host, DWORD n)
     EnterCriticalSection(&s_lock);
     lookup(hex, folder, MAX_PATH);
     LeaveCriticalSection(&s_lock);
+    save_backups_before_open(folder);  /* to-do 487: its last states kept by themselves */
     host_snprintf(host, n, HOST_T("%s\\%s%s"), s_saves, folder, tail);
     {
         size_t k = host_strlen(host);
@@ -655,6 +657,7 @@ void save_names_init(const char *save_dir)
 
     tidy();
     scan();
+    save_backups_init(s_save_root, s_saves);
     s_on = 1;
     s_prev = g_xbox_path_redirect;
     g_xbox_path_redirect = redirect;

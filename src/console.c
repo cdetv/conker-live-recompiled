@@ -68,6 +68,9 @@
 #include "spawn_tour.h"        /* to-do 474: spawns */
 #include "name_filter.h"       /* namefilter (to-do 406) */
 #include "voice_chat.h"        /* voice (to-do 429) */
+#include "context_pad.h"       /* pad3d (to-do 464) */
+#include "pad3d.h"
+#include "prompt_set.h"
 
 int xbox_PadLiveLine(const char *line);
 void xbox_KbmKey(unsigned input, int down);     /* the toolkit's keyboard-and-mouse pad (key) */
@@ -1688,7 +1691,8 @@ static void cmd_servers(int argc, char **argv)
 static void cmd_roomcode(int argc, char **argv)
 {
     char code[96];
-    const char *why = "";
+    const char *why = "", *nc = getenv("RECOMP_ONLINE_NOCLIP");
+    const int alone = nc && *nc == '1';     /* test copies leave the PC's clipboard alone */
     (void)argc;
     (void)argv;
     if (!net_xnet_room_code(code, sizeof code, &why)) {
@@ -1696,7 +1700,7 @@ static void cmd_roomcode(int argc, char **argv)
         return;
     }
 #ifdef _WIN32
-    if (OpenClipboard(NULL)) {
+    if (!alone && OpenClipboard(NULL)) {
         size_t len = strlen(code) + 1;
         HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, len);
         EmptyClipboard();
@@ -1709,7 +1713,8 @@ static void cmd_roomcode(int argc, char **argv)
         CloseClipboard();
     }
 #else
-    xbox_FramebufferWindowSetClipboard(code);
+    if (!alone)
+        xbox_FramebufferWindowSetClipboard(code);
 #endif
     if (getenv("RECOMP_NET_LOG_IPS") && *getenv("RECOMP_NET_LOG_IPS") == '1') {
         reply("Room code (copied): %s", code);
@@ -3931,6 +3936,34 @@ static void cmd_gamepage(int argc, char **argv)
 
 /* To-do 355: the cheat menu's page (tests: as F8 opens it). Its Enter Cheat keyboard is
  * A-Z (the user's pick, 2026-12-05; `cheatmenu keys` switched to QWERTY until then). */
+/* prompts [xbox | playstation | switch | generic | off | auto]: the button pictures' set (to-do 292). */
+static void cmd_prompts(int argc, char **argv)
+{
+    if (argc >= 2 && !prompt_set_force(argv[1])) {
+        complain("prompts wants xbox, playstation, switch, generic, keyboard, off or auto");
+        return;
+    }
+    reply("Button prompts: %s", prompt_set_state());
+}
+
+/* pad3d [<name> | auto | off]: the context pads' letter, the 3D pads and the picture-only ones (to-do 464). */
+static void cmd_pad3d(int argc, char **argv)
+{
+    if (argc >= 3 && !strcmp(argv[1], "key")) {        /* the context action's keys, as F3 sets them */
+        ControlKeys k;
+        if (controls_parse_keys(argv[2], &k)) {
+            complain("pad3d key wants keys as settings.ini writes them (e, shift, mouse4, shift+e)");
+            return;
+        }
+        settings_set(strcmp(settings_get("story_scheme"), "modern") ? "story_weapon" : "story_context", argv[2]);
+        controls_apply();
+    } else if (argc >= 2 && !context_pad_force(argv[1])) {
+        complain("pad3d wants one of the 59 names (E, 7, SHIFT, M4, TRIANGLE, RB, ZL, BULB ...), off or auto");
+        return;
+    }
+    reply("Context pads: %s; %s", context_pad_forced(), pad3d_state());
+}
+
 static void cmd_cheatmenu(int argc, char **argv)
 {
     if (argc >= 2 && !_stricmp(argv[1], "close")) {
@@ -4462,6 +4495,10 @@ static const Command s_commands[] = {
     { "batmode", "[on|off]", "Vampire Rat (then B or its controller chord: the bat from Count Batula and back)", cmd_cheat },
     { "weaponwheel", "[on|off]", "Weapon Selector (then the wheel, D-pad left / Tab held, or the weapon command)",
       cmd_cheat },
+    { "mirror", "[on|off]", "Mirror mode (the story's world flipped left to right, sticks and mouse to match)", cmd_cheat },
+    { "helium", "[on|off]", "Helium (every line of story dialogue higher; Nitrous goes off)", cmd_cheat },
+    { "nitrous", "[on|off]", "Nitrous (every line of story dialogue lower; Helium goes off)", cmd_cheat },
+    { "hangover", "[on|off]", "Hangover (Conker hungover in every story level: the game's own walk and sway)", cmd_cheat },
     { "weapon", "[pan|bat|slingshot|flaming|knives|toilet|shotgun|smg|crossbow|bazooka|pee|open|game] [draw] | "
       "model <weapon> [r <size> | mid <x> <y> <z> | rot <x> <y> <z>] | model spin|tilt <deg>|off | model solo <weapon>|off | model dump <file>",
       "the Weapon Selector's pick (the cheat on): what B takes out in any level from now on; draw = "
@@ -4531,6 +4568,12 @@ static const Command s_commands[] = {
       "outside green, inside red; soft: the blob shadows' soft edge, ramp 0-255 = "
       "hundredths of a blob's size around its edge, knee 0-100 = how round their sum "
       "reaches full shadow, 0 0 = the game's hard blobs)", cmd_lit },
+    { "prompts", "[xbox | playstation | switch | generic | keyboard | off | auto]", "the button pictures' set: a controller "
+      "kind's, off (the game's own and the sharper set) or auto (the controller used last); no word says what shows",
+      cmd_prompts },
+    { "pad3d", "[<name> | auto | off | key <keys>]", "the context pads' letter (needs RECOMP_PADS_DIR): one of the 59 "
+      "names whatever the bind, off = the game's own B, auto = the player's bind again; key sets the context "
+      "action's keys (the scheme's, not saved); no word says what they show", cmd_pad3d },
     { "texpacks", "[<pack>|<pack>... | off]",
       "the texture packs on for this run, the top one first (it wins on a texture two "
       "change), switched from the next frame; a pack is a folder in textures\\packs (no "

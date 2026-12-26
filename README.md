@@ -6,9 +6,9 @@
 
 <p align="center">
   A native PC version of <i>Conker: Live & Reloaded</i> (Xbox, 2005) for Windows and Linux,<br>
-  made by recompiling the original game's code. Higher resolutions, up to 120 fps,<br>
-  keyboard and mouse, online multiplayer with new game modes, an unlocked camera,<br>
-  photo mode and more.<br>
+  made by recompiling the original game's code. Higher resolutions, up to 240 fps,<br>
+  keyboard and mouse, button prompts for your controller, online multiplayer with<br>
+  new game modes, an unlocked camera, photo mode and more.<br>
   Also runs on the Steam Deck.
 </p>
 
@@ -62,6 +62,9 @@ the real game running in xemu and various gameplay footage from Xbox, Xbox
    Got the **Xbox Store version**? Install it from the Xbox app; the launcher
    finds it by itself: click **Import Xbox Store version**.
 4. Click **Play**.
+
+The launcher also asks once whether you want the [context pads](#button-prompts-and-context-pads),
+an extra download.
 
 Playing through Steam? **Add to Steam** on the **Files** tab adds the launcher
 to your Steam library as a non-Steam game, with artwork from
@@ -182,7 +185,7 @@ updates.
 - The first start picks the **Medium** quality preset at **60 fps**. For a
   longer battery life set Steam's **Framerate Limit** (Performance menu): at
   40 the Deck's chip uses about half the power it does at 60. Or choose
-  **30 fps** in F2 → Graphics: in busy scenes it uses about a quarter less
+  **30 fps** in F2 → Display: in busy scenes it uses about a quarter less
   power.
 - Run **Precompile Shaders** once (launcher, Files tab; about 8 minutes).
   Without it the first minute or so stutters while the shaders are made;
@@ -269,8 +272,21 @@ project's own server (`api.berri.live`) holds the list of public games. Your
 game asks it when you open **Servers** or **Quick Match**, and a host's game
 tells it about a **Public** game while that is open: the room code and what
 the list shows. The list never shows anyone's address; a player who joins a
-game learns the host's, as with any room code. The original Xbox Live service
-is long gone: online play here works without it.
+game learns the host's, as with any room code. In a Public game the players who
+join don't get each other's: everything goes through the host. The original
+Xbox Live service is long gone: online play here works without it.
+
+**When the host of a Public game leaves**, a player with **Take Over as Host**
+on (F2 → Display, or **Options** → **Multiplayer** in the multiplayer menu; off by
+default) takes the match over, and it goes on. The game picks one such player
+ahead of time: that player's internet address goes to the others in the match,
+and theirs to that player, as with a host. If nobody has it on, a match with two
+or more players left ends. Afterwards the game is no longer in the Servers list.
+
+**Streaming?** A room code holds the host's address. **Streamer mode** (F2 →
+Display, off by default) shows room codes and server passwords as stars on
+screen, and with **Hide Server Name** the server's name too; Copy and Paste
+still use the real code.
 
 ### Free for All and Gun Game
 
@@ -286,8 +302,9 @@ against bots:
   Krotch 45, Widowmaker, Sabre, then the Dagger alone. The first to get a kill
   with all of them wins. The Dagger is always with you: it kills with one hit
   and sends its victim back a weapon. Killing yourself, or changing class
-  while alive, costs you one too. **Weapon Order** (Normal or Reverse) and
-  **Abilities** (the Med Gun and the Hacker for every class) are yours to set.
+  while alive, costs you one too. Key **1** takes out the current weapon and
+  key **2** the Dagger. **Weapon Order** (Normal or Reverse) and **Abilities**
+  (the Med Gun and the Hacker for every class) are yours to set.
 
 In both you appear away from the other players, doors open for everybody, the
 force fields are down and the automatic turrets hold their fire. The results
@@ -313,7 +330,8 @@ off switch.
 - **Bots online**: the host's bots fill the empty places, and a player who
   joins takes a bot's place. When the host leaves a match of three or more,
   the match goes on: another player's game takes over, bots, game mode and
-  rules included.
+  rules included. (In a Public game only a player with **Take Over as Host**
+  on.)
 - **The host's rules** (X Configure Game → Server): **Allow Aim Assist**,
   **Allow MP Unlocks** (the Multiplayer unlocks cheat counts in System Link
   and online games only when the host allows it) and, for a host in debug
@@ -333,6 +351,8 @@ off switch.
   (**Map**, the map's own game, **Team Deathmatch**, **Free for All** or **Gun
   Game**); **Swap After Victory**; Max# Players can be changed again after the
   map pick.
+- **Who got you**: while you wait to respawn, a line at the bottom says who
+  killed you, with a picture of the weapon.
 - **Follow cam**: after a death, once the respawn countdown ends, the
   camera follows a living teammate (RB / LB or the arrow keys for the next
   one; the mouse or the right stick turns it) until you press A (Space, a
@@ -354,7 +374,8 @@ off switch.
 - **Looks**: **Detailed multiplayer characters** (the finer models of the
   class select screen; F2 → Graphics, on by default), **Distant players:
   animate every frame** (the Xbox posed far players only every 2nd to 8th
-  frame), **Kill List Size** and **Name Tag Size** (F2 → Display → HUD), the
+  frame), **Kill List Size**, **Name Tag Size**, **Hide HUD in multiplayer**
+  and **Hide Crosshair** (F2 → Display → HUD), the
   pause menu's scoreboard in its shape on a wide screen, and a **Name
   filter** (on by default) that shows offensive player names as stars.
 - **Split screen at your frame rate** (20 fps on the Xbox).
@@ -371,7 +392,7 @@ off switch.
 | Quality preset | — | **Low, Medium, High or Ultra** sets the main picture options in one go; a weaker PC starts on Low |
 | Resolution | 640×480 | Any resolution and shape (16:9, 21:9, 4:3, ...); by default your monitor's size, up to 1440p (or native, e.g. 4K) |
 | Render scale | — | 0.5x–4x (10x in debug mode): supersampling above 1x, FSR 1 upscaling below; **Automatic resolution** lowers it by itself when your graphics card can't keep up |
-| Frame rate | 30 fps | **30, 60, 90 or 120 fps**, or the highest of them your monitor can show, with the game running at its correct speed (30 fps as the original) |
+| Frame rate | 30 fps | **30, 60, 90, 120, 144, 165 or 240 fps**, or the highest of them your monitor can show, with the game running at its correct speed (30 fps as the original) |
 | VSync | — | On, off, or G-Sync / FreeSync (VRR) |
 | Display mode | — | Windowed (its size and place remembered), borderless or exclusive full screen at your monitor's refresh rate |
 | Texture filtering | Original | Original, or anisotropic up to 16x |
@@ -392,8 +413,10 @@ off switch.
 | Haze | Always on | Can be turned off for a clear view (e.g. the green gas in some levels) |
 | Vignette | Always on | Can be turned off |
 | Screen drops | Always on | Water and blood drops on the screen can be turned off |
+| Screen shake | Always on | Adjustable 0–100 % |
 | Picture adjustments | — | Gamma, contrast, saturation, black level |
-| Retro look | — | Scanlines or CRT effect, adjustable |
+| Colour-blind filter | — | For protanopia, deuteranopia or tritanopia, with adjustable strength |
+| Retro look | — | Scanlines or CRT effect, adjustable, or the **N64** look: its big pixels and fewer colours |
 | HUD | 4:3 | **Widescreen HUD**: the HUD and speech bubbles keep their correct 4:3 shape on a wide screen (or stretched, if you prefer), the side pieces at the screen's edges or nearer the middle; the pause screen fills a wide screen, or 4:3 with black bars |
 | Movies | 4:3, stretched from their small size | Upscaled with AMD FSR 1; kept 4:3 with black bars on a wide screen, or stretched to fill it |
 | Cutscenes | 4:3 | As wide as your screen, or in their original 4:3 with black bars |
@@ -527,8 +550,18 @@ off switch.
   programs. Xbox controllers of course too.
 - **Gyro aiming** with PlayStation and Switch controllers: turn the
   controller to aim.
+- **Flick Stick** (off by default), for gyro aiming in the story: push the
+  right stick and the camera turns there at once; the gyro then aims all the
+  time.
+- **Toggle instead of hold**: Crouch on the controller, and Aim in Modern, on
+  a press instead of a hold (F3 → Single player).
 - **Rumble** as on the Xbox, and **Controller Options** for each controller:
   rumble strength, stick dead zone, camera speeds and gyro aiming.
+- **Light bar** and **Adaptive triggers** (both off by default): a PlayStation
+  controller's light shows Conker's energy, or your team's colour in a match,
+  and a DualSense's right trigger pushes back with the story's weapons. Not
+  tested with a real controller yet: tell us how they work in an
+  [issue](../../issues).
 - **Slots**: choose which controller, or the keyboard, is which player.
 - Multiplayer keyboard and mouse controls: keys 1-5 for your class's
   weapons, the mouse wheel, G for grenades, a zoom key, and T and Y for voice
@@ -544,6 +577,23 @@ off switch.
   <img src="images/controls-menu.png" alt="The F3 controls menu over the game"><br>
   <i>The F3 controls menu</i>
 </p>
+
+### Button prompts and context pads
+
+The Xbox game only knows its own controller's buttons. Here the prompts show
+what you play with: the buttons of the controller you used last (**Xbox**,
+**PlayStation** or **Switch**, or generic ones on the Steam Deck and other
+controllers), or, with the keyboard and mouse, **the keys you have set**. That
+goes for the pause screen, the speech bubbles, the multiplayer HUD and the
+menus. **Button Prompts** (F3 → Slots) keeps one set all the time.
+
+The **context pads**, the B pads in the story's levels, can show your button
+or key too: a letter, a number, Space, a mouse button or a controller's button,
+each pad in its own wood, metal or stone, some of them in 3D. They are an extra
+download, in **full colour** (157 MB) or **256 colours** (37 MB, slightly
+rougher shading): the launcher and the first-time setup offer them, and the
+launcher's **Files** tab installs or removes them at any time. Without them the
+pads keep their B.
 
 ### Camera
 
@@ -568,8 +618,8 @@ off switch.
   alright** leads to **Gameplay Experience**: **Updated** (this version's
   upgrades, [Extras](#extras) and the modern controls), **Original** (the
   game as on the Xbox) or **Custom** (every choice in a list, with a
-  description), then the **Gameplay Look** (fog, water, cutscene blur, CRT
-  and more). **Bug off** changes nothing. Everything applies at once, no
+  description), then the **Gameplay Look** (the quality preset, fog, water,
+  screen shake, cutscene blur, CRT, the colour-blind filter and more). **Bug off** changes nothing. Everything applies at once, no
   restart. The launcher's **Set Up Wizard** box (Settings tab) runs it again
   at the next start.
 - **Advanced**: the F2 settings in the game's own menus, in its font and
@@ -693,9 +743,20 @@ On a wide screen, cutscenes fill it like the rest of the game, or turn on
 ### On screen and more
 
 - **Speedrun Timer**: game time without loads from a new game, total and per
-  chapter part, with or without cutscenes.
+  chapter part, with or without cutscenes. It keeps your best time for each part
+  and shows how far ahead or behind you are.
+- **LiveSplit** (Windows, off by default): the splits program follows the
+  Speedrun Timer by itself: start, reset, a split at each chapter part, and the
+  game time without loads.
 - **Input Display**: the controller drawn in a corner, showing what you press.
-- **Hide HUD** and **Hide Speech Bubbles**.
+- **Hide HUD** and **Hide Speech Bubbles** in the story (multiplayer has its
+  own **Hide HUD** and **Hide Crosshair**).
+- **Air meter** (off by default): a bar beside Conker's head under water that
+  empties as his air runs out.
+- **Saving icon**: a small turning ring in the bottom right corner while the
+  story is being saved.
+- **Pause in the background** (off by default): single player pauses while
+  another window is in front, and goes on when you come back.
 - **Wide Speech Bubbles**: on a wide screen, up to 27 letters a line and up to
   6 lines shown at once, instead of 4-line windows that scroll (Auto, On or
   Off).
@@ -705,10 +766,12 @@ On a wide screen, cutscenes fill it like the rest of the game, or turn on
 
 ### Cheats
 
-Twenty cheats, from God mode and infinite oxygen to Moon Jump, Big Head,
+Twenty-four cheats, from God mode and infinite oxygen to Moon Jump, Big Head,
 walking on water, Conker as a tiny mouse or a big bear, Vampire Rat (Conker
-as Count Batula's bat in any level) and the Weapon Selector (a wheel of
-twelve story weapons, in any level). How to get them?
+as Count Batula's bat in any level), the Weapon Selector (a wheel of twelve
+story weapons, in any level), Mirror mode (the world flipped left to right),
+Helium and Nitrous (every line of dialogue higher or lower) and Hangover. How
+to get them?
 
 > You know that fire imp? Actually, you'll find that he's, uh, context
 > sensitive. And, eh, well, actually... You hold this button, and it makes
@@ -834,13 +897,18 @@ A few glitches the Xbox version has too are fixed:
 - **Updates itself**: when a new version is out, it shows what is new in
   every version since yours, and one click installs it and keeps your game
   files and patch.
+- **Automatic save backups**: the game keeps the last five states of each
+  save, and **Restore** on the **Debug** tab puts one back.
+- **Context pads** (Files tab): installs or removes the
+  [context pads](#button-prompts-and-context-pads).
 - Keeps your saves, settings and photos next to the game (or in AppData if
   you prefer), and moves saves from older versions over by itself.
 - Buttons to open your saves, photos and logs, and **Report Bug** for a crash
   you notice later.
 - A resizable window, or full screen with **F11** (or `--fullscreen`) for
   TVs and handhelds.
-- A **Debug** tab: [debug mode](#debug-mode) on or off, and Edit Save.
+- A **Debug** tab: [debug mode](#debug-mode) on or off, the save backups and
+  Edit Save.
 - **Allow LAN play in Windows' firewall** (Settings tab): lets System Link
   and online games through Windows' firewall in one click, before the game
   would ask.
@@ -916,7 +984,6 @@ Saves, settings, photos and logs are in the `userdata` folder next to `conker.ex
 
 Ideas for future updates, in no particular order. Plans can change.
 
-- Frame rates above 120 fps
 - Expanded button prompts
 - Achievements
 - Expanded multiplayer features
@@ -1009,7 +1076,7 @@ minutes.
   and **[Ghidra](https://github.com/nationalsecurityagency/ghidra)**: knowledge
   and tools along the way.
 - Dear ImGui, SDL3, GamepadMotionHelpers, AMD FidelityFX CAS and FSR 1, NVIDIA FXAA, SMAA,
-  miniupnpc and libnatpmp (the router's port for online play), .NET, Avalonia,
+  miniupnpc and libnatpmp (the router's port for online play), miniz, .NET, Avalonia,
   CommunityToolkit.Mvvm and SharpCompress; on Linux also DXVK, vkd3d-shader and the AppImage
   project's runtime.
 - The Steam artwork that **Add to Steam** downloads from

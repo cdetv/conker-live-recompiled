@@ -115,7 +115,9 @@ Everything in the dump can be changed (the distortion maps above perhaps not).
 
 The game's own **sharper text and buttons** (F2 → Display → Sharper Text and Buttons, on by
 default) sit under every pack: a pack that changes a button picture or the font wins over
-them.
+them. So do the button pictures for each kind of controller (F3 → Slots → Button Prompts).
+The **context pads** (the launcher's Files tab) lie above every pack: remove them, or play
+with a B on the context action, to see a pack's own B pads.
 
 ## If a texture doesn't change
 

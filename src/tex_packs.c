@@ -45,6 +45,9 @@
 typedef uint64_t (*TexReplaceNamer)(const char *path_in_pack, void *ctx);
 extern void tex_replace_set_namer(TexReplaceNamer namer, void *ctx);
 extern int  tex_replace_set_packs(const char *const *dirs, int n);
+typedef void (*TexReplaceEditor)(uint64_t hash, uint32_t *px, uint32_t w, uint32_t h, void *ctx);
+extern void tex_replace_set_editor(const uint64_t *hashes, int n, TexReplaceEditor fn, void *ctx);
+static void fixes_start(void);
 
 #define NAME_SLOTS (1u << 16)           /* over twice the disc's 20,073 pictures */
 #define MAX_PACKS  64                   /* the toolkit's limit too */
@@ -65,6 +68,7 @@ static char      s_save[MAX_PATH * 3];  /* the save folder (the name table's) */
 static char      s_on[4096];            /* the packs on now, "A|B" */
 static char      s_sharp_dir[MAX_PATH * 3]; /* <save>\assets\sharp when made; "" = none */
 static int       s_sharp = -1;          /* F2 "Sharper Text and Buttons"; -1 = not read yet */
+static char      s_prompt_dir[MAX_PATH * 3];    /* the button set of the controller used last (prompt_set.c); "" = none */
 
 int sharp_gui_on(void)
 {
@@ -224,6 +228,7 @@ void tex_packs_start(const char *save_dir)
     char *p;
     size_t r;
 
+    fixes_start();
     if (save_dir && strlen(save_dir) < sizeof s_save)
         strcpy(s_save, save_dir);
     if (!base || !*base || strlen(base) >= sizeof s_root) {
@@ -286,10 +291,202 @@ void tex_packs_start(const char *save_dir)
     }
 }
 
+/* The context pads' picture folders (to-do 464), above every pack. */
+#define MAX_PADS 8
+static char    s_pad_dir[MAX_PADS][MAX_PATH * 3];
+static int     s_pad_dirs;
+static SRWLOCK s_set_lock = SRWLOCK_INIT;       /* the list is set by the menus' thread and the game's */
+
+static int packs_set(const char *v);
+
 int tex_packs_set(const char *v)
 {
+    int n;
+
+    AcquireSRWLockExclusive(&s_set_lock);
+    n = packs_set(v);
+    ReleaseSRWLockExclusive(&s_set_lock);
+    return n;
+}
+
+void tex_packs_pads(const char *const *dirs, int n)
+{
+    char on[sizeof s_on];
+    int i;
+
+    AcquireSRWLockExclusive(&s_set_lock);
+    for (i = 0, s_pad_dirs = 0; i < n && s_pad_dirs < MAX_PADS; i++)
+        if (dirs[i] && strlen(dirs[i]) < sizeof s_pad_dir[0])
+            strcpy(s_pad_dir[s_pad_dirs++], dirs[i]);
+    if (s_root[0]) {
+        strcpy(on, s_on);
+        packs_set(on);
+    } else {
+        const char *d[MAX_PADS + 1];
+        int k = 0;
+        for (i = 0; i < s_pad_dirs; i++)
+            d[k++] = s_pad_dir[i];
+        if (s_prompt_dir[0])
+            d[k++] = s_prompt_dir;
+        tex_replace_set_packs(d, k);
+    }
+    if (s_pad_dirs)
+        fprintf(stderr, "[TEXPACK] context pad pictures: %d folders above the packs (%s ...)\n", s_pad_dirs, s_pad_dir[0]);
+    else
+        fprintf(stderr, "[TEXPACK] context pad pictures: none\n");
+    ReleaseSRWLockExclusive(&s_set_lock);
+}
+
+const char *tex_packs_root(void)
+{
+    return s_root;
+}
+
+static int packs_set(const char *v);
+
+/* The Barn's pad (the user 2026-12-23, "I see the rectangle. Yes, fix it please"): the pad inside the barn is two
+ * pieces of the level, a middle quad and a ring round it, each with its own island in the level's baked light map
+ * (BarnInside_texturefile79). The quad's island is about a fifth darker than the ring's texels round its hole, and
+ * two island edges read dark gutter texels, so a faint rectangle shows round the letter (the original game's own
+ * look). The light map is changed as it goes up, by rule, nothing of it shipped: the quad's island takes the ring's
+ * brightness, its gutter takes its edge texels, the ring's hole is filled from its rim. Texel places as in the 256
+ * picture (docs/research/button-prompts.md, the trace's report). */
+#define BARN_LM 0x56B067B7A304F5AEull
+
+static void barn_lightmap(uint64_t hash, uint32_t *px, uint32_t w, uint32_t h, void *ctx)
+{
+    const uint32_t k = w / 256u;                /* a pack's bigger picture: the same places, k times as big */
+    double in[3] = { 0, 0, 0 }, rim[3] = { 0, 0, 0 }, f[3];
+    uint32_t x, y, c, n = 0, m = 0, pass;
+
+    (void)hash; (void)ctx;
+    if (!k || w != h || w != 256u * k)
+        return;
+#define AT(X, Y) px[(size_t)(Y) * w + (X)]
+    for (y = 102u * k; y < 123u * k; y++)       /* the quad's island */
+        for (x = 213u * k; x < 244u * k; x++, n++)
+            for (c = 0; c < 3; c++)
+                in[c] += (AT(x, y) >> (8 * c)) & 0xFFu;
+    for (x = 204u * k; x < 215u * k; x++, m += 2)       /* the ring's texels round its hole */
+        for (c = 0; c < 3; c++)
+            rim[c] += ((AT(x, 186u * k) >> (8 * c)) & 0xFFu) + ((AT(x, 194u * k - 1u) >> (8 * c)) & 0xFFu);
+    for (y = 186u * k; y < 194u * k; y++, m += 2)
+        for (c = 0; c < 3; c++)
+            rim[c] += ((AT(204u * k, y) >> (8 * c)) & 0xFFu) + ((AT(215u * k - 1u, y) >> (8 * c)) & 0xFFu);
+    for (c = 0; c < 3; c++) {
+        f[c] = in[c] > 0 ? (rim[c] / m) / (in[c] / n) : 1.0;
+        if (f[c] < 1.0 || f[c] > 1.6)
+            return;                             /* not the picture this rule is for */
+    }
+    for (y = 102u * k; y < 123u * k; y++)
+        for (x = 213u * k; x < 244u * k; x++) {
+            uint32_t v = AT(x, y) & 0xFF000000u;
+            for (c = 0; c < 3; c++) {
+                double q = ((AT(x, y) >> (8 * c)) & 0xFFu) * f[c] + 0.5;
+                v |= (uint32_t)(q > 255.0 ? 255.0 : q) << (8 * c);
+            }
+            AT(x, y) = v;
+        }
+    for (y = 100u * k; y < 102u * k; y++)       /* its gutter: the edge texels one texel outward */
+        for (x = 213u * k; x < 244u * k; x++)
+            AT(x, y) = AT(x, 102u * k);
+    for (y = 100u * k; y < 123u * k; y++) {
+        for (x = 212u * k; x < 213u * k; x++)
+            AT(x, y) = AT(213u * k, y);
+        for (x = 244u * k; x < 245u * k; x++)
+            AT(x, y) = AT(244u * k - 1u, y);
+    }
+    for (pass = 0; pass < 200u * k; pass++)     /* the ring's hole: filled from its rim, averaged in */
+        for (y = 187u * k; y < 193u * k; y++)
+            for (x = 205u * k; x < 214u * k; x++) {
+                uint32_t v = AT(x, y) & 0xFF000000u;
+                for (c = 0; c < 3; c++)
+                    v |= ((((AT(x - 1, y) >> (8 * c)) & 0xFFu) + ((AT(x + 1, y) >> (8 * c)) & 0xFFu)
+                           + ((AT(x, y - 1) >> (8 * c)) & 0xFFu) + ((AT(x, y + 1) >> (8 * c)) & 0xFFu) + 2u) / 4u) << (8 * c);
+                AT(x, y) = v;
+            }
+#undef AT
+}
+
+static void fixes_start(void)
+{
+    static const uint64_t hashes[] = { BARN_LM };
+    const char *e = getenv("RECOMP_BARN_PAD_FIX");
+
+    if (e && !strcmp(e, "0")) {
+        fprintf(stderr, "[TEXPACK] the Barn pad's light map is left as the game has it (RECOMP_BARN_PAD_FIX=0)\n");
+        return;
+    }
+    tex_replace_set_editor(hashes, 1, barn_lightmap, NULL);
+}
+
+extern void tex_replace_set_layers(const uint64_t *hashes, const char *const *paths, int n);
+
+#define LAYERS_MAX 64                   /* the toolkit's most */
+static SRWLOCK s_layer_lock = SRWLOCK_INIT;
+static struct { uint64_t hash; char path[MAX_PATH * 3 + 128]; } s_layer[2][LAYERS_MAX];
+static int s_layers[2];
+
+void tex_packs_layers(int owner, const uint64_t *hashes, const char *const *paths, int n)
+{
+    static uint64_t hash[LAYERS_MAX];
+    static const char *path[LAYERS_MAX];
+    int o, i, k = 0;
+
+    if (owner < 0 || owner > 1)
+        return;
+    AcquireSRWLockExclusive(&s_layer_lock);
+    s_layers[owner] = 0;
+    for (i = 0; i < n && s_layers[owner] < LAYERS_MAX; i++) {
+        if (!paths[i] || strlen(paths[i]) >= sizeof s_layer[0][0].path)
+            continue;
+        s_layer[owner][s_layers[owner]].hash = hashes[i];
+        strcpy(s_layer[owner][s_layers[owner]].path, paths[i]);
+        s_layers[owner]++;
+    }
+    for (o = 0; o < 2; o++)
+        for (i = 0; i < s_layers[o]; i++) {
+            if (k == LAYERS_MAX) {
+                fprintf(stderr, "[TEXPACK] more than %d layers: the last ones are left out\n", LAYERS_MAX);
+                o = 2;
+                break;
+            }
+            hash[k] = s_layer[o][i].hash;
+            path[k++] = s_layer[o][i].path;
+        }
+    tex_replace_set_layers(hash, path, k);
+    ReleaseSRWLockExclusive(&s_layer_lock);
+}
+
+void tex_packs_prompts(const char *dir)
+{
+    char on[sizeof s_on];
+
+    AcquireSRWLockExclusive(&s_set_lock);
+    if (dir && strlen(dir) < sizeof s_prompt_dir)
+        strcpy(s_prompt_dir, dir);
+    else
+        s_prompt_dir[0] = 0;
+    if (s_root[0]) {
+        strcpy(on, s_on);
+        packs_set(on);
+    } else {                                    /* the textures folder is off: the pads' folders and this one only */
+        const char *d[MAX_PADS + 1];
+        int i, k = 0;
+        for (i = 0; i < s_pad_dirs; i++)
+            d[k++] = s_pad_dir[i];
+        if (s_prompt_dir[0])
+            d[k++] = s_prompt_dir;
+        tex_replace_set_packs(d, k);
+    }
+    ReleaseSRWLockExclusive(&s_set_lock);
+}
+
+static int packs_set(const char *v)
+{
     char list[sizeof s_on], on[sizeof s_on], *p, *dirs[MAX_PACKS], *names[MAX_PACKS];
-    int n = 0, i, j, ndirs, ok;
+    const char *all[MAX_PACKS];
+    int n = 0, i, j, ndirs, ok, nall = 0;
 
     if (!s_root[0]) {
         fprintf(stderr, "[TEXPACK] the textures folder is off (RECOMP_TEX_REPLACE): no packs\n");
@@ -349,7 +546,24 @@ int tex_packs_set(const char *v)
     ndirs = n;
     if (s_sharp_dir[0] && sharp_gui_on() && (dirs[ndirs] = _strdup(s_sharp_dir)) != NULL)
         ndirs++;
-    ok = tex_replace_set_packs((const char *const *)dirs, ndirs);
+    /* The controller's button set above the sharper one, under every pack (to-do 292). */
+    if (s_prompt_dir[0] && ndirs < MAX_PACKS) {
+        if (ndirs > n) {                        /* the sharper folder moves one down */
+            dirs[ndirs] = dirs[ndirs - 1];
+            dirs[ndirs - 1] = _strdup(s_prompt_dir);
+        } else {
+            dirs[ndirs] = _strdup(s_prompt_dir);
+        }
+        if (dirs[ndirs > n ? ndirs - 1 : ndirs])
+            ndirs++;
+        else if (ndirs > n)
+            dirs[ndirs - 1] = dirs[ndirs];      /* out of memory: as it was */
+    }
+    for (i = 0; i < s_pad_dirs; i++)            /* the context pads' pictures above them all */
+        all[nall++] = s_pad_dir[i];
+    for (i = 0; i < ndirs && nall < MAX_PACKS; i++)
+        all[nall++] = dirs[i];
+    ok = tex_replace_set_packs(all, nall);
     if (!ok) {
         fprintf(stderr, "[TEXPACK] out of memory: the packs stay as they were\n");
     } else {
@@ -358,8 +572,9 @@ int tex_packs_set(const char *v)
             fprintf(stderr, "[TEXPACK] no packs on\n");
         for (i = 0; i < n; i++)
             fprintf(stderr, "[TEXPACK] %d. %s\n", i + 1, dirs[i]);
-        fprintf(stderr, "[TEXPACK] sharper text and buttons: %s\n",
-                ndirs > n ? dirs[n] : s_sharp_dir[0] ? "off" : "not made");
+        fprintf(stderr, "[TEXPACK] sharper text and buttons: %s; the controller's button set: %s\n",
+                s_sharp_dir[0] ? (sharp_gui_on() ? s_sharp_dir : "off") : "not made",
+                s_prompt_dir[0] ? s_prompt_dir : "none");
     }
     for (i = 0; i < ndirs; i++)
         free(dirs[i]);

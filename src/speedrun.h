@@ -15,6 +15,9 @@ void speedrun_frame(void);              /* game thread, once a frame */
 void speedrun_set_cutscenes(int on);    /* F2 "Time cutscenes" */
 /* 0 before any game this session; chapter / part from 0, -1 = none yet. */
 int conker_Speedrun(double *total_ms, double *part_ms, int *chapter, int *part);
+/* To-do 507: 1 = this part has a best (best_ms) in a run from a new game; the last split's gap to its best (ms, minus
+ * = faster) and its kind for 5 s after it (0 none, 1 against a best, 2 the first time, 3 a new best). */
+int conker_SpeedrunBest(double *best_ms, double *split_delta_ms, int *split_kind);
 
 #ifdef __cplusplus
 }

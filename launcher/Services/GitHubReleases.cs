@@ -16,6 +16,9 @@ public sealed record ReleaseInfo(string Tag, string? AssetName, string? AssetUrl
     public DateTimeOffset? Published { get; init; }
 
     public string? PageUrl { get; init; }
+
+    /// <summary>The download's checksum as GitHub gives it ("sha256:..."), when it does.</summary>
+    public string? Digest { get; init; }
 }
 
 /// <summary>Latest releases and downloads from GitHub (the decensor patch and our own updates).</summary>
@@ -45,6 +48,33 @@ public static class GitHubReleases
         return [.. json.RootElement.EnumerateArray()
             .Where(r => !Flag(r, "draft") && !Flag(r, "prerelease"))
             .Select(r => Parse(r, extensions))];
+    }
+
+    /// <summary>
+    /// For each of <paramref name="names"/> (whole file names), the newest published release that has a download
+    /// of that name, from a URL answering in GitHub's "list releases" format. A name no release has is left out.
+    /// </summary>
+    public static async Task<Dictionary<string, ReleaseInfo>> FindAssetsAsync(string url, string[] names, CancellationToken cancel)
+    {
+        using JsonDocument json = await GetJsonAsync(url, cancel);
+        Dictionary<string, ReleaseInfo> found = new(StringComparer.OrdinalIgnoreCase);
+        foreach (JsonElement release in json.RootElement.EnumerateArray().Where(r => !Flag(r, "draft") && !Flag(r, "prerelease")))
+        {
+            string tag = Text(release, "tag_name") ?? "";
+            foreach (JsonElement asset in release.GetProperty("assets").EnumerateArray())
+            {
+                string name = Text(asset, "name") ?? "";
+                if (names.Contains(name, StringComparer.OrdinalIgnoreCase) && !found.ContainsKey(name))
+                {
+                    found[name] = new ReleaseInfo(tag, name, Text(asset, "browser_download_url"), asset.GetProperty("size").GetInt64())
+                    {
+                        Digest = Text(asset, "digest"),
+                    };
+                }
+            }
+        }
+
+        return found;
     }
 
     /// <summary>Downloads <paramref name="url"/> to <paramref name="path"/> with progress.</summary>

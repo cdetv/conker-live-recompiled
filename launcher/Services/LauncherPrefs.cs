@@ -14,6 +14,7 @@ namespace ConkerLauncher.Services;
 /// update window shows again once a newer one is out.
 /// <c>recent_folders</c>: the last 5 folders a file was chosen from in the file browser
 /// (to-do 122), newest first, separated by <c>|</c> (never in a Windows path).
+/// <c>pads_offered</c> (0/1, default 0): the context pads' one-time pop-up was answered.
 /// The file is UTF-8 (folder names), unlike settings.ini (Latin-1, the game's).
 /// </remarks>
 public static class LauncherPrefs
@@ -34,6 +35,13 @@ public static class LauncherPrefs
     {
         get => Read("debug_mode") == "1";
         set => Write("debug_mode", value ? "1" : "0");
+    }
+
+    /// <summary>The context pads' pop-up was answered (the user 2026-12-24: "a one-time pop up"): never again.</summary>
+    public static bool PadsOffered
+    {
+        get => Read("pads_offered") == "1";
+        set => Write("pads_offered", value ? "1" : "0");
     }
 
     /// <summary>The release "Don't remind me" was ticked for, or null.</summary>

@@ -70,6 +70,7 @@
 
 #include "recomp_types.h"
 #include "precompile.h"
+#include "../xboxrecomp/src/kernel/shader_pack.h"
 
 #ifndef CONKER_VERSION_STR
 #define CONKER_VERSION_STR "?"
@@ -298,14 +299,15 @@ static int cache_name(const char *name, const char *ext)
     return 1;
 }
 
-/* The cache files of one kind; older_than nonzero: delete those last
- * written before it instead (returns how many went). */
+/* The cache's shaders of one kind, packed (shader_pack.h) and loose;
+ * older_than nonzero: delete those last used or written before it instead (returns how many went). */
 static unsigned scan_files(const char *ext, ULONGLONG older_than)
 {
     char pattern[MAX_PATH + 16], path[MAX_PATH + 32];
     WIN32_FIND_DATAA fd;
     HANDLE h;
-    unsigned n = 0;
+    const int kind = strcmp(ext, ".vso") ? SHADER_PACK_CSO : SHADER_PACK_VSO;
+    unsigned n = older_than ? shader_pack_prune(kind, older_than) : shader_pack_count(kind);
 
     sprintf_s(pattern, sizeof pattern, "%s\\*%s", s_dir, ext);
     h = FindFirstFileA(pattern, &fd);

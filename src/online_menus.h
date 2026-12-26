@@ -39,6 +39,12 @@ int online_menus_code_char(uint32_t c);
 /* The multiplayer pause menu: item 2 (the hidden Xbox Live) shows as Copy Room Code when this game
  * has a code (1; the top band then shows it), and A on it copies the code (1 = done). */
 int online_menus_pause_item(void);
+/* To-do 486, streamer mode: 1 = room and reply codes shown as stars (settings.ini streamer_mode). */
+int online_menus_streamer(void);
+/* 1 = its "Hide Server Name" too (streamer_hide_name, only while streamer mode is on). */
+int online_menus_streamer_name(void);
+/* ... the code as shown then: each character a star, its dashes kept (in and out may be the same). */
+void online_menus_hide_code(const char *in, char *out, size_t n);
 int online_menus_pause_copy(void);
 
 /* The lobby roster was drawn this frame (sub_00218F60_enter). */

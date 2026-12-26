@@ -215,12 +215,16 @@ int xbox_SetUpscaler(int mode);
 void xbox_PrepareUpscaler(void);
 int xbox_SetVsync(int mode);
 int xbox_SetCrt(int mode, float strength);
+int xbox_SetColourBlind(int mode, float strength);  /* to-do 494; strength 0-100, below 0: as it is */
 int xbox_SetHdr(int mode);
 int xbox_SetHdrLevels(float paper, float peak, float stretch);
 int xbox_HdrDisplay(float *peak, float *sdr_white);
 int xbox_HdrActive(void);
 void *xbox_GpuOverlayTarget(void);
 void conker_SetGlow(float pct);
+void conker_SetScreenShake(float pct);   /* to-do 496 */
+int conker_AirMeter(float *left, float *anchor, float *unit_x_share);  /* to-do 493: 1 while the oxygen head shows */
+long long conker_SaveIconAge(void);       /* to-do 492: ms since the last save write, -1 none */
 void conker_SetSoundChannel(int ch, float pct, int mute);
 void conker_SetSoundSolo(int ch);
 int conker_SoundSolo(void);
@@ -276,6 +280,8 @@ void conker_BatToggle(void);            /* to-do 60 */
 void conker_InputDisplayState(unsigned short *buttons, unsigned char analog[8],
                               short sticks[4]);
 void conker_SetHideHud(int on);
+void conker_SetMpHideHud(int on);         /* to-do 480 */
+void conker_SetMpHideCrosshair(int on);
 void conker_SetHideBubbles(int on);
 void conker_SetWideBubbles(int mode);   /* 0 auto, 1 on, 2 off (to-do 53) */
 void conker_SetHudShape(int shape);     /* 0 stretched, 1 4:3 (to-do 237) */
@@ -564,6 +570,7 @@ static void cam_zoom_input(unsigned m, uintptr_t w)
  * (overlay_wheel_as_typed) is a test copy's, without the focus. */
 extern "C" void mp_keys_notch(int notches);
 extern "C" int xbox_FramebufferInFront(void);
+extern "C" int net_rules_networked(void);   /* to-do 490 (net_rules.h) */
 
 static void mp_wheel_input(int delta, bool typed)
 {
@@ -1286,6 +1293,9 @@ static WORD s_pad_prev;       /* pad buttons last frame, for presses */
 static WORD s_pad_latch;      /* held at opening, kept from ImGui until let go */
 static bool s_stick_latch;    /* the left stick likewise, until back at rest */
 static WORD s_opens_prev;     /* pad_opens_menu: the pad at its last look */
+extern "C" void prompt_set_poll(void);     /* prompt_set.c */
+extern "C" int prompt_set_file(const char *name, char *out, size_t size);
+extern "C" int prompt_set_generation(void);
 static int s_tab_step;        /* F2's tabs: LB (-1) or RB (+1) this frame */
 static int s_tab_cur;         /* the F2 tab shown */
 static LARGE_INTEGER s_last_frame;
@@ -1900,6 +1910,49 @@ static void follow_pause(void)
         s_apu_held = hold_apu;
         xbox_ApuSetPaused(hold_apu);
     }
+}
+
+/* To-do 490 (ConkerBFDReloaded's comfort option, approved 2026-12-21): F2 Display "Pause in the background"
+ * (pause_on_focus_loss, off by default: test games run without the focus and would stop themselves). Leaving the
+ * window pauses the game and its sound as P does (want_pause, so photo_mode.c decides where it can; pause_silence
+ * still decides the sound); coming back goes on. Behind its own flag, as Report Bug's: a pause the player made with
+ * P before leaving stays. A load or a movie refuses it (no game frames): asked again once a second while still in
+ * the background, so the pause comes right after. Never in multiplayer (photo_mode.c's can_enter refuses a match,
+ * net_rules_networked a System Link / online lobby) or while F3's "Control when out of focus" is on (the player
+ * drives the game from the pad with another window in front). Run once a present (overlay_draw). */
+static bool s_focus_paused;             /* follow_focus asked the pause */
+static DWORD s_focus_asked;
+
+extern "C" int overlay_pause_from_focus(void)
+{
+    return s_focus_paused ? 1 : 0;
+}
+
+static void follow_focus(void)
+{
+    const char *v = settings_live("pause_on_focus_loss");
+    const char *pad = settings_live("control_out_of_focus");
+    const bool on = v && *v == '1' && !(pad && *pad == '1');
+
+    if (!on || xbox_FramebufferInFront()) {
+        if (s_focus_paused) {
+            s_focus_paused = false;
+            if (s_want_pause)
+                want_pause(false);
+            fprintf(stderr, "[PAUSE] the window is in front again: the game goes on\n");
+        }
+        return;
+    }
+    if (s_focus_paused) {
+        if (s_want_pause || photo_frozen())
+            return;                     /* paused (or the game thread has not answered yet) */
+        s_focus_paused = false;         /* refused (a load, a menu): asked again below */
+    }
+    if (s_want_pause || photo_frozen() || net_rules_networked() || GetTickCount() - s_focus_asked < 1000u)
+        return;                         /* paused already (P, Report Bug, photo mode), or multiplayer */
+    s_focus_asked = GetTickCount();
+    want_pause(true);
+    s_focus_paused = true;
 }
 
 static void save(const char *key, const char *value);
@@ -3523,7 +3576,7 @@ static const struct { const char *key, *text; } s_descs[] = {
          "640x480 is the original Xbox size; Auto follows your monitor (at most 1440p)") },
     { "frame_rate",
       N_("Frames per second the game runs at. 30 fps is the original; higher is "
-         "smoother. Highest takes the most the monitor can show (up to 120). The game "
+         "smoother. Highest takes the most the monitor can show (up to 240). The game "
          "keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh") },
     { "vsync",
       N_("On: no tearing. Off: the lowest delay, but the picture can tear. G-Sync / "
@@ -3585,6 +3638,9 @@ static const struct { const char *key, *text; } s_descs[] = {
     { "black_level",
       N_("Plus lifts the blacks towards grey (more detail in the shadows); minus makes"
          " them deeper. 0 % is the original") },
+    { "screen_shake",
+      N_("How much the camera shakes for explosions, hits, stomps and the like. 100 % is the original; 0 % "
+         "is still") },
     { "glow",
       N_("The game's own glow: halos round lamps, glowing text and the soft haze in "
          "some levels. 100 % is the original; 0 % is off") },
@@ -3595,10 +3651,16 @@ static const struct { const char *key, *text; } s_descs[] = {
       N_("The out-of-focus background or foreground in cutscenes. Updated is the "
          "original look, smooth at any resolution; Cinematic is stronger; Original is "
          "blocky at high resolutions") },
+    { "colour_blind",
+      N_("The game's colours shifted so the pairs a colour-blind eye mixes up tell apart (red / green for "
+         "protanopia and deuteranopia, blue / yellow for tritanopia). Our menus keep their colours") },
+    { "colour_blind_strength",
+      N_("How far the colour-blind filter shifts the colours. 100 % is the full shift; 0 % is none. Needs "
+         "Colour-blind filter on") },
     { "crt",
       N_("An old TV look. Scanlines draws dark lines between the game's 480 lines; CRT"
          " adds a slightly curved screen and a soft glow. Needs a tall picture (960+ "
-         "pixels)") },
+         "pixels). N64: big pixels of the N64's 240 lines in 15-bit colour, HUD included") },
     { "crt_strength",
       N_("How strong the CRT / scanlines look is. Higher is a stronger effect. Needs "
          "CRT / scanlines on") },
@@ -3785,14 +3847,29 @@ static void apply_aa(void)
  * decides it. Values in xbox_SetCrt's order; the strength is a slider's. */
 static void apply_crt(void)
 {
-    static const char *const names[] = { "off", "scanlines", "crt" };
+    static const char *const names[] = { "off", "scanlines", "crt", "n64" };
     const char *v = settings_get("crt");
 
     if (settings_env_override("crt"))
         return;
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 4; i++)
         if (!_stricmp(v, names[i])) {
             xbox_SetCrt(i, -1.0f);
+            return;
+        }
+}
+
+/* To-do 494: the colour-blind filter (the toolkit's picture stage). */
+static void apply_colour_blind(void)
+{
+    static const char *const names[] = { "off", "protanopia", "deuteranopia", "tritanopia" };
+    const char *v = settings_get("colour_blind");
+
+    if (settings_env_override("colour_blind"))
+        return;
+    for (int i = 0; i < 4; i++)
+        if (!_stricmp(v, names[i])) {
+            xbox_SetColourBlind(i, -1.0f);
             return;
         }
 }
@@ -3894,6 +3971,8 @@ static Slide s_slides[] = {
     { "crt_strength", 50.0f, false },
     { "glow", 100.0f, false },
     { "black_level", 0.0f, false },               /* to-do 236 */
+    { "screen_shake", 100.0f, false },            /* to-do 496 */
+    { "colour_blind_strength", 100.0f, false },   /* to-do 494 */
     { "ao_strength", 50.0f, false },              /* to-do 52 */
     { "ao_radius", 50.0f, false },
     { "motion_blur_strength", 50.0f, false },     /* to-do 235 */
@@ -3987,6 +4066,8 @@ static void apply_picture(void)
     xbox_SetCrt(-1, v[4]);
     if (v[5] >= 0.0f)
         conker_SetGlow(v[5]);
+    if (!settings_env_override("colour_blind_strength"))
+        xbox_SetColourBlind(-1, slide_value(slide_for("colour_blind_strength")));
     /* Below 0 is a value here, so the environment is asked directly. */
     if (!settings_env_override("black_level"))
         xbox_SetBlackLevel(slide_value(slide_for("black_level")));
@@ -4048,6 +4129,12 @@ static void apply_slider(const char *key, bool saved)
     if (!strcmp(key, "motion_blur_strength")) {
         if (!settings_env_override(key))
             conker_SetMotionBlur(-1, slide_value(slide_for(key)));
+        return;
+    }
+    /* To-do 496: live while it moves, from the game's next frame. */
+    if (!strcmp(key, "screen_shake")) {
+        if (!settings_env_override(key))
+            conker_SetScreenShake(slide_value(slide_for(key)));
         return;
     }
     /* To-do 228: live while it moves, from the game's next frame. */
@@ -4159,6 +4246,8 @@ static void options_apply(const char *key)
         apply_aa();
     else if (!strcmp(key, "crt"))
         apply_crt();
+    else if (!strcmp(key, "colour_blind"))
+        apply_colour_blind();
     else if (!strcmp(key, "hdr"))
         apply_hdr();
     else if (!strcmp(key, "processing") || !strcmp(key, "output") || !strcmp(key, "subwoofer"))
@@ -4168,6 +4257,10 @@ static void options_apply(const char *key)
         speedrun_set_cutscenes(on);
     else if (!strcmp(key, "hide_hud"))
         conker_SetHideHud(on);
+    else if (!strcmp(key, "mp_hide_hud"))
+        conker_SetMpHideHud(on);
+    else if (!strcmp(key, "mp_hide_crosshair"))
+        conker_SetMpHideCrosshair(on);
     else if (!strcmp(key, "room_reverb"))
         room_reverb_apply_settings();
     else if (!strcmp(key, "hide_bubbles"))
@@ -4178,7 +4271,8 @@ static void options_apply(const char *key)
         controls_apply_gyro();
     else if (!strcmp(key, "keyboard_mouse") || strstr(key, "_invert_y"))
         controls_apply();
-    else if (!strcmp(key, "mp_zoom_mode") || !strcmp(key, "story_slingshot_aim")) {
+    else if (!strcmp(key, "mp_zoom_mode") || !strcmp(key, "story_slingshot_aim")
+             || !strcmp(key, "story_crouch_mode") || !strcmp(key, "story_aim_mode")) {   /* to-do 495 */
         controls_apply();
         fprintf(stderr, "[OVERLAY] %s = %s\n", key, v);
     }
@@ -4770,15 +4864,14 @@ static void display_tab(unsigned w, unsigned h, bool *close)
         N_("On (no tearing)"), N_("Off (lowest delay, may tear)"),
         N_("G-Sync / FreeSync (VRR)"),
     };
-    /* 144 and up wait for fixes (settings.c frame_rate); 240 and uncapped
-     * are listed with --debug (to-do 101, user 2026-11-06). Highest: the most
-     * of 30-120 the monitor can show (to-do 435). */
+    /* To-do 497 (1.2.0, approved 2026-12-21): 144, 165 and 240 for everyone; uncapped is listed with --debug
+     * (to-do 101, user 2026-11-06). Highest: the most of 30-240 the monitor can show (to-do 435). */
     static const char *const fps_values[] = {
-        "30", "60", "90", "120", "highest", "240", "uncapped",
+        "30", "60", "90", "120", "144", "165", "240", "highest", "uncapped",
     };
     static const char *const fps_names[] = {
-        N_("30 fps (original)"), "60 fps", "90 fps", "120 fps", N_("Highest (for the monitor)"),
-        "240 fps (debug)", "Uncapped (debug)",
+        N_("30 fps (original)"), "60 fps", "90 fps", "120 fps", "144 fps", "165 fps", "240 fps",
+        N_("Highest (for the monitor)"), "Uncapped (debug)",
     };
     /* RECOMP_LANGUAGE: the toolkit's answer to XGetLanguage, read once. */
     static const char *const lang_values[] = { "english", "french", "german",
@@ -4806,7 +4899,7 @@ static void display_tab(unsigned w, unsigned h, bool *close)
     choice(N_("Render resolution"), "render_resolution", res_values, res_names,
            (int)(sizeof(res_values) / sizeof(res_values[0])), true);
     choice(N_("Frame rate"), "frame_rate", fps_values, fps_names,
-           settings_debug() ? 7 : 5, true);
+           settings_debug() ? 9 : 8, true);
     /* The dip fix at 30 is on by default and a debug choice (user
      * 2026-10-22); 60 and above always have it. */
     if (settings_debug() && !strcmp(settings_get("frame_rate"), "30")) {
@@ -4884,6 +4977,10 @@ static void display_tab(unsigned w, unsigned h, bool *close)
     checkbox(N_("Hide HUD"), "hide_hud", true,
              N_("Energy, lives, money, the counters and the weapon sight hidden "
                 "while playing"));
+    /* To-do 493 (the user 2026-12-22): off by default. */
+    checkbox(N_("Air meter"), "air_meter", true,
+             N_("A bar beside Conker's head under water that empties from the top as his air runs out"));
+
     /* To-do 237 (user 2026-11-27: HUD Shape and HUD Placement; then bubbles and
      * the pause screen on rows of their own); HUD Placement greyed out while
      * stretched. Names and order (user 2026-11-28): Correct (4:3) / Stretched,
@@ -4922,10 +5019,33 @@ static void display_tab(unsigned w, unsigned h, bool *close)
            (int)(sizeof(mp_size_values) / sizeof(mp_size_values[0])), true,
            N_("Multiplayer: the names and icons over other players. 100 % is the "
               "game's size; Off hides them (the energy bars stay)"));
+    /* To-do 480 (the user 2026-12-20): multiplayer's own two, off by default. */
+    checkbox(N_("Hide HUD in multiplayer"), "mp_hide_hud", true,
+             N_("Multiplayer: the timer, scores, health, weapon, radar, kill list and the names over players hidden "
+                "in a match. The crosshair has its own"));
+    checkbox(N_("Hide Crosshair"), "mp_hide_crosshair", true,
+             N_("Multiplayer: the crosshair hidden in a match; a scope keeps its view"));
     /* To-do 406 (the user 2026-12-08: "toggleable by players, on by default"). */
     checkbox(N_("Name filter"), "mp_name_filter", true,
              N_("Multiplayer: other players' names with a slur or hateful words in them show those "
                 "letters as * (the lobby, scoreboards, kill list and name tags; swearing is left alone)"));
+    /* To-do 536 (the user 2026-12-25): off by default. */
+    checkbox(N_("Take Over as Host"), "host_takeover", true,
+             N_("Public games: if the host leaves, this PC may take the match over, so it goes on for everyone. It "
+                "shares your internet address with the other players, as hosting does"));
+    /* To-do 486 (approved 2026-12-21): off by default. */
+    checkbox(N_("Streamer mode"), "streamer_mode", true,
+             N_("Room codes and server passwords shown as stars on screen (the lobby, the Join page, the keypads, "
+                "the pause menu): a code holds the host's address. Copy and Paste still use the real code"));
+    /* The user 2026-12-22: shown while Streamer mode is on, off by default. */
+    if (dumping() || !strcmp(settings_get("streamer_mode"), "1")) {
+        ImGui::Indent();
+        s_dump_parent = "streamer_mode";
+        checkbox(N_("Hide Server Name"), "streamer_hide_name", true,
+                 N_("The name of your server, and of the one you join, shown as stars too"));
+        s_dump_parent = NULL;
+        ImGui::Unindent();
+    }
     /* To-do 53 step 5 (user 2026-11-27). */
     checkbox(N_("Sharper Text and Buttons"), "sharp_gui", true,
              N_("The game's letters and button pictures made sharper on this PC from "
@@ -4979,6 +5099,10 @@ static void display_tab(unsigned w, unsigned h, bool *close)
         checkbox(N_("Time cutscenes"), "speedrun_cutscenes", true,
                  N_("The timer runs while a cutscene plays (off: it stops for "
                     "them)"));
+        /* To-do 506 (approved 2026-12-21): off by default. */
+        checkbox(N_("LiveSplit"), "livesplit", true,
+                 N_("LiveSplit (the splits program, if it is running) follows the timer: it starts and resets with a "
+                    "new game, takes the game time without loads and splits at each chapter part. Windows only"));
         s_dump_parent = NULL;
         ImGui::Unindent();
     }
@@ -4991,6 +5115,14 @@ static void display_tab(unsigned w, unsigned h, bool *close)
              N_("The mouse pointer shows on the game's menus after a tap on a "
                 "touchscreen too (off: only a mouse or a trackpad shows it; "
                 "this port's own menus always show it)"));
+    /* To-do 492 (approved 2026-12-21). */
+    checkbox(N_("Saving icon"), "save_icon", true,
+             N_("A small turning ring in the bottom right corner for a moment while the game writes your story save, "
+                "so you know not to close it then"));
+    /* To-do 490 (approved 2026-12-21): off by default. */
+    checkbox(N_("Pause in the background"), "pause_on_focus_loss", true,
+             N_("Single player: the game pauses as with P while another window is in front, and goes on when you "
+                "come back. Not in multiplayer, nor with Control when out of focus on"));
 }
 
 static void presets_choice(void);
@@ -5078,9 +5210,10 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
         N_("Off (original)"), N_("FXAA (quick, slightly soft)"),
         N_("SMAA (cleaner edges, sharper)"),
     };
-    static const char *const crt_values[] = { "off", "scanlines", "crt" };
+    static const char *const crt_values[] = { "off", "scanlines", "crt", "n64" };
     static const char *const crt_names[] = {
         N_("Off (original)"), N_("Scanlines"), N_("CRT (scanlines, curve, glow)"),
+        N_("N64 (240 lines, 15-bit colour)"),     /* to-do 505 */
     };
     /* atoi gives conker_SetShadowRes's factor ("original": 0 = 1x). */
     static const char *const shadow_values[] = { "original", "2x", "4x",
@@ -5201,10 +5334,26 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
          * precision leaves pad and arrow-key steps stuck at 0. */
         slider(N_("Black level"), "black_level", -20.0f, 20.0f, "0",
                "%.0f %%", N_("Back to the original (0 %)"));
+        /* To-do 494 (approved 2026-12-21): off by default. */
+        static const char *const cvd_values[] = { "off", "protanopia", "deuteranopia", "tritanopia" };
+        static const char *const cvd_names[] = { N_("Off"), N_("Protanopia (red)"), N_("Deuteranopia (green)"),
+                                                 N_("Tritanopia (blue)") };
+        choice(N_("Colour-blind filter"), "colour_blind", cvd_values, cvd_names,
+               (int)(sizeof(cvd_values) / sizeof(cvd_values[0])), true);
+        ImGui::Indent();
+        begin_needs("colour_blind", !_stricmp(settings_get("colour_blind"), "off"));
+        dump_needs_on(cvd_values + 1, 3);
+        slider(N_("Filter strength"), "colour_blind_strength", 0.0f, 100.0f, "100", "%.0f %%",
+               N_("Back to the default (100 %)"));
+        end_needs();
+        ImGui::Unindent();
     }
 
     section(N_("Screen effects"));
     slider(N_("Glow (the game's own)"), "glow", 0.0f, 100.0f, "100",
+           "%.0f %%", N_("Back to the original (100 %)"));
+    /* To-do 496 (approved 2026-12-21). */
+    slider(N_("Screen shake"), "screen_shake", 0.0f, 100.0f, "100",
            "%.0f %%", N_("Back to the original (100 %)"));
     checkbox(N_("Fog"), "fog", true,
              N_("The distance fog that fades far scenery into the level's "
@@ -5323,12 +5472,12 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
     /* To-do 299: greyed out while CRT is off (in the launcher too). */
     ImGui::Indent();
     begin_needs("crt", !_stricmp(settings_get("crt"), "off"));
-    dump_needs_on(crt_values + 1, 2);
+    dump_needs_on(crt_values + 1, 3);   /* scanlines, crt, n64 */
     slider(N_("CRT strength"), "crt_strength", 0.0f, 100.0f, "50", "%.0f %%",
            N_("Back to the default (50 %)"));
     end_needs();
     ImGui::Unindent();
-    if (_stricmp(settings_get("crt"), "off") && h < 960) {
+    if (_stricmp(settings_get("crt"), "off") && _stricmp(settings_get("crt"), "n64") && h < 960) {   /* N64: no scanlines */
         /* The toolkit fades them out below 2 pixels per line. */
         char buf[128];
         snprintf(buf, sizeof(buf), "    The picture is %u pixels tall: "
@@ -6180,24 +6329,26 @@ static void presets_choice(void)
     const char *names[SETTINGS_PRESETS];
     int cur = settings_preset_current();
     char tip[512];
+    /* The launcher and the game-style pages show it (F2 has no tooltip here). */
+    static const char *const about =
+        N_("Sets render scale, texture filtering, "
+           "anti-aliasing, shadows, smooth world shadows, "
+           "cutscene blur, frame rate, character & "
+           "foliage detail and "
+           "3D sound at once. High is the default; Low "
+           "suits a weak PC.");
 
     for (int p = 0; p < SETTINGS_PRESETS; p++)
         names[p] = settings_preset_name(p);
     if (OptRow *r = collect_item(OPT_PRESETS, "Quality preset", NULL)) {
         r->count = SETTINGS_PRESETS;
         r->names = row_keep_list(names, SETTINGS_PRESETS);
+        r->tip = row_keep(about);
     }
     if (dump_item("presets", "Quality preset", NULL)) {
         dump_list("names", names, SETTINGS_PRESETS);
         fputs(", \"tip\": ", s_dump);
-        /* Only the launcher shows it (F2 has no tooltip here); N_: its
-         * line in lang\ so the launcher says it in its language (to-do 289). */
-        settings_json_string(s_dump, N_("Sets render scale, texture filtering, "
-                             "anti-aliasing, shadows, smooth world shadows, "
-                             "cutscene blur, frame rate, character & "
-                             "foliage detail and "
-                             "3D sound at once. High is the default; Low "
-                             "suits a weak PC."));
+        settings_json_string(s_dump, about);
         fputs(" }", s_dump);
     }
     ImGui::TextUnformatted(T("Quality preset"));
@@ -7924,6 +8075,8 @@ static void dump_keys(int set)
         fputs(", \"button\": ", s_dump);
         settings_json_string(s_dump, set == CONTROLS_PHOTO ? controls_button(set, i)
                                                            : a->button);
+        if (controls_apart(a->key, "story_interact"))
+            fputs(", \"clash_free\": \"story_interact\"", s_dump);
         if (!shows_button(a))
             fputs(", \"button_shown\": false", s_dump);
         if (a->section) {
@@ -8079,6 +8232,7 @@ static void keys_table(int set)
              * effects (combo_notes). */
             for (int j = 0; j < n && keys; j++)
                 if (j != i && !row_hidden(set, j)
+                    && !controls_apart(a->key, controls_action(set, j)->key)
                     && (same_section(controls_action(set, j)->section,
                                      a->section)
                         || (set == CONTROLS_PHOTO
@@ -8472,7 +8626,7 @@ extern "C" void overlay_port_source_name(int src, int port, char *out, size_t si
  * dump (s_dump_slot), without the live parts (Calibrate, the meter). */
 static void slot_options(int p)
 {
-    char rk[16], sk[24], dk[24], cs[24], gs[16], gm[16], gx[24], gy[24], gi[24];
+    char rk[16], sk[24], dk[24], cs[24], gs[16], gm[16], gx[24], gy[24], gi[24], lk[16];
     float yaw = 0.0f, pitch = 0.0f;
     int gyro = s_dump ? CONTROLS_GYRO_HAS : controls_gyro_rate(p, &yaw, &pitch);
 
@@ -8480,6 +8634,7 @@ static void slot_options(int p)
     snprintf(sk, sizeof(sk), "rumble_strength%d", p + 1);
     snprintf(dk, sizeof(dk), "stick_dead_zone%d", p + 1);
     snprintf(cs, sizeof(cs), "mp_camera_speed%d", p + 1);
+    snprintf(lk, sizeof(lk), "pad_light%d", p + 1);
     snprintf(gs, sizeof(gs), "gyro_story%d", p + 1);
     snprintf(gm, sizeof(gm), "gyro_mp%d", p + 1);
     snprintf(gx, sizeof(gx), "gyro_speed_x%d", p + 1);
@@ -8500,6 +8655,15 @@ static void slot_options(int p)
         s_dump_parent = NULL;
         ImGui::Unindent();
     }
+    /* To-do 499 (approved 2026-12-21): off by default. */
+    checkbox(N_("Light bar"), lk, true,
+             N_("A PlayStation controller's light shows Conker's energy in the story (orange, yellow, then red) and your "
+                "team's colour in a match; off: its own colour"));
+    /* To-do 500 (approved 2026-12-21): slot 1, off by default. */
+    if (p == 0)
+        checkbox(N_("Adaptive triggers"), "adaptive_triggers1", true,
+                 N_("A DualSense's right trigger pushes back as the story's weapon asks: the slingshot's pull, the "
+                    "shotgun's, crossbow's and bazooka's stop, the SMG's buzz"));
 
     section(N_("Sticks"));
     info(N_("How far a stick tilts before it moves anything: lower responds "
@@ -8513,6 +8677,12 @@ static void slot_options(int p)
     if (p == 0)
         slider(N_("Single player camera speed"), "story_camera_speed1", 25.0f,
                300.0f, "100", "%.0f %%", N_("Back to the default (100 %)"));
+    /* To-do 498 (approved 2026-12-21): slot 1, off by default. */
+    if (p == 0)
+        checkbox(N_("Flick Stick"), "flick_stick1", true,
+                 N_("Single player's normal camera: the right stick pushed to its edge turns the camera at once to "
+                    "where it points (up = ahead, down = behind); turning the stick round turns the camera with it. "
+                    "While aiming it aims as before. The gyro aims all the time then, without the left trigger"));
     slider(N_("Multiplayer camera speed"), cs, 25.0f, 300.0f, "100", "%.0f %%",
            N_("Back to the default (100 %)"));
 
@@ -9062,6 +9232,18 @@ static void ports_tab(void)
              N_("Controllers keep playing the game while another window is in "
                 "front. Off: they do nothing until the game window is in front "
                 "again (the keyboard always waits)."));
+    {   /* The user 2026-12-25: which button pictures the prompts show
+         * (prompt_set.c reads it a few times a second). */
+        static const char *const bp_values[] = { "auto", "xbox", "playstation", "switch",
+                                                 "generic", "keyboard" };
+        static const char *const bp_names[] = { N_("Automatic"), "Xbox", "PlayStation",
+                                                "Switch", N_("Generic"), N_("Keyboard") };
+        choice(N_("Button Prompts"), "button_prompts", bp_values, bp_names,
+               (int)(sizeof(bp_values) / sizeof(bp_values[0])), true,
+               N_("Which buttons and keys the game's prompts show. Automatic follows the "
+                  "controller or keyboard you used last; the Generic buttons are for the "
+                  "Steam Deck and controllers that are not Xbox, PlayStation or Switch ones."));
+    }
     /* The dump: every slot's Options entries, each marked with its slot
      * (the launcher puts them behind that slot's Options button). */
     if (s_dump)
@@ -9122,6 +9304,16 @@ static void story_tab(void)
         choice(N_("Slingshot Aim"), "story_slingshot_aim", sling_values,
                sling_names, 2, true);
         s_dump_scheme = NULL;
+    }
+    {   /* To-do 495 (approved 2026-12-21): the controller's crouch and Modern's aim on a press. */
+        static const char *const hold_values[] = { "hold", "toggle" };
+        static const char *const hold_names[] = { N_("Hold"), N_("Toggle") };
+        choice(N_("Crouch on the controller"), "story_crouch_mode", hold_values, hold_names, 2, true);
+        if (pad_modern() || s_dump) {
+            s_dump_scheme = "modern";
+            choice(N_("Aim on the controller"), "story_aim_mode", hold_values, hold_names, 2, true);
+            s_dump_scheme = NULL;
+        }
     }
     controls_tab(CONTROLS_STORY);
 }
@@ -9879,7 +10071,7 @@ static bool on_setting(const char *key)
 static int crt_setting(void)
 {
     const char *v = settings_get("crt");
-    return !_stricmp(v, "scanlines") ? 1 : !_stricmp(v, "crt") ? 2 : 0;
+    return !_stricmp(v, "scanlines") ? 1 : !_stricmp(v, "crt") ? 2 : !_stricmp(v, "n64") ? 3 : 0;
 }
 
 static void pp_from_settings(PhotoPicture *p)
@@ -10007,13 +10199,14 @@ static void follow_photo_picture(void)
 /* The panel's section. */
 static void build_photo_picture(float right, float gap)
 {
-    static const char *const crt_names[] = { N_("Off"), N_("Scanlines"), N_("CRT") };
+    static const char *const crt_names[] = { N_("Off"), N_("Scanlines"), N_("CRT"), "N64" };
     static const char *const detail_names[] = { N_("Low"), N_("Original"), N_("Extended") };
-    const char *crt_shown[3], *detail_shown[3];
+    const char *crt_shown[4], *detail_shown[3];
     for (int i = 0; i < 3; i++) {
         crt_shown[i] = T(crt_names[i]);
         detail_shown[i] = T(detail_names[i]);
     }
+    crt_shown[3] = crt_names[3];        /* to-do 505 */
     bool keep = settings_get("photo_picture")[0] != 0;
     bool changed = false, moved = false, done = false;
 
@@ -10043,7 +10236,7 @@ static void build_photo_picture(float right, float gap)
     changed |= checkbox_wrap(TL("Screen drops"), &s_pp.drops);
     ImGui::TextUnformatted(T("CRT / scanlines"));
     ImGui::SetNextItemWidth(right);
-    changed |= ImGui::Combo("##pp_crt", &s_pp.crt, crt_shown, 3);
+    changed |= ImGui::Combo("##pp_crt", &s_pp.crt, crt_shown, 4);
     if (s_pp.crt) {
         ImGui::TextUnformatted(T("CRT strength"));
         ImGui::SetNextItemWidth(right);
@@ -10840,9 +11033,30 @@ static void speedrun_label(unsigned w, unsigned h)
         ImGui::TextUnformatted(t);
         ImGui::SetWindowFontScale(1.0f);
         if (chapter >= 0) {
+            double best, sd;
+            int sk;
             fmt_time(pt, sizeof pt, part);
             ImGui::Text("%s: %s  %s", edit_save_chapter_name(chapter),
                         edit_save_part_name(chapter, partno + 1), pt);
+            /* To-do 507: the gap to this part's best (green ahead, red behind) and, for 5 s after a split, that
+             * split's gap (or "new best" the first time a part is timed). */
+            const int known = conker_SpeedrunBest(&best, &sd, &sk);
+            const ImVec4 ahead(0.35f, 0.95f, 0.45f, 1.0f), behind(1.0f, 0.40f, 0.35f, 1.0f);
+            if (known) {
+                char d[32];
+                fmt_time(d, sizeof d, part < best ? best - part : part - best);
+                ImGui::SameLine();
+                ImGui::TextColored(part < best ? ahead : behind, "%s%s", part < best ? "-" : "+", d);
+            }
+            if (sk) {
+                char d[32];
+                fmt_time(d, sizeof d, sd < 0.0 ? -sd : sd);
+                if (sk == 2)
+                    ImGui::TextColored(ahead, "%s", T("first time: a new best"));
+                else
+                    ImGui::TextColored(sd < 0.0 ? ahead : behind, "%s%s%s%s", sd < 0.0 ? "-" : "+", d,
+                                       sk == 3 ? "  " : "", sk == 3 ? T("new best") : "");
+            }
         }
     }
     size = ImGui::GetWindowSize();
@@ -11054,6 +11268,64 @@ static void skip_ring(unsigned w, unsigned h, float p)
     ring_band(dl, c, r, th, p, tail, 1.0f, -1.0f, 0.0f, 255, 255);
 }
 
+/* To-do 492: the autosave icon (conker_SaveIconAge, recomp_manual.c's writer wrapper): a ring of eight dots turning
+ * in the bottom right corner (the skip ring's place; above it while that shows), in the skip ring's colours (the
+ * leading dot white, then yellow, the last orange: the user 2026-12-22), shown for SAVE_ICON_MS after a story save
+ * ends and fading in its last 400 ms, so a save of a few milliseconds is seen. F2 Display > On screen
+ * "Saving icon" (save_icon, on by default). */
+#define SAVE_ICON_MS 1600
+static float save_icon_alpha(void)
+{
+    const char *v = settings_live("save_icon");
+    const long long age = conker_SaveIconAge();
+    if ((v && *v == '0') || age < 0 || age >= SAVE_ICON_MS)
+        return 0.0f;
+    return age > SAVE_ICON_MS - 400 ? (float)(SAVE_ICON_MS - age) / 400.0f : 1.0f;
+}
+
+static void save_icon(unsigned w, unsigned h, float a, bool above_ring)
+{
+    ImDrawList *dl = ImGui::GetForegroundDrawList();
+    const float r = h * 0.018f, m = h * 0.05f, dot = h * 0.0045f;
+    const float up = above_ring ? h * 0.08f : 0.0f;
+    const ImVec2 c((float)w - m - h * 0.03f, (float)h - m - h * 0.03f - up);
+    const float t = (float)fmod(ImGui::GetTime() * 1.6, 1.0);
+    dl->AddCircleFilled(c, r * 1.75f, IM_COL32(0, 0, 0, (int)(90.0f * a)), 32);
+    for (int i = 0; i < 8; i++) {
+        const float ang = 6.2831853f * ((float)i / 8.0f + t) - 1.5707963f;
+        const float lead = (float)i / 7.0f;             /* the newest dot brightest */
+        dl->AddCircleFilled(ImVec2(c.x + cosf(ang) * r, c.y + sinf(ang) * r), dot * (0.6f + 0.5f * lead),
+                            tail_colour(1.0f - lead, (int)(a * (120.0f + 135.0f * lead))), 12);
+    }
+}
+
+/* To-do 493: the air meter: an upright bar to the right of the oxygen head (which ends ~50 of 640 units from the edge),
+ * in the head's own place and shape (HUD Shape, HUD Placement), the colour falling from the top as the air goes: blue,
+ * amber below a half, red below a quarter. The user's look 2026-12-22: upright, a dim outline, the empty part a
+ * faint dark tint ("Faint dark tint", picked over fully clear from shots of both). */
+static bool air_bar_now(float *left, float *anchor, float *shape)
+{
+    const char *v = settings_live("air_meter");
+    return v && *v == '1' && conker_AirMeter(left, anchor, shape);
+}
+
+static void air_bar(unsigned w, unsigned h, float left, float anchor, float shape)
+{
+    ImDrawList *dl = ImGui::GetBackgroundDrawList();
+    const float u = (float)h / 480.0f, ux = shape > 0.5f ? u : (float)w / 640.0f, right = anchor * (float)w;
+    const float x0 = right - 39.0f * ux, x1 = right - 28.0f * ux, y0 = 122.0f * u, y1 = 214.0f * u;
+    const float rnd = (x1 - x0) * 0.5f, line = 1.3f * u, gap = 1.6f * u, f = left < 0.0f ? 0.0f : left > 1.0f ? 1.0f : left;
+    const float top = y1 - gap - (y1 - y0 - 2.0f * gap) * f;
+    const ImU32 col = f > 0.5f ? IM_COL32(90, 200, 255, 235) : f > 0.25f ? IM_COL32(255, 190, 60, 235)
+                                                                        : IM_COL32(240, 70, 50, 235);
+    dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(0, 0, 0, 70), rnd);
+    /* the full bar's rounded shape, cut at the level */
+    dl->PushClipRect(ImVec2(x0, top), ImVec2(x1, y1), true);
+    dl->AddRectFilled(ImVec2(x0 + gap, y0 + gap), ImVec2(x1 - gap, y1 - gap), col, rnd);
+    dl->PopClipRect();
+    dl->AddRect(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 255, 255, 105), rnd, 0, line);
+}
+
 /* --precompile-shaders: B on any controller stops the pass as Esc does
  * (user 2026-11-07: any controller here only; the menus and the quit
  * question stay slot 1's). A B already held when a controller is first
@@ -11183,6 +11455,7 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     if (!s_want_open && s_open)
         close_menu();
     follow_pause();
+    follow_focus();                     /* to-do 490 */
     follow_photo_picture();
     /* The keyboard and mouse are the game's with no menu up and the game
      * running. With a menu up the keys follow its focus as the pad does
@@ -11219,6 +11492,7 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     const bool precompiling = precompile_on() != 0;
     if ((!s_want_open || console_free()) && !precompiling)
         pad_opens_menu();
+    prompt_set_poll();                  /* the button pictures of the controller used last (to-do 292) */
     if (!precompiling)
         remember_game_window();
     ring = conker_SkipRing();
@@ -11268,7 +11542,11 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     /* To-do 474: the console's spawns, its panel. */
     static SpawnTourView tour;
     const bool tour_up = !precompiling && !photo_active() && spawn_tour_view(&tour) != 0;
-    if (!s_want_open && !s_paused && !s_fps && !photo_frozen() && ring <= 0.0f
+    /* To-do 492: the autosave icon. */
+    const float save_a = precompiling || photo_active() ? 0.0f : save_icon_alpha();
+    float air_left = 0.0f, air_anchor = 1.0f, air_shape = 0.0f;
+    const bool air = !precompiling && !photo_active() && air_bar_now(&air_left, &air_anchor, &air_shape);
+    if (!s_want_open && !s_paused && !s_fps && !photo_frozen() && ring <= 0.0f && save_a <= 0.0f && !air
         && cover <= 0.0f && !precompiling && !warped && !pad_shown && !sr_shown && !voice_ch && !ntalkers
         && !mm_draw && !pub_x && !br_timer && !online_line && !wheel && !gpick_up && !tour_up
         && !wireframe_overlay_get())
@@ -11370,6 +11648,10 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     }
     if (ring > 0.0f)
         skip_ring(w, h, ring);
+    if (air)
+        air_bar(w, h, air_left, air_anchor, air_shape);
+    if (save_a > 0.0f)
+        save_icon(w, h, save_a, ring > 0.0f);
     if (mm_draw)
         menu_mouse_draw(w, h);
     if (precompiling) {
@@ -11672,16 +11954,25 @@ static void pubx_load(ID3D11Device *dev)
 
     s_pubx_dev = dev;
     s_pubx_state = -1;
-    snprintf(dir, sizeof dir, "%s\\assets\\sharp", settings_save_dir());
-    snprintf(pat, sizeof pat, "%s\\*_X_BUTT.png", dir);
-    f = FindFirstFileA(pat, &fd);
-    if (f == INVALID_HANDLE_VALUE) {
-        fprintf(stderr, "[PUBMENU] prompt: no sharp X_BUTT picture in %s (the circle instead)\n",
-                dir);
-        return;
+    /* the X of the button set that shows (the controller used last, or the player's pick: prompt_set.c), else
+     * the sharper set's */
+    if (prompt_set_file("7769E76DF4A39526_X_BUTT", pat, sizeof pat)) {
+        for (char *q = pat; *q; q++)
+            if (*q == '/')
+                *q = '\\';
+        snprintf(fd.cFileName, sizeof fd.cFileName, "%s", "X_BUTT.png");
+    } else {
+        snprintf(dir, sizeof dir, "%s\\assets\\sharp", settings_save_dir());
+        snprintf(pat, sizeof pat, "%s\\*_X_BUTT.png", dir);
+        f = FindFirstFileA(pat, &fd);
+        if (f == INVALID_HANDLE_VALUE) {
+            fprintf(stderr, "[PUBMENU] prompt: no sharp X_BUTT picture in %s (the circle instead)\n",
+                    dir);
+            return;
+        }
+        FindClose(f);
+        snprintf(pat, sizeof pat, "%s\\%s", dir, fd.cFileName);
     }
-    FindClose(f);
-    snprintf(pat, sizeof pat, "%s\\%s", dir, fd.cFileName);
     if (!MultiByteToWideChar(CP_ACP, 0, pat, -1, j.path, MAX_PATH))
         return;
     HANDLE th = CreateThread(NULL, 0, pubx_read, &j, 0, NULL);
@@ -11750,8 +12041,13 @@ static void pub_x_prompt(ID3D11Device *dev, unsigned w, unsigned h, float x, flo
     float cx = (float)w * 0.5f + x * half, cy = half - y * half, rad = r * half;
     float pulse;
 
-    if (dev != s_pubx_dev)
-        pubx_free();
+    {
+        static int gen = -1;            /* another button set shows (prompt_set.c): its X read again */
+        const int now = prompt_set_generation();
+        if (dev != s_pubx_dev || now != gen)
+            pubx_free();
+        gen = now;
+    }
     if (!s_pubx_state)
         pubx_load(dev);
     if (rad < 2.0f || cx < -rad || cy < -rad || cx > (float)w + rad || cy > (float)h + rad)

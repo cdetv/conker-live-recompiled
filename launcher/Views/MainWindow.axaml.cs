@@ -283,6 +283,14 @@ public sealed partial class MainWindow : Window, IFilePicker
             return;
         }
 
+        // The context pads' pop-up starts a download: its progress is in the FILES tab's section.
+        vm.FilesTabRequested += (_, _) =>
+        {
+            MainTabs.SelectedIndex = 0;
+            // Its section is far down the page: scrolled to once the tab is laid out (the bar and Cancel under it too).
+            Dispatcher.UIThread.Post(() => PadsSection.BringIntoView(new Rect(0, 0, 1, 260)), DispatcherPriority.Loaded);
+        };
+
         vm.Files.Report.PropertyChanged += (_, p) =>
         {
             if (p.PropertyName == nameof(ReportBugViewModel.Stage) && vm.Files.Report.IsOpen)
@@ -617,7 +625,7 @@ public sealed partial class MainWindow : Window, IFilePicker
     }
 
     /// <summary>The pop-ups over the page, topmost first (as PadNavigator.TopOverlay).</summary>
-    private Control[] Overlays => [PadCaptureLayer, ChordCaptureLayer, ChordsOverlay, SlotOptionsOverlay, UserFilesOverlay, BrowserOverlay, ReportOverlay, HistoryOverlay, UpdateOverlay, WelcomeOverlay];
+    private Control[] Overlays => [PadCaptureLayer, ChordCaptureLayer, ChordsOverlay, SlotOptionsOverlay, UserFilesOverlay, BrowserOverlay, ReportOverlay, HistoryOverlay, UpdateOverlay, PadsOverlay, WelcomeOverlay];
 
     /// <summary>
     /// A pop-up showing: keyboard Tab cycles inside it and skips the page (the page stays as it

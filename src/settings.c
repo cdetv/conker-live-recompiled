@@ -177,22 +177,20 @@ static const Option s_options[] = {
       "3 = also what limits the frame rate (each frame's time on the game\n"
       "logic, the graphics translation and the graphics card, and which one\n"
       "the frame waits for). F1 steps through them in the game." },
-    /* 144 and up work through RECOMP_FRAME_RATE but are left out until the
-     * game's whole-tick code is fixed for them (user 2026-11-03;
-     * conker-notes "drunk walk loses its turning"); 240 and uncapped are
-     * taken for testing, F2 lists them with --debug (to-do 101). */
-    /* "highest" (to-do 435, approved 2026-12-12): the highest of 30 / 60 / 90 / 120 the
+    /* 144, 165 and 240 for everyone since to-do 497 (1.2.0, approved 2026-12-21; the turn's whole steps carried,
+     * recomp_manual.c sub_002DF610); uncapped is taken for testing, F2 lists it with --debug (to-do 101). */
+    /* "highest" (to-do 435, approved 2026-12-12): the highest of 30-240 the
      * monitor the window is on can show (recomp_manual.c highest_rate). */
     { "display", "frame_rate", OPT_CHOICE, "60", "30", "RECOMP_FRAME_RATE",
-      "30 60 90 120 highest 240 uncapped",
+      "30 60 90 120 144 165 240 highest uncapped",
       N_("Frames per second the game runs at: 30 (the original), 60 (default;\n"
-      "smoother), 90 or 120 (for fast monitors; best when the PC holds the\n"
-      "rate steadily: some animations step unevenly when it dips), highest\n"
-      "(the most of these the monitor the game is on can show, also after a\n"
-      "move to another monitor). With VSync on no rate goes above the\n"
+      "smoother), 90, 120, 144, 165 or 240 (for fast monitors; best when the PC\n"
+      "holds the rate steadily: some animations step unevenly when it dips),\n"
+      "highest (the most of these the monitor the game is on can show, also\n"
+      "after a move to another monitor). With VSync on no rate goes above the\n"
       "monitor's refresh, with vrr 3 under it. The game keeps its speed at\n"
-      "every rate. Applies at once. 240 and uncapped are for testing (the F2\n"
-      "menu shows them with --debug; some things still run too fast there).") },
+      "every rate. Applies at once. Uncapped is for testing (the F2 menu shows\n"
+      "it with --debug; some things still run too fast there).") },
     /* Was dip_fix (default 0) for a day; renamed so files that F2 had
      * already written with dip_fix = 0 get the new default. */
     { "display", "slowdown_fix", OPT_BOOL, "1", "1", "RECOMP_DIP_FIX", NULL,
@@ -262,11 +260,45 @@ static const Option s_options[] = {
       N_("Size of the names and icons over other players in multiplayer, in\n"
       "percent: 0 = off (the energy bars stay), 50 to 150 (100 = the game's\n"
       "size, the default).") },
+    /* To-do 480 (the user 2026-12-20: "the multiplayer hud has it's own, separate "Hide HUD" and "Hide Crosshair"
+     * toggles, both off by default"). */
+    { "display", "mp_hide_hud", OPT_BOOL, "0", "0", "RECOMP_MP_HIDE_HUD", NULL,
+      N_("Multiplayer: the HUD hidden in a match (timer, scores, health, weapon,\n"
+      "radar, kill list, the names over players): 1 = hidden, 0 = shown\n"
+      "(default). The crosshair has its own. Applies at once.") },
+    { "display", "mp_hide_crosshair", OPT_BOOL, "0", "0", "RECOMP_MP_HIDE_CROSSHAIR", NULL,
+      N_("Multiplayer: the crosshair hidden in a match (a scope keeps its view):\n"
+      "1 = hidden, 0 = shown (default). Applies at once.") },
     /* To-do 406 (the user 2026-12-08: "toggleable by players, on by default"). */
     { "display", "mp_name_filter", OPT_BOOL, "1", "1", "RECOMP_NAME_FILTER", NULL,
       N_("Multiplayer: other players' names with a slur or hateful words in\n"
       "them show those letters as * (the lobby, scoreboards, kill list and\n"
       "name tags; swearing is left alone). 1 = on (default), 0 = off.") },
+    /* To-do 536 (the user 2026-12-25: "a toggle for players to tick somewhere that allows them to opt in/out of getting
+     * host transferred to them"): off by default. */
+    { "display", "host_takeover", OPT_BOOL, "0", "0", "RECOMP_HOST_TAKEOVER", NULL,
+      N_("Public games: if the host leaves, this PC may take the match over, so it\n"
+      "goes on for everyone. It shares your internet address with the other\n"
+      "players, as hosting does. 1 = on, 0 = off (default).") },
+    /* To-do 486 (Claude 2026-12-21, approved: "I basically want everything you listed"). */
+    /* To-do 492 (approved 2026-12-21). */
+    { "display", "save_icon", OPT_BOOL, "1", "1", "RECOMP_SAVE_ICON", NULL,
+      N_("A small turning ring in the bottom right corner for a moment while\n"
+      "the game writes your story save: 1 = on (default), 0 = off.") },
+    /* To-do 490 (approved 2026-12-21): off by default (test games run without the focus). */
+    { "display", "pause_on_focus_loss", OPT_BOOL, "0", "0", "RECOMP_FOCUS_PAUSE", NULL,
+      N_("Single player: the game pauses as with P while another window is in\n"
+      "front, and goes on when you come back. Not in multiplayer, nor with\n"
+      "Control when out of focus on. 1 = on, 0 = off (default).") },
+    { "display", "streamer_mode", OPT_BOOL, "0", "0", "RECOMP_STREAMER_MODE", NULL,
+      N_("Streamer mode: room codes (they hold the host's address) and server\n"
+      "passwords shown as stars on screen: the lobby, the Join page, the\n"
+      "keypad, the pause menu and the password keyboards. Copy and Paste\n"
+      "still take the real code. 1 = on, 0 = off (default).") },
+    /* The user 2026-12-22: "add "Hide Server Name" as an optional toggle". */
+    { "display", "streamer_hide_name", OPT_BOOL, "0", "0", "RECOMP_STREAMER_HIDE_NAME", NULL,
+      N_("With streamer mode on: the name of your server, and of the one you\n"
+      "join, shown as stars too. 1 = on, 0 = off (default).") },
     /* To-do 118 (2026-11-07; off by default until 0.3.4, user 2026-11-18:
      * on by default, no longer "experimental"; to-do 265). A file from
      * before 0.3.4 has it switched on once (settings_load). */
@@ -292,6 +324,11 @@ static const Option s_options[] = {
     { "display", "hide_hud", OPT_BOOL, "0", "0", "RECOMP_HIDE_HUD", NULL,
       "The HUD (energy, lives, money, counters and the weapon sight) hidden\n"
       "while playing: 1 = hidden, 0 = shown (default). Applies at once." },
+
+    /* To-do 493 (the user 2026-12-22, from pictures: "an optional toggle, off by default"). */
+    { "display", "air_meter", OPT_BOOL, "0", "0", "RECOMP_AIR_METER", NULL,
+      N_("A bar beside Conker's head under water that empties from the top as\n"
+      "his air runs out: 1 = on, 0 = off (default). Applies at once.") },
     /* To-do 183 (user 2026-11-10). */
     { "display", "hide_bubbles", OPT_BOOL, "0", "0", "RECOMP_HIDE_BUBBLES", NULL,
       "Speech bubbles hidden while playing (cutscenes and play): 1 = hidden,\n"
@@ -344,6 +381,11 @@ static const Option s_options[] = {
     { "display", "speedrun_cutscenes", OPT_BOOL, "1", "1", NULL, NULL,
       "With the speedrun timer: 1 = cutscenes count (default), 0 = the\n"
       "timer stops while a cutscene plays. Applies at once." },
+    /* To-do 506 (approved 2026-12-21): the speedrun timer drives LiveSplit through its pipe; off by default. */
+    { "display", "livesplit", OPT_BOOL, "0", "0", "RECOMP_LIVESPLIT", NULL,
+      N_("Speedrun Timer: LiveSplit (the splits program) follows the timer through\n"
+      "its pipe: start and reset with a new game, the game time without loads,\n"
+      "a split at each chapter part. Windows only. 1 = on, 0 = off (default).") },
     /* To-do 182 (user 2026-11-09): dragged with the mouse while F2 is open. */
     { "display", "speedrun_window", OPT_RECT, "", "", NULL, NULL,
       "Where the speedrun timer sits (left,top,width,height as parts of the\n"
@@ -458,15 +500,31 @@ static const Option s_options[] = {
       N_("Sharpening (AMD FidelityFX CAS), 0 to 100 percent: 0 = off,\n"
       "100 = strongest (default)."), 0.0f, 100.0f },
     { "picture", "crt", OPT_CHOICE, "off", "off", "RECOMP_CRT",
-      "off scanlines crt",
+      "off scanlines crt n64",
       N_("Old TV look: off (default), scanlines (dark lines between the\n"
-      "game's 480 lines) or crt (scanlines plus a slightly curved screen\n"
-      "and a soft glow). Scanlines need a picture at least 960 pixels\n"
-      "tall to show fully; they fade out below that.") },
+      "game's 480 lines), crt (scanlines plus a slightly curved screen\n"
+      "and a soft glow) or n64 (to-do 505: big pixels of the N64's 240\n"
+      "lines in 15-bit colour, HUD included). Scanlines need a picture at\n"
+      "least 960 pixels tall to show fully; they fade out below that.") },
+    /* To-do 494 (approved 2026-12-21): the toolkit's picture stage (postfx_d3d11.c). */
+    { "picture", "colour_blind", OPT_CHOICE, "off", "off", "RECOMP_COLOUR_BLIND",
+      "off protanopia deuteranopia tritanopia",
+      N_("Colour-blind filter: off (default), protanopia (red-blind),\n"
+      "deuteranopia (green-blind) or tritanopia (blue-blind): the game's\n"
+      "colours shifted so the pairs that eye mixes up tell apart. Our menus\n"
+      "keep their colours. Applies at once.") },
+    /* The user 2026-12-22: "add the strength slider". */
+    { "picture", "colour_blind_strength", OPT_NUM, "100", "100", "RECOMP_COLOUR_BLIND_STRENGTH", NULL,
+      N_("How far the colour-blind filter shifts the colours, 0 to 100\n"
+      "percent (default 100)."), 0.0f, 100.0f },
     { "picture", "crt_strength", OPT_NUM, "50", "50", "RECOMP_CRT_STRENGTH",
       NULL,
       N_("How strong the crt setting is, 0 to 100 percent (default 50)."),
       0.0f, 100.0f },
+    /* To-do 496 (approved 2026-12-21). */
+    { "picture", "screen_shake", OPT_NUM, "100", "100", "RECOMP_SCREEN_SHAKE", NULL,
+      N_("How much the camera shakes for explosions, hits, stomps and the\n"
+      "like, 0 to 100 percent: 100 = original (default), 0 = still."), 0.0f, 100.0f },
     { "picture", "glow", OPT_NUM, "100", "100", "RECOMP_GLOW", NULL,
       N_("The game's own glow (halos round lamps, glowing text, the soft\n"
       "haze in some levels), 0 to 100 percent: 100 = original (default),\n"
@@ -886,6 +944,17 @@ static const Option s_options[] = {
       "Controllers while another window is in front: 0 = they do nothing\n"
       "until the game window is in front again (default), 1 = they keep\n"
       "playing the game. The keyboard always waits. F3 > Slots." },
+    /* The user 2026-12-25: "add a settings to have it change automatically,
+     * or let players select which shows manually". Read by prompt_set.c a
+     * few times a second. */
+    { "controls", "button_prompts", OPT_CHOICE, "auto", "auto", NULL,
+      "auto xbox playstation switch generic keyboard",
+      "Which buttons and keys the game's prompts show: auto (default) = the\n"
+      "controller's or the keyboard's, whichever you used last; xbox,\n"
+      "playstation, switch = always that controller's buttons; generic = the\n"
+      "buttons for the Steam Deck and controllers that are not Xbox,\n"
+      "PlayStation or Switch ones; keyboard = always the keys. Applies at\n"
+      "once. F3 > Slots." },
     /* To-do 29 (2026-11-07; per slot, user 2026-11-07; dead zone default 10,
      * user 2026-11-07): applied by controls_apply. */
     { "controls", "rumble1", OPT_BOOL, "1", "1", NULL, NULL,
@@ -918,6 +987,26 @@ static const Option s_options[] = {
       0.0f, 200.0f },
     { "controls", "stick_dead_zone4", OPT_NUM, "10", "10", NULL, NULL, NULL,
       0.0f, 40.0f },
+    /* To-do 499 (approved 2026-12-21): the PlayStation pad's light bar, per slot; off by default. */
+    { "controls", "pad_light1", OPT_BOOL, "0", "0", NULL, NULL,
+      N_("Per slot 1-4, F3 > Slots > Options: pad_lightN = 1: a PlayStation\n"
+      "controller's light bar shows Conker's energy in the story (orange, yellow, red)\n"
+      "and your team's colour in a match; 0 = its own colour (default).") },
+    { "controls", "pad_light2", OPT_BOOL, "0", "0", NULL, NULL, NULL },
+    /* To-do 500 (approved 2026-12-21): slot 1, a DualSense's right trigger; off by default. */
+    { "controls", "adaptive_triggers1", OPT_BOOL, "0", "0", NULL, NULL,
+      N_("Slot 1, single player: adaptive_triggers1 = 1: a DualSense's right\n"
+      "trigger pushes back as the weapon out asks (the slingshot's pull, the\n"
+      "shotgun's, crossbow's and bazooka's stop, the SMG's buzz). 0 = off (default).") },
+    /* To-do 498 (approved 2026-12-21): slot 1, single player's normal camera; off by default. */
+    { "controls", "flick_stick1", OPT_BOOL, "0", "0", NULL, NULL,
+      N_("Slot 1, single player: flick_stick1 = 1: in the normal camera the right\n"
+      "stick pushed to its edge turns the camera at once to where it points, and\n"
+      "turning the stick round turns the camera with it (Flick Stick); while\n"
+      "aiming it aims as before. The gyro then aims all the time (gyro_story1),\n"
+      "without the left trigger. 0 = off (default).") },
+    { "controls", "pad_light3", OPT_BOOL, "0", "0", NULL, NULL, NULL },
+    { "controls", "pad_light4", OPT_BOOL, "0", "0", NULL, NULL, NULL },
     /* To-do 35 (user 2026-11-15): gyro aiming per slot, F3 > Slots >
      * Options; applied by controls_apply_gyro. */
     { "controls", "gyro_story1", OPT_BOOL, "1", "1", NULL, NULL,
@@ -1024,6 +1113,14 @@ static const Option s_options[] = {
       "out and puts it away, and is the context action); modern = hold\n"
       "story_aim to take the weapon out, Attack fires only while aiming,\n"
       "story_context is the context action only.") },
+    /* To-do 495 (approved 2026-12-21): the controller's crouch and Modern's aim on a press. */
+    { "controls_story", "story_crouch_mode", OPT_CHOICE, "hold", "hold", NULL,
+      "hold toggle",
+      N_("The controller's Crouch: hold (default: crouched while held) or toggle\n"
+      "(a press crouches, the next stands; lets go when a weapon comes out in\n"
+      "Classic). story_aim_mode: Modern's Aim on the controller, hold (default)\n"
+      "or toggle (a press aims, the next stops).") },
+    { "controls_story", "story_aim_mode", OPT_CHOICE, "hold", "hold", NULL, "hold toggle", NULL },
     { "controls_story", "story_slingshot_aim", OPT_CHOICE, "hold", "hold", NULL,
       "hold toggle",
       N_("Modern only: how a slingshot pad's slingshot aims. hold (default;\n"
@@ -1538,6 +1635,13 @@ void settings_mark_started(const char *key)
     int i = find(key);
     if (i >= 0)
         strcpy_s(s_started[i], MAX_PATH, s_value[i]);
+}
+
+const char *settings_live(const char *key)
+{
+    const char *env = settings_env_override(key);
+    const char *v = env ? getenv(env) : NULL;
+    return v && *v ? v : settings_get(key);
 }
 
 const char *settings_env_override(const char *key)

@@ -335,6 +335,20 @@
                 <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DimTextBrush}"
                            Text="{l:T 'The decensor patch is made by nastys, Vaani and Theconker64 and is downloaded from their GitHub releases. It is not part of this launcher.'}" />
 
+                <!-- Context pads (to-do 464): an extra download in two forms, textures\pads.berri. -->
+                <TextBlock x:Name="PadsSection" Classes="section" Text="{l:T 'Context pads'}" Margin="0,8,0,0" />
+                <TextBlock Text="{Binding PadsText}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="{Binding PadsFullButtonText}" Command="{Binding DownloadPadsFullCommand}" />
+                  <Button Content="{Binding PadsSmallButtonText}" Command="{Binding DownloadPadsSmallCommand}" />
+                  <Button Content="{l:T 'Remove'}" Command="{Binding RemovePadsCommand}"
+                          IsVisible="{Binding PadsInstalled, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource JobProgress}" IsVisible="{Binding PadsJobVisible}" />
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource JobStatus}" IsVisible="{Binding PadsStatusVisible}" />
+                <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DimTextBrush}"
+                           Text="{l:T 'The context pads show the key or button you set for the context action, in place of the B the game paints on them. The 256-colour download is smaller, with slightly rougher shading.'}" />
+
                 <!-- Shaders: conker.exe precompile-shaders fills the shader cache (to-do 25, SPEC 9.3). -->
                 <TextBlock Classes="section" Text="{l:T 'Shaders'}" Margin="0,8,0,0" />
                 <TextBlock Text="{Binding ShadersText}" TextWrapping="Wrap" />
@@ -555,6 +569,39 @@
                 <TextBlock Text="Play starts the game with the console, the Debug menu and its tools. Remembered for the next start."
                            TextWrapping="Wrap" Foreground="{StaticResource DimTextBrush}" FontSize="12" />
 
+                <TextBlock Classes="section" Text="Save backups" Margin="0,8,0,0" />
+                <!-- Automatic save backups (to-do 487): the game keeps each save's last five copies by itself in
+                     backups\auto; Restore puts one back after asking (the save as it is now to backups\ first).
+                     On this tab since 2026-12-22 (the user: "move it from the files tab to the debug tab"),
+                     above Edit Save (the user, the same day). -->
+                <StackPanel Spacing="4" DataContext="{Binding Backups}" x:DataType="vm:SaveBackupsViewModel">
+                  <TextBlock Text="{l:T 'Automatic save backups (the last five copies of each save):'}" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding EmptyText}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DimTextBrush}"
+                             IsVisible="{Binding !HasItems}" />
+                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasItems}">
+                    <ComboBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" MinWidth="280"
+                              AutomationProperties.Name="{l:T 'Automatic save backups (the last five copies of each save):'}">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SaveBackupItem">
+                          <TextBlock Text="{Binding Text}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Content="{l:T 'Restore'}" Command="{Binding AskRestoreCommand}"
+                            ToolTip.Tip="{l:T 'Puts the chosen copy back in place of the save (asks first)'}" />
+                  </StackPanel>
+                  <StackPanel Spacing="8" IsVisible="{Binding ConfirmRestore}">
+                    <TextBlock Text="{Binding RestoreQuestion}" TextWrapping="Wrap" Foreground="#FFE0A040" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <Button Content="{l:T 'Restore'}" Command="{Binding RestoreCommand}" />
+                      <Button Classes="safe" Content="{l:T 'Cancel'}" Command="{Binding CancelRestoreCommand}" />
+                    </StackPanel>
+                  </StackPanel>
+                  <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap"
+                             Classes.error="{Binding StatusIsError}" Classes.ok="{Binding !StatusIsError}"
+                             IsVisible="{Binding StatusText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+
                 <TextBlock Classes="section" Text="Edit Save" Margin="0,8,0,0" />
                 <TextBlock Text="Moves a save to the start of a chapter's part, as the Chapters list starts it; loading it then starts there. A copy of the save goes to edit_save_backups in the save folder first."
                            TextWrapping="Wrap" />
@@ -670,6 +717,26 @@
             <Button Grid.Column="1" Classes="secondary safe" Content="{l:T 'Update Later'}" Command="{Binding UpdateLaterCommand}" />
             <Button Grid.Column="2" Classes="play" Content="{l:T 'Update Now'}" FontSize="16" Command="{Binding UpdateCommand}" />
           </Grid>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- The context pads (to-do 464): asked once, after the game files are in. Full colour is the first choice. -->
+    <Border x:Name="PadsOverlay" Background="#B0000000" IsVisible="{Binding ShowPadsPrompt}">
+      <Border Background="#FF111811" BorderBrush="{StaticResource XboxGreenBrush}" BorderThickness="1"
+              CornerRadius="10" Padding="28,24" Width="600" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="16">
+          <TextBlock Classes="section" Text="{l:T 'New: context pads'}" FontSize="22" />
+          <TextBlock TextWrapping="Wrap"
+                     Text="{l:T 'The context pads can now show the key or button you set for the context action, in place of the B the game paints on them. They are an extra download. Which would you like?'}" />
+          <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource DimTextBrush}"
+                     Text="{l:T 'The 256-colour download is smaller, with slightly rougher shading. You can get or remove either later on the FILES tab.'}" />
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Classes="secondary safe" Content="{l:T 'Not now'}" Command="{Binding PadsPromptLaterCommand}" />
+            <Button Classes="secondary" Content="{Binding Files.PadsPromptSmallText}" Command="{Binding PadsPromptSmallCommand}"
+                    IsVisible="{Binding Files.PadsFound.Small, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <Button Classes="play" Content="{Binding Files.PadsPromptFullText}" FontSize="16" Command="{Binding PadsPromptFullCommand}" />
+          </StackPanel>
         </StackPanel>
       </Border>
     </Border>

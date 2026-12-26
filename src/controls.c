@@ -989,6 +989,7 @@ static int ability_split(void)
 static volatile LONG s_modern;
 static volatile LONG s_pad_modern;      /* the controller's (story_pad_scheme; to-do 369) */
 static volatile LONG64 s_modern_keys[3];
+static volatile LONG64 s_context_keys;      /* the context action's: story_context (Modern), story_weapon (Classic) */
 static volatile LONG s_zoom_hold;
 static volatile LONG64 s_zoom_key;
 static volatile LONG64 s_mp_keys[CONTROLS_MPK_COUNT];   /* to-do 63 (mp_keys.c) */
@@ -996,6 +997,15 @@ static volatile LONG64 s_bat_aim_key[2];   /* toggle, hold */
 static volatile LONG s_sling_toggle;
 static volatile LONG64 s_cam_zoom_keys[2];
 static volatile LONG64 s_interact_keys;
+
+/* Two rows whose shared key is no clash: the Pub Crawl's Interact and the game's context action (both E in Modern by
+ * default): in the Pub Menu's walk there is no context action, elsewhere no Interact. The launcher's list:
+ * "clash_free" (overlay.cpp dump_keys). */
+int controls_apart(const char *a, const char *b)
+{
+    const char *const other = !strcmp(a, "story_interact") ? b : !strcmp(b, "story_interact") ? a : NULL;
+    return other && (!strcmp(other, "story_context") || !strcmp(other, "story_weapon"));
+}
 
 /* The Pub Menu's Interact keys (story_interact, to-do 296); any thread. */
 ControlKeys controls_interact(void)
@@ -1008,6 +1018,13 @@ static volatile LONG64 s_wheel_keys;
 ControlKeys controls_weapon_wheel(void)
 {
     return (ControlKeys)s_wheel_keys;
+}
+
+/* Single player's Walk keys (story_walk; Hangover's small hop, to-do 502); any thread. */
+static volatile LONG64 s_walk_keys;
+ControlKeys controls_walk(void)
+{
+    return (ControlKeys)s_walk_keys;
 }
 
 /* Single player's Crouch keys (story_crouch; W-16's Open Hand punch); any thread. */
@@ -1063,6 +1080,11 @@ int controls_modern(ControlKeys *context, ControlKeys *aim, ControlKeys *attack)
     if (attack)
         *attack = (ControlKeys)s_modern_keys[2];
     return (int)s_modern;
+}
+
+ControlKeys controls_context_keys(void)
+{
+    return (ControlKeys)s_context_keys;
 }
 
 int controls_pad_modern(void)
@@ -1236,6 +1258,7 @@ static void apply_set(int set)
     }
     if (set == CONTROLS_STORY) {
         InterlockedExchange64(&s_modern_keys[0], keys_of("story_context"));
+        InterlockedExchange64(&s_context_keys, keys_of(modern ? "story_context" : "story_weapon"));
         InterlockedExchange64(&s_modern_keys[1], keys_of("story_aim"));
         InterlockedExchange64(&s_modern_keys[2], attack);
         /* Classic: story_bat_aim toggles, _alt holds; Modern the other way. */
@@ -1246,6 +1269,7 @@ static void apply_set(int set)
         InterlockedExchange64(&s_interact_keys, keys_of("story_interact"));
         InterlockedExchange64(&s_wheel_keys, keys_of("story_weapon_wheel"));
         InterlockedExchange64(&s_crouch_keys, keys_of("story_crouch"));
+        InterlockedExchange64(&s_walk_keys, keys_of("story_walk"));
         InterlockedExchange(&s_sling_toggle,
                             !strcmp(settings_get("story_slingshot_aim"),
                                     "toggle"));

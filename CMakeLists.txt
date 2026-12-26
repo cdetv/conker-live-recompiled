@@ -103,6 +103,16 @@ else()
     set(XBOXRECOMP_SDL3_TARGET SDL3::SDL3-shared CACHE STRING "" FORCE)
 endif()
 
+# miniz (MIT, the user 2026-12-24: "miniz is fine"): the zip reader for our
+# .berri packages (src/berri_pack.c: buttons.berri, pads.berri). The
+# third_party/miniz submodule, pinned to a release tag, built static.
+set(MINIZ_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniz")
+if(NOT EXISTS "${MINIZ_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "third_party/miniz is empty: run "
+                        "git submodule update --init")
+endif()
+add_subdirectory(${MINIZ_DIR} ${CMAKE_BINARY_DIR}/miniz EXCLUDE_FROM_ALL)
+
 # Add xboxrecomp as a subdirectory -- this builds all 6 runtime libraries
 # and provides the 'xboxrecomp' umbrella target to link against.
 add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
@@ -138,6 +148,8 @@ set(GAME_SOURCES
     src/decensor.c
     src/voice_pitch.c
     src/save_names.c
+    src/save_backups.c
+    src/livesplit.c
     src/shadows.c
     src/lightmaps.c
     src/char_lighting.c
@@ -218,6 +230,14 @@ set(GAME_SOURCES
     src/setup_pages.c
     src/boss_rush.c
     src/outfit.c
+    src/pad3d.c
+    src/prompt_set.c
+    src/prompt_keys.c
+    src/mp_badge_top.c
+    src/berri_pack.c
+    src/net_fetch.c
+    src/pads_download.c
+    src/context_pad.c
     src/outfit_menu.c
     src/outfit_cam.c
     src/outfit_acc.c
@@ -342,7 +362,7 @@ set_source_files_properties(src/precompile.c src/bug_report.c src/net_xnet.c PRO
     COMPILE_DEFINITIONS "CONKER_VERSION_STR=\"${CONKER_VERSION}\"")
 
 # Link against the xboxrecomp umbrella target (all 6 runtime libraries)
-target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp ${XBOXRECOMP_SDL3_TARGET})
+target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp ${XBOXRECOMP_SDL3_TARGET} miniz)
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} PRIVATE imgui)
 else()
@@ -439,6 +459,8 @@ if(WIN32)
 target_link_libraries(${PROJECT_NAME} PRIVATE
     d3d11
     dxgi
+    # The context pads' download in the first-time setup (src/net_fetch.c): Windows' own HTTPS.
+    winhttp
     # System Link's host UDP socket and the networks it searches (src/net_xnet.c).
     ws2_32
     iphlpapi

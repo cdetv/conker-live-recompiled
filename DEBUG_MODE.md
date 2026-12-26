@@ -187,6 +187,10 @@ only, except Multiplayer unlocks.
 | `bear` | Conker the Bear | Conker at twice his size, his voice lower; turns Conker the Mouse off. |
 | `batmode` | Vampire Rat | Then B (or its controller chord, Back + Y by default) turns Conker into the bat from Count Batula and back, in any level; the bat flies with Count Batula's controls. Turning back in mid-air drops Conker from there. Conker again for cutscenes, and at once (in mid-air too) when it goes off. |
 | `weaponwheel` | Weapon Selector | Then D-pad left or Tab held shows a wheel of the story's weapons: point with the right stick or the mouse, let go and Conker takes it out, in any level. `weapon <name>` picks one from the console (`weapon` alone says what is picked); `weapon model <name>` tunes a slot's spinning model. Not while the Vault suit is his outfit. |
+| `mirror` | Mirror mode | The story's world flipped left to right, the sticks and the mouse turned round to match; the HUD and menus stay as they are. |
+| `helium` | Helium | Every line of dialogue in the story higher, each as long as before. Nitrous goes off. |
+| `nitrous` | Nitrous | Every line of dialogue in the story lower, each as long as before. Helium goes off. |
+| `hangover` | Hangover | Conker hungover in every level of the story, with the game's own slow, swaying walk; not while a weapon is out or a scene plays. Jumps are the normal ones, with a hiccup; with the walk key held or by clicking the left stick, only a small hop. |
 
 ### The game and the picture
 
@@ -211,6 +215,8 @@ only, except Multiplayer unlocks.
 | `water under [on\|off]` | The water seen from below with photo mode's or the free camera under its surface, for this run: on (the default: the game's own look there) or off (better water from below too, for comparing). The `share`, `leak` and `flow` views show those spots blue. No value: says it. |
 | `water fluid [on\|off]`, `water fluid depth\|least <value\|auto>` | Sewage, slime, prune juice and pools for this run: on (clearer where shallow, deep parts as the game draws them) or as the game draws them, and this level's values, as clear water's `depth` (world units) and `shore` (percent); `auto` = the level's own. No value: says them. |
 | `lit [off\|on]`, `lit view <name>` | Per-pixel character lighting for this run (not saved). Views show one part of the lighting on characters alone: `key`, `ambient`, `blobs` (the shadows characters cast on each other), `term`, `face`; `vertex` = worked out at the corners only; `off` = the normal picture. `lit soft <ramp> [knee]` tunes how soft the edges of those shadows are (`0 0` = the original's hard edges; see `help lit`). |
+| `prompts [xbox \| playstation \| switch \| generic \| keyboard \| off \| auto]` | The button pictures' set: one controller kind's buttons (or the keyboard's keys) whatever is plugged in, `off` for the game's own, `auto` for the device used last. No word says which set shows. |
+| `pad3d [<name> \| auto \| off \| key <keys>]` | The context pads' letter (the B pads of the story levels; only with the context pads installed, the launcher's Files tab): a name such as `E`, `SHIFT`, `M4`, `TRIANGLE` or `BULB` shows it whatever your bind, `off` the game's own B, `auto` your bind again, `key <keys>` sets the context action's keys. No value: what they show. |
 | `texpacks [<pack>\|<pack>... \| off]` | Texture packs for this run (not saved): the folders in `textures\packs` to turn on, the top one first (it wins when two packs change the same texture), or `off`. Switches while you play, with a short hitch. No value: which are on, and which folders there are. |
 | `soak` | Starts the game's soak test (from the main menu; close the game to stop it). |
 | `debugpage [<number>\|next\|prev\|off]` | Rare's debug pages over the picture; no value lists them. |
@@ -320,13 +326,16 @@ metrics 1
 - **Edit Save**: pick a game (1, 2 or 3), a chapter and a part, then **Edit Save**. The save
   then starts at the beginning of that part, as the Chapters list would start it. It asks
   first, and doesn't work while the game is running. The same as the Debug menu's Edit Save.
+- **Automatic save backups**: the last five states of each save, which the game keeps by
+  itself (with or without debug mode). **Restore** puts the chosen one back; it asks first,
+  copies the save as it is now to `backups\`, and doesn't work while the game is running.
 
 ## Extra settings
 
 In debug mode the settings menu (F2) also offers:
 
 - **Render scale** up to 10x (normally up to 4x).
-- **Frame rate** 240 fps and uncapped (normally up to 120).
+- **Frame rate** uncapped (normally up to 240).
 - **Keep speed in slowdowns** (Display, at 30 fps; on by default): untick it to bring back
   the original game's speed-up when it slows down.
 - **HDR: "On, HUD mask in red"** (Display): HDR as On, with everything kept at normal

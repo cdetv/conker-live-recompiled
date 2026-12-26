@@ -9,7 +9,8 @@
  * title: Display = Screen (Screen + HDR, its sliders too: answer 12) and User
  * Interface (HUD, Speech bubbles, Language, On screen: A2); Graphics = a tab
  * per F2 heading; Sound and Fixes one page each (Fixes with its headings);
- * Extras = Extras (Main menu with Menu Layout and Pub Crawl, Melee) and Unload
+ * Extras = Extras (Main menu with Menu Layout and Pub Crawl, Melee, and the
+ * Weapon Selector's heading once that cheat is unlocked) and Unload
  * Reloaded (the group's switch and rows). Controls (to-do 356, after Sound: the
  * user's design of 2026-12-05) is its own pages, controls_menu.cpp. Multiplayer
  * (to-do 370, after Controls; the user 2026-12-05) is F2's three multiplayer
@@ -53,14 +54,15 @@ static const char *const s_cat_title[CAT_COUNT] = {
 
 /* To-do 370: F2's multiplayer rows (Display > HUD's two, Graphics' Distant players), in
  * the user's order; only on the Multiplayer page (the other tabs skip them). */
-#define MP_KEYS "mp_killfeed_scale|mp_tag_scale|mp_full_anim|mp_detail"
+#define MP_KEYS "mp_killfeed_scale|mp_tag_scale|mp_name_filter|mp_hide_hud|mp_hide_crosshair|mp_full_anim|mp_detail" \
+                "|host_takeover|streamer_mode|streamer_hide_name"
 
 /* To-dos 375 / 376: the multiplayer Options set (advanced_menu_open_mp): its categories, and
  * the rows left out of them (the user's list, then Claude's, accepted 2026-12-05 night); the
  * speech bubbles are a whole heading, left out of User Interface's headings below. */
 static int s_mp_set;
-#define MP_SET_SKIP MP_KEYS "|hide_hud|pause_screen|speedrun_timer|speedrun_cutscenes|cutscenes_43" \
-                    "|cutscene_blur|poo_fix|cutscene_volume|pause_silence"
+#define MP_SET_SKIP MP_KEYS "|hide_hud|pause_screen|speedrun_timer|speedrun_cutscenes|livesplit|cutscenes_43" \
+                    "|cutscene_blur|poo_fix|cutscene_volume|pause_silence|pause_on_focus_loss|air_meter"
 #define UI_SECTIONS_MP "HUD|Language|On screen"
 
 static bool cat_shown(int c)
@@ -81,7 +83,7 @@ static const TabDef s_display_tabs[] = {
 static const TabDef s_sound_tabs[] = { { N_("Sound"), "Sound", NULL } };
 static const TabDef s_fixes_tabs[] = { { N_("Fixes"), "Fixes", NULL } };
 static const TabDef s_extras_tabs[] = {
-    { N_("Extras"), "Extras", "Main menu|Melee" },
+    { N_("Extras"), "Extras", "Main menu|Melee|Weapon Selector" },  /* the last once its cheat is unlocked (F2 has it then) */
     { N_("Unload Reloaded"), "Extras", "Unload Reloaded" },
 };
 /* Graphics: one tab per heading of F2's Graphics tab, read from F2 (cat_build). */
@@ -254,7 +256,8 @@ static void cats_describe(void)
                 add(controls_menu_part(i));
         } else if (c == CAT_MULTIPLAYER) {
             /* F2's own names of its rows, in the page's order */
-            for (const char *k : { "mp_killfeed_scale", "mp_tag_scale", "mp_name_filter", "mp_full_anim", "mp_detail" })
+            for (const char *k : { "mp_killfeed_scale", "mp_tag_scale", "mp_name_filter", "mp_full_anim", "mp_detail",
+                                   "host_takeover", "streamer_mode" })
                 for (int i = 0; i < n; i++)
                     if (rows[i].key && !strcmp(rows[i].key, k)) {
                         add(rows[i].label);

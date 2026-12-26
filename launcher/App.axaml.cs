@@ -68,6 +68,9 @@ public sealed partial class App : Application
                     // Game assets missing or stale (to-do 43; an update brings no import): made once now.
                     await Task.WhenAll(viewModel.Files.CheckLatestDecensorAsync(), viewModel.CheckForUpdateAsync(justUpdated),
                                        viewModel.Files.PrepareAssetsIfStaleAsync(), viewModel.CheckGraphicsAsync());
+                    // The context pads (to-do 464): their sizes for the Files tab, and the one-time pop-up.
+                    await viewModel.Files.CheckPadsAsync();
+                    await viewModel.MaybeOfferPadsAsync();
                 };
             }
 

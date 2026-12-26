@@ -35,7 +35,7 @@ public sealed record MenuEntry(
     string? Parent = null, string? Mute = null, int Slot = 0, ChordsInfo? Chords = null,
     string? Pad = null, PadBindsInfo? PadBinds = null, string? ParentValue = null,
     IReadOnlyList<string>? GroupKeys = null, IReadOnlyList<string>? GroupOn = null, IReadOnlyList<string>? GroupOff = null,
-    IReadOnlyList<string>? NeedsOn = null, string? ClashGroup = null,
+    IReadOnlyList<string>? NeedsOn = null, string? ClashGroup = null, string? ClashFree = null,
     bool PhotoOnly = false, bool NotInPhoto = false);
 
 /// <summary>A controller button an action can have (to-do 39): its settings.ini name ("rt") and label ("Right trigger").</summary>
@@ -259,7 +259,7 @@ public sealed class SettingsSchema
         Pad: Str(m, "pad"), PadBinds: Str(m, "type") == "pad_binds" ? ParsePadBinds(m) : null,
         ParentValue: Str(m, "parent_value"),
         GroupKeys: List(m, "group_keys"), GroupOn: List(m, "group_on"), GroupOff: List(m, "group_off"),
-        NeedsOn: List(m, "needs_on"), ClashGroup: Str(m, "clash_group"),
+        NeedsOn: List(m, "needs_on"), ClashGroup: Str(m, "clash_group"), ClashFree: Str(m, "clash_free"),
         PhotoOnly: Bool(m, "photo_only") ?? false, NotInPhoto: Bool(m, "not_in_photo") ?? false);
 
     private static PadBindsInfo ParsePadBinds(JsonElement m)

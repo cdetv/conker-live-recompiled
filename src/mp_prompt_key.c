@@ -23,6 +23,7 @@
 #include "recomp_types.h"
 #include "mp_prompt_key.h"
 #include "controls.h"
+#include "prompt_set.h"
 
 /* A second player on this PC (split screen): its bit in the signed-in mask or the game's own flag (as net_bots.c).
  * Not the slot bytes 0x00862CCB/C: a one-player match started from the menus' quick paths leaves the second at 0, not
@@ -84,12 +85,21 @@ static const char *interact_key(void)
     return NULL;
 }
 
+/* Keys, not the controller's pictures, for player 1: the Button Prompts pick first (to-do 292), else the keyboard and
+ * mouse used last. */
+static int keys_now(void)
+{
+    const int pick = prompt_set_pick();
+
+    return pick >= 0 ? !pick : controls_player_kbm(0);
+}
+
 int mp_prompt_key_draw(uint32_t esp)
 {
     const char *key;
     float cx = 0.0f, cy = 0.0f;
     uint32_t args[3], alpha, i;
-    if (MEM32(esp) != RET_PROMPT || !prompt_keys_on() || !controls_player_kbm(0)
+    if (MEM32(esp) != RET_PROMPT || !prompt_keys_on() || !keys_now()
         || (MEM8(LOCAL_MASK) & (MEM8(LOCAL_MASK) - 1u)) || MEM8(TWO_LOCAL) || !(key = interact_key()) || !*key)
         return 0;
     if (!s_text) {
@@ -198,7 +208,7 @@ static void menu_measure(float *w, float *h)
 
 int mp_prompt_key_menu_on(void)
 {
-    return prompt_keys_on() && controls_player_kbm(0) && !(MEM8(LOCAL_MASK) & (MEM8(LOCAL_MASK) - 1u))
+    return prompt_keys_on() && keys_now() && !(MEM8(LOCAL_MASK) & (MEM8(LOCAL_MASK) - 1u))
         && !MEM8(TWO_LOCAL);
 }
 

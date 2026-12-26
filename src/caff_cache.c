@@ -34,7 +34,8 @@
  * bat (feature "bat", to-do 60: 32 HauntedHouse files with the aim's sight, to-do 317), the outfits' models
  * (feature "outfit", to-do 59: the soldier's, the hunter's and The One's, with textures), the Weapon Selector's
  * kits (feature "weapon", to-do 192: frying pan, slingshot, knives, shotgun, SMG), class select's poses and
- * guns for the results screen's winner (feature "winner", to-do 463) and the lip timelines of
+ * guns for the results screen's winner (feature "winner", to-do 463), the Hangover cheat's drunk walk clips
+ * (feature "hangover", to-do 502) and the lip timelines of
  * the 43 packages that hold them (feature "voice", to-do 216). Developer
  * switch RECOMP_CARVE_RECIPES=<file> adds
  * lines (feature "dev" there or not, they always count as wanted).
@@ -108,6 +109,9 @@ typedef struct {
 #define WPN_PAN(res) WPN("Level\\TrainingLevel", res)
 #define WPN_PAN_A(dir, name) WPN_PAN(dir name "\\default.rba")
 #define WPN_SLING(res) WPN("Level\\Windmill", res)
+/* The Hangover cheat's clips (to-do 502). */
+#define HANG(pkg, res) "hangover loose " pkg " aid\\" res "\n"
+#define HANGANIM(name) HANG("Level\\Frontend", "anim\\characters\\conker\\drunk\\" name "\\default.rba")
 #define WPN_SLING_A(dir, name) WPN_SLING(dir name "\\default.rba")
 #define WPN_KNIFE(res) WPN("Level\\BarnArena", res)
 #define WPN_KNIFE_A(dir, name) WPN_KNIFE(dir name "\\default.rba")
@@ -567,6 +571,16 @@ static const char s_builtin[] =
     WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\SideWalkL\\default.rba")
     WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\SideWalkR\\default.rba")
     WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\WalkBack\\default.rba")
+    /* The Hangover cheat (to-do 502): the drunk / hungover walk's clips, which only ~8 levels hold (the front
+     * end has them all; the two DRUNKSTAND hands only the field). */
+    HANGANIM("hangoverwalk") HANGANIM("hangoverwalkholdhead") HANGANIM("drunkwalk") HANGANIM("drunkwalk2")
+    HANGANIM("drunkstance") HANGANIM("drunkstance1") HANGANIM("drunkstance2") HANGANIM("drunkstancestumble")
+    HANGANIM("drunkstand") HANGANIM("drunkstumble") HANGANIM("drunkstumble2") HANGANIM("drunkwobble")
+    HANGANIM("drunklegshake") HANGANIM("drunkenjump") HANGANIM("drunkenpunch") HANGANIM("drunkvomit")
+    HANG("Level\\Frontend", "anim\\attach\\ConkerHands\\LDRUNKWOBBLE\\default.rba")
+    HANG("Level\\Frontend", "anim\\attach\\ConkerHands\\RDRUNKWOBBLE\\default.rba")
+    HANG("Level\\TrainingLevel", "anim\\attach\\ConkerHands\\LDRUNKSTAND\\default.rba")
+    HANG("Level\\TrainingLevel", "anim\\attach\\ConkerHands\\RDRUNKSTAND\\default.rba")
     /* The winner on the results screen with class select's poses and guns (to-do 463): Level\Mp_Frontend
      * alone has them. The clips are those class select's table 0x00747D88 and the guns' clip tables
      * (0x0007D0C0) name; a gun's model comes in the future's look and the old war's. */

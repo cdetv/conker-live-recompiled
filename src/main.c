@@ -223,6 +223,7 @@ static int s_own_log;
 #include "speaker_test.h"
 #include "room_reverb.h"
 #include "tex_packs.h"
+#include "berri_pack.h"
 #include "first_setup.h"       /* to-do 320: the first-time setup */
 
 /* The asset cache's features at start (caff_cache_start): "voice" = the lip
@@ -243,7 +244,8 @@ static int cache_feature_on(const char *feature)
         || !strcmp(feature, "outfit")        /* to-do 59: any outfit in any level */
         || !strcmp(feature, "ctrlpic")       /* to-do 356: the Advanced menu's controller picture */
         || !strcmp(feature, "winner")        /* to-do 463: the results screen's winner as in class select */
-        || !strcmp(feature, "weapon"))       /* to-do 192: the Weapon Selector's kits */
+        || !strcmp(feature, "weapon")        /* to-do 192: the Weapon Selector's kits */
+        || !strcmp(feature, "hangover"))     /* to-do 502: the Hangover cheat's walk */
         return 1;
     if (!strcmp(feature, "voice"))
         return cheat_unlocked_saved(CHEAT_MOUSE) || cheat_unlocked_saved(CHEAT_BEAR)
@@ -1898,6 +1900,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
      * name table for the toolkit's tex_replace, which lists its folders at
      * the first texture. */
     tex_packs_start(s_save_dir);
+    berri_start();              /* pictures inside .berri packages (src/berri_pack.c) */
 
     /* D3D's GPU-time fence (docs/conker-notes.md, D3D table).
      *

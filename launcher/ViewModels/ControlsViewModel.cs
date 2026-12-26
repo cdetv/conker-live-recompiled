@@ -1139,6 +1139,8 @@ public sealed partial class ControlsViewModel : ObservableObject, ISettingsOwner
                     foreach (KeyItem j in pool.Where(j => j != k && j.IsShown && j.KeysActive
                                                           && (j.Section == k.Section || j.ClashesAll || k.ClashesAll)
                                                           && !(j.NotInPhoto && k.PhotoOnly) && !(k.NotInPhoto && j.PhotoOnly)
+                                                          && !(k.ClashFree is not null && k.ClashFree == j.Key)
+                                                          && !(j.ClashFree is not null && j.ClashFree == k.Key)
                                                           && j.Button != k.Button))
                     {
                         List<string> other = SettingsSchema.SplitKeys(j.Value);

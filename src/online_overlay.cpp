@@ -25,7 +25,7 @@
 
 #include "auto_balance.h"
 extern "C" unsigned net_xnet_host_port(void);   /* net_xnet.h is C without C++ guards */
-extern "C" int overlay_pad_last(void);
+extern "C" int prompt_set_pad_prompts(void);   /* prompt_set.c: the Button Prompts pick, else the device used last */
 
 /* Page units (x right, y up, 0 the picture's middle): above the roster panel's top left plate. */
 #define LINE_X     (-170.0f)            /* the panel's left plate (1280 x 720: x ~ 485 px) */
@@ -193,16 +193,16 @@ static float draw_button(float x, const char *word, const char *hint, float lit,
     return hw + cw;
 }
 
-/* The copy hint's key: the pad's LB after the pad was used last, else Ctrl+C. */
+/* The copy hint's key: the pad's LB with a controller's prompts (picked, or the pad used last), else Ctrl+C. */
 static const char *copy_hint(void)
 {
-    return overlay_pad_last() ? "LB" : gp_tr(N_("Ctrl+C"));
+    return prompt_set_pad_prompts() ? "LB" : gp_tr(N_("Ctrl+C"));
 }
 
-/* Paste Reply's key (to-do 401): the pad's RB after the pad was used last, else Ctrl+V. */
+/* Paste Reply's key (to-do 401): the pad's RB with a controller's prompts, else Ctrl+V. */
 static const char *paste_hint(void)
 {
-    return overlay_pad_last() ? "RB" : gp_tr(N_("Ctrl+V"));
+    return prompt_set_pad_prompts() ? "RB" : gp_tr(N_("Ctrl+V"));
 }
 
 /* To-do 434: this machine's player was moved in the lobby, a line over the room code's for a few seconds. */
@@ -348,6 +348,7 @@ static struct {
     int len, cur;                       /* the text's length, the cursor (0..len) */
     int sel;                            /* the highlighted key */
     double opened;                      /* ImGui time of its first frame; 0 = not yet */
+    int pad_last;                       /* to-do 481: the prompts show the pad's (1) or the keys' (gp_input_kind) */
 } s_kp;
 static volatile LONG s_kp_up;
 static SRWLOCK s_kp_lock = SRWLOCK_INIT;   /* the console's typing (another thread) */
@@ -528,6 +529,13 @@ static int kp_page(void *user, unsigned w, unsigned h)
         return kp_join();
     }
 
+    /* To-do 481: the prompts follow the pad or the keys, as a list's do; the keypad's own keys (typing, Delete,
+     * Home / End, Ctrl+V) and LB / RB count too. */
+    gp_input_kind(&s_kp.pad_last);
+    if (io.InputQueueCharacters.Size > 0 || kp_key(ImGuiKey_Delete) || kp_key(ImGuiKey_Home) || kp_key(ImGuiKey_End)
+        || (io.KeyCtrl && kp_key(ImGuiKey_V)))
+        s_kp.pad_last = 0;
+
     /* Input. */
     if (live) {
         int dx = 0, dy = 0;
@@ -606,13 +614,19 @@ static int kp_page(void *user, unsigned w, unsigned h)
     ft.r = ft.g = ft.b = 0.95f;
     ft.align = GP_ALIGN_LEFT;
     s_kp.text[s_kp.len] = 0;
+    /* To-do 486: streamer mode shows the typed or pasted code as stars (the cursor placed in them). */
+    char shown[KP_MAX + 1];
+    if (online_menus_streamer())
+        online_menus_hide_code(s_kp.text, shown, sizeof shown);
+    else
+        memcpy(shown, s_kp.text, sizeof shown);
     /* (the kit draws a line's letters a little below y: 264 centres them in the field; and it
      * starts them 0.8 x size left of x, its pen offset, as gp_prompts brings back: seen live) */
     const float pen = 0.8f * ft.size;
-    gp_text(-310.0f + pen, 264.0f, s_kp.text, &ft);
+    gp_text(-310.0f + pen, 264.0f, shown, &ft);
     {
         char pre[KP_MAX + 1];
-        memcpy(pre, s_kp.text, (size_t)s_kp.cur);
+        memcpy(pre, shown, (size_t)s_kp.cur);
         pre[s_kp.cur] = 0;
         const float cx = -310.0f + (s_kp.cur ? gp_text_width(pre, &ft) : 0.0f) + 2.0f;
         float c0x, c0y, c1x, c1y;
@@ -676,10 +690,15 @@ static int kp_page(void *user, unsigned w, unsigned h)
     }
 
     /* (no "A Type": the keys say it, and with the PC's keys last used the kit names A "Enter",
-     * which joins here) */
-    static const int buttons[4] = { GP_BTN_X, GP_BTN_Y, GP_BTN_TABS, GP_BTN_B };
+     * which joins here). To-do 481: the keypad's own buttons and keys, not the menus' (LB / RB move the cursor, not
+     * LT / RT; the keys: Backspace, Ctrl+V, the arrows, not X, Y, PgUp PgDn); key names as the kit's ("Enter",
+     * "Esc": English, Ctrl+V as each language writes it). */
+    static const int buttons[4] = { GP_BTN_X, GP_BTN_Y, GP_BTN_BUMPERS, GP_BTN_B };
     const char *words[4] = { gp_tr(N_("Backspace")), gp_tr(N_("Paste")), gp_tr(N_("Move cursor")),
                              gp_tr(N_("Back")) };
+    const char *keys[4] = { "Backspace", gp_tr(N_("Ctrl+V")), NULL, NULL };
+    gp_prompts_keys(keys, 4);
+    gp_prompts_fit(880.0f);             /* inside the panel (-470..470): German, French and Italian ran past it */
     gp_prompts(buttons, words, 4);
     return 1;
 }
@@ -687,6 +706,7 @@ static int kp_page(void *user, unsigned w, unsigned h)
 extern "C" int online_keypad_open(void)
 {
     memset(&s_kp, 0, sizeof s_kp);
+    s_kp.pad_last = -1;                 /* to-do 481: the overlay's last input decides at first */
     AcquireSRWLockExclusive(&s_kp_lock);
     s_kp_typed[0] = 0;
     ReleaseSRWLockExclusive(&s_kp_lock);
@@ -753,5 +773,7 @@ extern "C" void online_overlay_frame(void *dev, unsigned w, unsigned h)
         l.reply = online_menus_lobby_reply();
         l.pub = online_menus_public_status(l.pub_why, sizeof l.pub_why);
     }
+    if (online_menus_streamer())        /* to-do 486: shown as stars; Copy / Paste Reply take the real one */
+        online_menus_hide_code(l.code, l.code, sizeof l.code);
     game_page_passive(dev, w, h, draw_line, &l);
 }

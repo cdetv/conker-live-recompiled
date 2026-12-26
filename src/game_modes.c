@@ -97,6 +97,7 @@
 #define SHOWDOWN_MAX_MS 180000u         /* a tie showdown nobody wins in 3 minutes ends as a draw */
 #define PLAN_MS      500u
 #define PLAN_FRESH_MS 2500u
+#define LATE_S       15.0f              /* a player still without a character here this long into the match joins it late */
 #define SPAWN_YAW_90 90.0f              /* the game turns a spawn's yaw byte into the heading (+0x114, degrees)
                                            byte * 360 / 256 + 90 (char_place_at_spawn_point 0x002B7380, also
                                            0x002CE3B0): the first build left the 90 out, every spot faced 90 off */
@@ -2816,6 +2817,8 @@ static Plan s_plan[16];                 /* the host's: made every PLAN_MS; a joi
 static int s_nplan;
 static DWORD s_plan_at;                 /* a joiner: when the host's plan was heard */
 
+static void joiner_rx(void);
+
 static int plan_for(int slot, Cand *out)
 {
     uint16_t id;
@@ -2932,6 +2935,12 @@ void gm_spawn_point(uint32_t sp, uint32_t gen_ret)
                 break;
             }
     }
+    /* To-do 479: a player who joins a match under way is placed before this copy's first frame in it, so the host's plan (it has
+     * one for a player still loading, host_tx) is taken in here: far from everyone, as a respawn. Without it the start
+     * order below gave the spot the host had started at (its key is always the last), the host often still on it. At a
+     * match's own start the host has no plan for a loading player yet. */
+    if (start && joiner())
+        joiner_rx();
     if (!start && s_pick_at[idx] && now - s_pick_at[idx] < 15000u) {
         cd = s_pick_c[idx];             /* picked when the respawn began (gm_state_frame) */
         k = s_pick[idx];
@@ -3864,7 +3873,17 @@ int gm_winner_camera(uint32_t cam)
 }
 
 /* The winner's name over them: one centred line per view through the game's font printf (as the follow cam's). */
+static void print_centred_at(uint32_t text, int32_t x, int32_t y, float scale);
+
 static void print_centred(uint32_t text, int32_t y, float scale)
+{
+    print_centred_at(text, 213, y, scale);
+}
+
+/* x: the line's middle on the 640-wide screen as the printf takes it; the text pass places it in the 4:3 area
+ * centred on the window (at 1280x720: host x = 160 + x * 1.5, measured on the death recap's shots), so 320 is the
+ * screen's middle and 213 lands 160 px left of it. */
+static void print_centred_at(uint32_t text, int32_t x, int32_t y, float scale)
 {
     Regs r;
     regs_save(&r);
@@ -3878,7 +3897,7 @@ static void print_centred(uint32_t text, int32_t y, float scale)
     MEM8(0x00776171u) = 0xFF;
     g_esp -= 4; MEM32(g_esp) = text;
     g_esp -= 4; MEM32(g_esp) = (uint32_t)y;
-    g_esp -= 4; MEM32(g_esp) = 213u;
+    g_esp -= 4; MEM32(g_esp) = (uint32_t)x;
     g_ecx = (g_ecx & ~0xFFu) | 0x81u;   /* centred */
     g_esp -= 4;
     MEM32(g_esp) = 0;
@@ -3891,7 +3910,201 @@ void gm_text_line(const char *utf8, int y, float scale)
 {
     const uint32_t s = wstr_set(WS_LINE, utf8);
     if (s)
-        print_centred(s, y, scale);
+        print_centred_at(s, 320, y, scale);     /* the screen's middle (at 213 it sat 160 px left of it at 16:9) */
+}
+
+/* ---- the death recap (to-do 509, approved 2026-12-21; overnight research 2026-12-22,
+ * docs/research/leads-1.3.0/match-polish.md 1) ------------------------------------------------------------------------
+ * In a match, while this machine's player is dead and the respawn countdown runs (ctl +0x204 = 2 or 0x10, +0x212 above
+ * 0), one line at the bottom of that player's view: the weapon's picture, then "<name> killed you" ("Your teammate <name>
+ * killed you"; "You killed yourself", "You fell", "You died" without a picture). The user 2026-12-22: at the bottom, no
+ * health line, "X killed you" with the icon from the weapon wheel left of the name, not in the follow cam. Taken once, at
+ * the death: the fatal hit's bookkeeping (0x00241000) leaves the killer's slot + 1 at ctl +0x3A4 and the cause (the game's
+ * XML_MP_DAMAGE_* number) at +0x3A8, on the victim's own machine, host or joiner. Pictures: the weapon wheel's own table
+ * (0x001C8D1A: by weapon number, team; one table per era); what the wheel doesn't hold (vehicles, turrets, mines) takes
+ * the kill list's picture (0x006B9A50 by cause). Drawn from the match HUD's draw (sub_001C7C60). Nothing while the winner
+ * is shown. */
+static struct { int on, show, slot, killer; uint32_t cause; char name[48]; } s_recap[2];
+
+/* The XML_MP_WEAPON number behind a cause, 0 = none the wheel shows. */
+static uint32_t recap_weapon(uint32_t c)
+{
+    if (c >= 1 && c <= 3) return 4;                                     /* Sturm 21 */
+    if (c == 4 || c == 5) return 2;                                     /* Widowmaker */
+    if (c >= 6 && c <= 8) return 3;                                     /* Bazooka */
+    if (c == 9 || c == 10 || (c >= 73 && c <= 77)) return 5;            /* Dagger */
+    if (c == 11 || c == 12) return 1;                                   /* DP 500 */
+    if (c == 15) return 8;                                              /* Strayfur */
+    if (c >= 16 && c <= 18) return 9;                                   /* Hogster */
+    if (c == 19 || c == 20 || (c >= 78 && c <= 80)) return 10;          /* Sabre */
+    if (c >= 21 && c <= 23) return 11;                                  /* Sinurator */
+    if ((c >= 24 && c <= 30) || c == 98) return 12;                     /* a grenade */
+    if (c == 67 || c == 68 || c == 90 || c == 101) return 45;           /* Fauster */
+    return 0;
+}
+
+/* The picture's number, 0 = none. */
+static uint32_t recap_picture(uint32_t cause)
+{
+    const uint32_t w = recap_weapon(cause), sel = MEM32(0x006BD92Cu);
+    uint32_t pic = 0xFFFFFFFFu;
+    if (w)
+        pic = MEM32((ptr_ok(sel) && MEM32(sel + 4u) == 1u ? 0x006B9148u : 0x006B8EE8u) + w * 8u);
+    if (pic == 0xFFFFFFFFu && cause < 102u)
+        pic = MEM32(0x006B9A50u + cause * 4u);
+    return pic == 0xFFFFFFFFu ? 0 : pic;
+}
+
+static void recap_name(int slot, char *out, size_t n)
+{
+    size_t k = 0;
+    int i;
+    out[0] = 0;
+    if (slot < 0 || slot >= 16)
+        return;
+    name_fallback(slot);
+    for (i = 0; i < 31 && s_wname[slot][i] && k + 4 < n; i++) {
+        const unsigned c = s_wname[slot][i];
+        if (c == '%' || c == '#')
+            continue;
+        if (c < 0x80)
+            out[k++] = (char)c;
+        else if (c < 0x800) {
+            out[k++] = (char)(0xC0 | (c >> 6));
+            out[k++] = (char)(0x80 | (c & 0x3F));
+        } else {
+            out[k++] = (char)(0xE0 | (c >> 12));
+            out[k++] = (char)(0x80 | ((c >> 6) & 0x3F));
+            out[k++] = (char)(0x80 | (c & 0x3F));
+        }
+    }
+    out[k] = 0;
+}
+
+void gm_death_recap_frame(void)
+{
+    int views = MEM8(0x0084A144u) + 1, v;
+    if (views > 2)
+        views = 2;
+    for (v = 0; v < 2; v++) {
+        const int slot = v < views ? (int8_t)MEM8(LOCAL_IDX + (uint32_t)v) : -1;
+        const uint32_t c = slot >= 0 ? char_of(slot) : 0, ctl = c ? ctl_of(c) : 0;
+        const int dead = ctl && (MEM8(ctl + 0x204u) == 2u || MEM8(ctl + 0x204u) == 0x10u);
+        if (!dead) {
+            s_recap[v].on = s_recap[v].show = 0;
+            continue;
+        }
+        if (!s_recap[v].on || s_recap[v].slot != slot) {
+            const int k = (int8_t)MEM8(ctl + 0x3A4u) - 1;
+            s_recap[v].on = 1;
+            s_recap[v].slot = slot;
+            s_recap[v].killer = k;
+            s_recap[v].cause = MEM32(ctl + 0x3A8u) & 0xFFu;
+            s_recap[v].name[0] = 0;
+            if (k >= 0 && k < 16 && k != slot && char_of(k))
+                recap_name(k, s_recap[v].name, sizeof s_recap[v].name);
+            fprintf(stderr, "[RECAP] view %d: slot %d killed by %d (%s), cause %u, picture %u\n", v, slot, k,
+                    s_recap[v].name, s_recap[v].cause, recap_picture(s_recap[v].cause));
+        }
+        /* only the countdown: the follow cam and the respawn-point pick come after it */
+        s_recap[v].show = (int16_t)MEM16(ctl + 0x212u) > 0 && follow_target(v) < 0 && !gm_showing_winner();
+    }
+}
+
+extern void sub_001CAAA0(void);         /* a flat picture of the match HUD (its four corners, picture, colour, ...) */
+extern void sub_003D49A0(void);         /* the font's set-up (cdecl name, font) */
+extern void sub_003D4F60(void);         /* a text's size (eax = text; cdecl max, &w, &h, tail) */
+static uint32_t s_recap_buf;            /* guest: four corners (+0), the measure's w, h (+0x20) */
+
+/* A text's width at the scale printed last, measured as the weapon wheel does (0x001CA66D). */
+static float recap_text_width(uint32_t text)
+{
+    const uint32_t font = MEM32(0x006BAF28u), cur = MEM32(0x00776184u);
+    const float scale = MEMF(0x0077615Cu);
+    Regs r;
+    if (!ptr_ok(font))
+        return 0.0f;
+    regs_save(&r);
+    if (cur != 0x008072F4u) {
+        g_esp -= 4; MEM32(g_esp) = cur;
+        g_esp -= 4; MEM32(g_esp) = 0x00587BE4u;
+        g_esp -= 4; MEM32(g_esp) = 0;
+        sub_003D49A0();
+        regs_load(&r);
+    }
+    MEM32(0x0080767Cu) = MEM32(font + 0xCu);
+    MEM32(0x00807688u) = MEM32(font + 0x10u);
+    MEM32(0x0084B508u) = MEM32(0x008497DCu);
+    MEMF(0x0080765Cu) = MEMF(0x00807660u) = scale;
+    MEM32(0x00776180u) = 0;
+    MEMF(s_recap_buf + 0x20u) = 0.0f;
+    g_eax = text;
+    g_esp -= 4; MEM32(g_esp) = 0x005F59F0u;
+    g_esp -= 4; MEM32(g_esp) = s_recap_buf + 0x24u;
+    g_esp -= 4; MEM32(g_esp) = s_recap_buf + 0x20u;
+    g_esp -= 4; MEM32(g_esp) = 0x7FFFFFFFu;
+    g_esp -= 4; MEM32(g_esp) = 0x001CA70Cu;   /* as from the wheel (sub_003D4F60: the letters' width) */
+    sub_003D4F60();
+    regs_load(&r);
+    return MEMF(s_recap_buf + 0x20u);
+}
+
+static void recap_quad(float x, float y, float half, uint32_t pic, uint32_t colour)
+{
+    const uint32_t b = s_recap_buf;
+    const uint32_t args[11] = { b, b + 8u, b + 0x10u, b + 0x18u, pic, colour, 2u, 4u, 0u, 2u, 0u };
+    Regs r;
+    int i;
+    for (i = 0; i < 4; i++) {
+        MEMF(b + 8u * (uint32_t)i) = x + (i & 1 ? half : -half);
+        MEMF(b + 8u * (uint32_t)i + 4u) = y + (i & 2 ? half : -half);
+    }
+    regs_save(&r);
+    for (i = 10; i >= 0; i--) {
+        g_esp -= 4;
+        MEM32(g_esp) = args[i];
+    }
+    g_esp -= 4;
+    MEM32(g_esp) = 0x001CA66Bu;         /* as from the weapon wheel's draw: its pictures' place, round the middle */
+    g_eax = 0;
+    g_ecx = 3;                          /* as the use prompt's picture (0x001C9F56) */
+    sub_001CAAA0();
+    regs_load(&r);
+}
+
+void gm_death_recap_draw(int v)
+{
+    static const int ys[3] = { 438, 197, 438 };      /* below the radar and the weapon panel */
+    const float half = 18.0f, gap = 6.0f, mid = 13.0f;      /* mid: the text hangs below its y, this far to its middle */
+    char line[160];
+    uint32_t pic = 0, ws;
+    int k, y;
+    if (v < 0 || v > 1 || !s_recap[v].show)
+        return;
+    k = s_recap[v].killer;
+    y = ys[MEM8(0x0084A144u) == 0 ? 0 : 1 + v];
+    if (s_recap[v].cause == 83u)        /* a fall: the game books it as the player's own kill */
+        snprintf(line, sizeof line, "%s", tr(N_("You fell")));
+    else if (k == s_recap[v].slot)
+        snprintf(line, sizeof line, "%s", tr(N_("You killed yourself")));
+    else if (k < 0 || k >= 16 || !s_recap[v].name[0])
+        snprintf(line, sizeof line, "%s", tr(N_("You died")));
+    else {
+        const uint32_t me = char_of(s_recap[v].slot), him = char_of(k);
+        pic = recap_picture(s_recap[v].cause);
+        snprintf(line, sizeof line, !gm_no_teams() && me && him && team_of(me) == team_of(him)
+                     ? tr(N_("Your teammate %s killed you")) : tr(N_("%s killed you")), s_recap[v].name);
+    }
+    if (!s_recap_buf)
+        s_recap_buf = guest_alloc(0x40u);
+    if (!s_recap_buf || !(ws = wstr_set(WS_LINE, line)))
+        return;
+    print_centred_at(ws, 320 + (pic ? (int)(half + gap * 0.5f) : 0), y, 0.8f);
+    if (pic) {
+        const float x = 320.0f + half + gap * 0.5f - recap_text_width(ws) * 0.5f - gap - half;
+        recap_quad(x + 1.5f, (float)y + mid + 1.5f, half, pic, 0xB4000000u);
+        recap_quad(x, (float)y + mid, half, pic, 0xFFFFFFFFu);
+    }
 }
 
 /* To-do 467 (find 3): a name goes to the font printf as its format, so '%' and '#' in it are read as numbers nobody
@@ -3975,7 +4188,7 @@ void gm_rules_heard_ext(const uint8_t *p, int len)
 
 /* The host, every frame: [0] flags (1 showdown, 2 decided with a winner, 4 a plan follows), [1..3] the winner's key
  * (id, j), [4] the tied players' count, 3 bytes a key each, then the plan's count and per player its key and where
- * it spawns next (s16 x y z, yaw): 10 bytes each. */
+ * it spawns next (s16 x y z, yaw): 10 bytes each; players still loading into the match first (to-do 479). */
 static void host_tx(void)
 {
     static DWORD plan_at;
@@ -4001,10 +4214,29 @@ static void host_tx(void)
             }
     if (now - plan_at >= PLAN_MS) {     /* each player's next spawn, no two on one candidate */
         uint8_t taken[MAX_CANDS];
-        int np = nplayers();
+        uint32_t keys[16];
+        int np = nplayers(), nh = MEMF(CLOCK) >= LATE_S ? human_keys(keys) : 0, h;
         memset(taken, 0, sizeof taken);
         plan_at = now;
         s_nplan = 0;
+        for (p = 0; p < np; p++)        /* the humans of the session without a character here: they are joining now */
+            if (present(p) && key_of(p, &id, &j))
+                for (h = 0; h < nh; h++)
+                    if (keys[h] == ((uint32_t)id << 8 | j))
+                        keys[h--] = keys[--nh];
+        for (h = 0; h < nh; h++) {
+            Cand cd;
+            float d;
+            const int k = pick_spawn(-1, 0, &d, taken);
+            if (k < 0 || !cand_get(k, &cd))
+                break;
+            taken[k] = 1;
+            s_plan[s_nplan].id = (uint16_t)(keys[h] >> 8);
+            s_plan[s_nplan].j = (uint8_t)keys[h];
+            s_plan[s_nplan].used = 1;
+            s_plan[s_nplan].c = cd;
+            s_nplan++;
+        }
         for (p = 0; p < np && s_nplan < 16; p++) {
             Cand cd;
             float d;
@@ -4239,6 +4471,7 @@ void gm_lives_back(void)
 /* mp_match_setup: a new match; everything of the last one forgotten. */
 void gm_match_setup(void)
 {
+    memset(s_recap, 0, sizeof s_recap);     /* to-do 509 */
     s_kept = 0;                         /* to-dos 467, 470: the match taken over is over, its mode with it */
     if (gm_gg_next(-1))
         lives_off();

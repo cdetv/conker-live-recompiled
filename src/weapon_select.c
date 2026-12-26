@@ -815,6 +815,11 @@ void weapon_wheel_pad(unsigned short *buttons, short *rx, short *ry)
     *rx = *ry = 0;                       /* the camera holds still */
 }
 
+int weapon_wheel_open(void)
+{
+    return s_wheel_by != 0;
+}
+
 int weapon_wheel_mouse(long dx, long dy)
 {
     float len;

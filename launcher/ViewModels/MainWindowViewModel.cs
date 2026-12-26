@@ -50,7 +50,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Files = new FilesViewModel(folder, picker, UserFiles, IsGameRunning, Pad, () => Settings?.Schema);
         Settings = new SettingsViewModel(folder);
         Controls = new ControlsViewModel(folder);
-        Debug = new DebugViewModel(folder, IsGameRunning);
+        Debug = new DebugViewModel(folder, IsGameRunning, Files.Backups);
         UserFiles.StateChanged += (_, _) =>
         {
             if (UserFiles.IsBusy)
@@ -73,6 +73,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         };
         Files.StateChanged += (_, _) =>
         {
+            _ = MaybeOfferPadsAsync();  // the game files just came in: the context pads' one-time pop-up
             UpdatePadAccepting();
             PlayCommand.NotifyCanExecuteChanged();
             UpdateCommand.NotifyCanExecuteChanged();
@@ -115,6 +116,81 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>The update window (SPEC 9.3): at start for a new release, and from the Update button.</summary>
     [ObservableProperty]
     public partial bool ShowUpdatePrompt { get; set; }
+
+    // The update window comes first; when it closes without an update, the context pads' pop-up may follow.
+    partial void OnShowUpdatePromptChanged(bool value)
+    {
+        if (!value)
+        {
+            _ = MaybeOfferPadsAsync();
+        }
+    }
+
+    /// <summary>
+    /// The context pads' pop-up (to-do 464; the user 2026-12-24: "a one-time pop up to the launcher after they
+    /// update/start the launcher and add their game files informing users of the new context pads and ask if they
+    /// want to download them"). Shown once: any answer sets launcher.ini's pads_offered.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool ShowPadsPrompt { get; set; }
+
+    /// <summary>The window shows the Files tab (the pads' download runs in its section).</summary>
+    public event EventHandler? FilesTabRequested;
+
+    private bool offeringPads;
+
+    /// <summary>
+    /// Shows the pop-up when it is due: never answered, the game files are in, no pads yet, nothing else is up or
+    /// running, and GitHub has the download (asked here; without an answer the pop-up waits for another start).
+    /// </summary>
+    public async Task MaybeOfferPadsAsync()
+    {
+        if (offeringPads || ShowPadsPrompt || ShowUpdatePrompt || ShowImportPrompt || ShowHistory || IsUpdating
+            || !Files.GameFilesImported || Files.IsBusy || Files.PadsInstalled is not null || LauncherPrefs.PadsOffered)
+        {
+            return;
+        }
+
+        offeringPads = true;
+        try
+        {
+            if (Files.PadsFound is null && !await Files.CheckPadsAsync())
+            {
+                return;
+            }
+
+            if (Files.PadsFound?.Full is not null && !ShowUpdatePrompt && !ShowImportPrompt && !IsUpdating && !Files.IsBusy
+                && Files.PadsInstalled is null)
+            {
+                ShowPadsPrompt = true;
+            }
+        }
+        finally
+        {
+            offeringPads = false;
+        }
+    }
+
+    [RelayCommand]
+    private Task PadsPromptFullAsync() => AnswerPadsPromptAsync(small: false);
+
+    [RelayCommand]
+    private Task PadsPromptSmallAsync() => AnswerPadsPromptAsync(small: true);
+
+    [RelayCommand]
+    private void PadsPromptLater()
+    {
+        LauncherPrefs.PadsOffered = true;
+        ShowPadsPrompt = false;
+    }
+
+    private async Task AnswerPadsPromptAsync(bool small)
+    {
+        LauncherPrefs.PadsOffered = true;
+        ShowPadsPrompt = false;
+        FilesTabRequested?.Invoke(this, EventArgs.Empty);
+        await Files.DownloadPadsAsync(small);
+    }
 
     /// <summary>
     /// The update window's notes: every release newer than this launcher up to <see cref="NewRelease"/>, newest

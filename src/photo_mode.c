@@ -873,12 +873,16 @@ void photo_frame_begin(void)
             fprintf(stderr, "[PAUSE] not in photo mode\n");
             overlay_pause_refused();
         } else if (!s_frozen) {
+            static unsigned focus_refused;     /* to-do 490: asked once a second in the background */
             if (age <= 1000u && can_enter()) {
                 enter_pause();
+                focus_refused = 0;
             } else {
-                fprintf(stderr, "[PAUSE] not here (level 0x%02X, %s)\n",
-                        MEM8(0x007FA1F8u),
-                        age > 1000u ? "no game frames" : not_here_why());
+                if (!overlay_pause_from_focus() || focus_refused++ < 3)
+                    fprintf(stderr, "[PAUSE] not here (level 0x%02X, %s)%s\n",
+                            MEM8(0x007FA1F8u),
+                            age > 1000u ? "no game frames" : not_here_why(),
+                            overlay_pause_from_focus() ? " (in the background; asked again quietly)" : "");
                 overlay_pause_refused();
             }
         }

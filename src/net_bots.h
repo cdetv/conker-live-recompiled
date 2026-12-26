@@ -53,6 +53,9 @@ int net_bots_local_iter_next(uint32_t it, uint32_t from, uint32_t from2); /* the
                                                                            * Dumbots setup (the kill list's names) */
 uint32_t net_bots_kill_owner(uint32_t obj, uint32_t res); /* after 0x00240F70: a bot in a vehicle / gun seat owns its hit */
 void net_bots_probe_hit(uint32_t victim, uint32_t attacker, uint32_t from, int after); /* RECOMP_BOTS_LOG: char_take_hit */
+/* To-do 503: the character that owns x (a bolt's, a grenade's or a blast's scratch character: its shooter), by the
+ * owner handles +0x23C as the game walks them (0x00315260); x itself when it owns itself. Story and matches. */
+uint32_t net_bots_owner_root(uint32_t x);
 void net_bots_probe_death(uint32_t ch, uint32_t from, uint32_t kind);  /* RECOMP_BOTS_LOG: char_die's entry */
 void net_bots_probe_weapon(int what, uint32_t a, uint32_t res);  /* RECOMP_BOTS_LOG: 0 stance step (a = character,
                                         res = al), 1 ammo check (a = the slots' base), 2 gun flash (a = shooter) */

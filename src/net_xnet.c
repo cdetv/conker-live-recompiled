@@ -158,6 +158,9 @@
 #define KIND_LAST       KIND_PONG
 #define REFUSE_OUT      6               /* a refusal's reason (to-do 385): this copy, or another from its address,
                                            was put out of the host's game for the session */
+#define KEEP_SAYS_WILL  4u              /* to-do 536, in a keepalive's extra: a joiner tells its host whether its Take
+                                           Over as Host is on ... */
+#define KEEP_WILL       8u              /* ... it is */
 #define RULES_MS        500u
 #define HELLO_SIZE      48              /* v4: + our half of the pair's key (to-do 382) */
 #define TABLE_MS        10000u
@@ -234,6 +237,7 @@ typedef struct {
     int      proven;                    /* to-do 467: a datagram of its with our shared key's tag came: its address
                                            is real (it heard our half of the key there) */
     int      host_tell;                 /* ... this copy stopped hosting: how often that is still said to it */
+    int      will;                      /* to-do 536: it said its Take Over as Host is on */
     uint64_t host_told_at;              /* ... when this copy last said whether it hosts (host_tell_tick) */
     uint8_t  said_order;                /* to-do 380: "not the host" logged, a bit per kind (kind - 5) */
     uint32_t nonce;                     /* of our last hello */
@@ -343,6 +347,11 @@ static int s_all_public;                /* RECOMP_NET_ALL_PUBLIC=1: no address c
 static int s_host_only;                 /* this host's joiners reach each other only through it (listed games;
                                            RECOMP_NET_HOST_ONLY=1, net_xnet_set_host_only) */
 static int s_host_only_env;             /* ... as the test switch started it */
+/* To-do 536 (Take Over as Host; "the backup host" below). */
+static int s_pub_heard;                 /* a joiner: this session's host runs a Public game (its table says so); kept
+                                           for the session, so a copy that takes the game over goes on hiding addresses */
+static uint32_t s_backup;               /* the player who takes over if the host leaves: the host's pick, or as heard */
+static int s_moving;                    /* inside the game's handover (net_host_migrate) */
 static uint32_t s_mach_sig;             /* the game's machine table as the host last sent its table for */
 
 /* To-do 382 (the proof; "proof of who sent each datagram" below). */
@@ -2219,15 +2228,32 @@ static void pending_flush(int pi)
  * every peer the host's game had answered (a stranger whose hello passed too)
  * was listed with both addresses, and every one of them got the list.
  * To-do 382 (v4, 33 bytes an entry): then the key the two players share
- * (pair_key), which replaces any key from their hellos. */
+ * (pair_key), which replaces any key from their hellos.
+ * To-do 536: the count byte's top bits: TABLE_PUBLIC, TABLE_YOU (the player who gets it is the backup host); an
+ * entry's flags bit 2: that player is. */
+#define TABLE_PUBLIC    0x80u
+#define TABLE_YOU       0x40u
+#define TABLE_COUNT     0x3Fu
+#define ENTRY_BACKUP    4u
+
+/* 1 = this host's game keeps its joiners' addresses apart: Public, or one that was when this copy took it over. */
+static int host_only(void)
+{
+    return s_host_only || s_pub_heard;
+}
+
+static void backup_heard(uint32_t id, int pub);
 static void punch_start(int qi, const char *why);
 
 static void apply_table(const uint8_t *t, int len, int from_pi)
 {
     static int said_n = -1, said_seen, said_lan;
-    int n = len > 0 ? t[0] : 0, i, seen = 0, lan = 0;
+    int n = len > 0 ? (int)(t[0] & TABLE_COUNT) : 0, i, seen = 0, lan = 0;
+    uint32_t backup = 0;
     if (len < 1 + TABLE_ENTRY * n)
         return;
+    if (t[0] & TABLE_YOU)
+        backup = s_id;
     s_table_from = s_peers[from_pi].id;
     for (i = 0; i < MAX_PEERS; i++)
         s_peers[i].in_table = 0;
@@ -2237,6 +2263,8 @@ static void apply_table(const uint8_t *t, int len, int from_pi)
                       | (uint32_t)e[3] << 24;
         Peer *q;
         int qi, has0, has1;
+        if ((e[16] & ENTRY_BACKUP) && id != s_id)
+            backup = id;
         if (id == s_id || id == 0 || out_find_id(id) >= 0)
             continue;                   /* (to-do 385: a player put out stays out, a new host's table too) */
         qi = add_peer(id, "the host's table");
@@ -2302,6 +2330,7 @@ static void apply_table(const uint8_t *t, int len, int from_pi)
         }
         pending_flush(qi);
     }
+    backup_heard(backup, (t[0] & TABLE_PUBLIC) != 0);
     if (n != said_n || seen != said_seen || lan != said_lan) {
         said_n = n;
         said_seen = seen;
@@ -2325,7 +2354,10 @@ static void table_entry(uint8_t *e, const Peer *p, const Peer *r)
     uint32_t pip = p->route.sin_addr.s_addr, rip = r->route.sin_addr.s_addr;
     int ppriv = net_private(pip), rpriv = net_private(rip);
     int same = pip == rip || (ppriv && rpriv);         /* behind one internet address, or both on this network */
-    int seen = s_host_only ? ppriv && rpriv : !ppriv || rpriv;
+    /* To-do 536: in a Public game only the backup host and each other player get each other's address, so that
+     * they are connected already when the host leaves. */
+    int apart = host_only() && !(s_backup && (p->id == s_backup || r->id == s_backup));
+    int seen = apart ? ppriv && rpriv : !ppriv || rpriv;
     int lan = same && p->lan_ip && p->lan_port;
     memset(e, 0, TABLE_ENTRY);
     e[0] = (uint8_t)p->id;
@@ -2340,8 +2372,171 @@ static void table_entry(uint8_t *e, const Peer *p, const Peer *r)
         memcpy(e + 10, &p->lan_ip, 4);
         memcpy(e + 14, &p->lan_port, 2);
     }
-    e[16] = (uint8_t)(1u | (!seen && !lan ? 2u : 0u));
+    e[16] = (uint8_t)(1u | (!seen && !lan ? 2u : 0u) | (s_backup && p->id == s_backup ? ENTRY_BACKUP : 0u));
     pair_key(p->id, r->id, e + 17);     /* to-do 382 */
+}
+
+/* ---- the backup host (to-do 536) ---------------------------------------------------------------------------------
+ * A Public game's joiners have no address of each other (to-do 384), so nobody could take the game over when its host
+ * left, and the match ended for all. The user 2026-12-25: "could we possibly add a toggle for players to tick somewhere
+ * that allows them to opt in/out of getting host transferred to them, rather than just turning it off for everyone".
+ * F2's Take Over as Host (host_takeover, off by default): each joiner tells its host whether it is on (will_tick: the
+ * keepalive's extra). While the game is Public the host names one of the players who have it on (backup_pick: the same
+ * one as long as it can, else the first in the game's machine table) in every player's table, and gives only that
+ * player and each of the others each other's address: they connect at once, ahead of the day the host is gone (also
+ * without a word: a crash). Everyone else's traffic goes through the host as before.
+ * The handover itself is the game's (net_host_migrate 0x0025DD40), run by every copy on its own: the lowest player
+ * number left becomes the host. net_xnet_host_moving gives the backup host the lowest number on each copy just before
+ * it; the game then writes the host's own number (-1) over it, on the copy that takes over and on the others alike.
+ * Nobody named, or the named one gone too: the game's own pick, as before. The new host goes on hiding the addresses
+ * (s_pub_heard) and names the next one. */
+#define MACHINE_NUMBER  0x9D8u          /* s16 in a machine entry: its first player's number; the host's is -1 */
+#define OWN_NUMBER      0x0086E9A0u     /* s16: this copy's (-2 = none) */
+#define BACKUP_NUMBER   0xFFFDu         /* -3: under every joiner's (0 and up), not -1 (the host) or -2 (none) */
+
+static uint32_t game_machine_entry(uint32_t id);
+static uint32_t game_host_id(void);
+static uint32_t mach_id_at(uint32_t a);
+static int s_mach_xn;                   /* (set below: to-do 380) */
+
+static int backup_fits(int i)
+{
+    return i >= 0 && s_peers[i].will && table_player(i);
+}
+
+/* The host, before each table and with its rules: who takes over. */
+static void backup_pick(void)
+{
+    uint32_t want = 0, off = s_mach_xn >= 0 ? (uint32_t)s_mach_xn : 0x4Bu, e;
+    int k, n = (int8_t)MEM8(GAME_MACHINE_N);
+    if (!s_hosting || s_moving)
+        return;
+    if (host_only()) {
+        if (s_backup && backup_fits(find_peer(s_backup)))
+            want = s_backup;
+        for (k = 0; k < n && k < 15 && !want; k++) {
+            e = GAME_MACHINES + 0xA50u * (uint32_t)k + off;
+            if (MEM8(e) == 0x02u && MEM8(e + 1u) == 0x4Bu && backup_fits(find_peer(mach_id_at(e))))
+                want = mach_id_at(e);
+        }
+    }
+    if (want == s_backup)
+        return;
+    s_backup = want;
+    s_table_due = 1;
+    if (want)
+        fprintf(stderr, "[NET] t=%.1f the backup host: peer #%d (its Take Over as Host is on; to-do 536)\n", run_s(),
+                find_peer(want));
+    else
+        fprintf(stderr, "[NET] t=%.1f the backup host: nobody (to-do 536)\n", run_s());
+}
+
+/* A joiner: what its host's table said. */
+static void backup_heard(uint32_t id, int pub)
+{
+    uint32_t st = MEM32(GAME_SESSION);
+    if (s_hosting || st == 0u || st == 5u)
+        return;
+    s_pub_heard |= pub;
+    if (id == s_backup)
+        return;
+    s_backup = id;
+    if (!id)
+        fprintf(stderr, "[NET] t=%.1f the host's table: nobody takes over if the host leaves (to-do 536)\n", run_s());
+    else if (id == s_id)
+        fprintf(stderr, "[NET] t=%.1f the host's table: this copy takes over if the host leaves (to-do 536)\n", run_s());
+    else
+        fprintf(stderr, "[NET] t=%.1f the host's table: peer #%d takes over if the host leaves (to-do 536)\n", run_s(),
+                find_peer(id));
+}
+
+/* A joiner tells its host whether its Take Over as Host is on: at once when it changes or the host does, else every
+ * KEEP_MS. And the session's end: nothing of it kept. */
+static void will_tick(uint64_t t)
+{
+    static uint64_t at, look;
+    static uint32_t to;
+    static int said = -1;
+    uint32_t st = MEM32(GAME_SESSION), h;
+    int on, pi;
+    if ((st == 0u || st == 5u) && !s_moving) {
+        s_pub_heard = 0;
+        s_backup = 0;
+        to = 0;
+        return;
+    }
+    if (s_hosting || (st != 2u && st != 3u) || t - look < 250u)
+        return;
+    look = t;
+    h = game_host_id();
+    pi = h ? find_peer(h) : -1;
+    if (pi < 0 || s_peers[pi].route_src != 3 || !s_peers[pi].hello_ok || s_peers[pi].refused)
+        return;
+    on = !strcmp(settings_live("host_takeover"), "1");
+    if (h == to && on == said && t - at < KEEP_MS)
+        return;
+    send_raw(&s_peers[pi], &s_peers[pi].route, 0, 0, KIND_KEEP, KEEP_SAYS_WILL | (on ? KEEP_WILL : 0u), NULL, 0);
+    s_peers[pi].last_sent = at = t;
+    to = h;
+    said = on;
+}
+
+static void will_told(int pi, uint32_t extra)
+{
+    Peer *p = &s_peers[pi];
+    const int on = (extra & KEEP_WILL) != 0;
+    if (!p->hello_ok || !(extra & KEEP_SAYS_WILL) || p->will == on)
+        return;
+    p->will = on;
+    if (peer_line_ok())
+        fprintf(stderr, "[NET] t=%.1f peer #%d: its Take Over as Host is %s (to-do 536)\n", run_s(), pi,
+                on ? "on" : "off");
+    backup_pick();
+}
+
+/* net_host_migrate's wrapper (recomp_manual.c), before and after it, on every joiner's copy: the game thread, outside
+ * net_xnet_call. */
+void net_xnet_host_moving(void)
+{
+    uint32_t old, e;
+    int i, b;
+    AcquireSRWLockExclusive(&s_lock);
+    s_moving = 1;
+    if (!s_backup || s_hosting) {
+        ;
+    } else if (s_backup == s_id) {
+        fprintf(stderr, "[NET] t=%.1f the host is gone: this copy takes the game over, as the host named it (number %d "
+                "-> %d; to-do 536)\n", run_s(), (int)(int16_t)MEM16(OWN_NUMBER), (int)(int16_t)BACKUP_NUMBER);
+        MEM16(OWN_NUMBER) = BACKUP_NUMBER;
+    } else if ((e = game_machine_entry(s_backup)) != 0) {
+        old = game_host_id();
+        b = find_peer(s_backup);
+        fprintf(stderr, "[NET] t=%.1f the host is gone: peer #%d takes the game over, as the host named it (number %d "
+                "-> %d; to-do 536)\n", run_s(), b, (int)(int16_t)MEM16(e + MACHINE_NUMBER),
+                (int)(int16_t)BACKUP_NUMBER);
+        MEM16(e + MACHINE_NUMBER) = BACKUP_NUMBER;
+        /* The others were reached through the old host: through the new one from now on, not only once its first
+         * table comes (it forwards between the players of its game). */
+        for (i = 0; i < MAX_PEERS && b >= 0 && s_peers[b].route_src == 3; i++) {
+            Peer *q = &s_peers[i];
+            if (q->used && i != b && q->id != s_id && q->id != old && q->route_src != 3 && game_machine(q->id))
+                q->relay_id = s_backup;
+        }
+        s_table_from = s_backup;
+    } else {
+        fprintf(stderr, "[NET] t=%.1f the host is gone, and the player it named too: the game's own pick (to-do 536)\n",
+                run_s());
+    }
+    ReleaseSRWLockExclusive(&s_lock);
+}
+
+void net_xnet_host_moved(void)
+{
+    AcquireSRWLockExclusive(&s_lock);
+    s_moving = 0;
+    s_backup = 0;                       /* the new host names the next one */
+    s_table_due |= s_hosting;
+    ReleaseSRWLockExclusive(&s_lock);
 }
 
 /* While hosting: every player heard directly gets its own table of the others, on each new one, each change of
@@ -2354,24 +2549,27 @@ static void send_table(void)
 
     s_table_at = now_ms();
     s_table_due = 0;
+    backup_pick();
+    s_table_due = 0;
     for (i = 0; i < MAX_PEERS; i++)
         players += in[i] = table_player(i);
-    if (players != said_players || s_host_only != said_host_only) {
+    if (players != said_players || host_only() != said_host_only) {
         said_players = players;
-        said_host_only = s_host_only;
+        said_host_only = host_only();
         fprintf(stderr, "[NET] t=%.1f the host's table: %d player(s) in the game%s\n", run_s(), players,
-                s_host_only ? "; joiners get no address of each other (host only)" : "");
+                host_only() ? "; joiners get no address of each other (host only)" : "");
     }
     send_drops();                       /* to-do 385: with every table, also to a player left alone */
-    if (players < 2)
-        return;
+    if (players < 2 && !host_only())
+        return;                         /* (Public: a lone joiner must know it too, to-do 536) */
     for (r = 0; r < MAX_PEERS; r++) {
         if (!in[r])
             continue;
         for (n = 0, i = 0; i < MAX_PEERS; i++)
             if (i != r && in[i])
                 table_entry(t + 1 + TABLE_ENTRY * n++, &s_peers[i], &s_peers[r]);
-        t[0] = (uint8_t)n;
+        t[0] = (uint8_t)((uint32_t)n | (host_only() ? TABLE_PUBLIC : 0u)
+                         | (s_backup && s_peers[r].id == s_backup ? TABLE_YOU : 0u));
         send_raw(&s_peers[r], &s_peers[r].route, 0, 0, KIND_TABLE, 0, t, 1 + TABLE_ENTRY * n);
         s_peers[r].last_sent = now_ms();
     }
@@ -4022,8 +4220,10 @@ static void drain(void)
             note_searcher(id, &from);
             break;
         case KIND_KEEP:
-            if (proof)
+            if (proof) {
                 host_told(pi, extra);   /* to-do 467 */
+                will_told(pi, extra);   /* to-do 536 */
+            }
             break;
         case KIND_LEAVE:                /* to-do 362: the host puts this copy out (Max# Players lowered) */
             if (!host_order_ok(pi, kind)) {
@@ -4186,6 +4386,7 @@ static void peer_tick(void)
     out_tick();                         /* to-do 385 */
     watch_tick(t);
     reply_tick(t);
+    will_tick(t);                       /* to-do 536 */
     /* To-do 378: the host's own settings to every peer it has a hello with, every RULES_MS. */
     if (s_hosting && t - rules_at >= RULES_MS) {
         uint8_t r[4 + GM_RULES_EXT_MAX] = { 1u, (uint8_t)((aim_assist_host_allows() ? 1u : 0u) | net_rules_flags()), 0u, 0u };
@@ -4194,6 +4395,7 @@ static void peer_tick(void)
         rn += gm_rules_fill_ext(&r[4], GM_RULES_EXT_MAX);    /* to-do 427: the match's state (showdown, winner, spawns; older
                                                    copies read 4) */
         rules_at = t;
+        backup_pick();                  /* to-do 536: the one named left, or stopped being Public */
         for (i = 0; i < MAX_PEERS; i++) {
             Peer *q = &s_peers[i];
             if (q->used && q->id != s_id && !q->refused && q->hello_ok && q->have_route)
@@ -5320,8 +5522,9 @@ void net_xnet_msg_dropped(uint32_t type, int left)
 }
 
 /* To-do 384: listed (public) games: while on, this host's table gives its joiners no address of each other (only a
- * LAN address between players behind one internet address) and their game data goes through the host. The server
- * browser (branch server-browser) turns it on while it lists this host's game; RECOMP_NET_HOST_ONLY=1 keeps it on
+ * LAN address between players behind one internet address) and their game data goes through the host. online_menus.c
+ * (host_only_frame) turns it on for a Public game, until its session ends (a copy that takes such a game over goes on
+ * by itself: s_pub_heard, to-do 536); RECOMP_NET_HOST_ONLY=1 keeps it on
  * (tests). Any thread. */
 void net_xnet_set_host_only(int on)
 {

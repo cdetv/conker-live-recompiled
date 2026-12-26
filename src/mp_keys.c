@@ -36,6 +36,7 @@
 #include "controls.h"
 #include "xbox_kbm.h"
 #include "mp_keys.h"
+#include "game_modes.h"        /* gm_gg */
 #include "ui_text.h"           /* N_ (to-do 416: the grenade kinds' names) */
 
 #define CHARS        0x0084A5F8u   /* the characters, 0x6D0 bytes each */
@@ -45,6 +46,7 @@
 #define PAD_RECS     0x00763260u   /* per player 0x1B0: +4 / +8 the left stick */
 
 #define ID_OPEN_HAND 19u
+#define ID_DAGGER    5u
 #define ID_SNIPER    2u            /* the Long Ranger's Widowmaker */
 
 #define Y_TAP_MS     70            /* one tap of Y (a longer hold opens the wheel) */
@@ -1099,6 +1101,11 @@ static void weapon_key(const Me *m, int k, long now)
     unsigned id = m->n ? s_ids[m->n][k] : 0;
     int s;
 
+    /* Gun Game (the user 2026-12-25: "Make it so 1 switches the user to their current weapon, and 2 switches to the
+     * dagger"): whatever the class; the stage's weapon is slot 0 of its loadout, the Dagger slot 1 (alone in slot 0
+     * at the last stage). */
+    if (gm_gg() && k < 2 && m->inv)
+        id = k == 0 ? slot_id(m->inv, 0) : ID_DAGGER;
     if (!m->ready) {
         MPLOG("[MPKEYS] t=%ld key %d: not now (%s)\n", now, k + 1,
               !m->n ? "no class" : "no weapon set / a wheel / a vehicle / busy");

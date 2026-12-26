@@ -46,6 +46,7 @@ typedef struct {
     char fmt[24];                   /* SLIDER: F2's format ("%.0f %%") */
     int cur;                        /* the value now: CHECK 0 / 1, CHOICE its index, SLIDER its position */
     int greyed;
+    int mute;                       /* CHECK: a volume's Mute; label = the volume's ("Mute %s") */
 } MpoRow;
 
 #define MPO_SUBS 16

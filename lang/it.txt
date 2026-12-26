@@ -262,6 +262,30 @@ it: Selettore di armi
 en: Hold D-pad left (Tab on the keyboard) for a wheel of the story's weapons; let go on one and Conker takes it out, in any level.
 it: Tieni premuto sinistra sulla croce (Tab sulla tastiera) per una ruota con le armi della storia; rilascia su una e Conker la estrae, in qualsiasi livello.
 
+en: Mirror mode
+it: Modalità specchio
+
+en: The story's world flipped left to right, the sticks and the mouse turned round to match. The HUD and the menus stay as they are.
+it: Il mondo della storia capovolto da sinistra a destra, con gli stick e il mouse invertiti di conseguenza. L'HUD e i menu restano come sono.
+
+en: Helium
+it: Elio
+
+en: Every line of dialogue in the story higher, each as long as before. Nitrous goes off.
+it: Ogni battuta della storia più acuta, lunga come prima. Gas esilarante si disattiva.
+
+en: Nitrous
+it: Gas esilarante
+
+en: Every line of dialogue in the story lower, each as long as before. Helium goes off.
+it: Ogni battuta della storia più grave, lunga come prima. Elio si disattiva.
+
+en: Hangover
+it: Postumi
+
+en: Conker hungover in every level of the story: the game's own slow, swaying walk, and a hiccup with each jump. Jumping with the walk key held or with the left stick's click is only a small hop. Not while a weapon is out or a scene plays.
+it: Conker con i postumi della sbornia in ogni livello della storia: la camminata lenta e barcollante del gioco, e un singhiozzo a ogni salto. Con il tasto Cammina premuto o cliccando lo stick sinistro il salto è solo un saltello. Non mentre ha un’arma in mano o è in corso una scena.
+
 ## chords.c
 en: D-pad Up
 it: Croce su
@@ -597,14 +621,14 @@ it: Vota
 en: Team Voice
 it: Voce squadra
 
-en: White twice, held
-it: Bianco due volte, tenuto
+en: White held
+it: Bianco tenuto
 
 en: World Voice
 it: Voce per tutti
 
-en: White held
-it: Bianco tenuto
+en: White twice, held
+it: Bianco due volte, tenuto
 
 en: Pause / options
 it: Pausa / opzioni
@@ -861,6 +885,18 @@ it: Mira fionda
 en: On a slingshot pad. One setting for the keyboard and the controller (when Modern).
 it: Su un pad della fionda. Un'unica impostazione per tastiera e controller (in Moderno).
 
+en: Crouch
+it: Chinati
+
+en: Hold: crouched while the button is held. Toggle: a press crouches, the next stands (in Classic it lets go when a weapon comes out).
+it: Tieni premuto: chinato finché il tasto è premuto. Alterna: una pressione si china, la successiva si rialza (in Classico si annulla quando esce un'arma).
+
+en: Aim
+it: Mira
+
+en: Hold: aimed while the button is held. Toggle: a press aims, the next stops.
+it: Tieni premuto: mira finché il tasto è premuto. Alterna: una pressione mira, la successiva smette.
+
 ## reset_row
 en: Reset the controller buttons
 it: Ripristina pulsanti controller
@@ -993,6 +1029,24 @@ it: Controllo fuori fuoco
 en: Controllers keep playing the game while another window is in front. Off: they do nothing until the game window is in front again (the keyboard always waits).
 it: I controller continuano a giocare mentre un'altra finestra è in primo piano. Disattivato: non fanno nulla finché la finestra del gioco non torna in primo piano (la tastiera aspetta sempre).
 
+en: Mouse in menus
+it: Mouse nei menu
+
+en: The mouse in the game's menus: the pointer shows when the mouse moves; on the main menu the arrows at the sides (or a drag) turn, a click in the middle opens; right click goes back, the wheel moves up and down.
+it: Il mouse nei menu del gioco: il puntatore appare quando il mouse si muove; nel menu principale le frecce ai lati (o un trascinamento) girano, un clic al centro apre; il clic destro torna indietro, la rotella sposta su e giù.
+
+en: Automatic
+it: Automatico
+
+en: Generic
+it: Generici
+
+en: Button Prompts
+it: Icone dei pulsanti
+
+en: Which buttons and keys the game's prompts show. Automatic follows the controller or keyboard you used last; the Generic buttons are for the Steam Deck and controllers that are not Xbox, PlayStation or Switch ones.
+it: Quali pulsanti e tasti mostrano le indicazioni del gioco. Automatico segue il controller o la tastiera usati per ultimi; i pulsanti generici sono per Steam Deck e per i controller che non sono Xbox, PlayStation o Switch.
+
 ## slot_page_rows
 en: This controller has no gyro. PlayStation controllers (DualShock 4, DualSense) and Switch controllers have one: these settings are used when one is in this slot.
 it: Questo controller non ha giroscopio. I controller PlayStation (DualShock 4, DualSense) e Switch ne hanno uno: queste impostazioni valgono quando ce n'è uno in questo slot.
@@ -1006,6 +1060,18 @@ it: Questo controller vibra (se è attiva anche l'opzione Vibrazione del gioco);
 en: Rumble strength
 it: Intensità vibrazione
 
+en: Light bar
+it: Barra luminosa
+
+en: A PlayStation controller's light shows Conker's energy in the story (orange, yellow, then red) and your team's colour in a match; off: its own colour
+it: La luce di un controller PlayStation mostra l'energia di Conker nella storia (arancione, giallo, poi rosso) e il colore della tua squadra in una partita; disattivo: il suo colore
+
+en: Adaptive triggers
+it: Grilletti adattivi
+
+en: A DualSense's right trigger pushes back as the story's weapon asks: the slingshot's pull, the shotgun's, crossbow's and bazooka's stop, the SMG's buzz
+it: Il grilletto destro di un DualSense fa resistenza come chiede l'arma della storia: la tensione della fionda, il fermo di fucile a pompa, balestra e bazooka, il ronzio del mitra
+
 en: Sticks
 it: Stick
 
@@ -1017,6 +1083,12 @@ it: Quanto si inclina uno stick prima di muovere qualcosa: più basso risponde p
 
 en: Single player camera speed
 it: Velocità camera giocatore singolo
+
+en: Flick Stick
+it: Flick Stick
+
+en: Single player's normal camera: the right stick pushed to its edge turns the camera at once to where it points (up = ahead, down = behind); turning the stick round turns the camera with it. While aiming it aims as before. The gyro aims all the time then, without the left trigger
+it: Telecamera normale in giocatore singolo: lo stick destro spinto fino al bordo gira subito la telecamera dove punta (su = avanti, giù = dietro); ruotare lo stick in cerchio gira la telecamera con lui. Mirando, mira come prima. Il giroscopio mira allora tutto il tempo, senza il grilletto sinistro
 
 en: Multiplayer camera speed
 it: Velocità camera multiplayer
@@ -1149,11 +1221,11 @@ en: You can run this setup again any time: tick Set Up Wizard in the launcher's 
 it: Puoi ripetere questa configurazione quando vuoi: spunta Configurazione guidata nella scheda Impostazioni del launcher
 
 ## draw_hint
-en: Left / Right
-it: Sinistra / Destra
-
 en: Next player
 it: Giocatore successivo
+
+en: Left / Right
+it: Sinistra / Destra
 
 en: Space / Click
 it: Spazio / Clic
@@ -1184,6 +1256,22 @@ it: Gioco delle armi
 en: Free for All
 it: Tutti contro tutti
 
+## gm_death_recap_draw
+en: You fell
+it: Sei caduto
+
+en: You killed yourself
+it: Ti sei ucciso da solo
+
+en: You died
+it: Sei morto
+
+en: Your teammate %s killed you
+it: Il tuo compagno %s ti ha ucciso
+
+en: %s killed you
+it: %s ti ha ucciso
+
 ## winner_note
 en: %s Wins
 it: %s vince
@@ -1211,6 +1299,10 @@ it: Serve %s: %s
 
 en: Needs %s on
 it: Serve %s attivo
+
+## gp_options
+en: Mute %s
+it: Muto %s
 
 ## gp_keyboard
 en: abc
@@ -1400,6 +1492,12 @@ it: Partita rapida
 
 en: Auto Balance
 it: Bilancia squadre
+
+en: Streamer Mode
+it: Modalità streamer
+
+en: Hide Server Name
+it: Nascondi nome server
 
 ## draw_closed_warning
 en: Your router did not open the port by itself: if friends can't join, forward UDP %u or use Tailscale
@@ -1667,8 +1765,8 @@ it: Come viene mostrato il gioco: in finestra, senza bordi (Alt+Tab immediato) o
 en: The size the game is drawn at. A wide size gives a widescreen picture. 640x480 is the original Xbox size; Auto follows your monitor (at most 1440p)
 it: La dimensione a cui viene disegnato il gioco. Una misura larga dà un'immagine panoramica. 640x480 è l'originale Xbox; Auto segue il monitor (max 1440p)
 
-en: Frames per second the game runs at. 30 fps is the original; higher is smoother. Highest takes the most the monitor can show (up to 120). The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
-it: Fotogrammi al secondo del gioco. 30 fps è l'originale, di più è più fluido. Massima usa il massimo che il monitor può mostrare (fino a 120). La velocità del gioco resta uguale. Con VSync non supera la frequenza del monitor
+en: Frames per second the game runs at. 30 fps is the original; higher is smoother. Highest takes the most the monitor can show (up to 240). The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
+it: Fotogrammi al secondo del gioco. 30 fps è l'originale, di più è più fluido. Il massimo prende il valore più alto che il monitor può mostrare (fino a 240). La velocità del gioco resta uguale. Con VSync non supera la frequenza del monitor
 
 en: On: no tearing. Off: the lowest delay, but the picture can tear. G-Sync / FreeSync: for a monitor with it turned on, in full screen
 it: Attivo: niente tearing. Disattivo: ritardo minimo, ma l'immagine può strappare. G-Sync / FreeSync: per un monitor che lo ha attivo, a schermo intero
@@ -1730,6 +1828,9 @@ it: L'intensità dei colori. 1,00 è l'originale; 0 è bianco e nero, 2,00 il do
 en: Plus lifts the blacks towards grey (more detail in the shadows); minus makes them deeper. 0 % is the original
 it: Più alza i neri verso il grigio (più dettagli nelle ombre); meno li rende più profondi. 0 % è l'originale
 
+en: How much the camera shakes for explosions, hits, stomps and the like. 100 % is the original; 0 % is still
+it: Quanto trema la telecamera per esplosioni, colpi, pestoni e simili. 100 % è l'originale; 0 % è ferma
+
 en: The game's own glow: halos round lamps, glowing text and the soft haze in some levels. 100 % is the original; 0 % is off
 it: Il bagliore del gioco: aloni attorno alle lampade, testi luminosi e la foschia morbida di alcuni livelli. 100 % è l'originale; 0 % è spento
 
@@ -1739,8 +1840,14 @@ it: Quanto è lunga la scia della sfocatura di movimento. Più alto, più lunga.
 en: The out-of-focus background or foreground in cutscenes. Updated is the original look, smooth at any resolution; Cinematic is stronger; Original is blocky at high resolutions
 it: Lo sfondo o il primo piano sfocato nelle scene. Aggiornato è l'aspetto originale, morbido a ogni risoluzione; Cinematografico è più forte; Originale è a blocchi ad alta risoluzione
 
-en: An old TV look. Scanlines draws dark lines between the game's 480 lines; CRT adds a slightly curved screen and a soft glow. Needs a tall picture (960+ pixels)
-it: Un aspetto da vecchia TV. Scanline disegna righe scure tra le 480 del gioco; CRT aggiunge uno schermo un po' curvo e un bagliore morbido. Serve un'immagine alta (960+ pixel)
+en: The game's colours shifted so the pairs a colour-blind eye mixes up tell apart (red / green for protanopia and deuteranopia, blue / yellow for tritanopia). Our menus keep their colours
+it: I colori del gioco vengono spostati per distinguere le coppie che un occhio daltonico confonde (rosso / verde per protanopia e deuteranopia, blu / giallo per tritanopia). I nostri menu mantengono i loro colori
+
+en: How far the colour-blind filter shifts the colours. 100 % is the full shift; 0 % is none. Needs Colour-blind filter on
+it: Di quanto il filtro per daltonici sposta i colori. 100 % è lo spostamento pieno, 0 % nessuno. Richiede il filtro per daltonici
+
+en: An old TV look. Scanlines draws dark lines between the game's 480 lines; CRT adds a slightly curved screen and a soft glow. Needs a tall picture (960+ pixels). N64: big pixels of the N64's 240 lines in 15-bit colour, HUD included
+it: Un aspetto da vecchia TV. Scanline disegna righe scure tra le 480 del gioco; CRT aggiunge uno schermo un po' curvo e un bagliore morbido. Serve un'immagine alta (960+ pixel). N64: pixel grandi delle 240 righe del N64 in colori a 15 bit, HUD compreso
 
 en: How strong the CRT / scanlines look is. Higher is a stronger effect. Needs CRT / scanlines on
 it: L'intensità dell'effetto CRT / scanline. Più alto, effetto più forte. Richiede CRT / scanline attivo
@@ -1786,9 +1893,6 @@ it: Scala di rendering %s %% non applicata
 ## slider
 en: Mute
 it: Muto
-
-en: Mute %s
-it: Muto %s
 
 ## ask_quit
 en: Close game
@@ -1912,6 +2016,12 @@ it: Nascondi HUD
 en: Energy, lives, money, the counters and the weapon sight hidden while playing
 it: Energia, vite, denaro, contatori e mirino nascosti durante il gioco
 
+en: Air meter
+it: Indicatore dell'aria
+
+en: A bar beside Conker's head under water that empties from the top as his air runs out
+it: Una barra accanto alla testa di Conker sott'acqua che si svuota dall'alto man mano che finisce l'aria
+
 en: Correct
 it: Corretto
 
@@ -1951,11 +2061,38 @@ it: Dimensione dei nomi dei giocatori
 en: Multiplayer: the names and icons over other players. 100 % is the game's size; Off hides them (the energy bars stay)
 it: Multigiocatore: i nomi e le icone sopra gli altri giocatori. 100 % è la dimensione del gioco; Disattivato li nasconde (le barre dell'energia restano)
 
+en: Hide HUD in multiplayer
+it: Nascondi HUD in multigiocatore
+
+en: Multiplayer: the timer, scores, health, weapon, radar, kill list and the names over players hidden in a match. The crosshair has its own
+it: Multigiocatore: timer, punteggi, salute, arma, radar, elenco uccisioni e i nomi sopra i giocatori nascosti durante una partita. Il mirino ha un'opzione propria
+
+en: Hide Crosshair
+it: Nascondi mirino
+
+en: Multiplayer: the crosshair hidden in a match; a scope keeps its view
+it: Multigiocatore: il mirino nascosto durante una partita; un cannocchiale mantiene la sua vista
+
 en: Name filter
 it: Filtro nomi
 
 en: Multiplayer: other players' names with a slur or hateful words in them show those letters as * (the lobby, scoreboards, kill list and name tags; swearing is left alone)
 it: Multigiocatore: nei nomi degli altri giocatori, insulti e parole d'odio appaiono come * (lobby, tabelloni, elenco delle uccisioni e nomi sopra i giocatori; le parolacce restano)
+
+en: Take Over as Host
+it: Subentra come host
+
+en: Public games: if the host leaves, this PC may take the match over, so it goes on for everyone. It shares your internet address with the other players, as hosting does
+it: Partite pubbliche: se l'host se ne va, questo PC può prendere in mano la partita, che così continua per tutti. Gli altri giocatori ricevono il tuo indirizzo Internet, come quando sei tu l'host
+
+en: Streamer mode
+it: Modalità streamer
+
+en: Room codes and server passwords shown as stars on screen (the lobby, the Join page, the keypads, the pause menu): a code holds the host's address. Copy and Paste still use the real code
+it: I codici stanza e le password dei server appaiono come asterischi sullo schermo (lobby, pagina Entra, tastierini, menu di pausa): un codice contiene l'indirizzo dell'host. Copia e Incolla usano sempre il codice vero
+
+en: The name of your server, and of the one you join, shown as stars too
+it: Anche il nome del tuo server e di quello in cui entri appare come asterischi
 
 en: Sharper Text and Buttons
 it: Testo e pulsanti più nitidi
@@ -2026,6 +2163,12 @@ it: Conta le scene
 en: The timer runs while a cutscene plays (off: it stops for them)
 it: Il timer corre durante una scena (disattivato: si ferma)
 
+en: LiveSplit
+it: LiveSplit
+
+en: LiveSplit (the splits program, if it is running) follows the timer: it starts and resets with a new game, takes the game time without loads and splits at each chapter part. Windows only
+it: LiveSplit (il programma di split, se è aperto) segue il timer: parte e si azzera con una nuova partita, prende il tempo di gioco senza caricamenti e fa uno split a ogni parte di capitolo. Solo Windows
+
 en: Input Display
 it: Visualizza input
 
@@ -2037,6 +2180,18 @@ it: Mostra cursore al tocco
 
 en: The mouse pointer shows on the game's menus after a tap on a touchscreen too (off: only a mouse or a trackpad shows it; this port's own menus always show it)
 it: Il puntatore del mouse appare nei menu del gioco anche dopo un tocco sul touchscreen (disattivato: solo un mouse o un trackpad lo mostrano; i menu propri di questo port lo mostrano sempre)
+
+en: Saving icon
+it: Icona di salvataggio
+
+en: A small turning ring in the bottom right corner for a moment while the game writes your story save, so you know not to close it then
+it: Un piccolo anello che gira nell'angolo in basso a destra per un momento mentre il gioco salva la tua storia, così sai di non chiuderlo in quel momento
+
+en: Pause in the background
+it: Pausa in background
+
+en: Single player: the game pauses as with P while another window is in front, and goes on when you come back. Not in multiplayer, nor with Control when out of focus on
+it: Giocatore singolo: il gioco va in pausa come con P mentre un'altra finestra è davanti, e riprende quando torni. Non in multigiocatore, né con Controllo fuori fuoco attivo
 
 ## character_foliage_detail_choice
 en: Low (faster)
@@ -2126,6 +2281,9 @@ it: Scanline
 
 en: CRT (scanlines, curve, glow)
 it: CRT (scanline, curvatura, bagliore)
+
+en: N64 (240 lines, 15-bit colour)
+it: N64 (240 righe, colori a 15 bit)
 
 en: Original (soft, blocky)
 it: Originale (morbido, a blocchi)
@@ -2256,6 +2414,21 @@ it: Livello del nero
 en: Back to the original (0 %)
 it: Torna all'originale (0 %)
 
+en: Protanopia (red)
+it: Protanopia (rosso)
+
+en: Deuteranopia (green)
+it: Deuteranopia (verde)
+
+en: Tritanopia (blue)
+it: Tritanopia (blu)
+
+en: Colour-blind filter
+it: Filtro per daltonici
+
+en: Filter strength
+it: Intensità del filtro
+
 en: Screen effects
 it: Effetti schermo
 
@@ -2264,6 +2437,9 @@ it: Bagliore (quello del gioco)
 
 en: Back to the original (100 %)
 it: Torna all'originale (100 %)
+
+en: Screen shake
+it: Tremolio dello schermo
 
 en: Fog
 it: Nebbia
@@ -3068,6 +3244,12 @@ it: Schema della tastiera
 en: Controller scheme
 it: Schema del controller
 
+en: Crouch on the controller
+it: Chinati con il controller
+
+en: Aim on the controller
+it: Mira con il controller
+
 ## mp_tab
 en: Toggle (press to zoom in, press again to zoom out)
 it: Alterna (premi per zoomare, premi di nuovo per uscire)
@@ -3079,12 +3261,6 @@ en: Zoom key
 it: Tasto zoom
 
 ## menus_tab
-en: Mouse in menus
-it: Mouse nei menu
-
-en: The mouse in the game's menus: the pointer shows when the mouse moves; on the main menu the arrows at the sides (or a drag) turn, a click in the middle opens; right click goes back, the wheel moves up and down.
-it: Il mouse nei menu del gioco: il puntatore appare quando il mouse si muove; nel menu principale le frecce ai lati (o un trascinamento) girano, un clic al centro apre; il clic destro torna indietro, la rotella sposta su e giù.
-
 en: Fixed keys, the same in every menu: the main menu, the multiplayer menus and pause menu. Esc goes back on the main menu and the multiplayer menus, and closes the multiplayer pause menu.
 it: Tasti fissi, uguali in ogni menu: il menu principale, i menu multiplayer e il menu di pausa. Esc torna indietro nel menu principale e nei menu multiplayer, e chiude il menu di pausa multiplayer.
 
@@ -3275,6 +3451,12 @@ it: Trascina per spostare (resta dove lo lasci)
 en: starts with a game
 it: inizia con una partita
 
+en: first time: a new best
+it: prima volta: un nuovo record
+
+en: new best
+it: nuovo record
+
 ## fps_label
 en: %.1f fps  %.1f ms  (max %.1f)
 it: %.1f fps  %.1f ms  (max %.1f)
@@ -3344,6 +3526,12 @@ it: Immersione
 
 en: Launch
 it: Lancio
+
+en: Crouch (toggle)
+it: Chinati (alterna)
+
+en: Aim weapon (toggle)
+it: Mira (alterna)
 
 ## rows_read
 en: New Game
@@ -3506,8 +3694,8 @@ it: Multigiocatore: i giocatori lontani si muovono fluidi come quelli vicini (la
 en: Multiplayer: players near you are drawn with the finer, furred models\nof the class select. 1 = on (default), 0 = the match models. Turned on\nduring a match, it starts with the next match.
 it: Multigiocatore: i giocatori vicini usano i modelli più fini e col pelo della scelta della classe. 1 = attivo (predefinito), 0 = i soliti modelli della partita. Attivato durante una partita, vale dalla successiva.
 
-en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90 or 120 (for fast monitors; best when the PC holds the\nrate steadily: some animations step unevenly when it dips), highest\n(the most of these the monitor the game is on can show, also after a\nmove to another monitor). With VSync on no rate goes above the\nmonitor's refresh, with vrr 3 under it. The game keeps its speed at\nevery rate. Applies at once. 240 and uncapped are for testing (the F2\nmenu shows them with --debug; some things still run too fast there).
-it: Fotogrammi al secondo del gioco: 30 (l'originale), 60 (predefinito; più fluido), 90 o 120 (per monitor veloci; meglio se il PC mantiene il ritmo stabile: alcune animazioni scattano quando cala), highest (il più alto di questi che il monitor del gioco può mostrare, anche dopo il passaggio a un altro monitor). Con il VSync attivo nessun valore supera la frequenza del monitor, con vrr 3 sotto. Il gioco mantiene la sua velocità a ogni frame rate. Si applica subito. 240 e uncapped servono per i test (il menu F2 li mostra con --debug; alcune cose lì vanno ancora troppo veloci).
+en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90, 120, 144, 165 or 240 (for fast monitors; best when the PC\nholds the rate steadily: some animations step unevenly when it dips),\nhighest (the most of these the monitor the game is on can show, also\nafter a move to another monitor). With VSync on no rate goes above the\nmonitor's refresh, with vrr 3 under it. The game keeps its speed at\nevery rate. Applies at once. Uncapped is for testing (the F2 menu shows\nit with --debug; some things still run too fast there).
+it: Fotogrammi al secondo del gioco: 30 (l'originale), 60 (predefinito; più fluido), 90, 120, 144, 165 o 240 (per monitor veloci; meglio se il PC mantiene il ritmo stabile: alcune animazioni scattano quando cala), highest (il massimo che il monitor del gioco può mostrare, anche dopo un cambio di monitor). Con il VSync attivo nessun valore supera la frequenza del monitor, con vrr 3 sotto. Il gioco mantiene la sua velocità a ogni frame rate. Si applica subito. uncapped serve per i test (il menu F2 lo mostra con --debug; alcune cose lì vanno ancora troppo veloci).
 
 en: VSync: on (default; no tearing, every frame waits for the monitor's\nrefresh, and on a 60, 120, 180 or 240 Hz monitor the game's clock\nfollows it, so no frame is shown twice or skipped), off (each frame\nshows the moment it is ready: the lowest delay, but the picture can\ntear) or vrr (G-Sync / FreeSync: for a monitor with it turned on, in\nfull screen; the monitor waits for the game's frames). Applies at\nonce.
 it: VSync: on (predefinito; niente tearing, ogni fotogramma aspetta il refresh del monitor, e su un monitor a 60, 120, 180 o 240 Hz l'orologio del gioco lo segue, così nessun fotogramma viene mostrato due volte o saltato), off (ogni fotogramma appare appena è pronto: il ritardo minimo, ma l'immagine può strapparsi) o vrr (G-Sync / FreeSync: per un monitor che lo ha attivo, a schermo intero; il monitor aspetta i fotogrammi del gioco). Si applica subito.
@@ -3521,11 +3709,38 @@ it: Dimensione dell'elenco uccisioni in multigiocatore, in percentuale: 0 = disa
 en: Size of the names and icons over other players in multiplayer, in\npercent: 0 = off (the energy bars stay), 50 to 150 (100 = the game's\nsize, the default).
 it: Dimensione dei nomi e delle icone sopra gli altri giocatori in multigiocatore, in percentuale: 0 = disattivati (le barre dell'energia restano), da 50 a 150 (100 = la dimensione del gioco, predefinito).
 
+en: Multiplayer: the HUD hidden in a match (timer, scores, health, weapon,\nradar, kill list, the names over players): 1 = hidden, 0 = shown\n(default). The crosshair has its own. Applies at once.
+it: Multigiocatore: l'HUD nascosto durante una partita (timer, punteggi, salute, arma,\nradar, elenco uccisioni, nomi sopra i giocatori): 1 = nascosto, 0 = visibile\n(predefinito). Il mirino ha un'opzione propria. Si applica subito.
+
+en: Multiplayer: the crosshair hidden in a match (a scope keeps its view):\n1 = hidden, 0 = shown (default). Applies at once.
+it: Multigiocatore: il mirino nascosto durante una partita (un cannocchiale mantiene la sua vista):\n1 = nascosto, 0 = visibile (predefinito). Si applica subito.
+
 en: Multiplayer: other players' names with a slur or hateful words in\nthem show those letters as * (the lobby, scoreboards, kill list and\nname tags; swearing is left alone). 1 = on (default), 0 = off.
 it: Multigiocatore: nei nomi degli altri giocatori, insulti e parole\nd'odio appaiono come * (lobby, tabelloni, elenco delle uccisioni e\nnomi sopra i giocatori; le parolacce restano). 1 = attivo (predefinito), 0 = disattivo.
 
+en: Public games: if the host leaves, this PC may take the match over, so it\ngoes on for everyone. It shares your internet address with the other\nplayers, as hosting does. 1 = on, 0 = off (default).
+it: Partite pubbliche: se l'host se ne va, questo PC può prendere in mano la\npartita, che così continua per tutti. Gli altri giocatori ricevono il tuo\nindirizzo Internet, come quando sei tu l'host. 1 = sì, 0 = no (predefinito).
+
+en: A small turning ring in the bottom right corner for a moment while\nthe game writes your story save: 1 = on (default), 0 = off.
+it: Un piccolo anello che gira nell'angolo in basso a destra per un\nmomento mentre il gioco salva la tua storia: 1 = attivo (predefinito), 0 = disattivo.
+
+en: Single player: the game pauses as with P while another window is in\nfront, and goes on when you come back. Not in multiplayer, nor with\nControl when out of focus on. 1 = on, 0 = off (default).
+it: Giocatore singolo: il gioco va in pausa come con P mentre un'altra\nfinestra è davanti, e riprende quando torni. Non in multigiocatore, né\ncon Controllo fuori fuoco attivo. 1 = attivo, 0 = disattivo (predefinito).
+
+en: Streamer mode: room codes (they hold the host's address) and server\npasswords shown as stars on screen: the lobby, the Join page, the\nkeypad, the pause menu and the password keyboards. Copy and Paste\nstill take the real code. 1 = on, 0 = off (default).
+it: Modalità streamer: i codici stanza (contengono l'indirizzo dell'host) e le\npassword dei server appaiono come asterischi sullo schermo: lobby, pagina Entra,\ntastierino, menu di pausa e tastiere delle password. Copia e Incolla prendono\nsempre il codice vero. 1 = attivo, 0 = disattivo (predefinito).
+
+en: With streamer mode on: the name of your server, and of the one you\njoin, shown as stars too. 1 = on, 0 = off (default).
+it: Con la modalità streamer attiva: anche il nome del tuo server e di quello in\ncui entri come asterischi. 1 = attivo, 0 = disattivo (predefinito).
+
+en: A bar beside Conker's head under water that empties from the top as\nhis air runs out: 1 = on, 0 = off (default). Applies at once.
+it: Una barra accanto alla testa di Conker sott'acqua che si svuota dall'alto\nman mano che finisce l'aria: 1 = attivo, 0 = disattivo (predefinito).\nSi applica subito.
+
 en: With hud_shape = 4:3: where the pieces at the sides of the HUD go,\n0 to 100 percent: 100 (default) = at the screen's edges, 0 = inside\nthe 4:3 area in the middle, as on a 4:3 screen. Applies at once.
 it: Con hud_shape = 4:3: dove vanno i pezzi dell'HUD ai lati, da 0 a 100 percento: 100 (predefinito) = ai bordi dello schermo, 0 = dentro l'area 4:3 al centro, come su uno schermo 4:3. Si applica subito.
+
+en: Speedrun Timer: LiveSplit (the splits program) follows the timer through\nits pipe: start and reset with a new game, the game time without loads,\na split at each chapter part. Windows only. 1 = on, 0 = off (default).
+it: Timer speedrun: LiveSplit (il programma di split) segue il timer tramite la\nsua pipe: avvio e azzeramento con una nuova partita, il tempo di gioco senza\ncaricamenti, uno split a ogni parte di capitolo. Solo Windows. 1 = attivo, 0 = disattivo (predefinito).
 
 en: Picture brightness curve, 0.5 to 1.5: 1 = original (default); higher\nlifts the dark and middle tones, lower darkens them.
 it: Curva di luminosità dell'immagine, da 0,5 a 1,5: 1 = originale (predefinito); più alto schiarisce i toni scuri e medi, più basso li scurisce.
@@ -3557,11 +3772,20 @@ it: Quanto ambient_occlusion arriva intorno a un angolo, da 10 a 100 unità del 
 en: Sharpening (AMD FidelityFX CAS), 0 to 100 percent: 0 = off,\n100 = strongest (default).
 it: Nitidezza (AMD FidelityFX CAS), da 0 a 100 percento: 0 = disattivata, 100 = la più forte (predefinito).
 
-en: Old TV look: off (default), scanlines (dark lines between the\ngame's 480 lines) or crt (scanlines plus a slightly curved screen\nand a soft glow). Scanlines need a picture at least 960 pixels\ntall to show fully; they fade out below that.
-it: Aspetto da vecchio televisore: off (predefinito), scanlines (linee scure tra le 480 righe del gioco) o crt (scanlines più uno schermo leggermente curvo e un bagliore morbido). Le scanlines richiedono un'immagine alta almeno 960 pixel per vedersi del tutto; sotto svaniscono.
+en: Old TV look: off (default), scanlines (dark lines between the\ngame's 480 lines), crt (scanlines plus a slightly curved screen\nand a soft glow) or n64 (to-do 505: big pixels of the N64's 240\nlines in 15-bit colour, HUD included). Scanlines need a picture at\nleast 960 pixels tall to show fully; they fade out below that.
+it: Aspetto da vecchio televisore: off (predefinito), scanlines (linee scure tra le 480 righe del gioco), crt (scanlines più uno schermo leggermente curvo e un bagliore morbido) o n64 (pixel grandi delle 240 righe del N64 in colori a 15 bit, HUD compreso). Le scanlines richiedono un'immagine alta almeno 960 pixel per vedersi del tutto; sotto svaniscono.
+
+en: Colour-blind filter: off (default), protanopia (red-blind),\ndeuteranopia (green-blind) or tritanopia (blue-blind): the game's\ncolours shifted so the pairs that eye mixes up tell apart. Our menus\nkeep their colours. Applies at once.
+it: Filtro per daltonici: off (predefinito), protanopia (rosso),\ndeuteranopia (verde) o tritanopia (blu): i colori del gioco spostati\nper distinguere le coppie confuse. I nostri menu mantengono i loro\ncolori. Si applica subito.
+
+en: How far the colour-blind filter shifts the colours, 0 to 100\npercent (default 100).
+it: Di quanto il filtro per daltonici sposta i colori, da 0 a 100\nper cento (predefinito 100).
 
 en: How strong the crt setting is, 0 to 100 percent (default 50).
 it: Intensità dell'impostazione crt, da 0 a 100 percento (predefinito 50).
+
+en: How much the camera shakes for explosions, hits, stomps and the\nlike, 0 to 100 percent: 100 = original (default), 0 = still.
+it: Quanto trema la telecamera per esplosioni, colpi, pestoni e simili,\nda 0 a 100 per cento: 100 = originale (predefinito), 0 = ferma.
 
 en: The game's own glow (halos round lamps, glowing text, the soft\nhaze in some levels), 0 to 100 percent: 100 = original (default),\n0 = off.
 it: Il bagliore proprio del gioco (aloni intorno alle lampade, testo luminoso, la foschia leggera di alcuni livelli), da 0 a 100 percento: 100 = originale (predefinito), 0 = disattivato.
@@ -3611,6 +3835,15 @@ it: Tastiera e mouse come controller di un giocatore (accanto a uno vero; keyboa
 en: Per slot (controller port) 1-4, F3 > Slots:\nrumbleN: the controller rumbles, 1 = on (default; when the game's own\nVibration option is on too), 0 = off.\nrumble_strengthN: how strong, 0 to 200 percent of what the game asks\nfor (default 100; above 100 is stronger, up to the motors' full speed).\nstick_dead_zoneN: how far a stick must tilt before it moves anything,\n0 to 40 percent of full tilt (default 10; 14 = the game's own: about\n14 on the left stick, 15 on the right); lower = quicker to respond,\nhigher = for a worn stick that drifts. Controllers only (not the\nkeyboard).
 it: Per slot (porta del controller) 1-4, F3 > Slot: rumbleN: il controller vibra, 1 = attivo (predefinito; quando è attiva anche l'opzione Vibrazione del gioco), 0 = disattivo. rumble_strengthN: quanto forte, da 0 a 200 percento di ciò che chiede il gioco (predefinito 100; sopra 100 è più forte, fino alla piena velocità dei motori). stick_dead_zoneN: quanto deve inclinarsi uno stick prima di muovere qualcosa, da 0 a 40 percento dell'inclinazione piena (predefinito 10; 14 = quella del gioco: circa 14 sullo stick sinistro, 15 sul destro); più basso = risponde prima, più alto = per uno stick consumato che deriva. Solo controller (non la tastiera).
 
+en: Per slot 1-4, F3 > Slots > Options: pad_lightN = 1: a PlayStation\ncontroller's light bar shows Conker's energy in the story (orange, yellow, red)\nand your team's colour in a match; 0 = its own colour (default).
+it: Per slot 1-4, F3 > Slot > Opzioni: pad_lightN = 1: la barra luminosa di un\ncontroller PlayStation mostra l'energia di Conker nella storia (arancione,\ngiallo, rosso) e il colore della tua squadra in una partita; 0 = il suo colore (predefinito).
+
+en: Slot 1, single player: adaptive_triggers1 = 1: a DualSense's right\ntrigger pushes back as the weapon out asks (the slingshot's pull, the\nshotgun's, crossbow's and bazooka's stop, the SMG's buzz). 0 = off (default).
+it: Slot 1, giocatore singolo: adaptive_triggers1 = 1: il grilletto destro di un\nDualSense fa resistenza come chiede l'arma impugnata (la tensione della fionda, il\nfermo di fucile a pompa, balestra e bazooka, il ronzio del mitra). 0 = disattivo (predefinito).
+
+en: Slot 1, single player: flick_stick1 = 1: in the normal camera the right\nstick pushed to its edge turns the camera at once to where it points, and\nturning the stick round turns the camera with it (Flick Stick); while\naiming it aims as before. The gyro then aims all the time (gyro_story1),\nwithout the left trigger. 0 = off (default).
+it: Slot 1, giocatore singolo: flick_stick1 = 1: nella telecamera normale lo stick\ndestro spinto fino al bordo gira subito la telecamera dove punta, e ruotare lo\nstick in cerchio gira la telecamera con lui (Flick Stick); mirando, mira come\nprima. Il giroscopio mira allora tutto il tempo (gyro_story1), senza il grilletto\nsinistro. 0 = disattivo (predefinito).
+
 en: Gyro aiming, per slot 1-4 (controllers with a gyro: PlayStation and\nSwitch controllers), F3 > Slots > Options:\ngyro_storyN: single player, 1 = on (default): turning the controller\naims while a weapon is out and the left trigger is held; 0 = off.\ngyro_mpN: multiplayer, 1 = the gyro aims all match long, 0 = off\n(default).\ngyro_speed_xN / gyro_speed_yN: how far the aim turns left / right and\nup / down, percent of the controller's own turn (25 to 1000, default\n200: twice as far).\ngyro_invert_yN: 1 = tilting the controller up aims down (default 0).
 it: Mira giroscopica, per slot 1-4 (controller con giroscopio: PlayStation e Switch), F3 > Slot > Opzioni: gyro_storyN: giocatore singolo, 1 = attivo (predefinito): girare il controller mira mentre un'arma è estratta e il grilletto sinistro è premuto; 0 = disattivo. gyro_mpN: multigiocatore, 1 = il giroscopio mira per tutta la partita, 0 = disattivo (predefinito). gyro_speed_xN / gyro_speed_yN: quanto gira la mira a sinistra / destra e in alto / in basso, in percentuale della rotazione del controller (da 25 a 1000, predefinito 200: il doppio). gyro_invert_yN: 1 = inclinare il controller verso l'alto mira verso il basso (predefinito 0).
 
@@ -3628,6 +3861,9 @@ it: 1 = muovere il mouse in avanti guarda in basso (predefinito 0).
 
 en: classic = the controller's layout (the weapon key takes the weapon\nout and puts it away, and is the context action); modern = hold\nstory_aim to take the weapon out, Attack fires only while aiming,\nstory_context is the context action only.
 it: classic = la disposizione del controller (il tasto arma estrae e ripone l'arma, ed è l'azione contestuale); modern = tieni premuto story_aim per estrarre l'arma, Attacco spara solo mirando, story_context è solo l'azione contestuale.
+
+en: The controller's Crouch: hold (default: crouched while held) or toggle\n(a press crouches, the next stands; lets go when a weapon comes out in\nClassic). story_aim_mode: Modern's Aim on the controller, hold (default)\nor toggle (a press aims, the next stops).
+it: Chinati con il controller: hold (predefinito: chinato finché è premuto) o\ntoggle (una pressione si china, la successiva si rialza; si annulla quando esce\nun'arma in Classico). story_aim_mode: mira in Moderno con il controller, hold\n(predefinito) o toggle (una pressione mira, la successiva smette).
 
 en: Modern only: how a slingshot pad's slingshot aims. hold (default;\naimed while story_aim is held, as the other weapons) or toggle\n(story_context turns it on and off, as Classic's weapon key).
 it: Solo Moderno: come mira la fionda di una pedana per fionda. hold (predefinito; mira mentre tieni premuto story_aim, come le altre armi) o toggle (story_context la attiva e disattiva, come il tasto arma di Classico).
@@ -3661,6 +3897,41 @@ it: Come vuoi che sia\nla tua esperienza di gioco?
 ## page_look_ask
 en: Would you like to customize\nyour gameplay look?
 it: Vuoi personalizzare\nl'aspetto del gioco?
+
+## page_pads_ask
+en: Full colour
+it: Colori pieni
+
+en: 256 colours
+it: 256 colori
+
+en: No thanks
+it: No, grazie
+
+en: Download the new\ncontext pads?
+it: Scaricare i nuovi\npad contestuali?
+
+en: The game keeps its own B pads. You can get the context pads later on the launcher's FILES tab.
+it: Il gioco tiene i suoi pad B. Puoi scaricare i pad contestuali più tardi dalla scheda FILE del launcher.
+
+en: The context pads show the key or button you set for the context action, in place of the B. %d MB.
+it: I pad contestuali mostrano il tasto o il pulsante scelto per l'azione contestuale, al posto della B. %d MB.
+
+en: The same pads in 256 colours: a smaller download, with slightly rougher shading. %d MB.
+it: Gli stessi pad a 256 colori: un download più piccolo, con sfumature un po' più grezze. %d MB.
+
+## page_pads_get
+en: Try again
+it: Riprova
+
+en: The download\ndidn't work.
+it: Il download\nnon è riuscito.
+
+en: You can get the context pads later on the launcher's FILES tab.
+it: Puoi scaricare i pad contestuali più tardi dalla scheda FILE del launcher.
+
+en: Downloading the context pads\n%d of %d MB
+it: Download dei pad contestuali\n%d di %d MB
 
 ## page_look
 en: Gameplay Look
@@ -3777,6 +4048,15 @@ it: Patch Decensor
 
 en: The decensor patch is made by nastys, Vaani and Theconker64 and is downloaded from their GitHub releases. It is not part of this launcher.
 it: La patch Decensor è opera di nastys, Vaani e Theconker64 e viene scaricata dalle loro release su GitHub. Non fa parte di questo launcher.
+
+en: Context pads
+it: Pad contestuali
+
+en: Remove
+it: Rimuovi
+
+en: The context pads show the key or button you set for the context action, in place of the B the game paints on them. The 256-colour download is smaller, with slightly rougher shading.
+it: I pad contestuali mostrano il tasto o il pulsante scelto per l'azione contestuale, al posto della B che il gioco ci dipinge sopra. Il download a 256 colori è più piccolo, con sfumature un po' più grezze.
 
 en: Shaders
 it: Shader
@@ -3895,6 +4175,15 @@ it: COMANDI
 en: The game is running: change controls in its F3 menu. This tab unlocks when the game closes.
 it: Il gioco è in esecuzione: cambia i comandi nel suo menu F3. Questa scheda si sblocca quando il gioco si chiude.
 
+en: Automatic save backups (the last five copies of each save):
+it: Backup automatici dei salvataggi (le ultime cinque copie di ogni salvataggio):
+
+en: Restore
+it: Ripristina
+
+en: Puts the chosen copy back in place of the save (asks first)
+it: Rimette la copia scelta al posto del salvataggio (chiede prima)
+
 en: Welcome
 it: Benvenuto
 
@@ -3927,6 +4216,15 @@ it: Più tardi
 
 en: Update Now
 it: Aggiorna ora
+
+en: New: context pads
+it: Novità: pad contestuali
+
+en: The context pads can now show the key or button you set for the context action, in place of the B the game paints on them. They are an extra download. Which would you like?
+it: I pad contestuali ora possono mostrare il tasto o il pulsante scelto per l'azione contestuale, al posto della B che il gioco ci dipinge sopra. Sono un download aggiuntivo. Quale vuoi?
+
+en: The 256-colour download is smaller, with slightly rougher shading. You can get or remove either later on the FILES tab.
+it: Il download a 256 colori è più piccolo, con sfumature un po' più grezze. Puoi scaricare o rimuovere entrambi più tardi dalla scheda FILE.
 
 en: Version history
 it: Cronologia versioni
@@ -4264,6 +4562,24 @@ it: Aggiorna a {0}
 en: Re-download
 it: Scarica di nuovo
 
+en: Context pads not installed
+it: Pad contestuali non installati
+
+en: Context pads installed (256 colours, version {0})
+it: Pad contestuali installati (256 colori, versione {0})
+
+en: Context pads installed (full colour, version {0})
+it: Pad contestuali installati (colori pieni, versione {0})
+
+en: Download full colour
+it: Scarica a colori pieni
+
+en: Download 256 colours
+it: Scarica a 256 colori
+
+en: {0} ({1:0} MB)
+it: {0} ({1:0} MB)
+
 en: Precompiling shaders. The game's window shows how far it is; Esc or B on a controller there stops it.
 it: Precompilazione shader. La finestra del gioco mostra l'avanzamento; Esc o B su un controller la ferma lì.
 
@@ -4381,6 +4697,21 @@ it: Ricerca dell'ultima release
 en: Decensor patch {0} installed. Switch it on in the game's F2 menu (Uncensored).
 it: Patch Decensor {0} installata. Attivala nel menu F2 del gioco (Senza censura).
 
+en: Close the game first: it has the context pads open.
+it: Chiudi prima il gioco: sta usando i pad contestuali.
+
+en: Looking for the context pads
+it: Ricerca dei pad contestuali
+
+en: No release has the context pads to download yet.
+it: Nessuna versione offre ancora i pad contestuali da scaricare.
+
+en: Context pads installed. They show from the game's next start.
+it: Pad contestuali installati. Compariranno dal prossimo avvio del gioco.
+
+en: Context pads removed. The game shows its own B pads again.
+it: Pad contestuali rimossi. Il gioco mostra di nuovo i suoi pad B.
+
 en: conker.exe is missing from the launcher's folder.
 it: conker.exe manca nella cartella del launcher.
 
@@ -4460,6 +4791,25 @@ it: Meno file
 
 en: All files
 it: Tutti i file
+
+## launcher/ViewModels/SaveBackupsViewModel.cs
+en: Game {0}
+it: Partita {0}
+
+en: None yet: the game makes them as you play.
+it: Ancora nessuno: il gioco li crea mentre giochi.
+
+en: Put "{0}" back as it was on {1}? The save as it is now is copied to the backups folder first.
+it: Riportare "{0}" a com'era il {1}? Il salvataggio com'è adesso viene prima copiato nella cartella dei backup.
+
+en: Close the game first: it is using the user files.
+it: Chiudi prima il gioco: sta usando i file utente.
+
+en: "{0}" is back as it was on {1}.
+it: "{0}" è tornato com'era il {1}.
+
+en: The copy couldn't be put back: {0}
+it: Non è stato possibile ripristinare la copia: {0}
 
 ## launcher/ViewModels/SettingItems.cs
 en: Mute {0}
@@ -4610,9 +4960,6 @@ it: Sposta il salvataggio della cartella home nella cartella dei backup; quello 
 en: The save folders couldn't be renamed: {0}. The game renames them at its start.
 it: Impossibile rinominare le cartelle dei salvataggi: {0}. Il gioco le rinomina all'avvio.
 
-en: Close the game first: it is using the user files.
-it: Chiudi prima il gioco: sta usando i file utente.
-
 en: The choice couldn't be saved: {0}
 it: Impossibile salvare la scelta: {0}
 
@@ -4761,6 +5108,9 @@ en: Vulkan found no graphics card: the game would draw on the processor, far too
 it: Vulkan non ha trovato nessuna scheda grafica: il gioco disegnerebbe con il processore, troppo lentamente per giocare. Controlla che il driver Vulkan della tua scheda grafica sia installato oppure gioca alla versione Windows tramite Proton.
 
 ## launcher/Services/ImportTools.cs
+en: {0}: {1:0} of {2:0} MB ({3:0} MB/s)
+it: {0}: {1:0} di {2:0} MB ({3:0} MB/s)
+
 en: {0}: {1:0.00} of {2:0.00} GB ({3:0} MB/s)
 it: {0}: {1:0.00} di {2:0.00} GB ({3:0} MB/s)
 
@@ -4779,6 +5129,25 @@ it: L'archivio contiene un file fuori dalla sua cartella ({0}).
 ## launcher/Services/PadList.cs
 en: conker.exe --list-pads ended with {0}.
 it: conker.exe --list-pads è terminato con {0}.
+
+## launcher/Services/PadsPackage.cs
+en: That release has no context pads to download.
+it: Quella versione non offre i pad contestuali da scaricare.
+
+en: Downloading the context pads
+it: Download dei pad contestuali
+
+en: Checking the download
+it: Verifica del download
+
+en: The download is incomplete. Try again.
+it: Il download è incompleto. Riprova.
+
+en: The download is damaged (its checksum doesn't match). Try again.
+it: Il download è danneggiato (il checksum non corrisponde). Riprova.
+
+en: The download isn't a context pads package.
+it: Il download non è un pacchetto di pad contestuali.
 
 ## launcher/Services/SettingsSchema.cs
 en: conker.exe --dump-settings ended with {0}.
@@ -4904,6 +5273,84 @@ it: L'immagine disco finisce troppo presto; potrebbe essere danneggiata o incomp
 
 
 ## no longer in the code (kept for their translations)
+en: The context pads can now show the key or button you set for the context action, in place of the B the game paints on them. They are an extra download. Do you want them?
+it: I pad contestuali ora possono mostrare il tasto o il pulsante scelto per l'azione contestuale, al posto della B che il gioco ci dipinge sopra. Sono un download aggiuntivo. Li vuoi?
+
+en: 10x damage
+it: Danni x10
+
+en: Conker's hits do ten times the damage in the story; the hits he takes stay the same.
+it: I colpi di Conker fanno dieci volte i danni nella storia; quelli che subisce restano uguali.
+
+en: Every line of dialogue in the story higher, each as long as before. Deep Voices goes off.
+it: Ogni battuta della storia più acuta, lunga come prima. Voci profonde si disattiva.
+
+en: Deep Voices
+it: Voci profonde
+
+en: Conker hungover in every level of the story: the game's own slow, swaying walk. Not while a weapon is out or a scene plays.
+it: Conker con i postumi della sbornia in ogni livello della storia: la camminata lenta e barcollante del gioco. Non mentre ha un’arma in mano o è in corso una scena.
+
+en: Single player's normal camera: the right stick pushed to its edge turns the camera at once to where it points (up = ahead, down = behind); turning the stick round turns the camera with it. While aiming it aims as before
+it: Telecamera normale in giocatore singolo: lo stick destro spinto fino al bordo gira subito la telecamera dove punta (su = avanti, giù = dietro); ruotare lo stick in cerchio gira la telecamera con lui. Mirando, mira come prima
+
+en: a grenade
+it: una granata
+
+en: a mine
+it: una mina
+
+en: a turret
+it: una torretta
+
+en: a vehicle
+it: un veicolo
+
+en: Killed by %s with %s
+it: Ucciso da %s con %s
+
+en: Killed by %s
+it: Ucciso da %s
+
+en: %s's health: %d/%d
+it: Salute di %s: %d/%d
+
+en: Cash on screen
+it: Soldi sullo schermo
+
+en: Your money kept in the bottom left corner while playing (the game shows it only on the pause screen)
+it: I tuoi soldi restano nell'angolo in basso a sinistra mentre giochi (il gioco li mostra solo nella schermata di pausa)
+
+en: Room codes shown as stars on screen (the lobby, the Join page, the keypad, the pause menu): a code holds the host's address. Copy and Paste still use the real code
+it: I codici stanza appaiono come asterischi sullo schermo (lobby, pagina Entra, tastierino, menu di pausa): un codice contiene l'indirizzo dell'host. Copia e Incolla usano sempre il codice vero
+
+en: A small turning ring in the bottom right corner for a moment while the game writes a save, so you know not to close it then
+it: Un piccolo anello che gira nell'angolo in basso a destra per un momento mentre il gioco salva, così sai di non chiuderlo in quel momento
+
+en: A small turning ring in the bottom right corner for a moment while\nthe game writes a save: 1 = on (default), 0 = off.
+it: Un piccolo anello che gira nell'angolo in basso a destra per un\nmomento mentre il gioco salva: 1 = attivo (predefinito), 0 = disattivo.
+
+en: Streamer mode: room codes (they hold the host's address) shown as\nstars on screen: the lobby, the Join page, the keypad and the pause\nmenu. Copy and Paste still take the real code. 1 = on, 0 = off (default).
+it: Modalità streamer: i codici stanza (contengono l'indirizzo dell'host)\nappaiono come asterischi sullo schermo: lobby, pagina Entra, tastierino e\nmenu di pausa. Copia e Incolla prendono sempre il codice vero. 1 = attivo, 0 = disattivo (predefinito).
+
+en: Your money kept in the bottom left corner while playing (the game\nshows it only on the pause screen): 1 = on, 0 = off (default).
+it: I tuoi soldi restano nell'angolo in basso a sinistra mentre giochi (il\ngioco li mostra solo nella schermata di pausa): 1 = attivo, 0 = disattivo (predefinito).
+
+en: Slot 1, single player: flick_stick1 = 1: in the normal camera the right\nstick pushed to its edge turns the camera at once to where it points, and\nturning the stick round turns the camera with it (Flick Stick); while\naiming it aims as before. 0 = off (default).
+it: Slot 1, giocatore singolo: flick_stick1 = 1: nella telecamera normale lo stick\ndestro spinto fino al bordo gira subito la telecamera dove punta, e ruotare lo\nstick in cerchio gira la telecamera con lui (Flick Stick); mirando, mira come\nprima. 0 = disattivo (predefinito).
+
+en: An old TV look. Scanlines draws dark lines between the game's 480 lines; CRT adds a slightly curved screen and a soft glow. Needs a tall picture (960+ pixels)
+it: Un aspetto da vecchia TV. Scanline disegna righe scure tra le 480 del gioco; CRT aggiunge uno schermo un po' curvo e un bagliore morbido. Serve un'immagine alta (960+ pixel)
+
+en: Old TV look: off (default), scanlines (dark lines between the\ngame's 480 lines) or crt (scanlines plus a slightly curved screen\nand a soft glow). Scanlines need a picture at least 960 pixels\ntall to show fully; they fade out below that.
+it: Aspetto da vecchio televisore: off (predefinito), scanlines (linee scure tra le 480 righe del gioco) o crt (scanlines più uno schermo leggermente curvo e un bagliore morbido). Le scanlines richiedono un'immagine alta almeno 960 pixel per vedersi del tutto; sotto svaniscono.
+
+en: Frames per second the game runs at. 30 fps is the original; higher is smoother. Highest takes the most the monitor can show (up to 120). The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
+it: Fotogrammi al secondo del gioco. 30 fps è l'originale, di più è più fluido. Massima usa il massimo che il monitor può mostrare (fino a 120). La velocità del gioco resta uguale. Con VSync non supera la frequenza del monitor
+
+en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90 or 120 (for fast monitors; best when the PC holds the\nrate steadily: some animations step unevenly when it dips), highest\n(the most of these the monitor the game is on can show, also after a\nmove to another monitor). With VSync on no rate goes above the\nmonitor's refresh, with vrr 3 under it. The game keeps its speed at\nevery rate. Applies at once. 240 and uncapped are for testing (the F2\nmenu shows them with --debug; some things still run too fast there).
+it: Fotogrammi al secondo del gioco: 30 (l'originale), 60 (predefinito; più fluido), 90 o 120 (per monitor veloci; meglio se il PC mantiene il ritmo stabile: alcune animazioni scattano quando cala), highest (il più alto di questi che il monitor del gioco può mostrare, anche dopo il passaggio a un altro monitor). Con il VSync attivo nessun valore supera la frequenza del monitor, con vrr 3 sotto. Il gioco mantiene la sua velocità a ogni frame rate. Si applica subito. 240 e uncapped servono per i test (il menu F2 li mostra con --debug; alcune cose lì vanno ancora troppo veloci).
+
 en: The server browser is Windows-only for now.
 it: Per ora l'elenco dei server funziona solo su Windows.
 

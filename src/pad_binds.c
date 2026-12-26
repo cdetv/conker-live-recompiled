@@ -136,10 +136,18 @@ const char *pad_binds_key(int action, int modern)
     return s_key[m][action];
 }
 
+static volatile LONG s_crouch_toggle, s_aim_toggle;     /* pad_binds_apply */
+
 const char *pad_binds_label(int action, int modern)
 {
-    return action >= 0 && action < PADB_ACTIONS
-           ? s_actions[action].label[modern ? 1 : 0] : NULL;
+    if (action < 0 || action >= PADB_ACTIONS)
+        return NULL;
+    /* To-do 495: the toggles named as such (F3's table said "(hold)" with them on). */
+    if (s_crouch_toggle && !strcmp(s_actions[action].name, "crouch"))
+        return N_("Crouch (toggle)");
+    if (s_aim_toggle && modern && !strcmp(s_actions[action].name, "aim"))
+        return N_("Aim weapon (toggle)");
+    return s_actions[action].label[modern ? 1 : 0];
 }
 
 const char *pad_binds_name(int action)
@@ -203,9 +211,21 @@ int pad_binds_clashes(int action, int modern, unsigned button, int *out,
     return n;
 }
 
+/* To-do 495: the controller's crouch and Modern's aim as toggles (story_crouch_mode / story_aim_mode;
+ * declared above pad_binds_label). */
+
 void pad_binds_apply(void)
 {
     static char said[2][512];
+    {   /* to-do 495 */
+        const char *c = settings_get("story_crouch_mode"), *a = settings_get("story_aim_mode");
+        const LONG ct = c && !strcmp(c, "toggle"), at = a && !strcmp(a, "toggle");
+        const LONG was_c = InterlockedExchange(&s_crouch_toggle, ct);
+        const LONG was_a = InterlockedExchange(&s_aim_toggle, at);   /* both stored (a || once skipped the aim's) */
+        if (was_c != ct || was_a != at)
+            fprintf(stderr, "[PADBINDS] the controller's crouch %s, aim %s (to-do 495)\n", ct ? "toggles" : "holds",
+                    at ? "toggles" : "holds");
+    }
     for (int m = 0; m < 2; m++) {
         char line[512];
         size_t len;
@@ -233,11 +253,19 @@ void pad_binds_apply(void)
 /* ---- a reading -------------------------------------------------------- */
 
 static int s_toggle_was, s_latch;
+/* To-do 495 (toggle instead of hold, approved 2026-12-21; the controller): story_crouch_mode / story_aim_mode = toggle:
+ * a press of Crouch's button crouches until the next press, a press of Modern's Aim aims until the next press. The
+ * latches let go out of play (pad_binds_idle, not over the pause or photo mode), off foot or in the Vault suit, and
+ * Crouch's when a weapon is out in Classic (Crouch and Attack share the right trigger there: a latched trigger would
+ * fire nonstop). */
+static int s_crouch_raw, s_crouch_was, s_crouch_latch, s_aim_was, s_aim_latch;
 
 void pad_binds_idle(int keep)
 {
-    if (!keep)
+    if (!keep) {
         s_latch = 0;
+        s_crouch_latch = s_aim_latch = 0;
+    }
 }
 
 static void names(char *out, size_t size, unsigned bits, unsigned char lt,
@@ -322,6 +350,16 @@ static void map(const PadBindsIn *in, unsigned p, PadBindsOut *o, int *toggle)
             if (in->weapon_out)
                 c = 0;
             else
+                at = 0;
+        }
+        /* To-do 495: Crouch as a toggle (Classic on foot, no weapon out): its press goes to the latch
+         * (pad_binds_step), not straight to the trigger; on one button with Attack, Attack is nothing then. */
+        s_crouch_raw = 0;
+        if (s_crouch_toggle && in->foot && !in->modern && !in->weapon_out && in->place == PADB_ON_FOOT
+            && !in->suit) {
+            s_crouch_raw = c;
+            c = 0;
+            if (bind[PADB_CROUCH] == bind[PADB_ATTACK])
                 at = 0;
         }
         if (!(own & PADB_RT)) {
@@ -412,6 +450,33 @@ void pad_binds_step(const PadBindsIn *in, PadBindsOut *o)
     if (held_back & PADB_RT)
         use.rt = 0;
     map(&use, use.buttons, o, &toggle);
+
+    /* To-do 495: crouch and Modern's aim as toggles (see s_crouch_toggle). */
+    {
+        const int classic_foot = in->foot && !in->modern && in->place == PADB_ON_FOOT && !in->suit;
+        if (s_crouch_toggle && ((in->modern_foot && !in->suit) || (classic_foot && !in->weapon_out))) {
+            const int raw = in->modern_foot ? o->crouch : s_crouch_raw;
+            if (raw && !s_crouch_was)
+                s_crouch_latch = !s_crouch_latch;
+            s_crouch_was = raw;
+            if (in->modern_foot)
+                o->crouch = s_crouch_latch;
+            else if (s_crouch_latch)
+                o->rt = 255u;
+        } else {
+            s_crouch_latch = 0;
+            s_crouch_was = in->modern_foot ? o->crouch : 0;
+        }
+        if (s_aim_toggle && in->modern_foot && !in->suit) {
+            if (o->aim && !s_aim_was)
+                s_aim_latch = !s_aim_latch;
+            s_aim_was = o->aim;
+            o->aim = s_aim_latch;
+        } else {
+            s_aim_latch = 0;
+            s_aim_was = 0;
+        }
+    }
 
     /* The head-cam toggle: a tap on, a tap off; off where it can't be. */
     if (toggle && !s_toggle_was)

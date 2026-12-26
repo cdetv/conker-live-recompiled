@@ -51,8 +51,12 @@ public sealed partial class DebugViewModel : ObservableObject
     private readonly Func<bool> isGameRunning;
     private bool loading;
 
-    public DebugViewModel(GameFolder folder, Func<bool> isGameRunning)
+    /// <summary>The automatic save backups (to-do 487), shown here; Files refreshes them.</summary>
+    public SaveBackupsViewModel Backups { get; }
+
+    public DebugViewModel(GameFolder folder, Func<bool> isGameRunning, SaveBackupsViewModel backups)
     {
+        Backups = backups;
         this.folder = folder;
         this.isGameRunning = isGameRunning;
         Chapters = Table.Select(t => new ChapterChoice(t.Chapter,

@@ -26,6 +26,10 @@ const char *settings_save_dir(void);
  * value the game started with: when the two differ, the change applies at
  * the next start. NULL for an unknown key. */
 const char *settings_get(const char *key);
+/* The value in effect for code that reads a setting live (overnight 2026-12-22): the environment's when its variable
+ * was set before the start (settings_env_override: F2 then says the file's value is not used), else the setting's.
+ * settings_get alone misses a test kit's RECOMP_... switch. */
+const char *settings_live(const char *key);
 const char *settings_started(const char *key);
 /* The value now counts as the one the game started with (a start-only key
  * set while the first-time setup holds the boot takes effect at this start,

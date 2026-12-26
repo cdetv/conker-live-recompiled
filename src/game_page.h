@@ -263,8 +263,12 @@ GpEvent gp_list_end(GpList *l);
 
 /* Button prompts along the bottom of the page: the pad's pictures when the pad
  * was used last, else the key names; words translated by the caller. */
-enum { GP_BTN_A, GP_BTN_B, GP_BTN_X, GP_BTN_Y, GP_BTN_TABS, GP_BTN_LEFTRIGHT, GP_BTN_LB_F };   /* LB / the F key */
+enum { GP_BTN_A, GP_BTN_B, GP_BTN_X, GP_BTN_Y, GP_BTN_TABS, GP_BTN_LEFTRIGHT, GP_BTN_LB_F,   /* LB / the F key */
+       GP_BTN_BUMPERS };        /* to-do 481: LB and RB (a box, no picture) / the Left and Right arrow keys */
 void  gp_prompts(const int *buttons, const char *const *words, int n);
+/* To-do 481 (the room code keypad, whose keys are not the menus'): this frame's key names for the next gp_prompts'
+ * prompts while the keys are shown, one per prompt in its order (NULL = the kit's own); at most 8. */
+void  gp_prompts_keys(const char *const *keys, int n);
 /* To-do 367: the prompt clicked this frame (GP_BTN_*, as last drawn), -1 none: for a page drawn by hand. */
 int   gp_prompt_clicked(void);
 /* To-do 367: this frame's prompts centred at x (page units; 0 = the page's middle, as each frame starts). */
@@ -320,6 +324,7 @@ typedef struct {
     int    layout;                      /* GP_KEYS_*: set after gp_keyboard_open (0 = the name's) */
     char   note[96];                    /* a line above the letters (the caller's: "Wrong code"), "" none */
     int    note_bad;                    /* 1: the note in red */
+    int    mask;                        /* 1: the letters shown as stars (streamer mode); set each frame */
 } GpKeyboard;
 void  gp_keyboard_open(GpKeyboard *k, const char *text, int max);   /* any thread */
 int   gp_keyboard(GpKeyboard *k, const char *title);
@@ -346,6 +351,7 @@ void  gp_fill(float x0, float y0, float x1, float y1, float r, float g, float b,
  * of its headings, or a list of keys. Rows are collected again after every
  * change (greying, parents, presets follow at once); a change is
  * options_set(key, value) (saved and applied as F2's). */
+#define GP_OPT_PRESET_KEY "(preset)"    /* in a key list: the Quality preset's row (it has no key) */
 typedef struct {
     const char *title;          /* English (N_): the tab's title, translated with gp_tr */
     const char *f2_tab;         /* F2's tab ("Graphics") ... */

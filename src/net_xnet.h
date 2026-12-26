@@ -121,6 +121,10 @@ int net_xnet_forge(const char *what, const char *to);
 /* To-do 384: a listed game's joiners reach each other only through this host (no address of each other in its
  * table); the server browser turns it on while it lists the game (RECOMP_NET_HOST_ONLY=1: always, tests). */
 void net_xnet_set_host_only(int on);
+/* To-do 536 (Take Over as Host): around the game's handover net_host_migrate 0x0025DD40, on every copy it runs on: the
+ * player a Public game's host named becomes the new host. The game thread, outside net_xnet_call. */
+void net_xnet_host_moving(void);
+void net_xnet_host_moved(void);
 /* To-do 388: the host's game connections of senders who are no players: with 8 open, new senders from an address
  * holding 2 of them wait (from any address at 12); each gone after 15 s (the busiest address's after 5 s while a
  * sender from an address holding fewer waits). Called before the game's receive drain (the game thread, outside

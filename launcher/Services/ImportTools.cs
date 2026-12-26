@@ -32,8 +32,11 @@ public sealed class ByteProgress(IProgress<JobProgress> progress, Said verb, lon
         {
             lastReport = now;
             double seconds = Math.Max(clock.Elapsed.TotalSeconds, 0.001);
+            // Under 1 GB in MB: "0.03 of 0.04 GB" says nothing.
             progress.Report(new JobProgress(
-                S("{0}: {1:0.00} of {2:0.00} GB ({3:0} MB/s)", verb, done / 1e9, total / 1e9, done / seconds / (1 << 20)),
+                total < 1_000_000_000
+                    ? S("{0}: {1:0} of {2:0} MB ({3:0} MB/s)", verb, done / 1e6, total / 1e6, done / seconds / (1 << 20))
+                    : S("{0}: {1:0.00} of {2:0.00} GB ({3:0} MB/s)", verb, done / 1e9, total / 1e9, done / seconds / (1 << 20)),
                 total > 0 ? (double)done / total : null));
         }
     }

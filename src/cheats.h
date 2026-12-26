@@ -40,6 +40,10 @@ enum {
     CHEAT_BEAR,             /* to-do 212: Conker the Bear */
     CHEAT_BAT,              /* to-do 60: Bat mode anywhere */
     CHEAT_WEAPON,           /* to-do 192: the Weapon Selector (weapon_select.c) */
+    CHEAT_MIRROR,           /* to-do 504: Mirror mode (10x damage's place until the user held that back, 2026-12-22) */
+    CHEAT_HELIUM,           /* to-do 501: every line of dialogue higher */
+    CHEAT_DEEP,             /* to-do 501: Nitrous, every line of dialogue lower */
+    CHEAT_HANGOVER,         /* to-do 502: Conker hungover in every story level */
     CHEAT_COUNT
 };
 

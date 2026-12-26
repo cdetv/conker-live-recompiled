@@ -2,6 +2,8 @@
 #ifndef TEX_PACKS_H
 #define TEX_PACKS_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -41,6 +43,30 @@ int tex_packs_save(const TexPack *list, int n);
  * of packs on now, -1 when nothing changed (the textures folder is off, the
  * list is too long, no memory). */
 int tex_packs_set(const char *list);
+
+/* The context pads' picture folders (to-do 464; pad3d.c): up to 8 folders of
+ * PNGs named by hash, above every pack, switched as a pack list is (from the
+ * next frame); n = 0 for none. They work with the textures folder off too.
+ * Any thread. */
+void tex_packs_pads(const char *const *dirs, int n);
+
+/* The button set of the controller used last (to-do 292; prompt_set.c): one
+ * folder of PNGs named by hash, above the sharper text and buttons and under
+ * every pack; NULL for none. Any thread; switched as a pack list is. */
+void tex_packs_prompts(const char *dir);
+
+/* Layers (the toolkit's tex_replace_set_layers, one list for the whole
+ * game) of one owner: 0 the context pads (pad3d.c), 1 the button prompts
+ * (prompt_set.c: the weapon panel's badges). Each call gives that owner's
+ * whole list (n = 0: none); the toolkit gets both, the pads' first, at most
+ * 64 together. Any thread. */
+void tex_packs_layers(int owner, const uint64_t *hashes, const char *const *paths, int n);
+
+/* The textures folder ("" when off). */
+const char *tex_packs_root(void);
+
+/* F2 "Sharper Text and Buttons" on. */
+int sharp_gui_on(void);
 
 /* The packs on now, as tex_packs_set takes them ("" for none). */
 const char *tex_packs_on(void);

@@ -94,6 +94,9 @@ int      gm_showing_winner(void);                             /* the winner is b
  * (sub_002161C0, return 0x001F7F31): the box's A / B, and the box drawn. */
 int      gm_class_pick(uint32_t local, uint32_t cls);
 void     gm_text_line(const char *utf8, int y, float scale);   /* one centred gold line this frame (task_mp_update) */
+void     gm_death_recap_frame(void);                           /* to-do 509: the death recap (task_mp_update) */
+void     gm_death_recap_draw(int view);                        /* ... its line and picture (mp_hud_draw, after it) */
+
 int      gm_class_respawn(int i);       /* 1 = player i is dead of Gun Game's Change Now: straight to the respawn */
 void     gm_pause_input(void);
 /* The Sinurator's flames for every class in Gun Game (to-do 449): the flame effect's emitter 0x000D1DB0 ([esp+4] = the

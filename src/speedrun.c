@@ -17,6 +17,7 @@
 #include "speedrun.h"
 #include "edit_save.h"
 #include "photo_mode.h"
+#include "livesplit.h"                /* to-do 506 */
 #include "settings.h"
 #include "warp.h"
 
@@ -32,6 +33,18 @@ static volatile LONG s_running, s_skip;
 static double s_total, s_part, s_last;    /* ms */
 static volatile LONG s_chapter = -1, s_partno = -1;
 static SRWLOCK s_lock = SRWLOCK_INIT;
+
+/* Chapter personal bests (to-do 507, approved 2026-12-21): each chapter part's best time, kept in
+ * <save dir>\speedrun_bests.ini (lines "cutscenes<0|1>.<chapter>.<part> = <ms>"), apart for Time cutscenes on and off
+ * (not comparable). Only a run from a new game records (s_fresh): a game picked up mid-way, or from the Chapters list,
+ * has every part's bit set and its parts would read as done at once. The overlay shows the gap to the best while a
+ * part runs and, for 5 s after a split, that split's gap (conker_SpeedrunBest). Delete the file to start over. */
+#define BEST_PARTS 32
+static double s_best[2][ES_CHAPTERS][BEST_PARTS];   /* ms, 0 = none */
+static int s_best_loaded, s_fresh;
+static int s_menu_seen;                 /* to-do 507: see speedrun_frame */
+static double s_split_delta, s_split_at;            /* the last split's gap (ms) and when (now_ms) */
+static int s_split_kind;                            /* 0 none, 1 against a best, 2 the first time, 3 a new best */
 
 static void lock(void)
 {
@@ -84,6 +97,48 @@ static int current_part(int *chapter, int *part)
     return found;
 }
 
+static void bests_path(char *out, size_t n)
+{
+    snprintf(out, n, "%s\\speedrun_bests.ini", settings_save_dir());
+}
+
+static void bests_load(void)
+{
+    char path[MAX_PATH], line[128];
+    FILE *f = NULL;
+    s_best_loaded = 1;
+    bests_path(path, sizeof path);
+    if (fopen_s(&f, path, "r") || !f)
+        return;
+    while (fgets(line, sizeof line, f)) {
+        int cat, c, p;
+        double ms;
+        if (sscanf(line, "cutscenes%d.%d.%d = %lf", &cat, &c, &p, &ms) == 4 && cat >= 0 && cat < 2 && c >= 0
+            && c < ES_CHAPTERS && p >= 0 && p < BEST_PARTS && ms > 0.0)
+            s_best[cat][c][p] = ms;
+    }
+    fclose(f);
+}
+
+static void bests_save(void)
+{
+    char path[MAX_PATH];
+    FILE *f = NULL;
+    bests_path(path, sizeof path);
+    if (fopen_s(&f, path, "w") || !f) {
+        fprintf(stderr, "[SPEEDRUN] could not write %s\n", path);
+        return;
+    }
+    fprintf(f, "# The speedrun timer's best time per chapter part (ms), for runs from a new game: cutscenes1 = Time "
+            "cutscenes on, cutscenes0 = off. Delete this file to start over.\n");
+    for (int cat = 0; cat < 2; cat++)
+        for (int c = 0; c < ES_CHAPTERS; c++)
+            for (int p = 0; p < BEST_PARTS; p++)
+                if (s_best[cat][c][p] > 0.0)
+                    fprintf(f, "cutscenes%d.%d.%d = %.0f\n", cat, c, p, s_best[cat][c][p]);
+    fclose(f);
+}
+
 static int no_progress(void)
 {
     uint32_t bits = MEM32(PROGRESS);
@@ -95,6 +150,8 @@ static int no_progress(void)
     return 1;
 }
 
+static int s_seen_c = -1, s_seen_p = -1;     /* see speedrun_frame */
+
 void speedrun_game_start(int level)
 {
     if (level >= 0x4B || level == 0x1D) /* multiplayer, the main menu's level */
@@ -105,6 +162,26 @@ void speedrun_game_start(int level)
         s_chapter = s_partno = -1;
         fprintf(stderr, "[SPEEDRUN] %s at level 0x%02X: the timer starts at 0\n",
                 no_progress() ? "new game" : "a game", level);
+        s_fresh = no_progress();        /* to-do 507: only a run from a new game records bests */
+        s_menu_seen = 0;
+        s_seen_c = s_seen_p = -1;
+        s_split_kind = 0;
+        if (no_progress())
+            livesplit_new_game();       /* to-do 506: a run from a new game */
+    } else if (s_fresh) {
+        /* A game with progress while a run from a new game goes on: the run's own save picked up again (save,
+         * quit and continue) lands where the run was; anything else (another slot, a Chapters-list save) would
+         * record its jump as a part done: no bests for this run from here (to-do 507). */
+        int c, p;
+        if (!current_part(&c, &p)) {
+            c = 0;                      /* no part set yet (the field's cp 0): Hungover 1, as speedrun_frame takes it */
+            p = 0;
+        }
+        if ((c != s_chapter || p != s_partno) && (c != s_seen_c || p != s_seen_p)) {
+            s_fresh = 0;
+            fprintf(stderr, "[SPEEDRUN] a game with progress at level 0x%02X, not where the run was: "
+                    "no personal bests for the rest of this run\n", level);
+        }
     }
     s_running = 1;
     s_skip = 1;
@@ -151,6 +228,14 @@ static const char *not_counted(void)
     return NULL;
 }
 
+/* To-do 507: the main menu was up since the last counted frame in a level. The first part change after it is a
+ * game loaded (another slot, a Chapters-list save, New Game), seen on the first counted frame after the menu's pick,
+ * before the game's start (speedrun_game_start): no split and no best from it, and a run from a new game records no
+ * bests from there unless it is picked up where it was (no change). s_menu_seen is declared at the top.
+ * s_seen_c / s_seen_p: the part the game stood at before the menu, counted or not: a checkpoint passed while the timer
+ * stood still (Time cutscenes off, in a scene), then a quit and Continue, is the run's own part done, a split as any
+ * other (it was taken for a game loaded; 2026-12-22). */
+
 void speedrun_frame(void)
 {
     static const char *last_why = "";
@@ -163,6 +248,13 @@ void speedrun_frame(void)
     lock();
     dt = t - s_last;
     s_last = t;
+    if ((MEM32(LEVEL) == 0x1Du && MEM32(FE_STATE) == 3u) || conker_PubWalkMode())
+        s_menu_seen = 1;
+    else if (!s_menu_seen && MEM32(LEVEL) != 0x1Du) {
+        s_seen_c = s_seen_p = 0;
+        if (!current_part(&s_seen_c, &s_seen_p))
+            s_seen_c = s_seen_p = 0;
+    }
     why = not_counted();
     if (why != last_why) {
         fprintf(stderr, "[SPEEDRUN] %s at %.2f s\n", why ? why : "counting",
@@ -175,20 +267,68 @@ void speedrun_frame(void)
     }
     s_total += dt;
     s_part += dt;
+    livesplit_time(s_total);            /* to-do 506 (ten a second at most) */
     if (!current_part(&c, &p)) {
         c = 0;                          /* a new game before its first checkpoint */
         p = 0;
     }
+    if (s_menu_seen && s_chapter >= 0 && (c != s_chapter || p != s_partno) && (c != s_seen_c || p != s_seen_p)) {
+        fprintf(stderr, "[SPEEDRUN] a game loaded from the main menu at %s %d: no split%s\n",
+                edit_save_chapter_name(c), p + 1, s_fresh ? ", and no personal bests for the rest of this run" : "");
+        s_fresh = 0;
+        s_chapter = c;
+        s_partno = p;
+        s_part = 0.0;
+        s_menu_seen = 0;
+        unlock();
+        return;
+    }
+    if (MEM32(LEVEL) != 0x1Du)
+        s_menu_seen = 0;                /* in a level with no jump: the run's own game went on */
     if (c != s_chapter || p != s_partno) {
-        if (s_chapter >= 0)
+        if (s_chapter >= 0) {
             fprintf(stderr, "[SPEEDRUN] %s %d done in %.2f s (total %.2f s)\n",
                     edit_save_chapter_name(s_chapter), s_partno + 1,
                     s_part / 1000.0, s_total / 1000.0);
+            livesplit_split(s_total);   /* to-do 506 */
+            if (s_fresh && s_chapter < ES_CHAPTERS && s_partno < BEST_PARTS && s_part > 0.0) {   /* to-do 507 */
+                double *b;
+                if (!s_best_loaded)
+                    bests_load();
+                b = &s_best[s_cutscenes ? 1 : 0][s_chapter][s_partno];
+                s_split_kind = *b > 0.0 ? (s_part < *b ? 3 : 1) : 2;
+                s_split_delta = *b > 0.0 ? s_part - *b : 0.0;
+                s_split_at = t;
+                if (*b <= 0.0 || s_part < *b) {
+                    fprintf(stderr, "[SPEEDRUN] %s %d: a new best, %.2f s (was %.2f s)\n",
+                            edit_save_chapter_name(s_chapter), s_partno + 1, s_part / 1000.0, *b / 1000.0);
+                    *b = s_part;
+                    bests_save();
+                }
+            }
+        }
         s_chapter = c;
         s_partno = p;
         s_part = 0.0;
     }
     unlock();
+}
+
+int conker_SpeedrunBest(double *best_ms, double *split_delta_ms, int *split_kind)
+{
+    int known = 0;
+    lock();
+    *best_ms = 0.0;
+    *split_delta_ms = s_split_delta;
+    *split_kind = s_split_kind && now_ms() - s_split_at < 5000.0 ? s_split_kind : 0;
+    if (s_fresh && s_running && s_chapter >= 0 && s_chapter < ES_CHAPTERS && s_partno >= 0 && s_partno < BEST_PARTS) {
+        if (!s_best_loaded)
+            bests_load();
+        *best_ms = s_best[s_cutscenes ? 1 : 0][s_chapter][s_partno];
+        known = *best_ms > 0.0;
+    }
+    unlock();
+    return known;
 }
 
 int conker_Speedrun(double *total_ms, double *part_ms, int *chapter, int *part)

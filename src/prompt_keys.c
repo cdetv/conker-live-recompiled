@@ -1,0 +1,441 @@
+/*
+ * The keyboard's keys for the game's button pictures (to-do 292, its second
+ * layer; prompt_keys.h): which key each button picture stands for on the
+ * screen that is up, for prompt_set.c's Keyboard set.
+ *
+ * The user's keys (2026-12-21, docs/research/button-prompt-uses.md): a prompt
+ * that belongs to a row of the F3 menu shows that row's first key; the
+ * story's pause screen has fixed keys (U1, U2: Q Quit?, Esc Resume, O
+ * Options; our X for Cheats / Advanced is the X key).
+ *
+ * The screens:
+ *  - the story's pause screen (controls_mode() == CONTROLS_PAUSE): A, B, X, Y;
+ *  - a multiplayer match: the weapon panel's fire-mode trigger (U18: Weapon
+ *    Mode) and the vote's Black (U21: Vote). The use prompt's A is written
+ *    as a letter already (mp_prompt_key.c, to-do 402);
+ *  - a loading screen's text (from 0x001F3110's call for it until the load ends): the tips each show one button (U22-U27:
+ *    X the ability wheel, Y the weapons, LT the fire mode, the stick's click
+ *    Zoom, RT Fire, B Crouch / Prone), so all six stand for their rows;
+ *  - a speech bubble with pictures (D1-D14, the table k_lines): the game
+ *    puts the pictures into every text in one place (0x001F3110: cutscene
+ *    lines from 0x00055810, the reminder bubbles from their layout
+ *    0x000E0850, the loading tips), and our wrapper tells us (prompt_keys_text).
+ *    A button can stand for two keys in one line (B is "dive" and "no" in the
+ *    swimming reminder; the stick is "move" and "look"), and a picture goes
+ *    by its hash: so a line's pictures are rewritten there, one button per
+ *    key the line names (k_lines says which), and the line's keys go by
+ *    those. The line is up while its reminder is ([0x007FCB44]) or, a
+ *    cutscene's, while a scene plays ([0x0076F0E0] = 1) and no other line of
+ *    the scene came.
+ *
+ * Yes / No at the end of a reminder: E and Q (the user 2026-12-25: "make E =
+ * Yes and Q = No in the reminder bubbles"; the keys themselves:
+ * recomp_manual.c pad_final, while prompt_keys_question_up).
+ */
+#include <windows.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "recomp_types.h"
+#include "controls.h"
+#include "prompt_keys.h"
+#include "prompt_set.h"
+#include "warp.h"               /* conker_LevelLoading */
+
+extern int follow_cam_hint_up(void);    /* follow_cam.c */
+
+#define MP_FLAG 0x007819D5u             /* u8: multiplayer */
+
+/* The game's button pictures as a set's folder names them (scripts/make_prompt_pack.py ROWS). */
+static const char *const k_a[] = { "C6BBCBD6733AA0EE_A_BUTT.png", NULL };
+static const char *const k_b[] = { "1375621266E95999_B_BUTT.png", NULL };
+static const char *const k_x[] = { "7769E76DF4A39526_X_BUTT.png", NULL };
+static const char *const k_y[] = { "25A2CEF4D4D12F37_Y_BUTT.png", NULL };
+static const char *const k_l[] = { "1F4C57215C3E1C5F_L_BUTT.png", "1EFD5CC62735D180_L_BUTT.png",
+                                   "1950CFEF0520CD73_L_BUTT.png", "60972C3AB57BCABE_L_BUTT.png", NULL };
+static const char *const k_r[] = { "D75F0DD10C3D18A2_R_BUTT.png", "813384DE4A84E174_R_BUTT.png", NULL };
+static const char *const k_stick[] = { "27602D00CABA401F_joystick100.png", "99901ADC5F61CF4B_joystick101.png",
+                                       "DA78C95B250DABA5_joystick102.png", "4564E86A6E18C201_joystick103.png",
+                                       "B5B90EEB85F79143_joystick104.png", "B8CF123B7F1A9724_joystick105.png", NULL };
+static const char *const k_black[] = { "501B9FEE8F9C380A_BLACK_BUTT.png", NULL };
+static const char *const k_hud_l[] = { "190993FBE8B23D29_trigger.png", "094E4D6C21EABB58_trigger.png",
+                                       "D959B940422DA879_trigger.png", "9C9384C2BA8BC6FE_trigger.png", NULL };
+static const char *const k_b_mp[] = { "5B8E543B6EEA4E09_B_MP.png", NULL };
+static const char *const k_panel_x[] = { "49A60840DA2E809E_invSelectL.png", "3EE6A5B81CD18C26_invSelectMultiL.png", NULL };
+static const char *const k_panel_y[] = { "BC075C2B35F019D0_invSelectR.png", "9ED21CE53A249576_invSelectMultiU.png", NULL };
+static const char *const *const k_button[PROMPT_BUTTONS] = { k_a, k_b, k_x, k_y, k_l, k_r, k_stick };
+
+/* Key names kept for the caller (controls_key_name's own buffers are few and shared). */
+static char s_names[PROMPT_KEYS_MAX][16];
+static int s_used;
+
+/* What a picture in a line stands for. */
+enum { M_NONE, M_CONTEXT, M_JUMP, M_CROUCH, M_ATTACK, M_WALK, M_DIVE, M_WEAPON, M_SKIP, M_MOUSE, M_MOVE,
+       M_YES, M_NO };
+
+/* The picture codes in a text after 0x001F3110 (conker-notes; docs/research/r2-swing-hud.md). */
+#define ICON_A 0xFFA8u
+#define ICON_B 0xFFA9u
+#define ICON_L 0xFFAFu
+#define ICON_R 0xFFB0u
+#define ICON_TXT_STICK 0xFFB1u
+#define ICON_X 0xFFBCu
+#define ICON_Y 0xFFBDu
+#define ICON_STICK 0xFFBEu
+static const uint16_t k_code[PROMPT_BUTTONS] = { ICON_A, ICON_B, ICON_X, ICON_Y, ICON_L, ICON_R, ICON_TXT_STICK };
+
+/* The trigger places (L, R) are not used for a key: the text draws their pictures about twice as big as the
+ * face buttons' (a mouse there was twice the text's height, seen 2026-12-24). A loading tip's trigger or stick
+ * becomes an A for the same reason (tip_text; the user 2026-12-25: "the same, normal size"). */
+/* A line: its text key, and for each picture in it, in the text's order (the same in every language), what it
+ * stands for and the button that shows it; a picture past the last is as the last. */
+typedef struct {
+    const char *key;
+    int n;
+    struct { uint8_t means, button; } pic[5];
+} Line;
+static const Line k_lines[] = {
+    /* D1, D7, D13, D14: the context action */
+    { "cutscene_W1_TRAINING_3_0", 1, { { M_CONTEXT, PROMPT_B } } },
+    { "cutscene_W1_TRAINING_3_1", 1, { { M_CONTEXT, PROMPT_B } } },
+    { "cutscene_THE_WINDMILL_22_1", 1, { { M_CONTEXT, PROMPT_B } } },
+    { "cutscene_W3_HORROR_INTRO_2_0", 1, { { M_CONTEXT, PROMPT_B } } },
+    { "cutscene_W2_OUTSIDE_MOLEHOLE_1_11", 1, { { M_CONTEXT, PROMPT_B } } },
+    /* D2: how to skip a cutscene */
+    { "cutscene_W1_TRAINING_7_1", 1, { { M_SKIP, PROMPT_A } } },
+    /* D3, D4: crouch, jump (twice), then Yes / No */
+    { "remember_helicopter_jump", 5, { { M_CROUCH, PROMPT_X }, { M_JUMP, PROMPT_A }, { M_JUMP, PROMPT_A },
+                                       { M_YES, PROMPT_Y }, { M_NO, PROMPT_B } } },
+    /* D5, D6: the weapon out / away, attack, then Yes / No */
+    { "remember_frying_pan", 4, { { M_WEAPON, PROMPT_B }, { M_ATTACK, PROMPT_Y }, { M_YES, PROMPT_A },
+                                  { M_NO, PROMPT_X } } },
+    /* D11, D12: dive, move, turn, then Yes / No */
+    { "remember_vitamins", 5, { { M_DIVE, PROMPT_B }, { M_MOVE, PROMPT_STICK }, { M_MOUSE, PROMPT_Y },
+                                { M_YES, PROMPT_A }, { M_NO, PROMPT_X } } },
+    /* D8, D9: read it again (two buttons), skip it; aim, fire */
+    { "manual_instructions", 5, { { M_WALK, PROMPT_X }, { M_CONTEXT, PROMPT_B }, { M_CONTEXT, PROMPT_B },
+                                  { M_MOUSE, PROMPT_STICK }, { M_ATTACK, PROMPT_Y } } },
+    /* D10: aim, fire */
+    { "manual_catapult", 2, { { M_MOUSE, PROMPT_STICK }, { M_ATTACK, PROMPT_Y } } },
+};
+#define LINES ((int)(sizeof k_lines / sizeof k_lines[0]))
+#define FIRST_REMINDER 6                /* k_lines from here on are reminder bubbles */
+
+#define RET_CUTSCENE 0x00055964u        /* 0x001F3110's callers */
+#define RET_REMINDER 0x000E0AEBu
+#define RET_TIP      0x002ABC34u        /* a loading screen's text (0x002AB9A0) */
+#define REMINDER_ROW 0x0084A5C8u        /* the reminder table's row in use: +4 its wide key */
+#define REMINDER_UP  0x007FCB44u        /* u8: a reminder bubble is up */
+#define SCENE_ON     0x0076F0E0u        /* 1 while a scene plays */
+
+static volatile LONG s_cut_next = -1;   /* the cutscene line just looked up (k_lines), -1 none of ours */
+static volatile LONG s_line = -1;       /* the line that is up */
+static volatile LONG s_tip;             /* 1 its text came, 2 the load was seen, 0 none */
+
+static volatile LONG s_tip_a = -1;      /* the picture a tip's A stands for (PROMPT_L, PROMPT_R, PROMPT_STICK), -1 none */
+
+static int wkey_is(uint32_t w, const char *s)
+{
+    if (!w)
+        return 0;
+    for (; *s; s++, w += 2)
+        if (MEM16(w) != (uint8_t)*s)
+            return 0;
+    return MEM16(w) == 0;
+}
+
+static int line_of(uint32_t wkey, int from, int to)
+{
+    int i;
+    for (i = from; i < to; i++)
+        if (wkey_is(wkey, k_lines[i].key))
+            return i;
+    return -1;
+}
+
+void prompt_keys_cutscene(uint32_t key)
+{
+    InterlockedExchange(&s_cut_next, line_of(key, 0, FIRST_REMINDER));
+}
+
+/* The multiplayer row a loading tip's button stands for (U22-U27). */
+static const char *tip_row(int button)
+{
+    switch (button) {
+    case PROMPT_X:     return "mp_ability_wheel";
+    case PROMPT_Y:     return "mp_weapon";
+    case PROMPT_L:     return "mp_weapon_mode";
+    case PROMPT_STICK: return "mp_zoom";
+    case PROMPT_R:     return "mp_fire";
+    case PROMPT_B:     return "mp_crouch";
+    }
+    return NULL;
+}
+
+/* A loading tip with a trigger or the stick, when the keys show: that picture's code becomes A's, which no tip uses,
+ * and A shows its key, as big as the face buttons' keys. The tip is drawn once, right after this. */
+static void tip_text(uint32_t text)
+{
+    uint32_t at = 0, t;
+    int b = -1;
+
+    for (t = text; t && MEM16(t); t += 2) {
+        const uint16_t c = MEM16(t);
+        if (c == ICON_A) {
+            b = -1;
+            break;
+        }
+        if (b < 0 && (c == ICON_L || c == ICON_R || c == ICON_STICK || c == ICON_TXT_STICK)) {
+            b = c == ICON_L ? PROMPT_L : c == ICON_R ? PROMPT_R : PROMPT_STICK;
+            at = t;
+        }
+    }
+    InterlockedExchange(&s_tip_a, b);
+    InterlockedExchange(&s_tip, 1);
+    prompt_set_now();
+    if (b >= 0 && prompt_keys_pictures()) {
+        const uint16_t was = MEM16(at);
+        for (t = at; MEM16(t); t += 2)
+            if (MEM16(t) == was)
+                MEM16(t) = ICON_A;
+        fprintf(stderr, "[PROMPTS] a loading tip's %s shown as a key of the face buttons' size\n",
+                b == PROMPT_L ? "left trigger" : b == PROMPT_R ? "right trigger" : "stick");
+    }
+}
+
+void prompt_keys_text(uint32_t ret, uint32_t text)
+{
+    int at = -1, i = 0;
+    uint32_t row;
+    uint16_t c;
+
+    if (ret == RET_CUTSCENE) {
+        at = (int)InterlockedExchange(&s_cut_next, -1);
+        if (at < 0 && s_line >= 0 && s_line < FIRST_REMINDER)
+            InterlockedExchange(&s_line, -1);           /* the scene's next line: ours is gone */
+    } else if (ret == RET_TIP) {
+        /* The loading screen draws its tip once, at once: its keys have to be the pictures before that, so the
+         * set is switched from here and not at the next look. */
+        tip_text(text);
+        return;
+    } else if (ret == RET_REMINDER) {
+        row = MEM32(REMINDER_ROW);
+        at = row ? line_of(MEM32(row + 4u), FIRST_REMINDER, LINES) : -1;
+    }
+    if (at < 0 || !text)
+        return;
+    /* One button per key the line names. By the picture's place in the text, so a second pass over the same text
+     * (a reminder is laid out again each time it opens) writes the same. */
+    for (; (c = MEM16(text)) != 0; text += 2) {
+        const Line *l = &k_lines[at];
+        int b;
+        if (c != ICON_A && c != ICON_B && c != ICON_X && c != ICON_Y && c != ICON_L && c != ICON_R
+            && c != ICON_STICK && c != ICON_TXT_STICK)
+            continue;
+        b = l->pic[i < l->n ? i : l->n - 1].button;
+        i++;
+        if (b == PROMPT_STICK && (c == ICON_STICK || c == ICON_TXT_STICK))
+            continue;                                   /* the stick stays the kind of stick it was */
+        MEM16(text) = k_code[b];
+    }
+    InterlockedExchange(&s_line, at);
+}
+
+/* The four Move rows as one picture: W A S D or the arrows as they are by default; else the forward key. */
+static const char *move_keys(void)
+{
+    static const char *const rows[4] = { "story_move_forward", "story_move_left", "story_move_back", "story_move_right" };
+    static const char *const wasd[4] = { "w", "a", "s", "d" }, *const arrows[4] = { "up", "left", "down", "right" };
+    const char *k[4];
+    int i, w = 1, a = 1;
+
+    for (i = 0; i < 4; i++) {
+        k[i] = prompt_keys_row(CONTROLS_STORY, rows[i]);
+        w = w && k[i] && !strcmp(k[i], wasd[i]);
+        a = a && k[i] && !strcmp(k[i], arrows[i]);
+    }
+    return w ? "wasd" : a ? "arrows" : k[0];
+}
+
+static const char *first_key(ControlKeys k)
+{
+    return controls_keys_count(k) ? controls_key_name(CONTROLS_INPUT(controls_keys_get(k, 0))) : NULL;
+}
+
+/* E = Yes, Q = No at a reminder's question (recomp_manual.c pad_final); RECOMP_YES_NO_KEYS=0: the keys that
+ * answered before (Jump presses A, the context key B). */
+static int yes_no_keys(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_YES_NO_KEYS");
+        on = !(e && *e == '0');
+    }
+    return on;
+}
+
+int prompt_keys_question_up(void)
+{
+    uint32_t row;
+    int at;
+
+    if (!yes_no_keys() || !MEM8(REMINDER_UP) || !(row = MEM32(REMINDER_ROW)))
+        return 0;
+    at = line_of(MEM32(row + 4u), FIRST_REMINDER, LINES);
+    return at >= 0 && k_lines[at].pic[k_lines[at].n - 1].means == M_NO;
+}
+
+static const char *means_key(int means)
+{
+    switch (means) {
+    case M_CONTEXT: return first_key(controls_context_keys());
+    case M_JUMP:    return prompt_keys_row(CONTROLS_STORY, "story_jump");
+    case M_CROUCH:  return prompt_keys_row(CONTROLS_STORY, "story_crouch");
+    case M_ATTACK:  return prompt_keys_row(CONTROLS_STORY, "story_attack");
+    case M_WALK:    return prompt_keys_row(CONTROLS_STORY, "story_walk");
+    case M_DIVE:    return prompt_keys_row(CONTROLS_STORY, "story_dive");
+    case M_WEAPON:  /* Modern: the weapon is out while Aim is held; Classic: Weapon out / away */
+        return controls_modern(NULL, NULL, NULL) ? prompt_keys_row(CONTROLS_STORY, "story_aim")
+                                                 : prompt_keys_row(CONTROLS_STORY, "story_weapon");
+    case M_SKIP:    return "space";             /* the cutscene keys are fixed (to-do 482) */
+    case M_MOUSE:   return "mousemove";
+    case M_MOVE:    return move_keys();
+    case M_YES:     return yes_no_keys() ? "e" : prompt_keys_row(CONTROLS_STORY, "story_jump");
+    case M_NO:      return yes_no_keys() ? "q" : first_key(controls_context_keys());
+    }
+    return NULL;
+}
+
+/* A multiplayer loading tip is up: from its text (prompt_keys_text) until the load it belongs to is over. */
+
+static int tip_up(void)
+{
+    const LONG t = s_tip;
+
+    if (!t)
+        return 0;
+    if (conker_LevelLoading()) {
+        if (t == 1)
+            InterlockedCompareExchange(&s_tip, 2, 1);
+        return 1;
+    }
+    if (t == 2) {
+        InterlockedCompareExchange(&s_tip, 0, 2);
+        return 0;
+    }
+    return 1;
+}
+
+/* The line that is up (k_lines), -1 none. */
+static int line_up(void)
+{
+    const int at = (int)s_line;
+
+    if (at < 0)
+        return -1;
+    if (at >= FIRST_REMINDER ? !MEM8(REMINDER_UP) : MEM32(SCENE_ON) != 1u) {
+        InterlockedCompareExchange(&s_line, -1, at);
+        return -1;
+    }
+    return at;
+}
+
+static const char *keep(const char *name)
+{
+    char *to;
+
+    if (!name || !*name || s_used >= PROMPT_KEYS_MAX)
+        return NULL;
+    to = s_names[s_used++];
+    snprintf(to, sizeof s_names[0], "%s", name);
+    return to;
+}
+
+static void put(PromptKey *out, int max, int *n, const char *const *files, const char *key)
+{
+    if (!key || !*key)
+        return;
+    for (; *files && *n < max; files++) {
+        out[*n].file = *files;
+        out[*n].key = key;
+        (*n)++;
+    }
+}
+
+const char *prompt_keys_row(int set, const char *row)
+{
+    static char name[4][16];
+    static int slot;
+    int i, n = controls_count(set);
+
+    for (i = 0; i < n; i++) {
+        const ControlAction *a = controls_action(set, i);
+        if (a && a->key && !strcmp(a->key, row)) {
+            const ControlKeys k = controls_keys(set, i);
+            char *to;
+            if (!controls_keys_count(k))
+                return NULL;
+            to = name[slot++ & 3];
+            snprintf(to, sizeof name[0], "%s", controls_key_name(CONTROLS_INPUT(controls_keys_get(k, 0))));
+            return *to ? to : NULL;
+        }
+    }
+    return NULL;
+}
+
+static volatile LONG s_pictures;       /* the Keyboard set is what shows (prompt_set.c says) */
+
+void prompt_keys_showing(int on)
+{
+    InterlockedExchange(&s_pictures, on != 0);
+}
+
+int prompt_keys_pictures(void)
+{
+    return (int)s_pictures;
+}
+
+int prompt_keys_now(PromptKey *out, int max)
+{
+    int n = 0, i, line;
+
+    s_used = 0;
+    line = line_up();
+    if (line >= 0) {
+        const Line *l = &k_lines[line];
+        for (i = 0; i < l->n; i++) {
+            int j, seen = 0;
+            for (j = 0; j < i; j++)
+                seen = seen || l->pic[j].button == l->pic[i].button;
+            if (!seen)
+                put(out, max, &n, k_button[l->pic[i].button], keep(means_key(l->pic[i].means)));
+        }
+    } else if (follow_cam_hint_up()) {      /* our spectator cam's hint (U20): previous / next, respawn, class */
+        put(out, max, &n, k_b, "left");
+        put(out, max, &n, k_x, "right");
+        put(out, max, &n, k_a, "e");
+        put(out, max, &n, k_y, "c");
+    } else if (controls_mode() == CONTROLS_PAUSE) {
+        put(out, max, &n, k_a, "q");
+        put(out, max, &n, k_b, "esc");
+        put(out, max, &n, k_y, "o");
+        put(out, max, &n, k_x, "x");
+    } else if (tip_up()) {
+        for (i = PROMPT_B; i < PROMPT_BUTTONS; i++)
+            put(out, max, &n, k_button[i], keep(prompt_keys_row(CONTROLS_MP, tip_row(i))));
+        if (s_tip_a >= 0)
+            put(out, max, &n, k_a, keep(prompt_keys_row(CONTROLS_MP, tip_row((int)s_tip_a))));
+    }
+    if (MEM8(MP_FLAG)) {
+        put(out, max, &n, k_hud_l, keep(prompt_keys_row(CONTROLS_MP, "mp_weapon_mode")));
+        put(out, max, &n, k_black, keep(prompt_keys_row(CONTROLS_MP, "mp_vote")));
+        /* the weapon panel's X (abilities, U16) and Y (weapons, U17): prompt_set.c lays these on the panels */
+        put(out, max, &n, k_panel_x, keep(prompt_keys_row(CONTROLS_MP, "mp_ability")));
+        put(out, max, &n, k_panel_y, keep(prompt_keys_row(CONTROLS_MP, "mp_weapon")));
+        /* the ability's badge once more, on top of the ability's icon (mp_badge_top.c) */
+        put(out, max, &n, k_b_mp, keep(prompt_keys_row(CONTROLS_MP, "mp_ability")));
+    }
+    return n;
+}

@@ -689,6 +689,11 @@ static uint32_t owner_root(uint32_t x)
     return x;
 }
 
+uint32_t net_bots_owner_root(uint32_t x)
+{
+    return x >= 0x00010000u && x < 0x84000000u ? owner_root(x) : x;
+}
+
 int net_bots_controls(uint32_t ch)
 {
     uint32_t ctl, type;

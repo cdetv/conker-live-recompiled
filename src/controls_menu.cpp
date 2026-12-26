@@ -352,7 +352,7 @@ static std::string clashes(int set, int i)
     char b[300];
 
     for (int j = 0; j < n && keys; j++) {
-        if (j == i || (set == CONTROLS_PHOTO && photo_hidden(j)))
+        if (j == i || (set == CONTROLS_PHOTO && photo_hidden(j)) || controls_apart(a->key, controls_action(set, j)->key))
             continue;
         const bool place = same_section(controls_action(set, j)->section, a->section)
             || (set == CONTROLS_PHOTO && (i <= PHOTO_ANYWHERE_LAST || j <= PHOTO_ANYWHERE_LAST)
@@ -484,6 +484,14 @@ static void scheme_rows(bool pad)
                    N_("On a slingshot pad. One setting for the keyboard and the controller "
                       "(when Modern)."))
             .indent = 1;
+    if (pad) {                          /* to-do 495 (approved 2026-12-21): the controller only, for now */
+        choice_row(N_("Crouch"), "story_crouch_mode", SLING_V, SLING_N, 2,
+                   N_("Hold: crouched while the button is held. Toggle: a press crouches, the next stands "
+                      "(in Classic it lets go when a weapon comes out)."));
+        if (pad_modern())
+            choice_row(N_("Aim"), "story_aim_mode", SLING_V, SLING_N, 2,
+                       N_("Hold: aimed while the button is held. Toggle: a press aims, the next stops."));
+    }
 }
 
 static void reset_row(int which, const char *set_en)
@@ -789,6 +797,21 @@ static void pads_slots(void)
                N_("Controllers keep playing the game while another window is in front. Off: they "
                   "do nothing until the game window is in front again (the keyboard always "
                   "waits)."));
+    /* F3's Menus tab's one setting (the user 2026-12-25). */
+    toggle_row(N_("Mouse in menus"), "menu_mouse",
+               N_("The mouse in the game's menus: the pointer shows when the "
+                  "mouse moves; on the main menu the arrows at the sides (or a "
+                  "drag) turn, a click in the middle opens; right click goes "
+                  "back, the wheel moves up and down."));
+    /* The user 2026-12-25: which button pictures the prompts show (prompt_set.c reads it). */
+    static const char *const PROMPT_V[] = { "auto", "xbox", "playstation", "switch", "generic",
+                                            "keyboard" };
+    static const char *const PROMPT_N[] = { N_("Automatic"), "Xbox", "PlayStation", "Switch",
+                                            N_("Generic"), N_("Keyboard") };
+    choice_row(N_("Button Prompts"), "button_prompts", PROMPT_V, PROMPT_N, 6,
+               N_("Which buttons and keys the game's prompts show. Automatic follows the "
+                  "controller or keyboard you used last; the Generic buttons are for the Steam "
+                  "Deck and controllers that are not Xbox, PlayStation or Switch ones."));
 }
 
 static void pads_chords(void)
@@ -840,12 +863,28 @@ static void slot_page_rows(int p)
     CRow &st = slider_row(N_("Rumble strength"), sk, 0.0f, 200.0f, NULL);
     st.indent = 1;
     st.greyed = !is_on(rk);
+    {   /* To-do 499 (approved 2026-12-21): off by default. */
+        static char lk[4][16];
+        snprintf(lk[p & 3], sizeof lk[0], "pad_light%d", p + 1);
+        toggle_row(N_("Light bar"), lk[p & 3], N_("A PlayStation controller's light shows Conker's energy in the story "
+                                                  "(orange, yellow, then red) and your team's colour in a match; off: its own colour"));
+        if (p == 0)                     /* to-do 500 (approved 2026-12-21): off by default */
+            toggle_row(N_("Adaptive triggers"), "adaptive_triggers1",
+                       N_("A DualSense's right trigger pushes back as the story's weapon asks: the slingshot's pull, "
+                          "the shotgun's, crossbow's and bazooka's stop, the SMG's buzz"));
+    }
     heading(N_("Sticks"));
     slider_row(N_("Stick dead zone"), dk, 0.0f, 40.0f,
                N_("How far a stick tilts before it moves anything: lower responds sooner, "
                   "higher helps a stick that drifts (14 % is the game's own)."));
     if (p == 0)
         slider_row(N_("Single player camera speed"), "story_camera_speed1", 25.0f, 300.0f, NULL);
+    if (p == 0)                         /* to-do 498 (approved 2026-12-21): off by default */
+        toggle_row(N_("Flick Stick"), "flick_stick1",
+                   N_("Single player's normal camera: the right stick pushed to its edge turns the camera at once to "
+                      "where it points (up = ahead, down = behind); turning the stick round turns the camera with "
+                      "it. While aiming it aims as before. The gyro aims all the time then, without the left "
+                      "trigger"));
     slider_row(N_("Multiplayer camera speed"), cs, 25.0f, 300.0f, NULL);
     heading(N_("Gyro aiming"));
     const size_t first = s_rows.size();

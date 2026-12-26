@@ -68,15 +68,29 @@ static const Cheat s_cheats[CHEAT_COUNT] = {
       "level. Cutscenes turn him back for a while."),
       "batmode", 0x101C2EE6A9C47433ull },
     /* No code word yet (the user picks it and its sound after it works, 2026-12-07):
-     * 0 is no word's hash, so only the menu (--debug) or the master code turn it on. */
+     * 0 is no word's hash, so only the menu (--debug) or the master code turn it on. (Picked 2026-12-08.) */
     { N_("Weapon Selector"), N_("Hold D-pad left (Tab on the keyboard) for a wheel of the story's "
       "weapons; let go on one and Conker takes it out, in any level."),
       "weaponwheel", 0x6E8A4AD36AF64961ull },     /* the user's word, 2026-12-08 (to-do 192 stage 5) */
+    /* To-do 504 (the user 2026-12-22: "Looks good, lets add it as a cheat"). The four words below: the user's,
+     * 2026-12-24. */
+    { N_("Mirror mode"), N_("The story's world flipped left to right, the sticks and the mouse turned round to match. "
+      "The HUD and the menus stay as they are."), "mirror", 0xF5EB08E0C52B6CE0ull },
+    /* To-do 501 (Helium / Nitrous, 2026-12-22 overnight; the user renamed Deep Voices). voice_pitch.c. */
+    { N_("Helium"), N_("Every line of dialogue in the story higher, each as long as before. Nitrous goes "
+      "off."), "helium", 0x42D52DD3C3DE4621ull },
+    { N_("Nitrous"), N_("Every line of dialogue in the story lower, each as long as before. Helium goes "
+      "off."), "nitrous", 0x4CD2AAEF1EF0E638ull },
+    /* To-do 502 (2026-12-22 overnight). recomp_manual.c
+     * hangover_frame; the walk's clips carved (caff_cache.c, feature "hangover"). */
+    { N_("Hangover"), N_("Conker hungover in every level of the story: the game's own slow, swaying walk, and "
+      "a hiccup with each jump. Jumping with the walk key held or with the left stick's click is only a small hop. Not "
+      "while a weapon is out or a scene plays."), "hangover", 0x946004E41A3D7ED6ull },
 };
 
 #define WORD_MASTER 0x8F33F9C767D23E0Dull
 #define WORD_UNLOCK 0x319DA781AF8B87BEull
-#define TYPED_MAX   18          /* letters kept under Ctrl: the longest code word */
+#define TYPED_MAX   21          /* letters kept under Ctrl: the longest code word (Hangover's, 2026-12-24) */
 
 static uint64_t hash_start(void)
 {
@@ -237,6 +251,8 @@ void cheat_set(int id, int on)
         return;
     if (on && (id == CHEAT_MOUSE || id == CHEAT_BEAR))  /* one size at a time */
         InterlockedAnd(&s_on, ~(LONG)CHEAT_BIT(id == CHEAT_MOUSE ? CHEAT_BEAR : CHEAT_MOUSE));
+    if (on && (id == CHEAT_HELIUM || id == CHEAT_DEEP))  /* one voice pitch at a time */
+        InterlockedAnd(&s_on, ~(LONG)CHEAT_BIT(id == CHEAT_HELIUM ? CHEAT_DEEP : CHEAT_HELIUM));
     if (on)
         InterlockedOr(&s_on, (LONG)CHEAT_BIT(id));
     else

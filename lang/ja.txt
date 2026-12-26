@@ -262,6 +262,30 @@ ja: 武器セレクター
 en: Hold D-pad left (Tab on the keyboard) for a wheel of the story's weapons; let go on one and Conker takes it out, in any level.
 ja: 方向パッド左(キーボードはTab)を押し続けると、ストーリーの武器のホイールが出ます。武器に合わせて離すと、どのレベルでもコンカーがそれを取り出します。
 
+en: Mirror mode
+ja: ミラーモード
+
+en: The story's world flipped left to right, the sticks and the mouse turned round to match. The HUD and the menus stay as they are.
+ja: ストーリーの世界を左右反転。スティックとマウスの左右も合わせて反転します。HUDとメニューはそのままです。
+
+en: Helium
+ja: ヘリウム
+
+en: Every line of dialogue in the story higher, each as long as before. Nitrous goes off.
+ja: ストーリーのセリフがすべて高い声に。長さはそのまま。笑気ガスはオフになります。
+
+en: Nitrous
+ja: 笑気ガス
+
+en: Every line of dialogue in the story lower, each as long as before. Helium goes off.
+ja: ストーリーのセリフがすべて低い声に。長さはそのまま。ヘリウムはオフになります。
+
+en: Hangover
+ja: 二日酔い
+
+en: Conker hungover in every level of the story: the game's own slow, swaying walk, and a hiccup with each jump. Jumping with the walk key held or with the left stick's click is only a small hop. Not while a weapon is out or a scene plays.
+ja: ストーリーの全レベルでコンカーが二日酔いに。ゲーム本来のゆっくりふらつく歩き方で、ジャンプのたびにしゃっくりが出ます。歩くキーを押しながら、または左スティック押し込みでのジャンプは小さく跳ねるだけ。武器を出している間やシーン中は無効。
+
 ## chords.c
 en: D-pad Up
 ja: 方向パッド 上
@@ -597,14 +621,14 @@ ja: 投票
 en: Team Voice
 ja: チームボイス
 
-en: White twice, held
-ja: 白を2回押して長押し
+en: White held
+ja: 白を長押し
 
 en: World Voice
 ja: 全体ボイス
 
-en: White held
-ja: 白を長押し
+en: White twice, held
+ja: 白を2回押して長押し
 
 en: Pause / options
 ja: ポーズ / オプション
@@ -861,6 +885,18 @@ ja: スリングショットの照準
 en: On a slingshot pad. One setting for the keyboard and the controller (when Modern).
 ja: スリングショットのパッド上。キーボードとコントローラで共通の設定(モダンの場合)。
 
+en: Crouch
+ja: しゃがむ
+
+en: Hold: crouched while the button is held. Toggle: a press crouches, the next stands (in Classic it lets go when a weapon comes out).
+ja: 押し続け:ボタンを押している間しゃがみます。切り替え:押すとしゃがみ、もう一度押すと立ちます(クラシックでは武器を出すと解除)。
+
+en: Aim
+ja: 構える
+
+en: Hold: aimed while the button is held. Toggle: a press aims, the next stops.
+ja: 押し続け:ボタンを押している間構えます。切り替え:押すと構え、もう一度押すとやめます。
+
 ## reset_row
 en: Reset the controller buttons
 ja: コントローラのボタンをリセット
@@ -993,6 +1029,24 @@ ja: フォーカス外でも操作
 en: Controllers keep playing the game while another window is in front. Off: they do nothing until the game window is in front again (the keyboard always waits).
 ja: ほかのウィンドウが前面にあっても、コントローラでゲームを操作できます。切:ゲームのウィンドウが前面に戻るまで何も起こりません(キーボードは常に待機)。
 
+en: Mouse in menus
+ja: メニューでのマウス
+
+en: The mouse in the game's menus: the pointer shows when the mouse moves; on the main menu the arrows at the sides (or a drag) turn, a click in the middle opens; right click goes back, the wheel moves up and down.
+ja: ゲームのメニューでのマウス:マウスを動かすとポインタが表示されます。メインメニューでは、両側の矢印(またはドラッグ)で回転し、中央をクリックすると開きます。右クリックで戻り、ホイールで上下に移動します。
+
+en: Automatic
+ja: 自動
+
+en: Generic
+ja: 汎用
+
+en: Button Prompts
+ja: ボタン表示
+
+en: Which buttons and keys the game's prompts show. Automatic follows the controller or keyboard you used last; the Generic buttons are for the Steam Deck and controllers that are not Xbox, PlayStation or Switch ones.
+ja: ゲームの操作ガイドに表示するボタンとキー。「自動」は最後に使ったコントローラまたはキーボードに合わせます。「汎用」のボタンは Steam Deck と、Xbox・PlayStation・Switch 以外のコントローラ用です。
+
 ## slot_page_rows
 en: This controller has no gyro. PlayStation controllers (DualShock 4, DualSense) and Switch controllers have one: these settings are used when one is in this slot.
 ja: このコントローラにはジャイロがありません。PlayStationコントローラ(DualShock 4、DualSense)とSwitchコントローラにはあり、このスロットに接続するとこれらの設定が使われます。
@@ -1006,6 +1060,18 @@ ja: このコントローラが振動します(ゲーム側の振動オプショ
 en: Rumble strength
 ja: 振動の強さ
 
+en: Light bar
+ja: ライトバー
+
+en: A PlayStation controller's light shows Conker's energy in the story (orange, yellow, then red) and your team's colour in a match; off: its own colour
+ja: PlayStationコントローラーのライトが、ストーリーではコンカーの体力(オレンジ、黄、赤の順)、対戦ではチームの色を表示します。オフ:本来の色
+
+en: Adaptive triggers
+ja: アダプティブトリガー
+
+en: A DualSense's right trigger pushes back as the story's weapon asks: the slingshot's pull, the shotgun's, crossbow's and bazooka's stop, the SMG's buzz
+ja: DualSenseの右トリガーがストーリーの武器に合わせて押し返します:パチンコの引き、ショットガン・クロスボウ・バズーカの手応え、SMGの振動
+
 en: Sticks
 ja: スティック
 
@@ -1017,6 +1083,12 @@ ja: スティックがどれだけ傾くと反応するか:低いほど早く反
 
 en: Single player camera speed
 ja: シングルプレイヤーのカメラ速度
+
+en: Flick Stick
+ja: フリックスティック
+
+en: Single player's normal camera: the right stick pushed to its edge turns the camera at once to where it points (up = ahead, down = behind); turning the stick round turns the camera with it. While aiming it aims as before. The gyro aims all the time then, without the left trigger
+ja: シングルプレイの通常カメラ:右スティックを端まで倒すと、その方向へカメラがすぐ向きます(上=前、下=後ろ)。スティックを回すとカメラも一緒に回ります。構えている間は従来どおり狙います。ジャイロは左トリガーなしで常に狙いを動かします
 
 en: Multiplayer camera speed
 ja: マルチプレイヤーのカメラ速度
@@ -1149,11 +1221,11 @@ en: You can run this setup again any time: tick Set Up Wizard in the launcher's 
 ja: このセットアップはいつでもやり直せます。ランチャーの設定タブでセットアップウィザードをオンにしてください
 
 ## draw_hint
-en: Left / Right
-ja: 左 / 右
-
 en: Next player
 ja: 次のプレイヤー
+
+en: Left / Right
+ja: 左 / 右
 
 en: Space / Click
 ja: スペース / クリック
@@ -1184,6 +1256,22 @@ ja: ガンゲーム
 en: Free for All
 ja: 個人戦
 
+## gm_death_recap_draw
+en: You fell
+ja: 落下した
+
+en: You killed yourself
+ja: 自滅した
+
+en: You died
+ja: やられた
+
+en: Your teammate %s killed you
+ja: 味方の%sに倒された
+
+en: %s killed you
+ja: %sに倒された
+
 ## winner_note
 en: %s Wins
 ja: %sの勝ち
@@ -1211,6 +1299,10 @@ ja: %s を %s にする必要があります
 
 en: Needs %s on
 ja: %s をオンにする必要があります
+
+## gp_options
+en: Mute %s
+ja: %s をミュート
 
 ## gp_keyboard
 en: abc
@@ -1400,6 +1492,12 @@ ja: クイックマッチ
 
 en: Auto Balance
 ja: オートバランス
+
+en: Streamer Mode
+ja: 配信者モード
+
+en: Hide Server Name
+ja: サーバー名を隠す
 
 ## draw_closed_warning
 en: Your router did not open the port by itself: if friends can't join, forward UDP %u or use Tailscale
@@ -1667,8 +1765,8 @@ ja: ゲームの表示方法です。ウィンドウ、ふちなし(Alt+Tabが�
 en: The size the game is drawn at. A wide size gives a widescreen picture. 640x480 is the original Xbox size; Auto follows your monitor (at most 1440p)
 ja: ゲームを描く大きさです。横長にすると画面も横長になります。640x480は元のXboxと同じ大きさ、自動はモニターに合わせます(最大1440p)
 
-en: Frames per second the game runs at. 30 fps is the original; higher is smoother. Highest takes the most the monitor can show (up to 120). The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
-ja: ゲームの1秒あたりのコマ数です。30fpsが元の設定で、大きいほどなめらかです。「最高」はモニターが表示できる最大の値（120まで）になります。ゲームの速さは変わりません。VSyncがオンだとモニターのリフレッシュレートを超えません
+en: Frames per second the game runs at. 30 fps is the original; higher is smoother. Highest takes the most the monitor can show (up to 240). The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
+ja: ゲームの1秒あたりのコマ数です。30fpsが元の設定で、大きいほどなめらかです。最高ではモニターが表示できる最大値(最大240)を使います。ゲームの速さは変わりません。VSyncがオンだとモニターのリフレッシュレートを超えません
 
 en: On: no tearing. Off: the lowest delay, but the picture can tear. G-Sync / FreeSync: for a monitor with it turned on, in full screen
 ja: オンは画面のズレ(ティアリング)がありません。オフは遅延が最小ですが、画面がズレることがあります。G-Sync / FreeSyncは、対応モニターで全画面のときに使います
@@ -1730,6 +1828,9 @@ ja: 色のこさです。1.00が元の状態で、0は白黒、2.00は2倍あざ
 en: Plus lifts the blacks towards grey (more detail in the shadows); minus makes them deeper. 0 % is the original
 ja: プラスにすると黒がグレーに近づき(暗い部分の細かさが増え)、マイナスにすると黒が深くなります。0%が元の状態です
 
+en: How much the camera shakes for explosions, hits, stomps and the like. 100 % is the original; 0 % is still
+ja: 爆発、被弾、踏みつけなどでカメラが揺れる強さ。100 % がオリジナル、0 % で揺れなし
+
 en: The game's own glow: halos round lamps, glowing text and the soft haze in some levels. 100 % is the original; 0 % is off
 ja: ゲーム本来のグローです。ランプのまわりの光、光る文字、一部のステージのやわらかいもやなどです。100%が元の状態、0%でオフになります
 
@@ -1739,8 +1840,14 @@ ja: モーションブラーの尾の長さです。大きいほど長くぼけ�
 en: The out-of-focus background or foreground in cutscenes. Updated is the original look, smooth at any resolution; Cinematic is stronger; Original is blocky at high resolutions
 ja: カットシーンで背景や手前をぼかす効果です。「更新版」は元の見た目をどの解像度でもなめらかにしたもの、「シネマ」はより強く、「オリジナル」は高解像度でカクカクします
 
-en: An old TV look. Scanlines draws dark lines between the game's 480 lines; CRT adds a slightly curved screen and a soft glow. Needs a tall picture (960+ pixels)
-ja: 古いテレビのような見た目です。スキャンラインはゲームの480本の線の間に暗い線を引き、CRTはさらに画面を少し丸くして光をにじませます。高さ960ピクセル以上が必要です
+en: The game's colours shifted so the pairs a colour-blind eye mixes up tell apart (red / green for protanopia and deuteranopia, blue / yellow for tritanopia). Our menus keep their colours
+ja: 色覚特性で見分けにくい色の組み合わせを区別できるよう、ゲームの色をずらします(1型・2型は赤/緑、3型は青/黄)。このポートのメニューの色は変わりません
+
+en: How far the colour-blind filter shifts the colours. 100 % is the full shift; 0 % is none. Needs Colour-blind filter on
+ja: 色覚サポートフィルターが色をずらす強さ。100 % で最大、0 % でなし。色覚サポートフィルターがオンのときに有効
+
+en: An old TV look. Scanlines draws dark lines between the game's 480 lines; CRT adds a slightly curved screen and a soft glow. Needs a tall picture (960+ pixels). N64: big pixels of the N64's 240 lines in 15-bit colour, HUD included
+ja: 古いテレビのような見た目です。スキャンラインはゲームの480本の線の間に暗い線を引き、CRTはさらに画面を少し丸くして光をにじませます。高さ960ピクセル以上が必要です。N64:N64の240ラインの大きな画素と15ビットカラー(HUDも含む)
 
 en: How strong the CRT / scanlines look is. Higher is a stronger effect. Needs CRT / scanlines on
 ja: CRT / スキャンラインの効果の強さです。大きいほど強くなります。CRT / スキャンラインがオンのときだけ使えます
@@ -1786,9 +1893,6 @@ ja: レンダースケール %s %% は使えませんでした
 ## slider
 en: Mute
 ja: ミュート
-
-en: Mute %s
-ja: %s をミュート
 
 ## ask_quit
 en: Close game
@@ -1912,6 +2016,12 @@ ja: HUDを隠す
 en: Energy, lives, money, the counters and the weapon sight hidden while playing
 ja: プレイ中、エネルギー、ライフ、お金、カウンター、武器の照準を隠します
 
+en: Air meter
+ja: 酸素メーター
+
+en: A bar beside Conker's head under water that empties from the top as his air runs out
+ja: 水中でコンカーの顔の横に出るバー。息が減ると上から空になります
+
 en: Correct
 ja: 正しい形
 
@@ -1951,11 +2061,38 @@ ja: 名前表示の大きさ
 en: Multiplayer: the names and icons over other players. 100 % is the game's size; Off hides them (the energy bars stay)
 ja: マルチプレイヤー:ほかのプレイヤーの上の名前とアイコン。100 % がゲーム本来の大きさ、切で非表示(体力バーは残ります)
 
+en: Hide HUD in multiplayer
+ja: マルチプレイヤーでHUDを隠す
+
+en: Multiplayer: the timer, scores, health, weapon, radar, kill list and the names over players hidden in a match. The crosshair has its own
+ja: マルチプレイヤー：試合中、タイマー、スコア、体力、武器、レーダー、キルリスト、プレイヤーの上の名前を隠す。照準は別の設定
+
+en: Hide Crosshair
+ja: 照準を隠す
+
+en: Multiplayer: the crosshair hidden in a match; a scope keeps its view
+ja: マルチプレイヤー：試合中は照準を隠す。スコープの視界はそのまま
+
 en: Name filter
 ja: 名前フィルター
 
 en: Multiplayer: other players' names with a slur or hateful words in them show those letters as * (the lobby, scoreboards, kill list and name tags; swearing is left alone)
 ja: マルチプレイヤー:ほかのプレイヤーの名前に含まれる差別語や憎悪表現を * で表示(ロビー、スコアボード、キル一覧、頭上の名前。悪態はそのまま)
+
+en: Take Over as Host
+ja: ホストを引き継ぐ
+
+en: Public games: if the host leaves, this PC may take the match over, so it goes on for everyone. It shares your internet address with the other players, as hosting does
+ja: 公開ゲーム：ホストが抜けたとき、このPCが試合を引き継いで、全員がそのまま続けられるようにします。ホストをするときと同じく、あなたのインターネットアドレスがほかのプレイヤーに伝わります
+
+en: Streamer mode
+ja: 配信者モード
+
+en: Room codes and server passwords shown as stars on screen (the lobby, the Join page, the keypads, the pause menu): a code holds the host's address. Copy and Paste still use the real code
+ja: ルームコードとサーバーのパスワードを画面上で * で表示(ロビー、参加ページ、キーパッド、ポーズメニュー):コードにはホストのアドレスが含まれるため。コピーと貼り付けは本当のコードのまま
+
+en: The name of your server, and of the one you join, shown as stars too
+ja: 自分のサーバーと参加するサーバーの名前も * で表示します
 
 en: Sharper Text and Buttons
 ja: 文字とボタンをくっきり表示
@@ -2026,6 +2163,12 @@ ja: カットシーンも計測
 en: The timer runs while a cutscene plays (off: it stops for them)
 ja: カットシーン中もタイマーが動きます(切:止まります)
 
+en: LiveSplit
+ja: LiveSplit
+
+en: LiveSplit (the splits program, if it is running) follows the timer: it starts and resets with a new game, takes the game time without loads and splits at each chapter part. Windows only
+ja: LiveSplit(スプリット用ソフト、起動中のとき)がタイマーに追従します:新しいゲームで開始・リセット、ロードを除いたゲーム時間、チャプターの各パートでスプリット。Windowsのみ
+
 en: Input Display
 ja: 入力表示
 
@@ -2037,6 +2180,18 @@ ja: タッチでもカーソルを表示
 
 en: The mouse pointer shows on the game's menus after a tap on a touchscreen too (off: only a mouse or a trackpad shows it; this port's own menus always show it)
 ja: タッチスクリーンをタップしたときもゲームのメニューにマウスポインターを表示します(オフ:マウスかトラックパッドでのみ表示。このポートの独自メニューでは常に表示)
+
+en: Saving icon
+ja: セーブ中アイコン
+
+en: A small turning ring in the bottom right corner for a moment while the game writes your story save, so you know not to close it then
+ja: ゲームがストーリーのセーブを書き込む間、右下に小さな回転リングを少しの間表示します。その間はゲームを閉じないでください
+
+en: Pause in the background
+ja: バックグラウンドで一時停止
+
+en: Single player: the game pauses as with P while another window is in front, and goes on when you come back. Not in multiplayer, nor with Control when out of focus on
+ja: シングルプレイ:ほかのウィンドウが前面にある間はPと同じように一時停止し、戻ると再開します。マルチプレイヤーと「フォーカス外でも操作」がオンのときは除く
 
 ## character_foliage_detail_choice
 en: Low (faster)
@@ -2126,6 +2281,9 @@ ja: スキャンライン
 
 en: CRT (scanlines, curve, glow)
 ja: CRT(スキャンライン、湾曲、グロー)
+
+en: N64 (240 lines, 15-bit colour)
+ja: N64(240ライン、15ビットカラー)
 
 en: Original (soft, blocky)
 ja: オリジナル(ソフト、ブロック状)
@@ -2256,6 +2414,21 @@ ja: 黒レベル
 en: Back to the original (0 %)
 ja: オリジナルに戻す(0 %)
 
+en: Protanopia (red)
+ja: 1型(赤)
+
+en: Deuteranopia (green)
+ja: 2型(緑)
+
+en: Tritanopia (blue)
+ja: 3型(青)
+
+en: Colour-blind filter
+ja: 色覚サポートフィルター
+
+en: Filter strength
+ja: フィルターの強さ
+
 en: Screen effects
 ja: 画面効果
 
@@ -2264,6 +2437,9 @@ ja: グロー(ゲーム本来のもの)
 
 en: Back to the original (100 %)
 ja: オリジナルに戻す(100 %)
+
+en: Screen shake
+ja: 画面の揺れ
 
 en: Fog
 ja: フォグ
@@ -3068,6 +3244,12 @@ ja: キーボードの操作方式
 en: Controller scheme
 ja: コントローラの操作方式
 
+en: Crouch on the controller
+ja: コントローラーのしゃがみ
+
+en: Aim on the controller
+ja: コントローラーの構え
+
 ## mp_tab
 en: Toggle (press to zoom in, press again to zoom out)
 ja: 切り替え(押すとズームイン、もう一度押すとズームアウト)
@@ -3079,12 +3261,6 @@ en: Zoom key
 ja: ズームキー
 
 ## menus_tab
-en: Mouse in menus
-ja: メニューでのマウス
-
-en: The mouse in the game's menus: the pointer shows when the mouse moves; on the main menu the arrows at the sides (or a drag) turn, a click in the middle opens; right click goes back, the wheel moves up and down.
-ja: ゲームのメニューでのマウス:マウスを動かすとポインタが表示されます。メインメニューでは、両側の矢印(またはドラッグ)で回転し、中央をクリックすると開きます。右クリックで戻り、ホイールで上下に移動します。
-
 en: Fixed keys, the same in every menu: the main menu, the multiplayer menus and pause menu. Esc goes back on the main menu and the multiplayer menus, and closes the multiplayer pause menu.
 ja: すべてのメニューで共通の固定キー:メインメニュー、マルチプレイヤーメニュー、ポーズメニュー。Escはメインメニューとマルチプレイヤーメニューでは戻り、マルチプレイヤーのポーズメニューでは閉じます。
 
@@ -3275,6 +3451,12 @@ ja: ドラッグで移動(離すと位置を保持)
 en: starts with a game
 ja: ゲームで開始
 
+en: first time: a new best
+ja: 初回:新記録
+
+en: new best
+ja: 新記録
+
 ## fps_label
 en: %.1f fps  %.1f ms  (max %.1f)
 ja: %.1f fps  %.1f ms  (最大 %.1f)
@@ -3344,6 +3526,12 @@ ja: 潜る
 
 en: Launch
 ja: 飛び立つ
+
+en: Crouch (toggle)
+ja: しゃがむ(切り替え)
+
+en: Aim weapon (toggle)
+ja: 武器を構える(切り替え)
 
 ## rows_read
 en: New Game
@@ -3506,8 +3694,8 @@ ja: マルチプレイヤー:遠くのプレイヤーも近くと同じくらい
 en: Multiplayer: players near you are drawn with the finer, furred models\nof the class select. 1 = on (default), 0 = the match models. Turned on\nduring a match, it starts with the next match.
 ja: マルチプレイヤー:近くのプレイヤーをクラス選択画面の、より精細で毛並みのあるモデルで表示します。1 = オン(既定)、0 = 通常の試合用モデル。試合中にオンにすると次の試合から有効です。
 
-en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90 or 120 (for fast monitors; best when the PC holds the\nrate steadily: some animations step unevenly when it dips), highest\n(the most of these the monitor the game is on can show, also after a\nmove to another monitor). With VSync on no rate goes above the\nmonitor's refresh, with vrr 3 under it. The game keeps its speed at\nevery rate. Applies at once. 240 and uncapped are for testing (the F2\nmenu shows them with --debug; some things still run too fast there).
-ja: ゲームの1秒あたりのフレーム数：30（オリジナル）、60（デフォルト。なめらか）、90または120（高速なモニター向け。PCがそのレートを安定して保てるときに最適です。下がると一部のアニメーションがぎこちなくなります）、highest（ゲームが映っているモニターで表示できるうち最も高いレート。別のモニターに移しても追従します）。VSyncオンではどのレートもモニターのリフレッシュレートを超えず、vrrではそれより3低く抑えます。どのレートでもゲームの速さは変わりません。すぐに反映されます。240とuncappedはテスト用です（F2メニューでは--debugのときに表示。一部はまだ速すぎます）。
+en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90, 120, 144, 165 or 240 (for fast monitors; best when the PC\nholds the rate steadily: some animations step unevenly when it dips),\nhighest (the most of these the monitor the game is on can show, also\nafter a move to another monitor). With VSync on no rate goes above the\nmonitor's refresh, with vrr 3 under it. The game keeps its speed at\nevery rate. Applies at once. Uncapped is for testing (the F2 menu shows\nit with --debug; some things still run too fast there).
+ja: ゲームの1秒あたりのフレーム数:30(オリジナル)、60(デフォルト。なめらか)、90、120、144、165または240(高速なモニター向け。PCがそのレートを安定して保てるときに最適です。下がると一部のアニメーションがぎこちなくなります)、highest(ゲームのあるモニターが表示できる最大値。モニターを移しても追従)。VSyncオンではどのレートもモニターのリフレッシュレートを超えず、vrrではそれより3低く抑えます。どのレートでもゲームの速さは変わりません。すぐに反映されます。uncappedはテスト用です(F2メニューでは--debugのときに表示。一部はまだ速すぎます)。
 
 en: VSync: on (default; no tearing, every frame waits for the monitor's\nrefresh, and on a 60, 120, 180 or 240 Hz monitor the game's clock\nfollows it, so no frame is shown twice or skipped), off (each frame\nshows the moment it is ready: the lowest delay, but the picture can\ntear) or vrr (G-Sync / FreeSync: for a monitor with it turned on, in\nfull screen; the monitor waits for the game's frames). Applies at\nonce.
 ja: VSync：on（デフォルト。ティアリングなし。各フレームがモニターのリフレッシュを待ち、60・120・180・240 Hzのモニターではゲームの時計がそれに合わせるので、フレームが二重に表示されたり飛んだりしません）、off（各フレームを準備でき次第表示：遅延は最小ですが、画面が裂けることがあります）、vrr（G-Sync / FreeSync：それを有効にしたモニターでフルスクリーンのとき。モニターがゲームのフレームを待ちます）。すぐに反映されます。
@@ -3521,11 +3709,38 @@ ja: マルチプレイヤーのキルリストの大きさ(パーセント):0 = 
 en: Size of the names and icons over other players in multiplayer, in\npercent: 0 = off (the energy bars stay), 50 to 150 (100 = the game's\nsize, the default).
 ja: マルチプレイヤーでほかのプレイヤーの上に出る名前とアイコンの大きさ(パーセント):0 = 非表示(体力バーは残ります)、50~150(100 = ゲーム本来の大きさ、既定)。
 
+en: Multiplayer: the HUD hidden in a match (timer, scores, health, weapon,\nradar, kill list, the names over players): 1 = hidden, 0 = shown\n(default). The crosshair has its own. Applies at once.
+ja: マルチプレイヤー：試合中のHUDを隠す（タイマー、スコア、体力、武器、\nレーダー、キルリスト、プレイヤーの上の名前）：1 = 隠す、0 = 表示\n（既定）。照準は別の設定。すぐに反映。
+
+en: Multiplayer: the crosshair hidden in a match (a scope keeps its view):\n1 = hidden, 0 = shown (default). Applies at once.
+ja: マルチプレイヤー：試合中の照準を隠す（スコープの視界はそのまま）：\n1 = 隠す、0 = 表示（既定）。すぐに反映。
+
 en: Multiplayer: other players' names with a slur or hateful words in\nthem show those letters as * (the lobby, scoreboards, kill list and\nname tags; swearing is left alone). 1 = on (default), 0 = off.
 ja: マルチプレイヤー:ほかのプレイヤーの名前に含まれる差別語や憎悪表現を\n* で表示(ロビー、スコアボード、キル一覧、頭上の名前。\n悪態はそのまま)。1 = 入(既定)、0 = 切。
 
+en: Public games: if the host leaves, this PC may take the match over, so it\ngoes on for everyone. It shares your internet address with the other\nplayers, as hosting does. 1 = on, 0 = off (default).
+ja: 公開ゲーム：ホストが抜けたとき、このPCが試合を引き継いで、全員が\nそのまま続けられるようにします。ホストをするときと同じく、あなたの\nインターネットアドレスがほかのプレイヤーに伝わります。1 = オン、0 = オフ（既定）。
+
+en: A small turning ring in the bottom right corner for a moment while\nthe game writes your story save: 1 = on (default), 0 = off.
+ja: ゲームがストーリーのセーブを書き込む間、右下に小さな回転リングを\n少しの間表示:1 = 入(既定)、0 = 切。
+
+en: Single player: the game pauses as with P while another window is in\nfront, and goes on when you come back. Not in multiplayer, nor with\nControl when out of focus on. 1 = on, 0 = off (default).
+ja: シングルプレイ:ほかのウィンドウが前面にある間はPと同じように\n一時停止し、戻ると再開します。マルチプレイヤーと「フォーカス外でも操作」が\nオンのときは除く。1 = 入、0 = 切(既定)。
+
+en: Streamer mode: room codes (they hold the host's address) and server\npasswords shown as stars on screen: the lobby, the Join page, the\nkeypad, the pause menu and the password keyboards. Copy and Paste\nstill take the real code. 1 = on, 0 = off (default).
+ja: 配信者モード:ルームコード(ホストのアドレスを含む)とサーバーの\nパスワードを画面上で * で表示:ロビー、参加ページ、キーパッド、\nポーズメニュー、パスワード入力。コピーと貼り付けは本当のコードの\nまま。1 = 入、0 = 切(既定)。
+
+en: With streamer mode on: the name of your server, and of the one you\njoin, shown as stars too. 1 = on, 0 = off (default).
+ja: 配信者モードがオンのとき:自分のサーバーと参加するサーバーの名前も\n* で表示。1 = 入、0 = 切(既定)。
+
+en: A bar beside Conker's head under water that empties from the top as\nhis air runs out: 1 = on, 0 = off (default). Applies at once.
+ja: 水中でコンカーの顔の横に出るバー。息が減ると上から空になります:\n1 = 入、0 = 切(既定)。すぐに反映。
+
 en: With hud_shape = 4:3: where the pieces at the sides of the HUD go,\n0 to 100 percent: 100 (default) = at the screen's edges, 0 = inside\nthe 4:3 area in the middle, as on a 4:3 screen. Applies at once.
 ja: hud_shape = 4:3のとき、HUDの左右の部品を置く位置、0～100パーセント：100（デフォルト）= 画面の端、0 = 中央の4:3の範囲の中（4:3の画面と同じ）。すぐに反映されます。
+
+en: Speedrun Timer: LiveSplit (the splits program) follows the timer through\nits pipe: start and reset with a new game, the game time without loads,\na split at each chapter part. Windows only. 1 = on, 0 = off (default).
+ja: スピードランタイマー:LiveSplit(スプリット用ソフト)がパイプ経由でタイマーに\n追従:新しいゲームで開始・リセット、ロードを除いたゲーム時間、チャプターの\n各パートでスプリット。Windowsのみ。1 = 入、0 = 切(既定)。
 
 en: Picture brightness curve, 0.5 to 1.5: 1 = original (default); higher\nlifts the dark and middle tones, lower darkens them.
 ja: 画面の明るさカーブ、0.5～1.5：1 = オリジナル（デフォルト）。高いと暗い色と中間の色が明るくなり、低いと暗くなります。
@@ -3557,11 +3772,20 @@ ja: ambient_occlusionが角の周りにどこまで届くか、10～100ワール
 en: Sharpening (AMD FidelityFX CAS), 0 to 100 percent: 0 = off,\n100 = strongest (default).
 ja: シャープ化（AMD FidelityFX CAS）、0～100パーセント：0 = オフ、100 = 最も強い（デフォルト）。
 
-en: Old TV look: off (default), scanlines (dark lines between the\ngame's 480 lines) or crt (scanlines plus a slightly curved screen\nand a soft glow). Scanlines need a picture at least 960 pixels\ntall to show fully; they fade out below that.
-ja: 古いテレビ風の見た目：off（デフォルト）、scanlines（ゲームの480本のラインの間に暗い線）、crt（スキャンライン＋少し湾曲した画面とやわらかな光）。スキャンラインがはっきり見えるには高さ960ピクセル以上の画像が必要で、それより低いと薄くなります。
+en: Old TV look: off (default), scanlines (dark lines between the\ngame's 480 lines), crt (scanlines plus a slightly curved screen\nand a soft glow) or n64 (to-do 505: big pixels of the N64's 240\nlines in 15-bit colour, HUD included). Scanlines need a picture at\nleast 960 pixels tall to show fully; they fade out below that.
+ja: 古いテレビ風の見た目:off(デフォルト)、scanlines(ゲームの480本のラインの間に暗い線)、crt(スキャンライン+少し湾曲した画面とやわらかな光)、n64(N64の240ラインの大きな画素と15ビットカラー、HUDも含む)。スキャンラインがはっきり見えるには高さ960ピクセル以上の画像が必要で、それより低いと薄くなります。
+
+en: Colour-blind filter: off (default), protanopia (red-blind),\ndeuteranopia (green-blind) or tritanopia (blue-blind): the game's\ncolours shifted so the pairs that eye mixes up tell apart. Our menus\nkeep their colours. Applies at once.
+ja: 色覚サポートフィルター:off(既定)、protanopia(1型・赤)、\ndeuteranopia(2型・緑)、tritanopia(3型・青):見分けにくい色の組み合わせを\n区別できるようゲームの色をずらします。メニューの色は変わりません。すぐに反映。
+
+en: How far the colour-blind filter shifts the colours, 0 to 100\npercent (default 100).
+ja: 色覚サポートフィルターが色をずらす強さ、0~100 パーセント\n(既定 100)。
 
 en: How strong the crt setting is, 0 to 100 percent (default 50).
 ja: crt設定の強さ、0～100パーセント（デフォルト50）。
+
+en: How much the camera shakes for explosions, hits, stomps and the\nlike, 0 to 100 percent: 100 = original (default), 0 = still.
+ja: 爆発、被弾、踏みつけなどでカメラが揺れる強さ、0~100%:\n100 = オリジナル(既定)、0 = 揺れなし。
 
 en: The game's own glow (halos round lamps, glowing text, the soft\nhaze in some levels), 0 to 100 percent: 100 = original (default),\n0 = off.
 ja: ゲーム本来の光の効果（ランプの周りの光の輪、光る文字、一部のレベルのやわらかいもや）、0～100パーセント：100 = オリジナル（デフォルト）、0 = オフ。
@@ -3611,6 +3835,15 @@ ja: キーボードとマウスをプレイヤーのコントローラとして�
 en: Per slot (controller port) 1-4, F3 > Slots:\nrumbleN: the controller rumbles, 1 = on (default; when the game's own\nVibration option is on too), 0 = off.\nrumble_strengthN: how strong, 0 to 200 percent of what the game asks\nfor (default 100; above 100 is stronger, up to the motors' full speed).\nstick_dead_zoneN: how far a stick must tilt before it moves anything,\n0 to 40 percent of full tilt (default 10; 14 = the game's own: about\n14 on the left stick, 15 on the right); lower = quicker to respond,\nhigher = for a worn stick that drifts. Controllers only (not the\nkeyboard).
 ja: スロット（コントローラポート）1-4ごと、F3 > スロット：rumbleN：コントローラが振動します。1 = オン（デフォルト。ゲームの振動オプションもオンのとき）、0 = オフ。rumble_strengthN：強さ、ゲームが求める強さの0～200パーセント（デフォルト100。100を超えると強くなり、モーターの最大速度まで）。stick_dead_zoneN：スティックをどれだけ倒すと反応するか、最大の傾きの0～40パーセント（デフォルト10。14 = ゲーム本来の値：左スティック約14、右15）。低いほど反応が速く、高いほどドリフトする古いスティック向けです。コントローラのみ（キーボードは対象外）。
 
+en: Per slot 1-4, F3 > Slots > Options: pad_lightN = 1: a PlayStation\ncontroller's light bar shows Conker's energy in the story (orange, yellow, red)\nand your team's colour in a match; 0 = its own colour (default).
+ja: スロット1~4ごと、F3 > スロット > オプション:pad_lightN = 1:PlayStation\nコントローラーのライトバーがストーリーではコンカーの体力(オレンジ、黄、赤)、\n対戦ではチームの色を表示。0 = 本来の色(既定)。
+
+en: Slot 1, single player: adaptive_triggers1 = 1: a DualSense's right\ntrigger pushes back as the weapon out asks (the slingshot's pull, the\nshotgun's, crossbow's and bazooka's stop, the SMG's buzz). 0 = off (default).
+ja: スロット1、シングルプレイ:adaptive_triggers1 = 1:DualSenseの右トリガーが\n構えた武器に合わせて押し返します(パチンコの引き、ショットガン・クロスボウ・\nバズーカの手応え、SMGの振動)。0 = 切(既定)。
+
+en: Slot 1, single player: flick_stick1 = 1: in the normal camera the right\nstick pushed to its edge turns the camera at once to where it points, and\nturning the stick round turns the camera with it (Flick Stick); while\naiming it aims as before. The gyro then aims all the time (gyro_story1),\nwithout the left trigger. 0 = off (default).
+ja: スロット1、シングルプレイ:flick_stick1 = 1:通常カメラで右スティックを\n端まで倒すとその方向へカメラがすぐ向き、スティックを回すとカメラも回ります\n(フリックスティック)。構えている間は従来どおり。ジャイロは左トリガーなしで\n常に狙いを動かします(gyro_story1)。0 = 切(既定)。
+
 en: Gyro aiming, per slot 1-4 (controllers with a gyro: PlayStation and\nSwitch controllers), F3 > Slots > Options:\ngyro_storyN: single player, 1 = on (default): turning the controller\naims while a weapon is out and the left trigger is held; 0 = off.\ngyro_mpN: multiplayer, 1 = the gyro aims all match long, 0 = off\n(default).\ngyro_speed_xN / gyro_speed_yN: how far the aim turns left / right and\nup / down, percent of the controller's own turn (25 to 1000, default\n200: twice as far).\ngyro_invert_yN: 1 = tilting the controller up aims down (default 0).
 ja: ジャイロ照準、スロット1-4ごと（ジャイロ付きコントローラ：PlayStationとSwitchのコントローラ）、F3 > スロット > オプション：gyro_storyN：シングルプレイヤー、1 = オン（デフォルト）：武器を出して左トリガーを押している間、コントローラを回すと狙えます。0 = オフ。gyro_mpN：マルチプレイヤー、1 = 試合中ずっとジャイロで狙う、0 = オフ（デフォルト）。gyro_speed_xN / gyro_speed_yN：照準が左右・上下にどれだけ回るか、コントローラ自体の回転に対するパーセント（25～1000、デフォルト200：2倍）。gyro_invert_yN：1 = コントローラを上に傾けると下を狙います（デフォルト0）。
 
@@ -3628,6 +3861,9 @@ ja: 1 = マウスを前に動かすと下を向きます（デフォルト0）�
 
 en: classic = the controller's layout (the weapon key takes the weapon\nout and puts it away, and is the context action); modern = hold\nstory_aim to take the weapon out, Attack fires only while aiming,\nstory_context is the context action only.
 ja: classic = コントローラと同じ配置（武器キーで武器を出し入れし、コンテキストアクションも兼ねます）。modern = story_aimを押している間武器を出し、攻撃は構えている間だけ撃ち、story_contextはコンテキストアクション専用です。
+
+en: The controller's Crouch: hold (default: crouched while held) or toggle\n(a press crouches, the next stands; lets go when a weapon comes out in\nClassic). story_aim_mode: Modern's Aim on the controller, hold (default)\nor toggle (a press aims, the next stops).
+ja: コントローラーのしゃがみ:hold(既定:押している間しゃがむ)または\ntoggle(押すとしゃがみ、もう一度押すと立つ。クラシックでは武器を出すと解除)。\nstory_aim_mode:モダンのコントローラーでの構え、hold(既定)または\ntoggle(押すと構え、もう一度押すとやめる)。
 
 en: Modern only: how a slingshot pad's slingshot aims. hold (default;\naimed while story_aim is held, as the other weapons) or toggle\n(story_context turns it on and off, as Classic's weapon key).
 ja: モダンのみ：パチンコパッドのパチンコの狙い方。hold（デフォルト。ほかの武器と同じく、story_aimを押している間だけ狙います）またはtoggle（クラシックの武器キーのように、story_contextでオン/オフします）。
@@ -3661,6 +3897,41 @@ ja: ゲームの遊び方を\nどうする？
 ## page_look_ask
 en: Would you like to customize\nyour gameplay look?
 ja: ゲームの見た目も\n変えてみる？
+
+## page_pads_ask
+en: Full colour
+ja: フルカラー
+
+en: 256 colours
+ja: 256色
+
+en: No thanks
+ja: いいえ
+
+en: Download the new\ncontext pads?
+ja: 新しいコンテキストパッドを\nダウンロードしますか?
+
+en: The game keeps its own B pads. You can get the context pads later on the launcher's FILES tab.
+ja: ゲーム本来のBパッドのままになります。コンテキストパッドは後からランチャーの「ファイル」タブで入手できます。
+
+en: The context pads show the key or button you set for the context action, in place of the B. %d MB.
+ja: コンテキストパッドに、Bの代わりにコンテキストアクションに設定したキーやボタンを表示します。%d MB。
+
+en: The same pads in 256 colours: a smaller download, with slightly rougher shading. %d MB.
+ja: 同じパッドの256色版:ダウンロードは小さく、陰影が少し粗くなります。%d MB。
+
+## page_pads_get
+en: Try again
+ja: もう一度
+
+en: The download\ndidn't work.
+ja: ダウンロードに\n失敗しました。
+
+en: You can get the context pads later on the launcher's FILES tab.
+ja: コンテキストパッドは後からランチャーの「ファイル」タブで入手できます。
+
+en: Downloading the context pads\n%d of %d MB
+ja: コンテキストパッドをダウンロード中\n%d / %d MB
 
 ## page_look
 en: Gameplay Look
@@ -3777,6 +4048,15 @@ ja: Decensorパッチ
 
 en: The decensor patch is made by nastys, Vaani and Theconker64 and is downloaded from their GitHub releases. It is not part of this launcher.
 ja: Decensorパッチはnastys、Vaani、Theconker64が作ったもので、彼らのGitHubリリースからダウンロードされます。このランチャーには含まれていません。
+
+en: Context pads
+ja: コンテキストパッド
+
+en: Remove
+ja: 削除
+
+en: The context pads show the key or button you set for the context action, in place of the B the game paints on them. The 256-colour download is smaller, with slightly rougher shading.
+ja: コンテキストパッドに、ゲームが描くBの代わりに、コンテキストアクションに設定したキーやボタンを表示します。256色版はダウンロードが小さく、陰影が少し粗くなります。
 
 en: Shaders
 ja: シェーダー
@@ -3895,6 +4175,15 @@ ja: 操作
 en: The game is running: change controls in its F3 menu. This tab unlocks when the game closes.
 ja: ゲームが起動中です。操作はゲームのF3メニューで変更してください。このタブはゲームを閉じると使えるようになります。
 
+en: Automatic save backups (the last five copies of each save):
+ja: セーブの自動バックアップ(各セーブの最新5つのコピー):
+
+en: Restore
+ja: 復元
+
+en: Puts the chosen copy back in place of the save (asks first)
+ja: 選んだコピーをセーブの代わりに戻します(先に確認します)
+
 en: Welcome
 ja: ようこそ
 
@@ -3927,6 +4216,15 @@ ja: 後でアップデート
 
 en: Update Now
 ja: 今すぐアップデート
+
+en: New: context pads
+ja: 新機能:コンテキストパッド
+
+en: The context pads can now show the key or button you set for the context action, in place of the B the game paints on them. They are an extra download. Which would you like?
+ja: コンテキストパッドに、ゲームが描くBの代わりに、コンテキストアクションに設定したキーやボタンを表示できるようになりました。追加のダウンロードが必要です。どちらにしますか?
+
+en: The 256-colour download is smaller, with slightly rougher shading. You can get or remove either later on the FILES tab.
+ja: 256色版はダウンロードが小さく、陰影が少し粗くなります。どちらも後から「ファイル」タブで入手・削除できます。
 
 en: Version history
 ja: バージョン履歴
@@ -4264,6 +4562,24 @@ ja: {0}に更新
 en: Re-download
 ja: 再ダウンロード
 
+en: Context pads not installed
+ja: コンテキストパッドは未インストール
+
+en: Context pads installed (256 colours, version {0})
+ja: コンテキストパッドをインストール済み(256色、バージョン {0})
+
+en: Context pads installed (full colour, version {0})
+ja: コンテキストパッドをインストール済み(フルカラー、バージョン {0})
+
+en: Download full colour
+ja: フルカラー版をダウンロード
+
+en: Download 256 colours
+ja: 256色版をダウンロード
+
+en: {0} ({1:0} MB)
+ja: {0}({1:0} MB)
+
 en: Precompiling shaders. The game's window shows how far it is; Esc or B on a controller there stops it.
 ja: シェーダーをプリコンパイル中です。進み具合はゲームのウィンドウに表示されます。そこでEscかコントローラのBを押すと止まります。
 
@@ -4381,6 +4697,21 @@ ja: 最新リリースを確認中
 en: Decensor patch {0} installed. Switch it on in the game's F2 menu (Uncensored).
 ja: Decensorパッチ{0}をインストールしました。ゲームのF2メニュー（無修正）でオンにしてください。
 
+en: Close the game first: it has the context pads open.
+ja: 先にゲームを終了してください。コンテキストパッドを使用中です。
+
+en: Looking for the context pads
+ja: コンテキストパッドを探しています
+
+en: No release has the context pads to download yet.
+ja: コンテキストパッドをダウンロードできるリリースはまだありません。
+
+en: Context pads installed. They show from the game's next start.
+ja: コンテキストパッドをインストールしました。次回のゲーム起動から表示されます。
+
+en: Context pads removed. The game shows its own B pads again.
+ja: コンテキストパッドを削除しました。ゲーム本来のBパッドに戻ります。
+
 en: conker.exe is missing from the launcher's folder.
 ja: ランチャーのフォルダにconker.exeがありません。
 
@@ -4460,6 +4791,25 @@ ja: ファイルを絞る
 
 en: All files
 ja: すべてのファイル
+
+## launcher/ViewModels/SaveBackupsViewModel.cs
+en: Game {0}
+ja: ゲーム {0}
+
+en: None yet: the game makes them as you play.
+ja: まだありません:プレイ中にゲームが作成します。
+
+en: Put "{0}" back as it was on {1}? The save as it is now is copied to the backups folder first.
+ja: 「{0}」を{1}の状態に戻しますか？今のセーブは先にバックアップフォルダにコピーされます。
+
+en: Close the game first: it is using the user files.
+ja: 先にゲームを閉じてください。ゲームがユーザーファイルを使用中です。
+
+en: "{0}" is back as it was on {1}.
+ja: 「{0}」を{1}の状態に戻しました。
+
+en: The copy couldn't be put back: {0}
+ja: コピーを戻せませんでした:{0}
 
 ## launcher/ViewModels/SettingItems.cs
 en: Mute {0}
@@ -4610,9 +4960,6 @@ ja: ホームフォルダのセーブをバックアップフォルダへ移し�
 en: The save folders couldn't be renamed: {0}. The game renames them at its start.
 ja: セーブフォルダの名前を変更できませんでした：{0}。ゲームが起動時に変更します。
 
-en: Close the game first: it is using the user files.
-ja: 先にゲームを閉じてください。ゲームがユーザーファイルを使用中です。
-
 en: The choice couldn't be saved: {0}
 ja: 選択を保存できませんでした：{0}
 
@@ -4761,6 +5108,9 @@ en: Vulkan found no graphics card: the game would draw on the processor, far too
 ja: Vulkanがグラフィックカードを見つけられません。プロセッサーで描画することになり、遊ぶには遅すぎます。グラフィックカードのVulkanドライバーがインストールされているか確認するか、Proton経由でWindows版を遊んでください。
 
 ## launcher/Services/ImportTools.cs
+en: {0}: {1:0} of {2:0} MB ({3:0} MB/s)
+ja: {0}:{1:0} / {2:0} MB({3:0} MB/秒)
+
 en: {0}: {1:0.00} of {2:0.00} GB ({3:0} MB/s)
 ja: {0}：{1:0.00} / {2:0.00} GB（{3:0} MB/s）
 
@@ -4779,6 +5129,25 @@ ja: アーカイブにフォルダ外のファイルがあります（{0}）。
 ## launcher/Services/PadList.cs
 en: conker.exe --list-pads ended with {0}.
 ja: conker.exe --list-padsが{0}で終了しました。
+
+## launcher/Services/PadsPackage.cs
+en: That release has no context pads to download.
+ja: そのリリースにはダウンロードできるコンテキストパッドがありません。
+
+en: Downloading the context pads
+ja: コンテキストパッドをダウンロード中
+
+en: Checking the download
+ja: ダウンロードを確認中
+
+en: The download is incomplete. Try again.
+ja: ダウンロードが不完全です。もう一度お試しください。
+
+en: The download is damaged (its checksum doesn't match). Try again.
+ja: ダウンロードが破損しています(チェックサムが一致しません)。もう一度お試しください。
+
+en: The download isn't a context pads package.
+ja: ダウンロードしたファイルはコンテキストパッドのパッケージではありません。
 
 ## launcher/Services/SettingsSchema.cs
 en: conker.exe --dump-settings ended with {0}.
@@ -4904,6 +5273,84 @@ ja: ディスクイメージが途中で終わっています。壊れている�
 
 
 ## no longer in the code (kept for their translations)
+en: The context pads can now show the key or button you set for the context action, in place of the B the game paints on them. They are an extra download. Do you want them?
+ja: コンテキストパッドに、ゲームが描くBの代わりに、コンテキストアクションに設定したキーやボタンを表示できるようになりました。追加のダウンロードが必要です。入手しますか?
+
+en: 10x damage
+ja: ダメージ10倍
+
+en: Conker's hits do ten times the damage in the story; the hits he takes stay the same.
+ja: ストーリーでコンカーの攻撃が10倍のダメージを与えます。受けるダメージは変わりません。
+
+en: Every line of dialogue in the story higher, each as long as before. Deep Voices goes off.
+ja: ストーリーのセリフがすべて高い声に。長さはそのまま。ディープボイスはオフになります。
+
+en: Deep Voices
+ja: ディープボイス
+
+en: Conker hungover in every level of the story: the game's own slow, swaying walk. Not while a weapon is out or a scene plays.
+ja: ストーリーの全レベルでコンカーが二日酔いに。ゲーム本来のゆっくりふらつく歩き方です。武器を出している間やシーン中は無効。
+
+en: Single player's normal camera: the right stick pushed to its edge turns the camera at once to where it points (up = ahead, down = behind); turning the stick round turns the camera with it. While aiming it aims as before
+ja: シングルプレイの通常カメラ:右スティックを端まで倒すと、その方向へカメラがすぐ向きます(上=前、下=後ろ)。スティックを回すとカメラも一緒に回ります。構えている間は従来どおり狙います
+
+en: a grenade
+ja: グレネード
+
+en: a mine
+ja: 地雷
+
+en: a turret
+ja: タレット
+
+en: a vehicle
+ja: 乗り物
+
+en: Killed by %s with %s
+ja: %sに%sで倒された
+
+en: Killed by %s
+ja: %sに倒された
+
+en: %s's health: %d/%d
+ja: %sの体力: %d/%d
+
+en: Cash on screen
+ja: 所持金を表示
+
+en: Your money kept in the bottom left corner while playing (the game shows it only on the pause screen)
+ja: プレイ中、所持金を左下に表示し続けます(ゲームではポーズ画面にしか表示されません)
+
+en: Room codes shown as stars on screen (the lobby, the Join page, the keypad, the pause menu): a code holds the host's address. Copy and Paste still use the real code
+ja: ルームコードを画面上で * で表示(ロビー、参加ページ、キーパッド、ポーズメニュー):コードにはホストのアドレスが含まれるため。コピーと貼り付けは本当のコードのまま
+
+en: A small turning ring in the bottom right corner for a moment while the game writes a save, so you know not to close it then
+ja: ゲームがセーブを書き込む間、右下に小さな回転リングを少しの間表示します。その間はゲームを閉じないでください
+
+en: A small turning ring in the bottom right corner for a moment while\nthe game writes a save: 1 = on (default), 0 = off.
+ja: ゲームがセーブを書き込む間、右下に小さな回転リングを少しの間\n表示:1 = 入(既定)、0 = 切。
+
+en: Streamer mode: room codes (they hold the host's address) shown as\nstars on screen: the lobby, the Join page, the keypad and the pause\nmenu. Copy and Paste still take the real code. 1 = on, 0 = off (default).
+ja: 配信者モード:ルームコード(ホストのアドレスを含む)を画面上で\n* で表示:ロビー、参加ページ、キーパッド、ポーズメニュー。\nコピーと貼り付けは本当のコードのまま。1 = 入、0 = 切(既定)。
+
+en: Your money kept in the bottom left corner while playing (the game\nshows it only on the pause screen): 1 = on, 0 = off (default).
+ja: プレイ中、所持金を左下に表示し続けます(ゲームではポーズ画面にしか\n表示されません):1 = 入、0 = 切(既定)。
+
+en: Slot 1, single player: flick_stick1 = 1: in the normal camera the right\nstick pushed to its edge turns the camera at once to where it points, and\nturning the stick round turns the camera with it (Flick Stick); while\naiming it aims as before. 0 = off (default).
+ja: スロット1、シングルプレイ:flick_stick1 = 1:通常カメラで右スティックを\n端まで倒すとその方向へカメラがすぐ向き、スティックを回すとカメラも回ります\n(フリックスティック)。構えている間は従来どおり。0 = 切(既定)。
+
+en: An old TV look. Scanlines draws dark lines between the game's 480 lines; CRT adds a slightly curved screen and a soft glow. Needs a tall picture (960+ pixels)
+ja: 古いテレビのような見た目です。スキャンラインはゲームの480本の線の間に暗い線を引き、CRTはさらに画面を少し丸くして光をにじませます。高さ960ピクセル以上が必要です
+
+en: Old TV look: off (default), scanlines (dark lines between the\ngame's 480 lines) or crt (scanlines plus a slightly curved screen\nand a soft glow). Scanlines need a picture at least 960 pixels\ntall to show fully; they fade out below that.
+ja: 古いテレビ風の見た目：off（デフォルト）、scanlines（ゲームの480本のラインの間に暗い線）、crt（スキャンライン＋少し湾曲した画面とやわらかな光）。スキャンラインがはっきり見えるには高さ960ピクセル以上の画像が必要で、それより低いと薄くなります。
+
+en: Frames per second the game runs at. 30 fps is the original; higher is smoother. Highest takes the most the monitor can show (up to 120). The game keeps its speed at every rate. With VSync on, it can't go above the monitor's refresh
+ja: ゲームの1秒あたりのコマ数です。30fpsが元の設定で、大きいほどなめらかです。「最高」はモニターが表示できる最大の値（120まで）になります。ゲームの速さは変わりません。VSyncがオンだとモニターのリフレッシュレートを超えません
+
+en: Frames per second the game runs at: 30 (the original), 60 (default;\nsmoother), 90 or 120 (for fast monitors; best when the PC holds the\nrate steadily: some animations step unevenly when it dips), highest\n(the most of these the monitor the game is on can show, also after a\nmove to another monitor). With VSync on no rate goes above the\nmonitor's refresh, with vrr 3 under it. The game keeps its speed at\nevery rate. Applies at once. 240 and uncapped are for testing (the F2\nmenu shows them with --debug; some things still run too fast there).
+ja: ゲームの1秒あたりのフレーム数：30（オリジナル）、60（デフォルト。なめらか）、90または120（高速なモニター向け。PCがそのレートを安定して保てるときに最適です。下がると一部のアニメーションがぎこちなくなります）、highest（ゲームが映っているモニターで表示できるうち最も高いレート。別のモニターに移しても追従します）。VSyncオンではどのレートもモニターのリフレッシュレートを超えず、vrrではそれより3低く抑えます。どのレートでもゲームの速さは変わりません。すぐに反映されます。240とuncappedはテスト用です（F2メニューでは--debugのときに表示。一部はまだ速すぎます）。
+
 en: The server browser is Windows-only for now.
 ja: サーバー一覧は今のところWindows版のみです。
 

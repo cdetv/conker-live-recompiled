@@ -128,6 +128,9 @@ public sealed partial class KeyItem(ControlsViewModel owner, MenuEntry entry, st
     /// <summary>Rows of one key table shown on several tabs ("photo": Photo mode and Shortcuts) clash across them.</summary>
     public string? ClashGroup { get; } = entry.ClashGroup;
 
+    /// <summary>The row whose key this one may share without a clash (Interact in the Pub Crawl, the context action elsewhere).</summary>
+    public string? ClashFree { get; } = entry.ClashFree;
+
     /// <summary>Works only in photo mode (its rows below Mark); with a NotInPhoto row's key no clash.</summary>
     public bool PhotoOnly { get; } = entry.PhotoOnly;
 

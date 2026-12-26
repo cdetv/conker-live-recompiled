@@ -25,6 +25,12 @@
  *     Cinematic, answer F3: GpOptSpec.hide_value); Underwater Shimmer turned on
  *     also turns Poo Tint on (poo_fix = 1: GpOptSpec.changed); Water Detail and
  *     Ripples greyed with Original water, as in F2 (their rows' own "needs").
+ *  4b. The context pads (to-do 464; the user 2026-12-24: an extra download,
+ *     offered here and in the launcher, full colour first): "Download the new
+ *     context pads?" Full colour / 256 colours / No thanks, each with its
+ *     line and size below; then the download's progress with Cancel, and Try
+ *     again / Skip when it fails (pads_download.c). Left out when the pads
+ *     are installed or GitHub gave no download by the time the page is due.
  *  5. The last page: done, the Set Up Wizard line (section 1: the player is
  *     told at the end that the setup can run again), one answer; it ends the
  *     setup (first_setup.c setup_end: the end sound, the vignette, then a
@@ -38,6 +44,7 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "setup_pages.h"
 #include "first_setup.h"
@@ -45,10 +52,12 @@
 #include "options.h"
 #include "settings.h"
 #include "ui_text.h"
+#include "pads_download.h"
 
-enum { SP_EXPERIENCE = 0, SP_CUSTOM, SP_LOOK_ASK, SP_LOOK, SP_LAST };
+enum { SP_EXPERIENCE = 0, SP_CUSTOM, SP_LOOK_ASK, SP_LOOK, SP_LAST, SP_PADS_ASK, SP_PADS_GET, SP_PADS_WAIT };
 static const char *const k_page_name[] = {
     "Gameplay Experience", "Custom", "the look question", "Gameplay Look", "the last page",
+    "the context pads question", "the context pads' download", "the wait for the context pads' list",
 };
 
 enum { EXP_UPDATED = 0, EXP_ORIGINAL, EXP_CUSTOM, EXP_COUNT };
@@ -78,7 +87,7 @@ static char s_custom_keys[640], s_look_keys[640];
 static char s_summary[160];
 
 /* The look's values before the setup touched them (put back on No). */
-#define LOOK_SNAP_MAX 20
+#define LOOK_SNAP_MAX 64                /* the look rows, poo_fix and the Quality preset's keys */
 static struct {
     char key[32], value[48];
 } s_snap[LOOK_SNAP_MAX];
@@ -191,9 +200,9 @@ static void list_fresh(GpOptions *o, int *live)
 /* The lines under the answers, in the look of the first question's "Bug off"
  * hint (first_setup.c page_question), a little lower: clear of the lit answer's
  * shadow. */
-static void hint(const char *text, float alpha, float y)
+static void hint_wide(const char *text, float alpha, float y, float wide)
 {
-    const float wmax = 1.9f * gp_half_width();
+    const float wmax = 1.9f * gp_half_width() * wide;
     GpText t;
     memset(&t, 0, sizeof t);
     t.font = GP_FONT_TEXT;
@@ -206,7 +215,12 @@ static void hint(const char *text, float alpha, float y)
     t.strength = 0.5f;
     t.halo = 1.0f;
     t.align = GP_ALIGN_CENTRE;
-    gp_text_wrapped(0.0f, y, wmax < 1120.0f ? wmax : 1120.0f, text, &t, 1.0f);
+    gp_text_wrapped(0.0f, y, wmax < 1120.0f * wide ? wmax : 1120.0f * wide, text, &t, 1.0f);
+}
+
+static void hint(const char *text, float alpha, float y)
+{
+    hint_wide(text, alpha, y, 1.0f);
 }
 
 static void look_snapshot(void)
@@ -217,9 +231,13 @@ static void look_snapshot(void)
     if (s_nsnap >= 0)
         return;
     s_nsnap = 0;
-    for (i = 0; i <= n && s_nsnap < LOOK_SNAP_MAX; i++) {
-        const char *key = i < n ? rows[i].key : "poo_fix";      /* Shimmer's side effect */
-        const char *v = settings_get(key);
+    for (i = 0; i <= n + settings_preset_key_count() && s_nsnap < LOOK_SNAP_MAX; i++) {
+        /* the rows, Shimmer's side effect, then everything the Quality preset sets */
+        const char *key = i < n ? rows[i].key : i == n ? "poo_fix" : settings_preset_key(i - n - 1);
+        const char *v;
+        if (!strcmp(key, GP_OPT_PRESET_KEY))
+            continue;                   /* no key of its own */
+        v = settings_get(key);
         snprintf(s_snap[s_nsnap].key, sizeof s_snap[s_nsnap].key, "%s", key);
         snprintf(s_snap[s_nsnap].value, sizeof s_snap[s_nsnap].value, "%s", v ? v : "");
         s_nsnap++;
@@ -346,6 +364,8 @@ static int page_custom(void)
     return SETUP_PAGES_UP;
 }
 
+static void go_pads_or_last(void);
+
 static int page_look_ask(void)
 {
     const char *ans[2];
@@ -374,7 +394,7 @@ static int page_look_ask(void)
             look_restore();
         s_look = 0;
         fprintf(stderr, "[SETUP] look: No, the graphics untouched\n");
-        go(SP_LAST);
+        go_pads_or_last();
     } else if (a == GP_CHOICE_BACK) {
         if (s_experience == EXP_CUSTOM && s_custom_live) {
             list_again(&s_custom);
@@ -382,6 +402,152 @@ static int page_look_ask(void)
         } else {
             go(SP_EXPERIENCE);
         }
+    }
+    return SETUP_PAGES_UP;
+}
+
+/* ── The context pads (pads_download.c) ─────────────────────────────────── */
+
+static int s_pads_asked;                /* the question was shown: B on the last page goes back to it */
+static int s_pads_small;                /* the answer: 1 = 256 colours */
+static int s_pads_state = -1;           /* the download page's state, the last frame */
+static time_t s_pads_wait;              /* when the wait for the list began */
+
+/* After the look: the pads' question when there is something to offer, else the last page. */
+static void go_pads_or_last(void)
+{
+    const int st = pads_download_state();
+
+    if (st == PADS_DL_FINDING && !pads_download_installed()) {
+        /* A player quicker than the list (a slow line, or no connection, which takes its seconds to say so):
+         * the empty column for a moment instead of a page left out by chance. */
+        s_pads_wait = time(NULL);
+        go(SP_PADS_WAIT);
+        return;
+    }
+    s_pads_asked = !pads_download_installed() && (st == PADS_DL_FOUND || st == PADS_DL_FAILED);
+    if (!s_pads_asked)
+        fprintf(stderr, "[SETUP] the context pads: not offered (%s)\n", pads_download_installed() ? "installed"
+                : st == PADS_DL_FINDING ? "GitHub has not answered in time" : "no download found");
+    if (st == PADS_DL_FAILED)
+        pads_download_again();
+    go(s_pads_asked ? SP_PADS_ASK : SP_LAST);
+}
+
+#define PADS_WAIT_S 8                   /* the list's answer waited for at most this long */
+
+static int page_pads_wait(void)
+{
+    setup_column(s_w, s_h, 0, 1.0f);
+    if (pads_download_state() != PADS_DL_FINDING)
+        go_pads_or_last();
+    else if (time(NULL) - s_pads_wait > PADS_WAIT_S) {
+        fprintf(stderr, "[SETUP] the context pads: not offered (GitHub has not answered in time)\n");
+        s_pads_asked = 0;
+        go(SP_LAST);
+    }
+    return SETUP_PAGES_UP;
+}
+
+/* B on the pads' question or the last page: the look list, or its question. */
+static void back_to_look(void);
+
+static int page_pads_ask(void)
+{
+    const char *ans[3];
+    const long long small = pads_download_size(1);
+    const int n = small > 0 ? 3 : 2, no = n - 1;
+    char line[320];
+    int a;
+
+    if (!s_open) {
+        gp_choice_open(&s_choice, s_pads_small && small > 0);   /* full colour first (the user) */
+        s_open = 1;
+    }
+    setup_column(s_w, s_h, 0, s_choice.alpha);
+    ans[0] = gp_tr(N_("Full colour"));
+    ans[1] = gp_tr(N_("256 colours"));
+    ans[no] = gp_tr(N_("No thanks"));
+    a = gp_choice(&s_choice, gp_tr(N_("Download the new\ncontext pads?")), ans, n);
+    if (s_choice.cursor == no)
+        snprintf(line, sizeof line, "%s", gp_tr(N_("The game keeps its own B pads. You can get the context pads "
+                                                   "later on the launcher's FILES tab.")));
+    else if (s_choice.cursor == 0)
+        snprintf(line, sizeof line, gp_tr(N_("The context pads show the key or button you set for the context "
+                                             "action, in place of the B. %d MB.")),
+                 (int)((pads_download_size(0) + 500000) / 1000000));
+    else
+        snprintf(line, sizeof line, gp_tr(N_("The same pads in 256 colours: a smaller download, with slightly "
+                                             "rougher shading. %d MB.")), (int)((small + 500000) / 1000000));
+    /* Three answers put this line down at Berri's feet, where its right end ran under her shoe (the user
+     * 2026-12-25: "Fix berris foot"): narrower, so it ends left of her, and a little higher for a third line. */
+    hint_wide(line, s_choice.alpha, s_choice.bottom - 122.0f, 0.8f);
+    if (a == GP_CHOICE_BACK) {
+        back_to_look();
+    } else if (a == no) {
+        fprintf(stderr, "[SETUP] the context pads: No thanks\n");
+        go(SP_LAST);
+    } else if (a >= 0) {
+        s_pads_small = a == 1;
+        fprintf(stderr, "[SETUP] the context pads: %s\n", s_pads_small ? "256 colours" : "full colour");
+        pads_download_start(s_pads_small);
+        s_pads_state = -1;
+        go(SP_PADS_GET);
+    }
+    return SETUP_PAGES_UP;
+}
+
+static int page_pads_get(void)
+{
+    const int st = pads_download_state();
+    const char *ans[2];
+    char text[200];
+    long long done, total;
+    int a;
+
+    if (st != s_pads_state) {           /* another state: its own answers, faded in again */
+        s_pads_state = st;
+        s_open = 0;
+    }
+    if (st == PADS_DL_DONE) {
+        fprintf(stderr, "[SETUP] the context pads: installed\n");
+        go(SP_LAST);
+        return SETUP_PAGES_UP;
+    }
+    if (st == PADS_DL_FAILED && !strcmp(pads_download_error(), "cancelled")) {
+        pads_download_again();
+        go(SP_PADS_ASK);
+        return SETUP_PAGES_UP;
+    }
+    if (!s_open) {
+        gp_choice_open(&s_choice, 0);
+        s_open = 1;
+    }
+    setup_column(s_w, s_h, 0, s_choice.alpha);
+    if (st == PADS_DL_FAILED) {
+        ans[0] = gp_tr(N_("Try again"));
+        ans[1] = gp_tr(N_("Skip"));
+        a = gp_choice(&s_choice, gp_tr(N_("The download\ndidn't work.")), ans, 2);
+        hint(gp_tr(N_("You can get the context pads later on the launcher's FILES tab.")), s_choice.alpha,
+             s_choice.bottom - 110.0f);
+        if (a == 0) {
+            pads_download_again();
+            pads_download_start(s_pads_small);
+        } else if (a == 1 || a == GP_CHOICE_BACK) {
+            fprintf(stderr, "[SETUP] the context pads: skipped after a failed download\n");
+            pads_download_again();
+            go(SP_LAST);
+        }
+        return SETUP_PAGES_UP;
+    }
+    pads_download_progress(&done, &total);
+    snprintf(text, sizeof text, gp_tr(N_("Downloading the context pads\n%d of %d MB")),
+             (int)(done / 1000000), (int)((total + 500000) / 1000000));
+    ans[0] = gp_tr(N_("Cancel"));
+    a = gp_choice(&s_choice, text, ans, 1);
+    if (a == 0 || a == GP_CHOICE_BACK) {
+        fprintf(stderr, "[SETUP] the context pads: the download cancelled\n");
+        pads_download_cancel();         /* the worker ends it: back to the question then */
     }
     return SETUP_PAGES_UP;
 }
@@ -407,8 +573,18 @@ static int page_look(void)
     if (r == GP_EV_BACK)
         go(SP_LOOK_ASK);
     else if (r == GP_EV_CHOOSE)
-        go(SP_LAST);
+        go_pads_or_last();
     return SETUP_PAGES_UP;
+}
+
+static void back_to_look(void)
+{
+    if (s_look == 1 && s_look_live) {
+        list_again(&s_lookl);
+        go(SP_LOOK);
+    } else {
+        go(SP_LOOK_ASK);
+    }
 }
 
 static void lists_free(void)
@@ -435,12 +611,10 @@ static int page_last(void)
     hint(gp_tr(N_("You can run this setup again any time: tick Set Up Wizard in the "
                   "launcher's Settings tab")), s_choice.alpha, s_choice.bottom - 110.0f);
     if (a == GP_CHOICE_BACK) {
-        if (s_look == 1 && s_look_live) {
-            list_again(&s_lookl);
-            go(SP_LOOK);
-        } else {
-            go(SP_LOOK_ASK);
-        }
+        if (s_pads_asked && !pads_download_installed())
+            go(SP_PADS_ASK);
+        else
+            back_to_look();
         return SETUP_PAGES_UP;
     }
     if (a != 0)
@@ -477,6 +651,9 @@ void setup_pages_start(void)
     n = first_setup_look_rows(&rows);
     keys_of(rows, n, s_look_keys, sizeof s_look_keys);
     snprintf(s_summary, sizeof s_summary, "%s", "the pages");
+    s_pads_asked = 0;
+    if (!pads_download_installed())
+        pads_download_find();           /* which release has the context pads: known by the time their page is due */
     go(SP_EXPERIENCE);
 }
 
@@ -493,6 +670,12 @@ int setup_pages_frame(unsigned w, unsigned h)
         return page_look();
     case SP_LAST:
         return page_last();
+    case SP_PADS_ASK:
+        return page_pads_ask();
+    case SP_PADS_GET:
+        return page_pads_get();
+    case SP_PADS_WAIT:
+        return page_pads_wait();
     default:
         return page_experience();
     }

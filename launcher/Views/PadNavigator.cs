@@ -932,7 +932,7 @@ public sealed class PadNavigator
 
     /// <summary>The pop-up on top, if one shows (the key question is handled before this).</summary>
     private Control? TopOverlay() =>
-        new Control[] { window.PadCaptureLayer, window.ChordCaptureLayer, window.ChordsOverlay, window.SlotOptionsOverlay, window.UserFilesOverlay, window.BrowserOverlay, window.ReportOverlay, window.HistoryOverlay, window.UpdateOverlay, window.WelcomeOverlay }
+        new Control[] { window.PadCaptureLayer, window.ChordCaptureLayer, window.ChordsOverlay, window.SlotOptionsOverlay, window.UserFilesOverlay, window.BrowserOverlay, window.ReportOverlay, window.HistoryOverlay, window.UpdateOverlay, window.PadsOverlay, window.WelcomeOverlay }
             .FirstOrDefault(o => o.IsEffectivelyVisible);
 
     private void Enter(Control overlay)

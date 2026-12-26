@@ -81,6 +81,15 @@
 #include "caff_cache.h"
 #include "host_path.h"
 
+/* Helium / Nitrous (to-do 501, cheats): every wave of the dialogue banks (cut_* = cutscene speech,
+ * sfx_speech_eng* = speech in play; never sfx_speech_mult, multiplayer) pitched whole, up or down by the Mouse /
+ * Bear amounts and as long as before (no lip-sync drift). The size cheats' own choice of waves (his lines,
+ * his stretches) gives way in those banks: there the dialogue cheat's direction wins. A wave that starts
+ * through the speech start (voice_mixed_start) is made by a worker from there, as the mixed tracks are; the
+ * rest in their first read. The pitched copies of the dialogue banks are kept up to DLG_CAP bytes: past it
+ * the least recently used go (only ones unused for DLG_KEEP_MS, so a cache fill's write still finds its raw
+ * bytes). */
+
 /* The toolkit's file hooks (kernel_file.c, both back ends): host paths are
  * WCHAR on Windows, UTF-8 on Linux. */
 extern void (*g_xbox_file_opened)(const HOST_CHAR *host_path, HANDLE h);
@@ -91,6 +100,7 @@ extern void (*g_xbox_file_write)(HANDLE h, unsigned long long offset, void *buf,
                                  unsigned long bytes);
 
 float conker_SizeFactor(void);          /* recomp_manual.c: 0.5, 2 or 1 */
+int conker_DialoguePitch(void);         /* recomp_manual.c: 1 Helium, -1 Nitrous, 0 (to-do 501) */
 
 #define MAX_BANKS   128
 #define MAX_OPEN    64
@@ -103,6 +113,7 @@ typedef struct {
     uint32_t rate;
     int16_t *raw;                       /* as recorded, once read */
     int16_t *pitched[2];                /* [0] Mouse, [1] Bear; made on first use */
+    DWORD used;                         /* a dialogue wave's last use (to-do 501: the oldest go first) */
 } Wave;
 
 typedef struct {
@@ -115,7 +126,20 @@ typedef struct {
     int ready;                          /* 1 = header read, -1 = failed */
     uint8_t *ent;                       /* every wave's header entry (mixed tracks) */
     uint32_t count, esz, data;
+    int dlg;                            /* a dialogue bank (to-do 501) */
+    int nall;
+    Wave *all;                          /* a dialogue bank's every plain-PCM wave, sorted by off */
 } Bank;
+
+/* Helium / Nitrous (to-do 501): the dialogue banks' pitched copies kept (raw + pitched bytes). */
+#define DLG_CAP     (96u << 20)
+#define DLG_KEEP_MS 30000u
+static size_t s_dlg_bytes;
+
+static int dialogue_bank(const char *name)
+{
+    return !_strnicmp(name, "cut_", 4) || !_strnicmp(name, "sfx_speech_eng", 14);
+}
 
 static Bank s_bank[MAX_BANKS];
 static int s_nbank;
@@ -124,7 +148,8 @@ static int s_nbank;
 #define MAX_ALIAS 128
 static struct { char file[40]; char bank[17]; } s_alias[MAX_ALIAS];
 static int s_nalias;
-static struct { HANDLE h; int bank; } s_open[MAX_OPEN];
+static struct { HANDLE h; int bank; DWORD copy; } s_open[MAX_OPEN];     /* copy: when a write into another file of the same
+                                                                         * bank last followed (the cache fill reads here) */
 static CRITICAL_SECTION s_lock;
 static int s_parsed;                    /* conker_sb.bin read (1) or failed (-1) */
 static int s_on = -1;
@@ -503,6 +528,17 @@ static void read_bank(Bank *b, HANDLE f)
     b->ent = NULL;
     b->nwaves = 0;
     b->ready = -1;
+    for (int i = 0; i < b->nall; i++) {
+        Wave *v = &b->all[i];
+        s_dlg_bytes -= (v->raw ? v->len : 0) + (v->pitched[0] ? v->len : 0) + (v->pitched[1] ? v->len : 0);
+        free(v->raw);
+        free(v->pitched[0]);
+        free(v->pitched[1]);
+    }
+    free(b->all);
+    b->all = NULL;
+    b->nall = 0;
+    b->dlg = dialogue_bank(b->name);
     if (!read_at(f, 0, hdr, sizeof hdr) || memcmp(hdr, "WBND", 4)
         || *(uint32_t *)(hdr + 4) != 3)
         goto out;
@@ -535,6 +571,21 @@ static void read_bank(Bank *b, HANDLE f)
         b->nwaves++;
     }
     qsort(b->waves, (size_t)b->nwaves, sizeof *b->waves, wave_cmp);
+    /* A dialogue bank (to-do 501): every wave, for Helium / Nitrous. */
+    if (b->dlg && (b->all = calloc((size_t)count + 1, sizeof *b->all)) != NULL) {
+        for (uint32_t w = 0; w < count; w++) {
+            uint32_t fmt = *(uint32_t *)(ent + w * esz + 4), rate = (fmt >> 5) & 0x3FFFFFFu;
+            if ((fmt & 3) || ((fmt >> 2) & 7) != 1 || !(fmt >> 31) || rate < 8000)
+                continue;
+            b->all[b->nall].off = data + *(uint32_t *)(ent + w * esz + 8);
+            b->all[b->nall].len = *(uint32_t *)(ent + w * esz + 0xC) & ~1u;
+            b->all[b->nall].rate = rate;
+            b->nall++;
+        }
+        qsort(b->all, (size_t)b->nall, sizeof *b->all, wave_cmp);
+        fprintf(stderr, "[VOICE] %s: a dialogue bank, %d plain waves of %u\n", b->name, b->nall, count);
+        fflush(stderr);
+    }
     b->ready = 1;
     b->ent = ent;                       /* kept: a mixed track's wave is found later */
     b->count = count;
@@ -703,12 +754,51 @@ static const int16_t *pitched(Bank *b, Wave *w, int which, HANDLE f)
             dump_wav("orig", w, raw);
             if (w->pitched[which])
                 dump_wav(which ? "bear" : "mouse", w, w->pitched[which]);
-            fprintf(stderr, "[VOICE] %s wave at %08X (%.1f s) pitched for the %s\n", b->name,
-                    w->off, (double)w->len / 2.0 / w->rate, which ? "Bear" : "Mouse");
+            fprintf(stderr, "[VOICE] %s wave at %08X (%.1f s) pitched %s\n", b->name,
+                    w->off, (double)w->len / 2.0 / w->rate,
+                    which ? "down (Bear / Nitrous)" : "up (Mouse / Helium)");
             fflush(stderr);
         }
     }
     return w->pitched[which];
+}
+
+/* Helium / Nitrous (to-do 501): over the cap, the least recently used dialogue waves' copies go (s_lock
+ * held). Ones used in the last DLG_KEEP_MS stay, whatever the total. */
+static void dlg_trim(void)
+{
+    while (s_dlg_bytes > DLG_CAP) {
+        const DWORD now = GetTickCount();
+        Wave *old = NULL;
+        for (int i = 0; i < s_nbank; i++)
+            for (int w = 0; w < s_bank[i].nall; w++) {
+                Wave *v = &s_bank[i].all[w];
+                if ((v->raw || v->pitched[0] || v->pitched[1]) && now - v->used >= DLG_KEEP_MS
+                    && (!old || (int)(v->used - old->used) < 0))
+                    old = v;
+            }
+        if (!old)
+            return;
+        s_dlg_bytes -= (old->raw ? old->len : 0) + (old->pitched[0] ? old->len : 0)
+                     + (old->pitched[1] ? old->len : 0);
+        free(old->raw);
+        free(old->pitched[0]);
+        free(old->pitched[1]);
+        old->raw = old->pitched[0] = old->pitched[1] = NULL;
+    }
+}
+
+/* A dialogue bank's wave pitched whole (to-do 501), counted against the cap. */
+static const int16_t *dlg_pitched(Bank *b, Wave *w, int which, HANDLE f)
+{
+    const int had_raw = w->raw != NULL, had = w->pitched[which] != NULL;
+    const int16_t *p = pitched(b, w, which, f);
+
+    s_dlg_bytes += (!had_raw && w->raw ? w->len : 0) + (!had && w->pitched[which] ? w->len : 0);
+    w->used = GetTickCount();
+    if (!had && p)
+        dlg_trim();
+    return p;
 }
 
 /* ---- conversations: his stretches of a mixed track (to-do 216) --------- */
@@ -734,6 +824,7 @@ typedef struct {
     unsigned stamp;
     unsigned gen;                       /* this registration (a worker's result fits it) */
     int building;                       /* a worker is making out[] */
+    int whole;                          /* Helium / Nitrous (to-do 501): the whole wave, no runs */
 } MixWave;
 
 static MixWave s_mix[MAX_MIX];
@@ -894,7 +985,7 @@ static void mix_free(MixWave *m)
 /* A mixed track's wave with his stretches, kept for its first read. The same
  * wave again keeps what was built; the oldest of MAX_MIX goes. */
 static MixWave *mix_register(const char *cue, const char *bank, uint16_t wave, const char *src,
-                             float (*runs)[2], const uint8_t *fixed, int nr, int table)
+                             float (*runs)[2], const uint8_t *fixed, int nr, int table, int whole)
 {
     MixWave *m = NULL;
     int i;
@@ -902,7 +993,7 @@ static MixWave *mix_register(const char *cue, const char *bank, uint16_t wave, c
     for (i = 0; i < MAX_MIX && !m; i++)
         if (s_mix[i].cue[0] && s_mix[i].wave == wave && !_stricmp(s_mix[i].bank, bank))
             m = &s_mix[i];
-    if (m && m->nruns == nr && !memcmp(m->runs, runs, (size_t)nr * sizeof *runs)
+    if (m && m->whole == whole && m->nruns == nr && !memcmp(m->runs, runs, (size_t)nr * sizeof *runs)
         && !memcmp(m->fixed, fixed, (size_t)nr)) {
         m->stamp = ++s_mix_stamp;
         return m;
@@ -925,6 +1016,7 @@ static MixWave *mix_register(const char *cue, const char *bank, uint16_t wave, c
     memcpy(m->runs, runs, (size_t)nr * sizeof *runs);
     memcpy(m->fixed, fixed, (size_t)nr);
     m->table = table;
+    m->whole = whole;
     m->stamp = ++s_mix_stamp;
     m->gen = ++s_mix_gen;
     return m;
@@ -1297,7 +1389,12 @@ static DWORD WINAPI mix_worker(void *p)
       && ReadFile(f, raw, len, &got, NULL) && got == len;
     if (f != INVALID_HANDLE_VALUE)
         CloseHandle(f);
-    if (ok)
+    if (ok && j->copy.whole) {
+        out = pitch_wave(raw, (int)(len / 2), j->which ? BEAR_PITCH : MOUSE_PITCH, (int)j->copy.rate);
+        fprintf(stderr, "[VOICEMIX] %s: the whole wave (%.1f s) pitched %s by the worker\n", j->copy.cue,
+                (double)len / 2.0 / j->copy.rate, j->which ? "down (Nitrous)" : "up (Helium)");
+        fflush(stderr);
+    } else if (ok)
         out = mix_build(&j->copy, raw, j->which ? BEAR_PITCH : MOUSE_PITCH, j->which ? "Bear" : "Mouse");
     EnterCriticalSection(&s_lock);
     {
@@ -1327,24 +1424,38 @@ static DWORD WINAPI mix_worker(void *p)
     return 0;
 }
 
-/* Start the worker for m (s_lock held) when its bank's header is known. */
-static void mix_prebuild(MixWave *m, const char *bank)
+/* Start the worker for m (s_lock held) when its bank's header is known; which: 0 up (Mouse, Helium), 1 down. */
+static void mix_prebuild(MixWave *m, const char *bank, int which)
 {
-    const float k = conker_SizeFactor();
     Bank *b = bank_named(bank, 0);
     MixJob *j;
     HANDLE t;
 
-    if (k == 1.0f || !b || b->ready <= 0 || !b->path[0] || m->building)
+    if (!b || !b->path[0] || m->building)
+        return;
+    /* A bank's first line comes before the game's first read of it (Birdy's track, It's War's first sergeant
+     * line: no worker, the whole wave made in that read, the speech ~0.1 s late, to-do 501's test): its header
+     * read here through a handle of our own. Unreadable (a cache copy still being written): left to that read. */
+    if (!b->ready) {
+        HANDLE f = host_create_file(b->path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (f != INVALID_HANDLE_VALUE) {
+            read_bank(b, f);
+            CloseHandle(f);
+        }
+        if (b->ready < 0)
+            b->ready = 0;
+    }
+    if (b->ready <= 0)
         return;
     if (!m->located)
         mix_locate(b, m);
-    if (m->located < 0 || m->out[k > 1.0f] || !(j = calloc(1, sizeof *j)))
+    if (m->located < 0 || m->out[which] || !(j = calloc(1, sizeof *j)))
         return;
     j->copy = *m;
     j->copy.raw = j->copy.out[0] = j->copy.out[1] = NULL;
     j->slot = (int)(m - s_mix);
-    j->which = k > 1.0f;
+    j->which = which;
     host_strncpy(j->path, b->path, MAX_PATH - 1);
     m->building = 1;
     if ((t = CreateThread(NULL, 0, mix_worker, j, 0, NULL)) != NULL) {
@@ -1384,14 +1495,16 @@ static const int16_t *mix_out(Bank *b, MixWave *m, int which, HANDLE h)
             free(raw);
     }
     if (!m->out[which] && m->raw)
-        m->out[which] = mix_build(m, m->raw, which ? BEAR_PITCH : MOUSE_PITCH, which ? "Bear" : "Mouse");
+        m->out[which] = m->whole
+            ? pitch_wave(m->raw, (int)(m->len / 2), which ? BEAR_PITCH : MOUSE_PITCH, (int)m->rate)
+            : mix_build(m, m->raw, which ? BEAR_PITCH : MOUSE_PITCH, which ? "Bear" : "Mouse");
     return m->out[which];
 }
 
 int voice_mixed_wanted(void)
 {
     const int mode = mixed_mode();
-    return mode && on() && (mode == 2 || conker_SizeFactor() != 1.0f);
+    return on() && ((mode && (mode == 2 || conker_SizeFactor() != 1.0f)) || conker_DialoguePitch());
 }
 
 void voice_mixed_start(unsigned sound, int sdbk, int cue, const char *cue_name,
@@ -1403,6 +1516,7 @@ void voice_mixed_start(unsigned sound, int sdbk, int cue, const char *cue_name,
     uint16_t wave[4];
     const uint8_t *rec = NULL;
     const char *src = "";
+    const int dp = on() ? conker_DialoguePitch() : 0;
     int nw = 0, nr = 0, table = 0, te = -1, ours = 0;
     size_t i;
 
@@ -1416,6 +1530,19 @@ void voice_mixed_start(unsigned sound, int sdbk, int cue, const char *cue_name,
         snprintf(why, sizeof why, "sound banks not read");
     else if ((nw = cue_waves(sdbk, cue, cue_name, bank, wave, 4)) == 0)
         snprintf(why, sizeof why, "no wave found");
+    else if (dp && dialogue_bank(bank[0])) {
+        /* Helium / Nitrous (to-do 501): the whole wave, made from here by a worker. */
+        fprintf(stderr, "[VOICEMIX] speech 0x%03X %s (bank %d cue %d) wave %s/%u: whole, %s\n", sound, cue_name,
+                sdbk, cue, bank[0], wave[0], dp > 0 ? "Helium" : "Nitrous");
+        for (int w = 0; w < nw; w++)
+            if (dialogue_bank(bank[w]))
+                mix_prebuild(mix_register(low, bank[w], wave[w], "whole", runs, fixed, 0, 0, 1), bank[w], dp < 0);
+        fflush(stderr);
+        LeaveCriticalSection(&s_lock);
+        return;
+    }
+    else if (!mixed_mode() || (mixed_mode() == 1 && conker_SizeFactor() == 1.0f))
+        snprintf(why, sizeof why, "no size cheat");
     else if (his(cue_name))
         snprintf(why, sizeof why, "his own line, pitched whole");
     else {
@@ -1487,7 +1614,8 @@ void voice_mixed_start(unsigned sound, int sdbk, int cue, const char *cue_name,
         fprintf(stderr, "%s%s\n", nr > 40 ? " ..." : "", ours && !table ? " (* = ours)" : "");
         if (mixed_mode() == 1)
             for (int w = 0; w < nw; w++)
-                mix_prebuild(mix_register(low, bank[w], wave[w], src, runs, fixed, nr, table), bank[w]);
+                mix_prebuild(mix_register(low, bank[w], wave[w], src, runs, fixed, nr, table, 0), bank[w],
+                             conker_SizeFactor() > 1.0f);
     }
     fflush(stderr);
     LeaveCriticalSection(&s_lock);
@@ -1638,6 +1766,22 @@ void voice_wave_edit_clear(void)
  * s_lock. */
 static const uint8_t *edit_source(Bank *b, HANDLE h, int pitch, int which)
 {
+    if (pitch == 2) {                   /* Helium / Nitrous (to-do 501): the whole wave pitched */
+        for (int x = 0; x < MAX_MIX; x++) {
+            MixWave *m = &s_mix[x];
+            const int16_t *p;
+            if (m->cue[0] && m->whole && !_stricmp(m->bank, b->name) && m->located > 0 && m->off == s_edit.off
+                && (p = mix_out(b, m, which, h)) != NULL)
+                return (const uint8_t *)p;
+        }
+        for (int w = 0; b->ready > 0 && w < b->nall; w++)
+            if (b->all[w].off == s_edit.off) {
+                const int16_t *p = dlg_pitched(b, &b->all[w], which, h);
+                if (p)
+                    return (const uint8_t *)p;
+            }
+        return s_edit.raw;
+    }
     if (pitch) {
         for (int w = 0; b->ready > 0 && w < b->nwaves; w++)
             if (b->waves[w].off == s_edit.off) {
@@ -1648,7 +1792,7 @@ static const uint8_t *edit_source(Bank *b, HANDLE h, int pitch, int which)
         for (int x = 0; mixed_mode() == 1 && x < MAX_MIX; x++) {
             MixWave *m = &s_mix[x];
             const int16_t *p;
-            if (m->cue[0] && !_stricmp(m->bank, b->name) && m->located > 0 && m->off == s_edit.off
+            if (m->cue[0] && !m->whole && !_stricmp(m->bank, b->name) && m->located > 0 && m->off == s_edit.off
                 && (p = mix_out(b, m, which, h)) != NULL)
                 return (const uint8_t *)p;
         }
@@ -1783,6 +1927,7 @@ static void opened(const HOST_CHAR *path, HANDLE h)
         if (i < MAX_OPEN) {
             s_open[i].h = h;
             s_open[i].bank = (int)(b - s_bank);
+            s_open[i].copy = 0;
         }
         if (voice_log())
             fprintf(stderr, "[VOICE] open %p = %s (slot %d) %" HOST_PRIs "\n", (void *)h, b->name, i, path);
@@ -1802,16 +1947,57 @@ static void closed(HANDLE h)
     LeaveCriticalSection(&s_lock);
 }
 
+/* One wave of a dialogue bank pitched for a short while (voice_pitch_once): a cheat code's sound. */
+static struct { char bank[17]; uint32_t wave; int dir; DWORD until; } s_once;
+
+/* The part of a read [off, end) that covers that wave (at wave_off in b) gets it pitched. */
+static void once_apply(Bank *b, HANDLE h, int dir, uint32_t wave_off, unsigned long long off,
+                       unsigned long long end, void *buf)
+{
+    if (!dir)
+        return;
+    for (int w = 0; w < b->nall; w++) {
+        Wave *v = &b->all[w];
+        const unsigned long long a = v->off, z = (unsigned long long)v->off + v->len;
+        const unsigned long long lo = a > off ? a : off, hi = z < end ? z : end;
+        const int16_t *p;
+        if (v->off != wave_off)
+            continue;
+        if (lo < hi && (p = dlg_pitched(b, v, dir < 0, h)) != NULL) {
+            static DWORD said;
+            memcpy((uint8_t *)buf + (lo - off), (const uint8_t *)p + (lo - a), (size_t)(hi - lo));
+            if (GetTickCount() - said > 3000u) {
+                said = GetTickCount();
+                fprintf(stderr, "[VOICE] %s wave at %08X: a code's sound, pitched %s\n", b->name, v->off,
+                        dir < 0 ? "down" : "up");
+            }
+        }
+        return;
+    }
+}
+
+void voice_pitch_once(const char *bank, unsigned wave, int dir, unsigned ms)
+{
+    EnterCriticalSection(&s_lock);
+    snprintf(s_once.bank, sizeof s_once.bank, "%s", bank);
+    s_once.wave = wave;
+    s_once.dir = dir;
+    s_once.until = GetTickCount() + ms;
+    LeaveCriticalSection(&s_lock);
+}
+
 static void read_done(HANDLE h, unsigned long long off, void *buf, unsigned long bytes)
 {
     const float k = conker_SizeFactor();
     const unsigned long long end = off + bytes;
     const int pitch = k != 1.0f && on();
-    int which, i;
+    const int dp = on() ? conker_DialoguePitch() : 0;
+    int which, i, once = 0;
+    uint32_t once_off = 0, once_len = 0, once_rate;
     Bank *b;
 
     /* A wave edit (to-do 47) works without a size cheat too. */
-    if (!pitch && !s_edit.on)
+    if (!pitch && !dp && !s_edit.on && !s_once.dir)
         return;
     which = k > 1.0f;
     EnterCriticalSection(&s_lock);
@@ -1824,6 +2010,60 @@ static void read_done(HANDLE h, unsigned long long off, void *buf, unsigned long
     b = &s_bank[s_open[i].bank];
     if (!b->ready)
         read_bank(b, h);
+    /* A code's sound (voice_pitch_once): its wave in its own direction, over the cheats' choice. */
+    if (s_once.dir && (int)(s_once.until - GetTickCount()) <= 0)
+        s_once.dir = 0;
+    if (s_once.dir && on() && b->dlg && !_stricmp(b->name, s_once.bank)
+        && wave_loc(b, s_once.wave, &once_off, &once_len, &once_rate))
+        once = s_once.dir;
+    /* Helium / Nitrous (to-do 501): in a dialogue bank every wave pitched whole, the worker's copy when the
+     * speech start made one; the size cheats' choices give way here. */
+    if (dp && b->dlg && b->ready > 0 && s_open[i].copy && (int)(GetTickCount() - s_open[i].copy) < 1000) {
+        LeaveCriticalSection(&s_lock);  /* the game's one-time copy into its cache: nobody hears it, so not pitched */
+        return;
+    }
+    if (dp && b->dlg && b->ready > 0) {
+        const int wd = dp < 0;
+        int lo_i = 0, hi_i = b->nall;
+        while (lo_i < hi_i) {           /* the first wave that ends past off */
+            const int mid = (lo_i + hi_i) / 2;
+            if ((unsigned long long)b->all[mid].off + b->all[mid].len <= off)
+                lo_i = mid + 1;
+            else
+                hi_i = mid;
+        }
+        for (int w = lo_i; w < b->nall; w++) {
+            Wave *v = &b->all[w];
+            unsigned long long a = v->off, z = (unsigned long long)v->off + v->len, lo, hi;
+            const int16_t *p = NULL;
+            if (a >= end)
+                break;
+            if (z <= off || (once && v->off == once_off))
+                continue;
+            for (int x = 0; x < MAX_MIX && !p; x++) {
+                MixWave *m = &s_mix[x];
+                if (m->cue[0] && m->whole && !_stricmp(m->bank, b->name)) {
+                    if (!m->located)
+                        mix_locate(b, m);
+                    if (m->located > 0 && m->off == v->off)
+                        p = mix_out(b, m, wd, h);
+                }
+            }
+            if (!p)
+                p = dlg_pitched(b, v, wd, h);
+            else
+                v->used = GetTickCount();
+            lo = a > off ? a : off;
+            hi = z < end ? z : end;
+            if (p)
+                memcpy((uint8_t *)buf + (lo - off), (const uint8_t *)p + (lo - a), (size_t)(hi - lo));
+        }
+        once_apply(b, h, once, once_off, off, end, buf);
+        edit_apply(b, h, 2, wd, off, (uint8_t *)buf, bytes);
+        LeaveCriticalSection(&s_lock);
+        return;
+    }
+    once_apply(b, h, once, once_off, off, end, buf);
     if (!pitch) {
         edit_apply(b, h, 0, which, off, (uint8_t *)buf, bytes);
         LeaveCriticalSection(&s_lock);
@@ -1848,7 +2088,7 @@ static void read_done(HANDLE h, unsigned long long off, void *buf, unsigned long
         unsigned long long a, z, lo, hi;
         const int16_t *p;
 
-        if (!m->cue[0] || _stricmp(m->bank, b->name))
+        if (!m->cue[0] || m->whole || _stricmp(m->bank, b->name))
             continue;
         if (!m->located)
             mix_locate(b, m);
@@ -1880,8 +2120,24 @@ static void written(HANDLE h, unsigned long long off, void *buf, unsigned long b
     for (i = 0; i < MAX_OPEN && s_open[i].h != h; i++)
         ;
     b = i < MAX_OPEN ? &s_bank[s_open[i].bank] : NULL;
+    for (int x = 0; b && x < MAX_OPEN; x++)
+        if (x != i && s_open[x].h && s_open[x].bank == s_open[i].bank)
+            s_open[x].copy = GetTickCount() | 1u;
     for (int w = 0; b && b->ready > 0 && w < b->nwaves; w++) {
         Wave *v = &b->waves[w];
+        unsigned long long a = v->off, z = (unsigned long long)v->off + v->len, lo, hi;
+        if (z <= off)
+            continue;
+        if (a >= end)
+            break;
+        if (!v->raw)
+            continue;
+        lo = a > off ? a : off;
+        hi = z < end ? z : end;
+        memcpy((uint8_t *)buf + (lo - off), (const uint8_t *)v->raw + (lo - a), (size_t)(hi - lo));
+    }
+    for (int w = 0; b && b->ready > 0 && w < b->nall; w++) {   /* Helium / Nitrous (to-do 501) */
+        Wave *v = &b->all[w];
         unsigned long long a = v->off, z = (unsigned long long)v->off + v->len, lo, hi;
         if (z <= off)
             continue;

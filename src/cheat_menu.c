@@ -46,7 +46,7 @@ static int s_all;                       /* the master code: Enter Cheat's line s
 
 enum { ROW_ENTER = 1, ROW_NONE, ROW_CHEAT = 100 };
 
-#define CODE_MAX      18                /* letters: the longest code word (cheats.c TYPED_MAX) */
+#define CODE_MAX      21                /* letters: the longest code word (cheats.c TYPED_MAX) */
 
 /* The column (page units of the whole picture): at the left edge, the list at 0.64 of its size
  * (0.8 until the user's look, 2026-12-05: "Both the menus are just a little bit too big. Could

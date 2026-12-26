@@ -126,6 +126,10 @@ for f in "$REPO"/lang/*.txt; do tr -d '\r' < "$f" > "$P/lang/$(basename "$f")"; 
 # The title logo and the cheat words, as the Windows zip has them.
 n=0
 for f in "$TEXTURES"/*.png; do [ -f "$f" ] && cp "$f" "$P/textures/" && n=$((n + 1)); done
+# The button sets per controller (to-do 292), one package (scripts/make_berri.py; package_release.ps1 makes it).
+# The context pads are a download, never in the package.
+if [ -f "$TEXTURES/buttons.berri" ]; then cp "$TEXTURES/buttons.berri" "$P/textures/"
+else WARN+=("no button sets at $TEXTURES/buttons.berri (make_berri.py from textures/prompts)"); fi
 [ "$n" -gt 0 ] || WARN+=("no title logo in $TEXTURES (pass -t <the Windows build's build/Release/textures>)")
 if [ -f "$CHEATS" ]; then tr -d '\r' < "$CHEATS" > "$P/textures/fire_imps.journal"
 else WARN+=("no cheat words at $CHEATS (textures/fire_imps.journal left out; -c FILE)"); fi

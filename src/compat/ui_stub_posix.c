@@ -112,6 +112,7 @@ void  gp_prompts(const int *buttons, const char *const *words, int n) { (void)bu
 void  gp_keyboard_open(GpKeyboard *k, const char *text, int max) { (void)k; (void)text; (void)max; }
 int   gp_keyboard(GpKeyboard *k, const char *title) { (void)k; (void)title; return 0; }
 void  gp_keyboard_fit(float half_width) { (void)half_width; }
+int   overlay_pause_from_focus(void) { return 0; }   /* to-do 490 (photo_mode.c) */
 void  gp_options_open(GpOptions *o)        { (void)o; }
 int   gp_options(GpOptions *o, const GpOptSpec *spec) { (void)o; (void)spec; return 0; }
 void  gp_options_close(GpOptions *o)       { (void)o; }

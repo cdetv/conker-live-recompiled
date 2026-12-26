@@ -3,8 +3,9 @@
  * options_rows and options_set run on the overlay thread only, so the game thread asks for a category's rows
  * (mpo_want) and queues its changes (mpo_set); each overlay frame (mp_options_overlay_tick) reads the rows from
  * F2 into a snapshot (labels and names translated, F2's values, greying) and applies the changes as F2 does.
- * The rows: Multiplayer = F2's three multiplayer rows (Kill list size, Name tag size, Distant players); Sound =
- * F2's Sound tab without Cutscene volume and Silence sound while paused (the user's / Claude's left-out rows).
+ * The rows: Multiplayer = F2's multiplayer rows; Sound = F2's Sound tab without Cutscene volume and Silence sound
+ * while paused (the user's / Claude's left-out rows), a Mute checkbox under each volume that has one in F2; Graphics >
+ * Quality starts with the Quality preset (the user 2026-12-25).
  */
 #include <windows.h>
 #include <math.h>
@@ -19,6 +20,8 @@
 #include "options.h"
 #include "settings.h"
 #include "ui_text.h"
+
+#define PRESET_KEY "(preset)"           /* the Quality preset row's stand-in for a settings key */
 
 static SRWLOCK s_lock = SRWLOCK_INIT;
 static int s_want = -1;                 /* the page the game side wants */
@@ -69,10 +72,13 @@ extern "C" void mpo_set(const char *key, const char *value)
  * and the three multiplayer rows outside Multiplayer. */
 static bool left_out(int cat, const char *key)
 {
-    static const char *const out[] = { "hide_hud", "pause_screen", "speedrun_timer", "speedrun_cutscenes",
+    static const char *const out[] = { "hide_hud", "air_meter", "pause_screen", "speedrun_timer",
+                                       "speedrun_cutscenes", "livesplit",
                                        "cutscenes_43", "cutscene_blur", "poo_fix", "cutscene_volume",
-                                       "pause_silence", "mp_killfeed_scale", "mp_tag_scale", "mp_full_anim",
-                                       "mp_detail", "mp_name_filter" };
+                                       "pause_silence", "pause_on_focus_loss", "mp_killfeed_scale", "mp_tag_scale", "mp_hide_hud",
+                                       "mp_hide_crosshair", "mp_full_anim",
+                                       "mp_detail", "mp_name_filter", "host_takeover", "streamer_mode",
+                                       "streamer_hide_name" };
     if (!key || cat == MPO_CAT_MULTIPLAYER)
         return false;
     for (const char *k : out)
@@ -150,6 +156,50 @@ static void fill_row(MpoRow &m, const OptRow &r)
     }
 }
 
+/* The Mute checkbox under a volume (F2's box beside its name); the game side puts the name in "Mute %s". */
+static void fill_mute(MpoRow &m, const OptRow &r)
+{
+    memset(&m, 0, sizeof m);
+    m.kind = OPT_CHECK;
+    m.mute = 1;
+    copy_str(m.key, sizeof m.key, r.mute);
+    copy_str(m.label, sizeof m.label, r.label);
+    m.greyed = r.greyed;
+    m.count = 2;
+    m.cur = strcmp(settings_get(r.mute), "0") ? 1 : 0;
+}
+
+/* The Quality preset (F2's buttons, no key of its own): a picker of the presets, "Custom" before them only while
+ * none of them matches (the game's pickers stop at their ends: right goes to Low, as on the Advanced menu). */
+static void fill_presets(MpoRow &m, const OptRow &r)
+{
+    const int cur = settings_preset_current();
+    memset(&m, 0, sizeof m);
+    m.kind = OPT_CHOICE;
+    copy_str(m.key, sizeof m.key, PRESET_KEY);
+    copy_str(m.label, sizeof m.label, r.label);
+    m.greyed = r.greyed;
+    if (cur < 0) {
+        copy_str(m.value[0], sizeof m.value[0], "-1");
+        copy_str(m.name[0], sizeof m.name[0], settings_preset_name(-1));
+        m.count = 1;
+    }
+    m.cur = cur < 0 ? 0 : cur;
+    for (int p = 0; p < SETTINGS_PRESETS && m.count < MPO_VALS; p++, m.count++) {
+        snprintf(m.value[m.count], sizeof m.value[0], "%d", p);
+        copy_str(m.name[m.count], sizeof m.name[0], settings_preset_name(p));
+    }
+}
+
+static void preset_set(int p)
+{
+    if (p < 0 || p >= SETTINGS_PRESETS)
+        return;                         /* "Custom": nothing to set */
+    for (int k = 0; k < settings_preset_key_count(); k++)
+        options_set(settings_preset_key(k), settings_preset_value(p, k));
+    fprintf(stderr, "[MPOPTIONS] quality preset %s\n", settings_preset_name(p));
+}
+
 static void build(int cat, int sub)
 {
     const OptRow *rows = NULL;
@@ -174,19 +224,27 @@ static void build(int cat, int sub)
         }
         if (sub >= 0 && sub < pg.nsub)
             for (int i = 0; i < n && pg.n < MPO_ROWS; i++)
-                if (same(rows[i].tab, tab) && same(rows[i].section, pg.subs[sub]) && row_shown(cat, rows[i]))
+                if (!same(rows[i].tab, tab) || !same(rows[i].section, pg.subs[sub]))
+                    continue;
+                else if (rows[i].kind == OPT_PRESETS)
+                    fill_presets(pg.row[pg.n++], rows[i]);
+                else if (row_shown(cat, rows[i]))
                     fill_row(pg.row[pg.n++], rows[i]);
     } else if (cat == MPO_CAT_MULTIPLAYER) {
-        for (const char *k : { "mp_killfeed_scale", "mp_tag_scale", "mp_name_filter", "mp_full_anim", "mp_detail" })
+        for (const char *k : { "mp_killfeed_scale", "mp_tag_scale", "mp_name_filter", "mp_hide_hud", "mp_hide_crosshair",
+                               "mp_full_anim", "mp_detail", "host_takeover", "streamer_mode", "streamer_hide_name" })
             for (int i = 0; i < n; i++)
-                if (rows[i].key && !strcmp(rows[i].key, k) && pg.n < MPO_ROWS) {
+                if (rows[i].key && !strcmp(rows[i].key, k) && pg.n < MPO_ROWS && row_shown(cat, rows[i])) {
                     fill_row(pg.row[pg.n++], rows[i]);
                     break;
                 }
     } else if (cat == MPO_CAT_SOUND) {
         for (int i = 0; i < n && pg.n < MPO_ROWS; i++)
-            if (same(rows[i].tab, "Sound") && row_shown(cat, rows[i]))
+            if (same(rows[i].tab, "Sound") && row_shown(cat, rows[i])) {
                 fill_row(pg.row[pg.n++], rows[i]);
+                if (rows[i].mute && *rows[i].mute && pg.n < MPO_ROWS)
+                    fill_mute(pg.row[pg.n++], rows[i]);
+            }
     }
     AcquireSRWLockExclusive(&s_lock);
     pg.gen = s_page.gen + 1;
@@ -207,13 +265,21 @@ extern "C" void mp_options_overlay_tick(void)
     sets.swap(s_sets);
     ReleaseSRWLockExclusive(&s_lock);
     for (const auto &kv : sets) {
-        if (options_set(kv.first.c_str(), kv.second.c_str()))
+        if (kv.first == PRESET_KEY)
+            preset_set(atoi(kv.second.c_str()));
+        else if (options_set(kv.first.c_str(), kv.second.c_str()))
             fprintf(stderr, "[MPOPTIONS] %s = %s\n", kv.first.c_str(), kv.second.c_str());
         s_dirty = true;
     }
     if (want < 0) {
         s_have = -1;
         return;
+    }
+    if (want == MPO_CAT_MULTIPLAYER) {  /* to-do 486: Streamer mode switched in F2 while this page is up */
+        static std::string was;
+        const std::string now = std::string(settings_get("streamer_mode")) + settings_get("streamer_hide_name");
+        s_dirty |= now != was;
+        was = now;
     }
     if (want != MPO_CAT_CONTROLS) {
         if (want != s_have || want_sub != s_have_sub || s_dirty) {

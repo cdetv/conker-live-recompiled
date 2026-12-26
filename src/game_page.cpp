@@ -218,6 +218,7 @@ static struct {
     float prompt_x;         /* to-do 367: gp_prompts_x's */
     int   prompt_lit;       /* ... gp_prompts_bright's */
     float prompt_k, prompt_gap; /* to-do 354: gp_prompts_size's (0 = as always) */
+    const char *prompt_keys[8]; /* to-do 481: gp_prompts_keys' (NULL = the kit's key name) */
 } s_f;
 
 /* To-do 355 (the cheat menu's short list in the top right corner): this frame's prompts
@@ -243,6 +244,14 @@ extern "C" void gp_prompts_x(float x)
 extern "C" void gp_prompts_bright(void)
 {
     s_f.prompt_lit = 1;
+}
+
+/* To-do 481: see game_page.h. */
+extern "C" void gp_prompts_keys(const char *const *keys, int n)
+{
+    memset(s_f.prompt_keys, 0, sizeof s_f.prompt_keys);
+    for (int i = 0; keys && i < n && i < 8; i++)
+        s_f.prompt_keys[i] = keys[i];
 }
 
 extern "C" void gp_letters_169(void)
@@ -1830,6 +1839,7 @@ extern "C" int game_page_frame(void *dev, unsigned w, unsigned h)
     s_f.prompt_x = 0.0f;
     s_f.prompt_lit = 0;
     s_f.prompt_k = s_f.prompt_gap = 0.0f;
+    memset(s_f.prompt_keys, 0, sizeof s_f.prompt_keys);
     s_f.dl = ImGui::GetForegroundDrawList();
     halo_tune();
     s_building = 1;

@@ -639,6 +639,7 @@ static const struct {
     { "milk_fix",            "1",       "0" },
     { "no_key_goblings",     "1",       "0" },
     { "no_sling_crosshair",  "1",       "0" },
+    { "air_meter",           "1",       "0" },     /* the user 2026-12-25 */
     /* The user, 2026-12-02: "Updated should get modern, original should get
      * classic" (F3's control scheme; not in Custom's list, which holds F2's rows:
      * Custom keeps the player's scheme). */
@@ -662,17 +663,22 @@ static const FirstSetupRow k_custom[] = {
     { "air_swing", NULL }, { "fast_draw", NULL }, { "weapon", NULL },
     { "update_cutscenes", NULL }, { "free_swing", NULL }, { "milk_fix", NULL },
     { "no_key_goblings", NULL }, { "no_sling_crosshair", NULL },
+    { "air_meter", NULL },
 };
 
 /* Gameplay Look: one list, from the current values (F3, F4, F6). Water
  * Detail and Ripples greyed with Original water, as in F2; Underwater
  * Shimmer on also turns Poo Tint (poo_fix) on; Cutscene blur never offers
- * Original (F3). */
+ * Original (F3). The Quality preset first (its row has no key of its own: GP_OPT_PRESET_KEY;
+ * it changes rows below it too), Screen shake and the Colour-blind filter: the user 2026-12-25. */
 static const FirstSetupRow k_look[] = {
+    { GP_OPT_PRESET_KEY, NULL },
     { "fog", NULL }, { "screen_haze", NULL }, { "vignette", NULL }, { "motion_blur", NULL },
+    { "screen_shake", NULL },
     { "water", NULL }, { "water_detail", NULL }, { "water_ripples", NULL },
     { "screen_drops", NULL }, { "underwater_fog", NULL }, { "underwater_overlay", NULL },
     { "cutscene_blur", "off updated cinematic" }, { "stretch_fmv", NULL }, { "crt", NULL },
+    { "colour_blind", NULL },
 };
 
 int first_setup_custom_rows(const FirstSetupRow **rows)

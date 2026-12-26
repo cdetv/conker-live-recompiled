@@ -117,6 +117,8 @@ int overlay_pad_last(void);
  * instead), *age_ms since it was asked; refused clears it (not here). */
 int overlay_pause_wanted(unsigned *age_ms);
 void overlay_pause_refused(void);
+/* To-do 490: 1 = the pause asked now is the background pause's (overlay.cpp follow_focus). */
+int overlay_pause_from_focus(void);
 /* Game thread: open the photo panel; take a photo at the next present
  * (the picture as shown, before any of the overlay's text). */
 void overlay_photo_panel(void);

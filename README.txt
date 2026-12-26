@@ -3,7 +3,7 @@ Conker: Live & Recompiled
 
 A native Windows PC version of the original Xbox game Conker: Live &
 Reloaded. The game's own code was translated ("recompiled") to run directly
-on Windows, with sharper pictures, up to 120 fps, keyboard and mouse,
+on Windows, with sharper pictures, up to 240 fps, keyboard and mouse,
 online multiplayer, an unlocked camera, photo mode and more. For Linux and
 the Steam Deck there is a native version too (see LINUX AND STEAM DECK
 below).
@@ -129,6 +129,13 @@ IN THE GAME
 Every setting is also in the launcher's Settings and Controls tabs, so you
 can set things up before playing.
 
+The game's prompts show the buttons of the controller you used last (Xbox,
+PlayStation, Switch or generic ones), or your own keys with the keyboard and
+mouse; F3 > Slots > Button Prompts keeps one set all the time. The context
+pads (the B pads in the story's levels) can show your button or key too: an
+extra download the launcher offers once, and its Files tab installs or
+removes at any time.
+
 
 MENUS
 -----
@@ -136,7 +143,7 @@ MENUS
 - First-time setup: at the first start the game asks how to set it up:
   Updated (this version's upgrades, the Extras and the modern controls),
   Original (as on the Xbox) or Custom (every choice in a list), then the
-  look (fog, water, cutscene blur, CRT, ...). "Bug off" changes nothing.
+  look (quality, fog, water, cutscene blur, CRT, ...). "Bug off" changes nothing.
   The launcher's Set Up Wizard box (Settings tab) runs it again.
 - Advanced: the F2 settings in the game's own menus: the main menu's
   Options > Advanced, or X Advanced on the pause menu's Options page.
@@ -188,6 +195,12 @@ same version of the game.
   for your team, tap it and then hold it for everyone). In Free for All
   and Gun Game only the players near you hear you. Settings, mutes and
   the off switch: F2 > Sound > Voice chat.
+- Streaming? F2 > Display > Streamer mode shows room codes and server
+  passwords as stars on screen (a room code holds the host's address).
+- When the host leaves, the match goes on under another player's game. In a
+  Public game only a player with Take Over as Host on can take it over (F2 >
+  Display, off by default): it shares your internet address with the other
+  players in the match, as hosting does.
 - Windows asks the first time whether the game may use the network:
   choose Allow (or click "Allow LAN play in Windows' firewall" on the
   launcher's Settings tab beforehand).
@@ -269,6 +282,10 @@ Each save has its own folder in userdata\saves: Game1, Game2 and Game3 for
 the story, and one named after each multiplayer profile. Saves from older
 versions (folders like 10C2167B1950) are renamed automatically.
 
+The game keeps the last five states of each save by itself (in
+backups\auto inside userdata); Restore on the launcher's Debug tab puts one
+back.
+
 The launcher's Files tab can keep them in AppData instead
 (%LOCALAPPDATA%\conker-lr-recomp\), which is also where versions before
 0.1.3 kept them: the launcher moves those into the game folder by itself.
@@ -321,8 +338,8 @@ the ambient occlusion after yacineolivier-maker's ConkerLR-Recomp (MIT),
 the package reader, the
 Frying Pan, the Milk Fix and Free Swing after Txukie's xboxrecomp-conker
 (MIT), Dear ImGui, SDL3, AMD FidelityFX CAS and FSR 1, NVIDIA FXAA, SMAA,
-miniupnpc and libnatpmp, .NET and Avalonia; the full list, with every
-licence, is THIRD_PARTY_NOTICES.txt.
+miniupnpc and libnatpmp, miniz, .NET and Avalonia; the full list, with
+every licence, is THIRD_PARTY_NOTICES.txt.
 
 The Steam artwork that Add to Steam and add-to-steam.sh download is not
 part of this download: it is shared on SteamGridDB by PopASquatt (cover,

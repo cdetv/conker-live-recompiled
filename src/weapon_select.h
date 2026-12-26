@@ -116,6 +116,8 @@ void weapon_wheel_pad(unsigned short *buttons, short *rx, short *ry);
 /* The mouse's movement this frame while the keyboard holds the wheel open
  * (game thread, the mouse look): 1 = the wheel took it, the camera gets none. */
 int weapon_wheel_mouse(long dx, long dy);
+/* 1 while the wheel is open (by the pad or the keyboard); any thread (Flick Stick, to-do 498). */
+int weapon_wheel_open(void);
 /* For the overlay's draw (executor): 1 while the wheel shows; the weapon
  * pointed at (-1 none), the pick in effect, and how far it has faded in (0..1). */
 int weapon_wheel_view(int *hot, int *pick, float *fade);

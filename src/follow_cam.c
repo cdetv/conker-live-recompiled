@@ -70,8 +70,10 @@
 #include "recomp_types.h"
 #include "follow_cam.h"
 #include "game_modes.h"                /* gm_ffa: Free for All has no teammates */
-#include "photo_mode.h"                 /* overlay_menu_open, overlay_pad_last */
+#include "photo_mode.h"                 /* overlay_menu_open */
 #include "ui_text.h"
+#include "prompt_keys.h"               /* the keyboard's key pictures (to-do 292) */
+#include "prompt_set.h"
 
 #define LEVEL        0x007FA1F8u
 #define MP_FLAG      0x007819D5u    /* u8: a multiplayer match */
@@ -100,6 +102,8 @@
 #define TYPE_SPECTATOR 0x42u        /* char +0x64: the game's own spectator (an online human out of lives) */
 
 /* The pad record's bits (+4 held): A, Y, Black (LB), White (RB). */
+#define PB_LEFT      0x0004u    /* the D-pad (the user 2026-12-21: alongside LB / RB) */
+#define PB_RIGHT     0x0008u
 #define PB_A         0x0100u
 #define PB_Y         0x0800u
 #define PB_BLACK     0x1000u
@@ -306,9 +310,9 @@ static uint32_t read_inputs(int v)
     rec = ptr_ok(rec) ? MEM32(rec + 8u) : 0;
     if (ptr_ok(rec))
         held = MEM32(rec + 4u);
-    if (held & PB_WHITE)
+    if (held & (PB_WHITE | PB_RIGHT))
         in |= FI_NEXT;
-    if (held & PB_BLACK)
+    if (held & (PB_BLACK | PB_LEFT))
         in |= FI_PREV;
     if (held & PB_A)
         in |= FI_RESPAWN;
@@ -319,7 +323,8 @@ static uint32_t read_inputs(int v)
             in |= FI_NEXT;
         if (xbox_KbmHeld(VK_LEFT))
             in |= FI_PREV;
-        if (xbox_KbmHeld(VK_SPACE) || xbox_KbmHeld(VK_LBUTTON))
+        /* E: the user's key for it (2026-12-21, added 2026-12-24); Space and a click as before */
+        if (xbox_KbmHeld('E') || xbox_KbmHeld(VK_SPACE) || xbox_KbmHeld(VK_LBUTTON))
             in |= FI_RESPAWN;
         if (xbox_KbmHeld('C'))
             in |= FI_CLASS;
@@ -421,17 +426,30 @@ static void print_line(uint32_t text, int32_t y)
     g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_esp = r_esp;
 }
 
+static volatile ULONGLONG s_hint_at;    /* player 1's hint was drawn then */
+
+int follow_cam_hint_up(void)
+{
+    const ULONGLONG at = s_hint_at;
+    return at && GetTickCount64() - at < 500u;
+}
+
 /* Up to three lines at the view's foot, between the radar and the weapons and
  * below the followed player: "No teammates alive", respawn and class, next player. */
 static void draw_hint(int v, const Follow *f)
 {
     const uint32_t base = block();
-    const int pad = v != 0 || overlay_pad_last();
+    const int pad = v != 0 || prompt_set_pad_prompts();
+    /* The keyboard's key pictures (to-do 292, its second layer): the game's B, X, A and Y pictures stand for
+     * Left, Right, E and C while this hint is up (prompt_keys.c), so the line holds those. */
+    const int keys = !pad && prompt_keys_pictures();
     uint32_t line[3], n;
     int32_t foot = views() == 1 ? 449 : v == 0 ? 209 : 449, k;
 
     if (!base || gm_showing_winner())   /* to-dos 427 / 425: nothing over the winner shown at the end */
         return;
+    if (v == 0)
+        s_hint_at = GetTickCount64();
     for (k = 0; k < 3; k++)
         line[k] = base + LINE_UNITS * 2u * (uint32_t)(v * 3 + k);
     /* Alone on the team: the killer only, so no "Next player"; and no "No
@@ -439,14 +457,19 @@ static void draw_hint(int v, const Follow *f)
      * teams: anyone alive, so "Next player" (to-do 475). */
     if (!alone(f->own) || all_of(f)) {
         n = 0;
-        put_pair(line[2], &n, 0, pad ? "LB / RB" : tr(N_("Left / Right")), N_("Next player"));
+        if (keys) {
+            put_unit(line[2], &n, 0xFFA9u);
+            put_utf8(line[2], &n, "  ");
+            put_pair(line[2], &n, 0xFFBCu, NULL, N_("Next player"));
+        } else
+            put_pair(line[2], &n, 0, pad ? "LB / RB" : tr(N_("Left / Right")), N_("Next player"));
         print_line(line[2], foot);
-        foot -= 22;
+        foot -= keys ? 32 : 22;         /* two lines of pictures need more room than a line of letters under one */
     }
     if (f->mode == M_HELD) {
         n = 0;
-        put_pair(line[1], &n, pad ? 0xFFA8u : 0, tr(N_("Space / Click")), N_("Respawn"));
-        put_pair(line[1], &n, pad ? 0xFFBDu : 0, "C", N_("Change class"));
+        put_pair(line[1], &n, pad || keys ? 0xFFA8u : 0, tr(N_("Space / Click")), N_("Respawn"));
+        put_pair(line[1], &n, pad || keys ? 0xFFBDu : 0, "C", N_("Change class"));
         print_line(line[1], foot);
         foot -= 22;
     }

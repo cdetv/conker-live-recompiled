@@ -30,4 +30,9 @@ int  voice_wave_edit(const char *cue, unsigned len, const VoiceKeep *keep, int n
                      char *why, int why_size);
 void voice_wave_edit_clear(void);
 
+/* A cheat code's sound (Helium's and Nitrous': Mburt2 at the cheat's own pitch, the user 2026-12-24): for the
+ * next ms milliseconds, wave `wave` of the dialogue bank `bank` reads pitched whole, dir 1 = higher, -1 =
+ * lower, as long as recorded, whatever cheats are on; every other wave and every later play as they were. */
+void voice_pitch_once(const char *bank, unsigned wave, int dir, unsigned ms);
+
 #endif

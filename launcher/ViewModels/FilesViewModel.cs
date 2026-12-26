@@ -13,6 +13,7 @@ public enum FilesJob
     Game,
     Decensor,
     Textures,
+    Pads,
 }
 
 /// <summary>The Files tab (SPEC 9.3): game files, the decensor patch, folder buttons.</summary>
@@ -21,6 +22,7 @@ public sealed partial class FilesViewModel : ObservableObject
     private readonly GameFolder folder;
     private readonly GameImporter importer;
     private readonly DecensorPatch decensor;
+    private readonly PadsPackage pads;
     private readonly IFilePicker picker;
     private readonly Func<bool> isGameRunning;
     private readonly PadInput pad;
@@ -36,12 +38,15 @@ public sealed partial class FilesViewModel : ObservableObject
         UserFiles = userFiles;
         Packs = new TexturePacksViewModel(folder, isGameRunning, schema) { Log = pad.Log };
         Report = new ReportBugViewModel(folder, picker);
+        Backups = new SaveBackupsViewModel(isGameRunning);
         importer = new GameImporter(folder);
         decensor = new DecensorPatch(folder);
+        pads = new PadsPackage(folder);
         try
         {
             importer.CleanLeftovers();
             decensor.CleanLeftovers();
+            pads.CleanLeftovers();
         }
         catch (IOException)
         {
@@ -55,6 +60,9 @@ public sealed partial class FilesViewModel : ObservableObject
 
     /// <summary>The User files section: where they are kept.</summary>
     public UserFilesViewModel UserFiles { get; }
+
+    /// <summary>Automatic save backups and their Restore (to-do 487).</summary>
+    public SaveBackupsViewModel Backups { get; }
 
     /// <summary>The Report Bug pop-up (to-do 12d).</summary>
     public ReportBugViewModel Report { get; }
@@ -118,14 +126,15 @@ public sealed partial class FilesViewModel : ObservableObject
     /// <summary>An import or download is running.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ImportGameCommand), nameof(ImportStoreVersionCommand), nameof(AddPatchCommand), nameof(DownloadPatchCommand),
-                                nameof(PrecompileShadersCommand), nameof(AskDeleteAssetsCommand), nameof(ExportTexturesCommand))]
-    [NotifyPropertyChangedFor(nameof(GameJobVisible), nameof(DecensorJobVisible), nameof(TexturesJobVisible))]
+                                nameof(PrecompileShadersCommand), nameof(AskDeleteAssetsCommand), nameof(ExportTexturesCommand),
+                                nameof(DownloadPadsFullCommand), nameof(DownloadPadsSmallCommand), nameof(RemovePadsCommand))]
+    [NotifyPropertyChangedFor(nameof(GameJobVisible), nameof(DecensorJobVisible), nameof(TexturesJobVisible), nameof(PadsJobVisible))]
     public partial bool IsBusy { get; set; }
 
     /// <summary>The launcher is updating itself: no new job (the restart would cut it off).</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ImportGameCommand), nameof(ImportStoreVersionCommand), nameof(AddPatchCommand), nameof(DownloadPatchCommand), nameof(PrecompileShadersCommand),
-                                nameof(ExportTexturesCommand))]
+                                nameof(ExportTexturesCommand), nameof(DownloadPadsFullCommand), nameof(DownloadPadsSmallCommand), nameof(RemovePadsCommand))]
     public partial bool Updating { get; set; }
 
     [ObservableProperty]
@@ -144,16 +153,54 @@ public sealed partial class FilesViewModel : ObservableObject
 
     /// <summary>The last job's result, or why it failed.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText), nameof(GameStatusVisible), nameof(DecensorStatusVisible), nameof(TexturesStatusVisible))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(GameStatusVisible), nameof(DecensorStatusVisible), nameof(TexturesStatusVisible),
+                              nameof(PadsStatusVisible))]
     public partial Said? StatusSaid { get; set; }
 
     public string? StatusText => StatusSaid?.ToString();
 
     /// <summary>The section the running or last job belongs to (its progress and result show there).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(GameJobVisible), nameof(DecensorJobVisible), nameof(TexturesJobVisible),
-                              nameof(GameStatusVisible), nameof(DecensorStatusVisible), nameof(TexturesStatusVisible))]
+    [NotifyPropertyChangedFor(nameof(GameJobVisible), nameof(DecensorJobVisible), nameof(TexturesJobVisible), nameof(PadsJobVisible),
+                              nameof(GameStatusVisible), nameof(DecensorStatusVisible), nameof(TexturesStatusVisible), nameof(PadsStatusVisible))]
     public partial FilesJob JobKind { get; set; }
+
+    public bool PadsJobVisible => IsBusy && JobKind == FilesJob.Pads;
+
+    public bool PadsStatusVisible => StatusSaid is not null && JobKind == FilesJob.Pads;
+
+    /// <summary>The context pads on this PC (to-do 464), or null: an extra download in two forms.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PadsText), nameof(PadsFullButtonText), nameof(PadsSmallButtonText))]
+    [NotifyCanExecuteChangedFor(nameof(RemovePadsCommand))]
+    public partial PadsInstalled? PadsInstalled { get; set; }
+
+    /// <summary>The two downloads as GitHub has them (their sizes), or null until asked.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PadsFullButtonText), nameof(PadsSmallButtonText), nameof(PadsPromptFullText), nameof(PadsPromptSmallText))]
+    public partial PadsOffer? PadsFound { get; set; }
+
+    public string PadsText => PadsInstalled switch
+    {
+        null => T("Context pads not installed"),
+        { IsSmall: true } p => T("Context pads installed (256 colours, version {0})", p.Version),
+        { } p => T("Context pads installed (full colour, version {0})", p.Version),
+    };
+
+    public string PadsFullButtonText => PadsButton(PadsFound?.Full, PadsInstalled is { IsSmall: false }, T("Download full colour"));
+
+    public string PadsSmallButtonText => PadsButton(PadsFound?.Small, PadsInstalled is { IsSmall: true }, T("Download 256 colours"));
+
+    /// <summary>The pop-up's answers: shorter, three of them share one row ("Full colour (157 MB)").</summary>
+    public string PadsPromptFullText => PadsButton(PadsFound?.Full, false, T("Full colour"));
+
+    public string PadsPromptSmallText => PadsButton(PadsFound?.Small, false, T("256 colours"));
+
+    // "Download full colour (157 MB)" once the size is known; "Re-download" for the form that is installed.
+    private static string PadsButton(ReleaseInfo? release, bool installed, string plain) =>
+        installed ? T("Re-download")
+        : release is { AssetSize: > 0 } r ? T("{0} ({1:0} MB)", plain, r.AssetSize / 1e6)
+        : plain;
 
     public bool GameJobVisible => IsBusy && JobKind == FilesJob.Game;
 
@@ -174,7 +221,8 @@ public sealed partial class FilesViewModel : ObservableObject
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(PrecompileShadersCommand), nameof(AskDeleteShadersCommand), nameof(ImportGameCommand),
                                 nameof(ImportStoreVersionCommand), nameof(AddPatchCommand), nameof(DownloadPatchCommand),
-                                nameof(ExportTexturesCommand))]
+                                nameof(ExportTexturesCommand), nameof(DownloadPadsFullCommand), nameof(DownloadPadsSmallCommand),
+                                nameof(RemovePadsCommand))]
     [NotifyPropertyChangedFor(nameof(ShadersText), nameof(PrecompileButtonText))]
     public partial bool IsPrecompiling { get; set; }
 
@@ -225,6 +273,7 @@ public sealed partial class FilesViewModel : ObservableObject
     /// <summary>The main window's game watch: the game started or ended.</summary>
     public void GameRunningChanged()
     {
+        Backups.Refresh();
         PrecompileShadersCommand.NotifyCanExecuteChanged();
         AskDeleteShadersCommand.NotifyCanExecuteChanged();
         AskDeleteAssetsCommand.NotifyCanExecuteChanged();
@@ -244,6 +293,7 @@ public sealed partial class FilesViewModel : ObservableObject
         bool before = GameFilesImported;
         GameFilesImported = folder.GameFilesImported;
         DecensorInstalled = decensor.IsInstalled;
+        PadsInstalled = pads.Installed;
         if (!IsPrecompiling)
         {
             Precompiled = ShaderCache.ReadResult();
@@ -255,6 +305,7 @@ public sealed partial class FilesViewModel : ObservableObject
         RefreshAssets();
         RefreshTextures();
         Packs.Refresh();                // a pack folder put in while the launcher was behind
+        Backups.Refresh();              // to-do 487: the game made copies while it ran
         if (before != GameFilesImported)
         {
             StateChanged?.Invoke(this, EventArgs.Empty);
@@ -575,6 +626,79 @@ public sealed partial class FilesViewModel : ObservableObject
             return S("Decensor patch {0} installed. Switch it on in the game's F2 menu (Uncensored).", latest.Tag);
         });
     }
+
+    /// <summary>Asks GitHub which releases hold the context pads (their sizes for the buttons). False when it can't.</summary>
+    public Task<bool> CheckPadsAsync() => padsCheck ??= CheckPadsOnceAsync();
+
+    // One question at a time: the start's own and the pop-up's would both ask (GitHub counts them).
+    private Task<bool>? padsCheck;
+
+    private async Task<bool> CheckPadsOnceAsync()
+    {
+        try
+        {
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
+            PadsFound = await PadsPackage.FindAsync(timeout.Token);
+            return true;
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException
+                                       or KeyNotFoundException or InvalidOperationException)
+        {
+            return false;
+        }
+        finally
+        {
+            padsCheck = null;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStartJob))]
+    private Task DownloadPadsFullAsync() => DownloadPadsAsync(small: false);
+
+    [RelayCommand(CanExecute = nameof(CanStartJob))]
+    private Task DownloadPadsSmallAsync() => DownloadPadsAsync(small: true);
+
+    /// <summary>Downloads the context pads, full colour or the smaller 256-colour form (the pop-up's buttons too).</summary>
+    public async Task DownloadPadsAsync(bool small)
+    {
+        if (!CanStartJob())
+        {
+            return;
+        }
+
+        await RunJobAsync(FilesJob.Pads, async cancel =>
+        {
+            if (isGameRunning())
+            {
+                throw new ImportException(S("Close the game first: it has the context pads open."));
+            }
+
+            ProgressSaid = S("Looking for the context pads");
+            PadsOffer offer = await PadsPackage.FindAsync(cancel);
+            PadsFound = offer;
+            ReleaseInfo release = (small ? offer.Small : offer.Full)
+                ?? throw new ImportException(S("No release has the context pads to download yet."));
+            await pads.DownloadAndInstallAsync(release, Progress(), cancel);
+            return S("Context pads installed. They show from the game's next start.");
+        });
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRemovePads))]
+    private async Task RemovePadsAsync()
+    {
+        await RunJobAsync(FilesJob.Pads, cancel => Task.Run(() =>
+        {
+            if (isGameRunning())
+            {
+                throw new ImportException(S("Close the game first: it has the context pads open."));
+            }
+
+            pads.Remove();
+            return S("Context pads removed. The game shows its own B pads again.");
+        }, cancel));
+    }
+
+    private bool CanRemovePads() => CanStartJob() && PadsInstalled is not null;
 
     private bool CanStartJob() => !IsBusy && !Updating && !IsPrecompiling;
 

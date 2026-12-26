@@ -94,6 +94,41 @@ $Docs = 'LICENSE.txt', 'THIRD_PARTY_NOTICES.txt', 'README.txt', 'DEBUG_MODE.txt'
 foreach ($Lang in Get-ChildItem -LiteralPath (Join-Path $Repo 'lang') -Filter '*.txt' | Sort-Object Name) {
     $Files["lang\$($Lang.Name)"] = $Lang.FullName
 }
+# The context pads (to-do 464) and the button sets per controller (to-do 292): our own pictures and shapes, out of
+# git, made into build\Release\textures by scripts\make_pad_pack.py (pads, at 512, with --export) and
+# scripts\make_prompt_pack.py (prompts). Nothing of the game's own pictures is in them (SPEC 3.3); the packer's
+# _check sheets hold the game's pictures and never ship.
+#
+# They ship as .berri packages (a zip with a manifest; scripts\make_berri.py, src\berri_pack.c; the user 2026-12-24):
+#   textures\buttons.berri   the button sets, in the zip
+#   pads.berri               the context pads in full colour     } beside the zip, never in it: release assets the
+#   pads-256.berri           the same in 256 colours (smaller)   } launcher and the first-time setup download
+# The pads are attached to a GitHub release only when they changed (the launcher and the game take the newest
+# release that has them).
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+$Py = Join-Path $Repo '.venv\Scripts\python.exe'
+$MakeBerri = Join-Path $Repo 'scripts\make_berri.py'
+$Packages = @(
+    @{ Set = 'prompts'; Out = (Join-Path $OutDir 'parts\buttons.berri'); Name = 'Button Prompts'; Colours = 0;   InZip = 'textures\buttons.berri' }
+    @{ Set = 'pads';    Out = (Join-Path $OutDir 'pads.berri');          Name = 'Context Pads';   Colours = 0;   InZip = $null }
+    @{ Set = 'pads';    Out = (Join-Path $OutDir 'pads-256.berri');      Name = 'Context Pads';   Colours = 256; InZip = $null }
+)
+foreach ($P in $Packages) {
+    $Root = Join-Path $Repo "build\Release\textures\$($P.Set)"
+    if (-not (Test-Path -LiteralPath $Root -PathType Container)) {
+        if ($Draft) { Write-Warning "textures\$($P.Set) is missing ($Root): left out (-Draft)"; continue }
+        throw "textures\$($P.Set) is missing ($Root): make it with scripts\make_pad_pack.py / scripts\make_prompt_pack.py"
+    }
+    # The packer's _check sheets hold the game's pictures: a release never has that folder.
+    if (Get-ChildItem -LiteralPath $Root -Recurse -Directory -Filter '_check' -ErrorAction SilentlyContinue) {
+        throw "textures\$($P.Set) has a _check folder (the game's pictures): remove it before packaging"
+    }
+    $MakeArgs = @($MakeBerri, $Root, $P.Out, '--name', $P.Name, '--version', $Version)
+    if ($P.Colours) { $MakeArgs += @('--colours', $P.Colours) }
+    & $Py @MakeArgs | Select-Object -Last 1 | Write-Host
+    if ($LASTEXITCODE -ne 0) { throw "make_berri $([IO.Path]::GetFileName($P.Out)) failed (exit code $LASTEXITCODE)" }
+    if ($P.InZip) { $Files[$P.InZip] = $P.Out }
+}
 # A test zip's crash dumps (-CrashDumps): the file's presence is the switch, its text says so.
 if ($CrashDumps) {
     if (-not $Draft) { throw '-CrashDumps is for test zips only: use it with -Draft' }

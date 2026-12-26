@@ -2374,20 +2374,68 @@ void sub_00540F70_enter(void)
  * submits it first) and without a block callback ([dev+0x19FC], which the
  * original calls before waiting). After 100 ms the original takes over, so a
  * fence that needs the original's own push to arrive costs that, not a hang.
- * RECOMP_GPU_WAIT_SLEEP=0 = the original spin. */
+ * RECOMP_GPU_WAIT_SLEEP=0 = the original spin.
+ *
+ * To-do 250 (1.2.0; the user 2026-11-15, "change 2"): at the 100 ms mark the
+ * original's own two tests decide (Ghidra 2026-12-22): its fence record
+ * (0x0053BFA0, eax = time) missing = it returns without waiting; the GPU "far
+ * behind" (the record's push position more than 0x23FF past the GPU's read
+ * position 0x0053C120, both moved past the ring's wrap as it does) = its NOP-5
+ * push and a KeWaitForSingleObject, which blocks: both go to the original.
+ * Anything else ends in its pure spin at 0x0053C2C0 (a whole core while the
+ * executor catches up, nothing pushed there): the thread stays asleep on the
+ * fence instead, a log line once a second at most (a real GPU hang still shows,
+ * asleep now). RECOMP_GPU_WAIT_KEEP=0 = give up at 100 ms as before. */
 extern uint32_t xbox_Nv2aFenceGeneration(void);
 extern void xbox_Nv2aWaitFence(uint32_t seen, DWORD ms);
+extern void sub_0053BFA0(void);         /* the fence's ring record (eax = time; eax = record or 0) */
+extern void sub_0053C120(void);         /* d3d_gpu_read_position (eax = 0, esi = device; eax = DMA GET) */
+
+/* 1 = the original would not spin here (no record, or the GPU far behind): let it run. */
+static int gpu_wait_not_near(uint32_t dev, uint32_t time)
+{
+    const uint32_t a = g_eax, b = g_ebx, c = g_ecx, d = g_edx, si = g_esi, di = g_edi, bp = g_ebp, sp = g_esp;
+    uint32_t rec, get, pos;
+
+    g_eax = time;
+    g_esp -= 4;
+    MEM32(g_esp) = 0;                   /* return address */
+    sub_0053BFA0();
+    rec = g_eax;
+    g_esp = sp;
+    get = 0;
+    if (rec) {
+        g_eax = 0;
+        g_esi = dev;
+        g_esp -= 4;
+        MEM32(g_esp) = 0;
+        sub_0053C120();
+        get = g_eax;
+    }
+    g_eax = a; g_ebx = b; g_ecx = c; g_edx = d; g_esi = si; g_edi = di; g_ebp = bp; g_esp = sp;
+    if (!rec)
+        return 1;
+    pos = MEM32(rec + 4u);
+    if (get <= MEM32(dev))
+        get += MEM32(dev + 0x44u);
+    if (pos <= MEM32(dev))
+        pos += MEM32(dev + 0x44u);
+    return (int32_t)(pos - get) >= 0 && pos - get > 0x23FFu;
+}
 
 void sub_0053C190_enter(void)
 {
-    static int on = -1;
-    static unsigned timeouts;
+    static int on = -1, keep = -1;
+    static unsigned timeouts, kept;
     uint32_t dev, time, next, word;
-    ULONGLONG t0 = 0;
+    ULONGLONG t0 = 0, said = 0;
+    int asleep = 0;
 
     if (on < 0) {
         const char *e = getenv("RECOMP_GPU_WAIT_SLEEP");
+        const char *k = getenv("RECOMP_GPU_WAIT_KEEP");
         on = !(e && *e == '0');
+        keep = !(k && *k == '0');
     }
     dev = MEM32(0x005499E8u);
     if (!on || !dev || MEM32(dev + 0x19FC))
@@ -2403,14 +2451,28 @@ void sub_0053C190_enter(void)
             return;
         if (!t0)
             t0 = GetTickCount64();
-        else if (GetTickCount64() - t0 >= 100) {
-            if (timeouts++ < 8) {
-                fprintf(stderr, "[GPUWAIT] fence %08X not reached in 100 ms"
-                        " (GPU at %08X, next %08X); the original waits\n",
-                        time, MEM32(word), next);
+        else if (asleep) {
+            const ULONGLONG now = GetTickCount64();
+            if (now - said >= 1000 && kept < 40) {
+                kept++;
+                said = now;
+                fprintf(stderr, "[GPUWAIT] fence %08X still not reached after %llu ms (GPU at %08X): asleep\n",
+                        time, (unsigned long long)(now - t0), MEM32(word));
                 fflush(stderr);
             }
-            return;
+        } else if (GetTickCount64() - t0 >= 100) {
+            const int not_near = !keep || gpu_wait_not_near(dev, time);
+            if (timeouts++ < 8) {
+                fprintf(stderr, "[GPUWAIT] fence %08X not reached in 100 ms"
+                        " (GPU at %08X, next %08X); %s\n",
+                        time, MEM32(word), next,
+                        not_near ? "the original waits" : "still asleep (near: the original would spin)");
+                fflush(stderr);
+            }
+            if (not_near)
+                return;
+            asleep = 1;
+            said = GetTickCount64();
         }
         xbox_Nv2aWaitFence(gen, 2);
     }
@@ -2971,6 +3033,73 @@ static void bank_count_fix(void)
             " really wait; set to %u (to-do 267)\n", have, real, real);
     fflush(stderr);
     MEM32(mgr + 0xC) = real;
+}
+
+/* CAudioWaveBank::Register (0x00035760, ebx = bank; to-do 447): a bank the game
+ * copied to its Z: cache (+0x2C = 2; the path +4 reads Z:\...) can still be held
+ * open for writing by a second copy job of the game's. On a fresh cache a job
+ * queued at boot (m_sloprano_lp's cache entry, no callback) opens the disc file and
+ * the copy for writing (share 7) and then waits in its queue, copying nothing; the
+ * Poo boss's load queues the bank's own CopyToHardDisk for the same entry (queue 3),
+ * which opens a second pair and copies the 107 MB. When it
+ * finishes it closes its pair and the callback (0x00035A60) sets +0x2C = 2; the boot
+ * job's pair stays open until the copier's next pass (0x0005FFE0 -> 0x000602E0: the
+ * entry is done, 0x00060540 closes it). When the register step ran in between (the
+ * same loading step), XACT's open (read, shared with nobody) met the boot job's write
+ * handle: a sharing violation, and Register halts the game (fatal_error_halt
+ * 0x001F04F0): the Poo boss's load froze, more often the slower the load. Seen with
+ * RECOMP_FILE_TRACE=m_sloprano_lp (2026-12-21): refused, the boot pair closed in the
+ * same millisecond (0 bytes moved), the open fine at the next sound update. So while
+ * the copy is still held, Register answers as it does while the copy runs (+0x2C = 1):
+ * "still wanted" (+0x20 = 1, eax 0), and the register step asks again next update.
+ * RECOMP_BANK_OPEN_WAIT=0 = original. */
+extern int xbox_FileInUse(const char *xbox_path);
+extern void sub_00035760_gen(void);
+void sub_00035760(void)
+{
+    static int on = -1;
+    static uint32_t s_bank;
+    static double s_t0;
+    static int s_tries;
+    const uint32_t bank = g_ebx;
+    char path[208];
+
+    if (on < 0) {
+        const char *e = getenv("RECOMP_BANK_OPEN_WAIT");
+        on = !(e && *e == '0');
+    }
+    if (on && xact_va_ok(bank) && MEM32(bank + 0x2Cu) == 2) {
+        audio_log_str(MEM32(bank + 4u), path, sizeof path);
+        if (xbox_FileInUse(path)) {
+            const double now = skip_ms();
+            if (s_bank != bank) {
+                s_bank = bank;
+                s_t0 = now;
+                s_tries = 0;
+                fprintf(stderr, "[LOAD] sound bank %s is copied but still open in another of the"
+                        " game's copy jobs: registering waits (to-do 447)\n", path);
+                fflush(stderr);
+            }
+            s_tries++;
+            if (now - s_t0 < 60000.0) {
+                MEM8(bank + 0x20u) = 1;         /* still wanted: asked again next update */
+                g_ecx = MEM32(bank + 0x2Cu);
+                g_eax = 0;
+                g_esp += 4;                     /* ret */
+                return;
+            }
+            fprintf(stderr, "[LOAD] sound bank %s still open after %.0f ms (%d tries):"
+                    " registering anyway\n", path, now - s_t0, s_tries);
+            fflush(stderr);
+            s_bank = 0;
+        } else if (s_bank == bank) {
+            fprintf(stderr, "[LOAD] sound bank %s free after %.0f ms (%d tries): registering\n",
+                    path, skip_ms() - s_t0, s_tries);
+            fflush(stderr);
+            s_bank = 0;
+        }
+    }
+    sub_00035760_gen();
 }
 
 /* Past 5 s in a load: the sound banks still registered (what the waits
@@ -7689,10 +7818,55 @@ static void glow_words(float level)
     MEM32(g_esp + 28u) = buf + 32u;
 }
 
+/* The pause screen's prompts with the keyboard's key pictures: the words nearer to the key (the user 2026-12-25:
+ * "Lessen the gap between the key images and the menu text"). A prompt's words are the page text just right of a
+ * button picture of groups 0 to 2 (mp_pause_prompts has the layout: "Quit?" starts 23.4 of the page's units right of
+ * its picture's middle, our X's words 20); they are drawn PROMPT_WORDS_DX from it instead (never further than the game's). Controllers' pictures keep
+ * the game's own gap. The words' box, so the mouse's, moves with them. RECOMP_PROMPT_GAP=<units> to try others, 0 off. */
+#define PROMPT_WORDS_DX 18.7f            /* at 4:3 (14 at 16:9): the pictures' size goes by the view's height, the page's
+                                         * units by its width, so a wider view needs fewer units */
+extern int prompt_keys_pictures(void);
+static int mp_pictures(uint32_t gid, uint32_t *out, int cap);
+static uint32_t pause_top_picture(void);
+static int mp_pause_open(void);
+static uint32_t prompt_words_place(uint32_t obj, uint32_t pos)
+{
+    static float units = -1.0f;
+    uint32_t pic[8], buf;
+    float x, y, want, best = 1e9f;
+    int n, k;
+
+    if (units < 0.0f) {
+        const char *e = getenv("RECOMP_PROMPT_GAP");
+        units = e && *e ? (float)atof(e) : PROMPT_WORDS_DX;
+    }
+    want = pause_43() || !hud_wide() ? units : units / display_widen43();
+    if (want <= 0.0f || !prompt_keys_pictures() || !mp_pause_open() || !xact_va_ok(pos) || !tp_is_text(obj))
+        return 0;
+    x = MEMF(obj + 0x18u);
+    y = MEMF(obj + 0x1Cu);
+    /* the button pictures only (group 1 has others: the chocolate, whose count is a text beside it too) */
+    n = mp_pictures(0, pic, 4);
+    n += mp_pictures(2, pic + n, 2);
+    if ((pic[n] = pause_top_picture()) != 0)
+        n++;
+    for (k = 0; k < n; k++) {
+        const float dx = x - MEMF(pic[k] + 0x14u), dy = y - MEMF(pic[k] + 0x18u);
+        if (dx > want && dx < 32.0f && dy > -8.0f && dy < 8.0f && dx < best)
+            best = dx;
+    }
+    if (best > 1000.0f || !(buf = glow_block()))
+        return 0;
+    MEMF(buf + 48u) = MEMF(pos) - (best - want);
+    MEMF(buf + 52u) = MEMF(pos + 4u);
+    MEMF(buf + 56u) = MEMF(pos + 8u);
+    return buf + 48u;
+}
+
 /* 0x00248C10: a UI text (stdcall: this, world, string, position, ...). */
 void sub_00248C10(void)
 {
-    uint32_t obj, str;
+    uint32_t obj, str, moved;
     float glow;
     int pz, n0;
     if (!s_mt_on || s_mt_glyph) {
@@ -7701,6 +7875,8 @@ void sub_00248C10(void)
     }
     obj = MEM32(g_esp + 4u);
     str = MEM32(g_esp + 12u);
+    if ((moved = prompt_words_place(obj, MEM32(g_esp + 16u))) != 0)
+        MEM32(g_esp + 16u) = moved;
     pz = pz_begin(obj, str);            /* to-do 237: round its own middle */
     glow = s_glow_on > 0 ? glow_level(obj) : 0.0f;
     if (glow > 0.0f) {
@@ -8766,6 +8942,18 @@ static int kf_text_anchor(float x, float y, float *gx)
     return 0;
 }
 
+/* The font's own factor for its letters' width, from the camera's aspect (0x003D2A40): 1.1 in a 4:3 picture, 0.825 at
+ * 16:9, so a text keeps its shape on the stretched 640-wide screen; 1 without a camera of its own (split screen). In a
+ * squeezed piece that narrowing came on top of our squeeze: with HUD Shape "Correct" every text at 16:9 was a quarter
+ * narrower than the original's (found 2026-12-22; the user: "Looks good, add the fix in"). So there it is as in a 4:3
+ * picture, for the draw (sub_003D3E60) and for the match HUD's own measures (sub_003D4F60: the wheels' names, the kill
+ * list, the death recap), which place pictures beside the words. */
+#define TEXT_NARROW 0x008076B4u
+static float text_unnarrow(float f)
+{
+    return f == 1.0f ? f : f * display_widen43();
+}
+
 static int hud_text_item(uint32_t text)
 {
     uint32_t item = text - 0x28u;
@@ -8821,6 +9009,73 @@ static int s_rb_keyed;
 #define RB_RET_PICTURE  0x002284CBu     /* 0x00228440's call of the picture draw 0x00357CF0 returns here */
 #define RB_RET_BUTTON   0x0022B4F2u     /* the board's call of 0x00228440 (the A by the footer) returns here */
 
+/* A button picture inside a line of the text pass (0x001F25F0's queue, drawn by 0x001F2BC0) ends by setting the
+ * font up anew (0x001F4BA0's call of 0x001F39B0, returning to 0x001F4EA7: the width factor [0x008076B4] from the
+ * camera's shape, the scale [0x0080765C] / [0x00807660] to the font's base 0.81). A line with a shadow (flag 0x80)
+ * is drawn twice, the shadow first: after the first picture the main pass then starts with other spaces than the
+ * shadow pass did, a little more off with every space, so a second picture stood twice about 12 px apart and the
+ * words after it had their shadow as far off (our spectator hint, follow_cam.c; the user 2026-12-25: "fix the
+ * double-keys on the spectator came"); the letters after a picture were also 0.81 whatever the line's size. The
+ * line's own scale and width are put back after that call. */
+static int s_text_pass_line;            /* inside a text-pass line's draw */
+extern void sub_001F39B0_gen(void);
+void sub_001F39B0(void)
+{
+    float sx, sy, narrow;
+
+    if (MEM32(g_esp) != 0x001F4EA7u || !s_text_pass_line) {
+        sub_001F39B0_gen();
+        return;
+    }
+    sx = MEMF(0x0080765Cu);
+    sy = MEMF(0x00807660u);
+    narrow = MEMF(0x008076B4u);
+    sub_001F39B0_gen();
+    MEMF(0x0080765Cu) = sx;
+    MEMF(0x00807660u) = sy;
+    MEMF(0x008076B4u) = narrow;
+}
+
+/* A line with a shadow is drawn twice (0x003D4590: the line loop 0x003D4270 for the shadow, moved and in the
+ * shadow's colour, then for the text), and a button picture in it (every picture's handler ends in 0x001F4BA0: eax
+ * the picture, ebx the pen's x, its quad through 0x00359210) is drawn in full colour both times: two pictures a few
+ * pixels apart, plain to see with a key cap (the user 2026-12-25: "Why is there 2 images in the first place? ...
+ * Remove it"). In the shadow pass the picture is drawn far below the screen (the pen's y, [esp+8] a pointer to
+ * it, moved for the call), so the pen moves on as before and the words' shadows stay where they were. (Its alpha
+ * [0x008497B8] set to 0 changed nothing: it reads 0 in the pass that shows, too.) The shadow pass: the line has a
+ * left edge [0x00807658] or its colour [0x00807664..66] is not the one the line's draw began with. Text-pass lines
+ * only (0x001F25F0's queue), as the wrapper above. RECOMP_TEXT_PASS_LOG=1: what the first 40 pictures found. */
+static float s_text_pass_left;
+static uint32_t s_text_pass_rgb;        /* the line's own colour, as its draw began */
+static int s_text_pass_log = -1, s_text_pass_logged;
+extern void sub_001F4BA0_gen(void);
+void sub_001F4BA0(void)
+{
+    uint32_t ypen;
+    float y;
+
+    if (s_text_pass_log < 0)
+        s_text_pass_log = getenv("RECOMP_TEXT_PASS_LOG") != NULL;
+    if (s_text_pass_log && s_text_pass_line && s_text_pass_logged < 40) {
+        s_text_pass_logged++;
+        fprintf(stderr, "[TEXTPASS] picture: shadow flag %u, left %g (line %g), colour %06X (line %06X, shadow %06X), "
+                "alpha %u\n", MEM8(0x008086D5u), MEMF(0x00807658u), s_text_pass_left,
+                MEM32(0x00807664u) & 0xFFFFFFu, s_text_pass_rgb, MEM32(0x00807694u) & 0xFFFFFFu, MEM8(0x008497B8u));
+    }
+    /* the shadow pass: the line's left edge moved, or its colour is no longer the line's own */
+    if (!s_text_pass_line || (MEMF(0x00807658u) == s_text_pass_left
+                              && (MEM32(0x00807664u) & 0xFFFFFFu) == s_text_pass_rgb)) {
+        sub_001F4BA0_gen();
+        return;
+    }
+    /* Its picture far below the screen: the pen's y is ours for the call (its own change, if any, kept). */
+    ypen = MEM32(g_esp + 8u);
+    y = MEMF(ypen);
+    MEMF(ypen) = y + 4096.0f;
+    sub_001F4BA0_gen();
+    MEMF(ypen) = y + (MEMF(ypen) - (y + 4096.0f));
+}
+
 /* 0x003D3E60 (a text, its letters through 0x003D30C0). */
 extern void sub_003D3E60_gen(void);
 void sub_003D3E60(void)
@@ -8838,7 +9093,15 @@ void sub_003D3E60(void)
     }
     if (ret == 0x001F2F97u || ret == 0x001F2FB9u) {
         int b = hud_text_item(MEM32(g_esp + 4u));
+        const float narrow = MEMF(TEXT_NARROW);
+        if (b)
+            MEMF(TEXT_NARROW) = text_unnarrow(narrow);  /* its bracket squeezes it already */
+        s_text_pass_line++;
+        s_text_pass_left = MEMF(0x00807658u);
+        s_text_pass_rgb = MEM32(0x00807664u) & 0xFFFFFFu;
         text_draw();
+        s_text_pass_line--;
+        MEMF(TEXT_NARROW) = narrow;
         if (b)
             hud_end();
         return;
@@ -11333,12 +11596,18 @@ static void imp_fix(uint32_t pb)
             " -> %08X\n", pb, data, e, b);
 }
 
+extern void pad3d_run(uint32_t pb);     /* pad3d.c: a 3D context pad's letter swapped (to-do 464) */
+extern int pad3d_block(uint32_t va);
+extern void prompt_set_poll(void);      /* prompt_set.c: the button pictures of the controller used last (to-do 292) */
+
 /* D3DDevice_RunPushBuffer(pb, fixups): pb +4 data, +12 size */
 void sub_0053AE30_enter(void)
 {
     static unsigned n;
     uint32_t pb = MEM32(g_esp + 4), data, size, va, end, bad = 0, w;
     imp_fix(pb);
+    pad3d_run(pb);
+    prompt_set_poll();
     if (!model_log_on() || !xact_va_ok(pb))
         return;
     data = MEM32(pb + 4);
@@ -11351,6 +11620,12 @@ void sub_0053AE30_enter(void)
         if ((w & 3u) == 1u) {                   /* a jump inside the buffer */
             uint32_t t = (w & 0x0FFFFFFCu) | (data & 0xF0000000u);
             if (imp_block_va(t)) { va += 8; continue; }   /* imp_fix's splice */
+            if (pad3d_block(t)) {                          /* pad3d's: over the whole strip, past its END */
+                for (va += 4; va < end && !(MEM32(va) == 0x000417FCu && MEM32(va + 4) == 0u); va += 4)
+                    ;
+                va += 8;
+                continue;
+            }
             if (outfit_ht_block(t)) { va += 8; continue; } /* the hunter's trousers (outfit.c): over the
                                                               old strip's BEGIN_END word pair */
             if (t < data || t > end) { bad = va; break; }
@@ -12649,6 +12924,29 @@ static void scene_end_mark(int again)
     s_scene_marked = 1;
 }
 
+/* Mirror mode (to-do 504; a cheat since the user's look 2026-12-22): the toolkit flips the frame left to right where
+ * the 3D picture is done (NV_HOST_FX_MIRROR at the first layer-3 call, as the scene end), so the world is mirrored and
+ * the HUD and menus are not; the sticks' and the mouse's left and right are turned round to match (pad_final,
+ * mouse_look) in the story's own controls. Layer 3 (speech bubbles, sights, the haze) is drawn after the flip: those
+ * stay where the unmirrored picture had them. */
+static volatile LONG s_mirror_flip;
+static int s_mirror_marked;             /* this frame; cleared at game_draw */
+
+static int mirror_active(void)
+{
+    return (cheats_active() & CHEAT_BIT(CHEAT_MIRROR)) && !MEM8(0x007819D5u) /* story (CHEAT_STORY, defined below) */
+        && !photo_active() /* photo mode: its free camera's keys and mouse are its own */ && !conker_OnMainMenu()
+        && !conker_PubWalkMode() && MEM32(0x007FA1F8u) != CONKER_LEVEL_FRONT_END;
+}
+
+static void mirror_mark(void)
+{
+    if (s_mirror_marked || !mirror_active())
+        return;
+    host_fx_mark(17u, NULL, 0);                         /* NV_HOST_FX_MIRROR */
+    s_mirror_marked = 1;
+}
+
 extern void sub_000D9950_gen(void);
 void sub_000D9950(void)
 {
@@ -12657,8 +12955,11 @@ void sub_000D9950(void)
     static int last_mode = -1;
     uint32_t layer = MEM32(g_esp + 4u);
 
-    if (layer == 3u)
+    if (layer == 3u) {
+        mirror_mark();                  /* to-do 504: before the HDR scene copy, which must hold
+                                         * the flipped picture (its 2D layer is what differs from the copy) */
         scene_end_mark(0);
+    }
     if (layer == 8u) {
         int mode;
         ao_read();
@@ -13911,13 +14212,117 @@ static float late_frame_vblanks(uint32_t vb)
     return e + pay;
 }
 
+/* The character turn's whole steps above 30 fps (to-do 497 with High frame rate sweep 2, 123; overnight research
+ * 2026-12-22, docs/research/leads-1.2.0/fps-above-120.md section 2). 0x002DF610 (eax = character, [esp+4] = the
+ * wanted heading u16 *, [esp+8] = a float *) turns the heading +0x170 toward the wanted one by
+ * (c x step word [0x007FDD28]) / 100 whole steps of 1/256 turn a frame, the division truncating: c is 7 at a full run,
+ * the word 100 at 30 fps, 50 at 60, 25 at 120, 12 at 240, so the run turned at 85 % of 30 fps' rate at 60, 57 % at
+ * 120 and not at all at 240 (the user 2026-11-03: "the drunk walk loses its turning"). Here what the division drops
+ * is carried per character (its index +0x10B), in 1/1200 of a step, and once it makes a whole step that step is put
+ * on the heading just before the game's own turn, so its clamp, its copy into the wanted heading and the lean
+ * 0x002EA580 all see the result. c and the step are worked out the game's way (its constants read from the XBE);
+ * the cases it does not carry for: the skid turns over 112.5 degrees (they change the speed), +0x21E's fixed 2, a
+ * turn that reaches the wanted heading (the carry is dropped). 30 fps is untouched (the word 100 divides exactly).
+ * RECOMP_TURN_STEP_FIX=0 = the original. */
+static uint16_t s_turn_carry[256];
+
+static int turn_fix_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_TURN_STEP_FIX");
+        on = !(e && *e == '0');
+        fprintf(stderr, "[FPS] character turn's whole steps: %s (RECOMP_TURN_STEP_FIX)\n",
+                on ? "the dropped part carried" : "as the original");
+    }
+    return on;
+}
+
+extern void sub_002DF610_gen(void);
+void sub_002DF610(void)
+{
+    const uint32_t ch = g_eax, want = MEM32(g_esp + 4u), spd = MEM32(g_esp + 8u);
+    uint32_t ctl, idx, diff, g, unit;
+    int32_t c, w, num;
+    float speed;
+
+    w = (int16_t)MEM16(0x007FDD28u);
+    if (!turn_fix_on() || w <= 0 || w >= 100 || !ch || !want || !spd || (ctl = MEM32(ch + 0x568u)) == 0) {
+        sub_002DF610_gen();
+        return;
+    }
+    idx = MEM8(ch + 0x10Bu);
+    if (MEMF(spd) == 0.0f || MEM16(want) == MEM16(ch + 0x170u) || MEM8(ctl + 0x3A0u) || MEM8(ch + 0x21Eu)) {
+        s_turn_carry[idx] = 0;
+        sub_002DF610_gen();
+        return;
+    }
+    /* c, as 0x002DF65A-0x002DF6EE does it */
+    speed = MEMF(ch + 0x110u);
+    if (MEMF(0x00648D1Cu) > speed)
+        c = 25;
+    else {
+        c = (int8_t)(int32_t)((MEMF(0x00649244u) - speed) * MEMF(0x00648E14u));
+        if (MEM8(ctl + 0x45u) >= 3)
+            c = (int8_t)(c + 1);
+        else if (MEM8(ch + 0x17Bu)) {
+            c = (int8_t)(int32_t)((MEMF(0x00649468u) - speed) * MEMF(0x00649464u));
+            if (MEMF(0x00649368u) > MEMF(ch + 0xD0u))
+                c = 0;
+        }
+    }
+    diff = (((uint32_t)MEM16(want) - (uint32_t)MEM16(ch + 0x170u)) >> 8) & 0xFFu;
+    if (diff >= 0x80u)
+        diff = (uint32_t)(0x100u - diff);
+    if (MEM8(ch + 0x20Au))
+        c = 5;
+    else if (diff > 0x50u && !MEM8(ch + 0x1B5u) && (int16_t)MEM16(ctl + 0x5Eu) < 1 && (int16_t)MEM16(ctl + 8u) < 1) {
+        s_turn_carry[idx] = 0;          /* a skid turn: left to the game */
+        sub_002DF610_gen();
+        return;
+    }
+    /* the game's whole step g and the exact one in 1/1200 of a step */
+    if (MEM8(ctl + 0x54u)) {            /* riding: its own rate replaces the rest */
+        g = (uint32_t)(MEM8(ctl + 0x54u) * w / 100);
+        num = MEM8(ctl + 0x54u) * w * 12;
+    } else {
+        int32_t s = c * w / 100;
+        if (MEM8(ch + 0x250u)) {
+            s = (int8_t)s * 2 / 3;
+            num = c * w * 8;
+        } else
+            num = c * w * 12;
+        if (MEM8(ch + 0x1B5u)) {        /* swimming: a quarter (arithmetic, as the game's) */
+            s = (int8_t)s / 4;          /* toward 0, as its add-3-and-shift */
+            num /= 4;
+        }
+        g = (uint32_t)(int8_t)s;
+    }
+    unit = 1200u;
+    if (num <= 0 || (int32_t)g < 0 || g + 1u >= diff) {
+        s_turn_carry[idx] = 0;          /* no turn, or it reaches the wanted heading this frame */
+        sub_002DF610_gen();
+        return;
+    }
+    if ((uint32_t)num > g * unit) {
+        uint32_t carry = s_turn_carry[idx] + ((uint32_t)num - g * unit);
+        if (carry >= unit) {
+            const uint32_t d16 = ((uint32_t)MEM16(want) - (uint32_t)MEM16(ch + 0x170u)) & 0xFFFFu;
+            carry -= unit;
+            MEM16(ch + 0x170u) = (uint16_t)(MEM16(ch + 0x170u) + ((d16 & 0x8000u) ? 0xFF00u : 0x0100u));
+        }
+        s_turn_carry[idx] = (uint16_t)(carry > 0xFFFFu ? 0xFFFFu : carry);
+    }
+    sub_002DF610_gen();
+}
+
 /* Frame rate "Highest" (to-do 435; giacomozama's idea, approved by the user 2026-12-12): the highest of F2's
- * steps (30 / 60 / 90 / 120) the monitor the window is on can show (59 Hz counts as 60), looked at again once a
+ * steps (30 / 60 / 90 / 120; 144 / 165 / 240 since to-do 497) the monitor the window is on can show (59 Hz counts as 60), looked at again once a
  * second so a move to another monitor follows, as to-dos 349 / 350 do. No window or no refresh known yet: 60.
  * Any thread (frame_rate's callers); the statics are plain ints, a race only repeats the look. */
 static int highest_rate(void)
 {
-    static const int steps[] = { 120, 90, 60, 30 };
+    static const int steps[] = { 240, 165, 144, 120, 90, 60, 30 };   /* to-do 497: 144 / 165 / 240 */
     static int rate = 60, hz = -1;
     static uint64_t t;
     const uint64_t now = GetTickCount64();
@@ -15036,6 +15441,7 @@ static void look_turn(const Look *L, float yaw, float up, int spread)
 }
 
 static void gyro_look(int set);
+static void flick_stick(int set);       /* to-do 498 */
 
 /* To-do 417 probe (RECOMP_SCOPE_LOG=1): a multiplayer aim's yaw values each frame
  * they change, with the mouse counts of the frame, to see what the scope does to
@@ -15242,6 +15648,8 @@ static void mouse_look(int set)
      * points at a weapon there and the camera holds still. */
     if ((dx || dy) && weapon_wheel_mouse(dx, dy))
         dx = dy = 0;
+    if (dx && story && s_mirror_flip)   /* to-do 504: the mirrored picture's left is the world's right */
+        dx = -dx;
     /* To-do 416: G held in a match, our grenade picker: the mouse steers it, the camera holds still. */
     if ((dx || dy) && set == CONTROLS_MP && mp_keys_gpick_mouse(dx, dy))
         dx = dy = 0;
@@ -15257,6 +15665,7 @@ static void mouse_look(int set)
         scope_probe(&L, dx);
     }
     gyro_look(set);
+    flick_stick(set);                   /* to-do 498 */
 }
 
 /* Single player in the water (conker-notes 2026-10-26, swimming): Conker
@@ -15526,13 +15935,93 @@ static volatile XBOX_GAMEPAD s_input_seen;
  * of the hand's turn) into the values the mouse turns (look_turn), times
  * that slot's gyro speed. Single player, port 0 only: while a weapon is out
  * (LOOK_AIM / LOOK_AIM_X) and the controller's own left trigger is held, in
- * either layout (user 2026-11-15; in Modern, holding LT is the aim itself).
+ * either layout (user 2026-11-15; in Modern, holding LT is the aim itself); with Flick Stick on, all the time in
+ * every camera the mouse turns (user 2026-12-22, to-do 498).
  * Multiplayer: all match long when the slot's "Gyro in multiplayer" is on
  * (user 2026-11-15), on that player's camera (player n = port n), with the
  * aim, scope and vehicles the mouse turns. Every pad's turn is taken each
  * frame, used or not, so nothing old is applied later.
  * RECOMP_GYRO_TEST=<yaw>,<pitch>: port 0 turns that many degrees a second
  * right / up as if it had a gyro with LT held (scripted tests, no pad). */
+/* Flick Stick (to-do 498, approved 2026-12-21; JibbSmart's scheme, our own code from its public description): with
+ * F3 > Slots > Options > Sticks "Flick Stick" on for slot 1 (flick_stick1, off by default), in the story's normal
+ * camera the right stick no longer steers the camera at the game's speed: pushed to its edge it turns the camera at
+ * once (eased over about a tenth of a second) to the direction it points (up = ahead, right = 90 degrees right, down =
+ * behind), and turning the stick round while it is held turns the camera with it. The game gets no right stick then
+ * (pad_filter). While aiming the stick aims as before: without the gyro there would be no up / down. The gyro turns the
+ * camera all the time while it is on, no left trigger needed (gyro_look; the user 2026-12-22: "Have gyro aim at all times
+ * with flick stick active"). Game thread, once a frame (mouse_look). */
+static volatile LONG s_flick_active;    /* the game gets no right stick (pad_filter, the controller's thread) */
+
+static void flick_stick(int set)
+{
+    static LARGE_INTEGER last, freq;
+    static int held;
+    static float last_ang, left;
+    LARGE_INTEGER now;
+    float dt, x, y, r, turn = 0.0f;
+    const char *v = settings_live("flick_stick1");
+    Look L;
+
+    if (!freq.QuadPart)
+        QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&now);
+    dt = last.QuadPart ? (float)(now.QuadPart - last.QuadPart) / (float)freq.QuadPart : 0.0f;
+    last = now;
+    if (dt > 0.25f)
+        dt = 0.0f;
+    memset(&L, 0, sizeof L);
+    if (v && *v == '1' && look_story(set))
+        look_find(0, set, &L);
+    if (!L.direct || L.kind != 1) {     /* not the normal camera (aiming, a vehicle, swimming ...) */
+        if (s_flick_active)
+            fprintf(stderr, "[FLICK] off (the camera is not the normal one)\n");
+        InterlockedExchange(&s_flick_active, 0);
+        held = 0;
+        left = 0.0f;
+        return;
+    }
+    if (!s_flick_active)
+        fprintf(stderr, "[FLICK] on: the right stick flicks the camera\n");
+    InterlockedExchange(&s_flick_active, 1);
+    if (weapon_wheel_open()) {          /* the stick picks a weapon: the camera holds still (the wheel's rule) */
+        held = 2;                       /* and no flick when it closes: let go first */
+        left = 0.0f;
+        return;
+    }
+    x = s_input_seen.sThumbRX / 32767.0f;
+    y = s_input_seen.sThumbRY / 32767.0f;
+    if (s_mirror_flip)                  /* to-do 504: read before pad_final turns it round */
+        x = -x;
+    r = sqrtf(x * x + y * y);
+    if (r >= 0.9f) {
+        const float ang = atan2f(x, y) * 57.2957795f;   /* degrees, right positive, up = 0 */
+        if (held == 2) {
+            /* still pushed from the wheel */
+        } else if (!held) {
+            left += ang;                /* a flick: to where the stick points */
+            held = 1;
+        } else {
+            float d = ang - last_ang;
+            d = d > 180.0f ? d - 360.0f : d < -180.0f ? d + 360.0f : d;
+            turn += d;                  /* the stick turned round: the camera with it */
+        }
+        last_ang = ang;
+    } else if (r < 0.7f || (held == 2 && r < 0.9f))
+        held = 0;                       /* (from the wheel: let go = below the flick's own edge) */
+    if (left != 0.0f) {
+        const float step = left * (1.0f - expf(-dt / 0.03f));
+        turn += step;
+        left -= step;
+        if (left > -0.05f && left < 0.05f) {
+            turn += left;
+            left = 0.0f;
+        }
+    }
+    if (turn != 0.0f)
+        look_turn(&L, turn, 0.0f, 0);
+}
+
 static void gyro_look(int set)
 {
     static int was[4] = { -1, -1, -1, -1 };
@@ -15540,11 +16029,16 @@ static void gyro_look(int set)
     static int test_on = -1;
     static LARGE_INTEGER last, freq;
     int story = look_story(set), p;
+    const char *fv = settings_live("flick_stick1");
+    const int flick = fv && *fv == '1';
     float dt = 0.0f;
 
     if (test_on < 0) {
         const char *e = getenv("RECOMP_GYRO_TEST");
         test_on = e && *e && sscanf(e, "%f,%f", &test[0], &test[1]) >= 1;
+        e = getenv("RECOMP_GYRO_TEST_LT");      /* 0: the test turn without LT held (Flick Stick's check) */
+        if (test_on && e && *e == '0')
+            test_on = 2;
         QueryPerformanceFrequency(&freq);
     }
     if (test_on) {
@@ -15573,8 +16067,9 @@ static void gyro_look(int set)
             if (set == CONTROLS_MP)
                 active = L.direct != 0;
             else
-                active = (L.kind == LOOK_AIM || L.kind == LOOK_AIM_X)
-                      && (test_on || s_pad_gyro_lt);   /* controller binds */
+                active = ((L.kind == LOOK_AIM || L.kind == LOOK_AIM_X)
+                          && (test_on == 1 || s_pad_gyro_lt))   /* controller binds */
+                      || (L.direct && flick && !weapon_wheel_open());   /* to-do 498: all the time */
         }
         now = active ? L.kind : 0;
         if (now != was[p]) {
@@ -15583,7 +16078,7 @@ static void gyro_look(int set)
             was[p] = now;
         }
         if (active)
-            look_turn(&L, gy * sx, (inv ? -gp : gp) * sy, 0);
+            look_turn(&L, (p == 0 && s_mirror_flip ? -gy : gy) * sx, (inv ? -gp : gp) * sy, 0);   /* 504: mirrored */
     }
 }
 
@@ -16308,7 +16803,7 @@ void sub_0003C6F0(void)
  * eases from them next frame). Not while the controller's +0x7FA view of its
  * own is set (it writes them itself). */
 extern void sub_00046490_gen(void);
-void sub_00046490(void)
+static void view_matrix_body(void)
 {
     uint32_t cam = MEM32(g_esp + 4u), ctl = cam ? MEM32(cam + 4u) : 0;
     static const uint32_t xs[] = { 0x2F4u, 0x330u, 0x318u, 0x324u };
@@ -16361,6 +16856,83 @@ void sub_00046490(void)
         MEMF(cam + xs[i]) -= dx;
         MEMF(cam + xs[i] + 8u) -= dz;
     }
+}
+
+/* To-do 496 (approved 2026-12-21): F2 Graphics > Screen effects "Screen shake" (screen_shake, 0-100 %, default 100 =
+ * the original; RECOMP_SCREEN_SHAKE). The view adds two shakes here (overnight research 2026-12-22,
+ * docs/research/leads-1.2.0/comfort-game.md 496): the shake record of the camera's index (byte cam +0x2A8, 0-3) at
+ * 0x00762E70 + n x 0x68, its offsets +0x54 / +0x58 / +0x5C and angle +0x60 (started by 0x00047FA0 from hits, deaths,
+ * explosions, stomps in clips, scripts; stepped by 0x000480D0), and the camera-effect wobble at 0x00771330 + n x 0x18
+ * (3 offsets, 3 angles). Both are scaled for this call only, then put back: they last over frames, so scaling them
+ * in place would shrink them again each frame. Every source, every view, story and matches; live while the slider
+ * moves. */
+static float g_shake = -1.0f;           /* 0..1; < 0 = not read yet */
+
+void conker_SetScreenShake(float pct)
+{
+    if (pct < 0.0f) pct = 0.0f;
+    if (pct > 100.0f) pct = 100.0f;
+    g_shake = pct / 100.0f;
+}
+
+static float shake_scale(void)
+{
+    if (g_shake < 0.0f) {
+        const char *v = settings_live("screen_shake");
+        conker_SetScreenShake(v && *v ? (float)atof(v) : 100.0f);
+    }
+    return g_shake;
+}
+
+/* The shake's step (edi = the camera). The game leaves its last offsets in the record when a shake ends (stage +0x50 = 5,
+ * or its time +0x28 set to -1 with cam +0x118 bit 0x80000), and the view adds them for good: a big shake cut off left the
+ * view turned (found 2026-12-22, to-do 496; the user: "Fix it"). An ended shake's offsets are cleared here.
+ * RECOMP_SHAKE_END=0: as the game. */
+extern void sub_000480D0_gen(void);
+void sub_000480D0(void)
+{
+    static int on = -1;
+    const uint32_t n = MEM8(g_edi + 0x2A8u), rec = 0x00762E70u + n * 0x68u;
+    int i;
+
+    if (on < 0) {
+        const char *e = getenv("RECOMP_SHAKE_END");
+        on = !(e && *e == '0');
+    }
+    sub_000480D0_gen();
+    if (!on || n >= 4u || (MEMF(rec + 0x28u) != -1.0f && MEM32(rec + 0x50u) != 5u))
+        return;
+    for (i = 0; i < 4; i++)
+        MEMF(rec + 0x54u + 4u * (uint32_t)i) = 0.0f;
+}
+
+void sub_00046490(void)
+{
+    const uint32_t cam = MEM32(g_esp + 4u);
+    const float k = shake_scale();
+    uint32_t n, rec, wob;
+    float keep[10];
+    int i;
+
+    if (k >= 1.0f || !cam || (n = MEM8(cam + 0x2A8u)) >= 4u) {
+        view_matrix_body();
+        return;
+    }
+    rec = 0x00762EC4u + n * 0x68u;      /* the record's +0x54..+0x60 */
+    wob = 0x00771330u + n * 0x18u;
+    for (i = 0; i < 4; i++) {
+        keep[i] = MEMF(rec + 4u * (uint32_t)i);
+        MEMF(rec + 4u * (uint32_t)i) = keep[i] * k;
+    }
+    for (i = 0; i < 6; i++) {
+        keep[4 + i] = MEMF(wob + 4u * (uint32_t)i);
+        MEMF(wob + 4u * (uint32_t)i) = keep[4 + i] * k;
+    }
+    view_matrix_body();
+    for (i = 0; i < 4; i++)
+        MEMF(rec + 4u * (uint32_t)i) = keep[i];
+    for (i = 0; i < 6; i++)
+        MEMF(wob + 4u * (uint32_t)i) = keep[4 + i];
 }
 
 /* The sound key event (cdecl: character; the event's sound-table entry at
@@ -16731,6 +17303,10 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
     /* The Weapon Selector's wheel (to-do 192, weapon_select.c): D-pad left held opens it,
      * the right stick points; the game gets neither while it is open. */
     weapon_wheel_pad(&st->Gamepad.wButtons, &st->Gamepad.sThumbRX, &st->Gamepad.sThumbRY);
+    if (s_flick_active) {               /* to-do 498: Flick Stick turns the camera itself */
+        st->Gamepad.sThumbRX = 0;
+        st->Gamepad.sThumbRY = 0;
+    }
     /* RB held on the Options screen or the pause menu: the cheat unlock code,
      * and the game gets nothing (cheats.c, SPEC 10.3). */
     {
@@ -16873,8 +17449,26 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
  * Start and Back, no face buttons, triggers or stick clicks (no punch, block or jump; the
  * Pub Menu reads its Interact key before this). Then the swing's (swing.c). */
 extern int swing_pad_final(DWORD port, XBOX_INPUT_STATE *st);
+extern int prompt_keys_question_up(void);       /* prompt_keys.c */
+static volatile LONG s_jump_stick;      /* to-do 502: the jump button pressed last was the left stick's click, not A */
+
 static int pad_final(DWORD port, XBOX_INPUT_STATE *st)
 {
+    if (port == 0) {
+        static int was;
+        const int now = (st->Gamepad.bAnalogButtons[XBOX_BUTTON_A] > XBOX_ANALOG_BUTTON_THRESHOLD ? 1 : 0)
+                      | (st->Gamepad.wButtons & XBOX_GAMEPAD_LEFT_THUMB ? 2 : 0);
+        if (now & ~was & 1)
+            InterlockedExchange(&s_jump_stick, 0);
+        else if (now & ~was & 2)
+            InterlockedExchange(&s_jump_stick, 1);
+        was = now;
+    }
+    if (port == 0 && s_mirror_flip) {   /* to-do 504: left and right turned round with the picture */
+        SHORT *lx = &st->Gamepad.sThumbLX, *rx = &st->Gamepad.sThumbRX;
+        *lx = *lx == -32768 ? 32767 : (SHORT)-*lx;
+        *rx = *rx == -32768 ? 32767 : (SHORT)-*rx;
+    }
     if (port == 0 && outfit_suit_walk_only()) {
         memset(st->Gamepad.bAnalogButtons, 0, sizeof st->Gamepad.bAnalogButtons);
         st->Gamepad.wButtons &= (WORD)~(XBOX_GAMEPAD_LEFT_THUMB | XBOX_GAMEPAD_RIGHT_THUMB);
@@ -16891,6 +17485,19 @@ static int pad_final(DWORD port, XBOX_INPUT_STATE *st)
             a[XBOX_BUTTON_RTRIGGER] = 0;
         if (attach_ms() < s_oh_b_until)
             a[XBOX_BUTTON_B] = 255;
+        /* A reminder bubble that ends in a question (the tail-spin jump, the frying pan, swimming): E is Yes
+         * (A) and Q is No (B) while it is up, in both schemes (the user 2026-12-21: "E for Yes and Q for no is
+         * what I want on these screens"; 2026-12-25: "make E = Yes and Q = No in the reminder bubbles").
+         * Before, Modern's E pressed B there (the context key), so E was No, and Q did nothing; Space is still
+         * Yes. RECOMP_YES_NO_KEYS=0: as before. */
+        if (controls_keyboard_port() == 0 && prompt_keys_question_up()) {
+            if (xbox_KbmHeld('E')) {
+                a[XBOX_BUTTON_A] = 255;
+                a[XBOX_BUTTON_B] = 0;
+            }
+            if (xbox_KbmHeld('Q'))
+                a[XBOX_BUTTON_B] = 255;
+        }
     }
     return swing_pad_final(port, st);
 }
@@ -17487,6 +18094,9 @@ static void controls_poll(void)
         set = CONTROLS_PHOTO;
     /* Holding the tail the right stick turns the camera and Conker follows
      * (the aim is not the source there): the mouse stays the stick. */
+    InterlockedExchange(&s_mirror_flip, mirror_active() && (look_story(set) || set == CONTROLS_VAULT_SUIT
+                                                            || set == CONTROLS_VAULT_TAIL || set == CONTROLS_BAT_GROUND
+                                                            || set == CONTROLS_BEE_GUN));
     if (set != CONTROLS_PHOTO)
         mouse_look(set == CONTROLS_MULE_GUN ? CONTROLS_MP
                    : set == CONTROLS_VAULT_SUIT || set == CONTROLS_BAT_GROUND
@@ -17788,6 +18398,7 @@ void sub_002A3FD0_enter(void)
 {
     follow_draw_begin();                /* to-do 241: an out view that follows draws the world */
     s_scene_marked = 0;                 /* HDR scene end (to-do 239) */
+    s_mirror_marked = 0;                /* to-do 504 */
     size_frame();
     photo_render_begin();
     size_view_frame();
@@ -17917,6 +18528,7 @@ void sub_00369590(void)                 /* task_mp_update */
     net_bots_frame();
     tree_check_point("after the bots' frame", 0);
     gm_mp_frame();                      /* to-do 427: Free for All's Kill Limit */
+    gm_death_recap_frame();             /* to-do 509 */
     winner_screen_match_over();
     auto_balance_frame();               /* to-do 434 */
 }
@@ -18498,7 +19110,9 @@ void sub_0025DD40(void)                 /* net_host_migrate (step 6): to-do 386,
     net_bots_migrating();               /* the leaving host's players as this copy has them (step 4) */
     gm_host_moving(online_menus_in_match());    /* to-do 467: the old host's game mode stays for this match */
     net_rules_host_moving(online_menus_in_match());     /* to-do 470: ... and its Aim Assist, MP Unlocks, Auto Balance */
+    net_xnet_host_moving();             /* to-do 536: a Public game: the player its host named takes over */
     sub_0025DD40_gen();
+    net_xnet_host_moved();
     gm_host_moved();
     net_rules_host_moved();
     net_bots_migrated(was_host);
@@ -20179,10 +20793,87 @@ int conker_HideHud(void)
     return g_hide_hud;
 }
 
+/* The story's Hide HUD; a match has its own two (to-do 480, below). */
 static int play_hud_hidden(void)
 {
-    return !photo_frozen() && conker_HideHud();
+    return !photo_frozen() && !MEM8(0x007819D5u) && conker_HideHud();
 }
+
+/* Multiplayer's own Hide HUD and Hide Crosshair (to-do 480, the user 2026-12-20: "make it so the multiplayer hud has
+ * it's own, separate "Hide HUD" and "Hide Crosshair" toggles, both off by default (HUD/Crosshair showing)"). F2
+ * Display > HUD and the game's Options > Multiplayer; settings.ini mp_hide_hud / mp_hide_crosshair, RECOMP_MP_HIDE_HUD
+ * / RECOMP_MP_HIDE_CROSSHAIR. In a match (the story's Hide HUD no longer reaches one; before, it hid only the sight):
+ * the HUD = the draw-layer types 0x7F (0x001C7C60: timer, scores, health, weapon panel, team icons, its texts), 0x82
+ * (0x001ECF40: the kill list and the timer's bar), 0x83 (0x001EC620: the talking heads), the radar 0x0037C020 and the
+ * names and icons over players (the tag pass's Off); the energy bars over players stay (0x00346C90 has no hook). The
+ * crosshair = the sight sprites (type 0x7A, 0x0015CAF0); the scope's dark circle (type 0x72) and the bazooka's sight
+ * (0x000AEB20) stay with both. Photo mode's own HUD choice still rules while it is up. */
+static volatile int g_mp_hide_hud = -1, g_mp_hide_cross = -1;
+
+void conker_SetMpHideHud(int on)
+{
+    g_mp_hide_hud = on != 0;
+    fprintf(stderr, "[HUD] multiplayer HUD %s\n", on ? "hidden" : "shown");
+}
+
+void conker_SetMpHideCrosshair(int on)
+{
+    g_mp_hide_cross = on != 0;
+    fprintf(stderr, "[HUD] multiplayer crosshair %s\n", on ? "hidden" : "shown");
+}
+
+static int mp_hud_env(volatile int *v, const char *name)
+{
+    if (*v < 0) {
+        const char *e = getenv(name);
+        *v = e && *e == '1';
+    }
+    return *v;
+}
+
+static int mp_hud_hidden(void)
+{
+    return MEM8(0x007819D5u) && !photo_frozen() && mp_hud_env(&g_mp_hide_hud, "RECOMP_MP_HIDE_HUD");
+}
+
+static int mp_cross_hidden(void)
+{
+    return MEM8(0x007819D5u) && !photo_frozen() && mp_hud_env(&g_mp_hide_cross, "RECOMP_MP_HIDE_CROSSHAIR");
+}
+
+/* To-do 492 (ConkerBFDReloaded's comfort option, approved 2026-12-21): the autosave icon. Every save file the game
+ * writes goes through one synchronous writer, 0x00351AB0 (open, write, close: milliseconds on the game thread;
+ * overnight research 2026-12-22): its return address tells the story save (0x003532F2, conker.bin: chapter loads,
+ * checkpoints, the pause menu) from the options (0x0035253F, preferences.bin) and a multiplayer profile
+ * (0x00352190). The time of the last write is kept for the overlay, which draws a small spinner in the bottom right
+ * corner for a moment after it (overlay.cpp save_icon; F2 Display > On screen "Saving icon", save_icon). Only the
+ * story save counts (the user 2026-12-22: "the game still saves as it does when pausing, but only show the circle for
+ * the story save"). The original shows nothing (no saving text in the XBE). */
+static volatile LONGLONG g_save_done_at;  /* GetTickCount64 at the end of the last story save; 0 = none yet */
+
+long long conker_SaveIconAge(void)
+{
+    const LONGLONG t = g_save_done_at;
+    return t ? (long long)(GetTickCount64() - (ULONGLONG)t) : -1;
+}
+
+extern void sub_00351AB0_gen(void);
+void sub_00351AB0(void)
+{
+    const uint32_t ra = MEM32(g_esp);
+    const ULONGLONG t0 = GetTickCount64();
+    const char *what = ra == 0x003532F2u ? "the story save" : ra == 0x0035253Fu ? "the options"
+                     : ra == 0x00352190u ? "a multiplayer profile" : "a save";
+    const int story = ra == 0x003532F2u;
+    if (story)
+        InterlockedExchange64(&g_save_done_at, (LONGLONG)t0);     /* the icon from the start of the write */
+    sub_00351AB0_gen();
+    if (story)
+        InterlockedExchange64(&g_save_done_at, (LONGLONG)GetTickCount64());
+    fprintf(stderr, "[SAVE] %s written (result %u, %llu ms)\n", what, g_eax,
+            (unsigned long long)(GetTickCount64() - t0));
+}
+
 
 extern void sub_00317780_gen(void);
 void sub_00317780(void)
@@ -20215,10 +20906,33 @@ void sub_00317900(void)
     hud_piece(sub_00317900_gen, 0.0f);
 }
 
+/* To-do 493, the air meter (F2 Display > HUD, off by default): the air left (0-1) whenever the game draws the oxygen head
+ * (under water for 1.5 s, no cutscene, no Hide HUD), for the bar the overlay draws beside it (overlay.cpp air_bar). */
+static volatile float g_air_left;
+static volatile LONGLONG g_air_at;
+
+int conker_AirMeter(float *left, float *anchor, float *unit_x_share)
+{
+    if (!g_air_at || GetTickCount64() - (ULONGLONG)g_air_at > 150u || MEM8(0x007FA275u))
+        return 0;
+    *left = g_air_left;
+    /* as hud_piece's right-edge anchor: its place across the picture, and whether 640 units span the picture (0) or
+     * keep the 4:3 shape (1) */
+    *unit_x_share = hud_squeeze() ? 1.0f : 0.0f;
+    *anchor = hud_squeeze() ? 0.5f + hud_area() * 0.5f : 1.0f;
+    return 1;
+}
+
 /* The oxygen head. */
 extern void sub_00318CB0_gen(void);
 void sub_00318CB0(void)
 {
+    const uint32_t c = MEM32(0x0084A5F8u);      /* Conker */
+    if (MEM8(0x007FFE56u) && xact_va_ok(c)) {
+        const float used = (float)MEM16(c + 0x1B8u) / 4320.0f;      /* CHAR_AIR: 60 a second, 72 s */
+        g_air_left = used > 1.0f ? 0.0f : 1.0f - used;
+        g_air_at = (LONGLONG)GetTickCount64();
+    }
     hud_piece(sub_00318CB0_gen, 1.0f);
 }
 
@@ -20370,13 +21084,37 @@ static void mp_helper(int n, void (*gen)(void))
 }
 
 extern void sub_001C7C60_gen(void);
+/* A wheel (weapon, ability, fire mode) open or still fading out in this match HUD ([esp+4] of 0x001C7C60: +0x48 / +0x3C /
+ * +0x4C -> {+0 state, 1 open; +0xC alpha 0-255}, as mp_keys.c reads them): Hide HUD lets the HUD draw meanwhile, so the
+ * wheel and its names show while a player picks (to-do 480). */
+static int mp_wheel_up(uint32_t hud)
+{
+    static const uint32_t offs[3] = { 0x48u, 0x3Cu, 0x4Cu };
+    int i;
+    if (!xact_va_ok(hud))
+        return 0;
+    for (i = 0; i < 3; i++) {
+        const uint32_t r = MEM32(hud + offs[i]);
+        if (xact_va_ok(r) && (MEM32(r) == 1u || MEMF(r + 0xCu) > 0.5f))
+            return 1;
+    }
+    return 0;
+}
+
 void sub_001C7C60(void)
 {
-    int was = s_mp_in, b = mp_piece_begin(17);
+    const int was = s_mp_in, view = (int)MEM32(g_esp + 8u);
+    int b;
+    if (mp_hud_hidden() && !mp_wheel_up(MEM32(g_esp + 4u))) {      /* to-do 480: multiplayer's own Hide HUD */
+        g_esp += 4;                     /* ret (cdecl) */
+        return;
+    }
+    b = mp_piece_begin(17);
     mp_keys_gpick_hud(MEM32(g_esp + 4u), 1);   /* to-do 416: G's picker as the game's grenade wheel */
     gm_hud_view(MEM32(g_esp + 4u));     /* to-do 427: whose kills the HUD shows */
     s_mp_in = 1;
     sub_001C7C60_gen();
+    gm_death_recap_draw(view);          /* to-do 509 */
     s_mp_in = was;
     mp_keys_gpick_hud(0, 0);
     if (b)
@@ -20652,14 +21390,18 @@ void sub_00436E54(void)
 }
 
 extern void sub_001CAAA0_gen(void);
+extern void mp_badge_top(uint32_t esp);     /* mp_badge_top.c */
 void sub_001CAAA0(void)
 {
     int b;
+    uint32_t at;
     /* to-do 402 (mp_prompt_key.c): from the use prompt 0x001C9DF0 with the keys and mouse used last, the interact
      * key's name in the A picture's place (plain ret, the caller pops) */
     if (mp_prompt_key_draw(g_esp)) { g_esp += 4; return; }
+    at = g_esp;
     b = mp_quad_begin();
     sub_001CAAA0_gen();
+    mp_badge_top(at);           /* the weapon panel's ability badge again, on top of the ability's icon */
     if (b)
         hud_end();
 }
@@ -20821,6 +21563,11 @@ void sub_001ECF40(void)
     int i, pct = kf_pct(), off = pct == 0 && xact_va_ok(obj), anchored;
     float gx = 0.0f;
 
+    if (mp_hud_hidden()) {              /* to-do 480: the kill list and the timer's bar */
+        g_esp += 4;                     /* ret (cdecl) */
+        return;
+    }
+
     for (i = 0; off && i < 3; i++) {
         keep[i] = MEM16(obj + 0x50u + 0x400u * (uint32_t)i);
         MEM16(obj + 0x50u + 0x400u * (uint32_t)i) = 0;
@@ -20901,7 +21648,7 @@ void sub_000A75E0(void)
 extern void sub_00347330_gen(void);
 void sub_00347330(void)
 {
-    int was = s_tag_in, pct = tag_pct();
+    int was = s_tag_in, pct = mp_hud_hidden() ? 0 : tag_pct();     /* to-do 480: Hide HUD = the tags' Off */
     uint32_t wa = s_tag_a;
     s_tag_a = ((g_esp - 4u) & ~0xFu) - 0x7B0u;
     s_tag_in = 1;
@@ -21069,6 +21816,10 @@ void sub_0032FA90(void)
 extern void sub_001EC620_gen(void);
 void sub_001EC620(void)
 {
+    if (mp_hud_hidden()) {              /* to-do 480, as sub_001C7C60 */
+        g_esp += 4;
+        return;
+    }
     mp_piece(19, sub_001EC620_gen);
 }
 
@@ -21086,6 +21837,10 @@ void sub_000AEB20(void)
 extern void sub_0037C020_gen(void);
 void sub_0037C020(void)
 {
+    if (mp_hud_hidden()) {              /* to-do 480: the radar */
+        g_esp += 4;
+        return;
+    }
     mp_piece(21, sub_0037C020_gen);
 }
 
@@ -21583,6 +22338,7 @@ void sub_0015CAF0(void)
     }
     if (photo_hud_hidden()
         || (play_hud_hidden() && MEM8(MEM32(g_esp + 4)) != 0x72)
+        || (mp_cross_hidden() && MEM8(MEM32(g_esp + 4)) == 0x7A)       /* to-do 480: the crosshair */
         || (!g_vignette && MEM8(MEM32(g_esp + 4)) == 0x72)
         || sling_cross_hidden(MEM32(g_esp + 4)) || pee_cross_hidden(MEM32(g_esp + 4))) {
         g_esp += 4;                     /* ret (cdecl) */
@@ -22418,6 +23174,22 @@ static void ml_frame_time(void)
     ml_frame_cb(sub_002050D0);
 }
 
+/* The game puts the button pictures into a text here (0x001F3110, cdecl: [esp+4] the wide text, in place; its
+ * callers: a cutscene's line 0x00055810, a reminder bubble's layout 0x000E0850, a multiplayer loading tip
+ * 0x002AB9A0). After it, with the keyboard's prompts (to-do 292, its second layer), a line that names two keys
+ * with one button gets a button per key (prompt_keys.c). */
+extern void prompt_keys_cutscene(uint32_t key);
+extern int prompt_set_pick(void);           /* prompt_set.c: 1 a controller's set picked, 0 the keyboard's, -1 automatic */
+extern void prompt_keys_text(uint32_t ret, uint32_t text);
+extern void sub_001F3110_gen(void);
+void sub_001F3110(void)
+{
+    const uint32_t ret = MEM32(g_esp), text = MEM32(g_esp + 4u);
+
+    sub_001F3110_gen();
+    prompt_keys_text(ret, text);
+}
+
 static uint32_t s_pubp_buf, s_pubp_key; /* the Pub Menu's prompt (round 4, pubp_build): our
                                            guest block; the key's wide string in it */
 extern void sub_003F9CB0_gen(void);
@@ -22430,6 +23202,8 @@ void sub_003F9CB0(void)
     char k[72], v[72];
 
     sub_003F9CB0_gen();
+    if (ret == 0x000558E6u || ret == 0x0005592Cu)     /* a cutscene's line (0x00055810): which one, for its keys */
+        prompt_keys_cutscene(key);
     /* The main menu's two lines. Menus' translated texts are a pointer
      * table at [0x00849800] by key index (0x001FCA30); FT_Multiplayer is
      * index 0x37. The blank line is a lone space (the int 0x20 at
@@ -22995,7 +23769,9 @@ void sub_0042E562_enter(void)
  * RB there is the game's own again, no sound, no code. */
 int conker_CheatScreen(void)
 {
-    if (MEM8(0x007FA275u))
+    /* Not in the main menu's level: the boot sets the pause byte too, and codes were taken
+     * while the boot movie played (found 2026-12-24; the user: "Fix it"). */
+    if (MEM8(0x007FA275u) && MEM32(0x007FA1F8u) != 0x1D)
         return MEM8(0x007819D5u) ? 0 : 2;
     /* To-do 304 (the user 2026-11-29): in the Pub Crawl walk, at the Options spot by
      * the fireplace (its prompt showing), as Options highlighted on the boards. Its
@@ -23024,6 +23800,12 @@ int conker_CheatScreen(void)
 #define CUE_CHEAT_MICE 0x081u           /* mice: hd_sfx.xwb ("sfx"), which levels register, not the main menu */
 #define CUE_CHEAT_BAT  0x841u           /* conkthebat: cut_spooky's wave 2, 21.70-25.15 s of it (s_code_bat) */
 #define CUE_CHEAT_WSEL 0xC5Au           /* hung_new03: cut_hungover's wave 32, its first 2.0 s (s_code_wsel) */
+/* Mburt2 (cut_speech's cue 0x6F4: cut_barnboys wave 12) at the cheat's own pitch, as long as recorded: Helium's
+ * and Nitrous' code sounds (the user 2026-12-24). The bit is taken off before the cue plays (cheat_cue_play). */
+#define CUE_MBURT2     0x6F4u
+#define CUE_PITCH_UP   0x4000u
+#define CUE_PITCH_DOWN 0x8000u
+#define CUE_PITCH_BITS (CUE_PITCH_UP | CUE_PITCH_DOWN)
 static const uint16_t s_code_cues[CHEAT_COUNT + 2] = {
     CUE_CHEAT_GOD,  /* God mode: tntg */
     CUE_CHEAT_WAR,  /* No reload: war_conker_gunout's "Weapon at the ready" (wave 36, s_war_take_want) */
@@ -23045,6 +23827,10 @@ static const uint16_t s_code_cues[CHEAT_COUNT + 2] = {
     0x3FE,          /* Conker the Bear: conkdino7 (the speech bank's; user 2026-11-14) */
     CUE_CHEAT_BAT,  /* Bat mode: conkthebat 21.70-25.15 s (cut_spooky; user 2026-12-01) */
     CUE_CHEAT_WSEL, /* Weapon Selector: hung_new03's first 2.0 s (cut_hungover; user 2026-12-08, to-do 192) */
+    0x393,          /* Mirror mode (to-do 504): conkbits11 (sfx_speech_eng wave 237; the user 2026-12-24) */
+    CUE_MBURT2 | CUE_PITCH_UP,      /* Helium (to-do 501): Mburt2, 7 semitones higher (the user 2026-12-24) */
+    CUE_MBURT2 | CUE_PITCH_DOWN,    /* Nitrous (to-do 501): Mburt2, 7 semitones lower (the user 2026-12-24) */
+    0x1D3,          /* Hangover (to-do 502): conkhang4 (sfx_speech_eng wave 306; the user 2026-12-24) */
     0x893,        /* every cheat (master code): mogreenstuff */
     0x880,          /* the cheat menu (unlock word, Konami code): conkmocash5 */
 };
@@ -24002,6 +24788,8 @@ static const SndPart *snd_pick(const SndPart *parts, int n)
     return &parts[0];
 }
 
+void voice_pitch_once(const char *bank, unsigned wave, int dir, unsigned ms);   /* voice_pitch.c */
+
 /* A cheat sound by number: the Bat mode code's is a part of its wave. */
 static int cheat_cue_play(uint32_t cue)
 {
@@ -24009,6 +24797,10 @@ static int cheat_cue_play(uint32_t cue)
         return snd_part_play(&s_code_bat, 0);
     if (cue == s_code_wsel.cue)
         return snd_part_play(&s_code_wsel, 0);
+    if (cue & CUE_PITCH_BITS) {         /* Helium's / Nitrous' code: Mburt2 pitched for this play only */
+        voice_pitch_once("cut_barnboys", 12, (cue & CUE_PITCH_UP) ? 1 : -1, 4000);
+        cue &= ~CUE_PITCH_BITS;
+    }
     return cue_play_raw(cue);
 }
 
@@ -25840,7 +26632,9 @@ static void pubp_frame(uint32_t page, int b, float a, const float *m)
     if (s_tp_el[b][1] && s_tp_el[b][1] == s_pubp_leaf[sl])
         s_tp_el[b][1] = 0;              /* not a second line of the title (tp_find's) */
     here = (int)s_pub_prompt - 1 == b;
-    pad = overlay_pad_last() || !has_key;
+    /* the player's Button Prompts pick first (a controller's set: the X; the keyboard's: the key), else the
+     * device used last */
+    pad = (prompt_set_pick() >= 0 ? prompt_set_pick() : overlay_pad_last()) || !has_key;
     if (has_key && xact_va_ok(s_pubp_key)) {     /* the key's label (binds may change) */
         uint32_t i;
         for (i = 0; key[i] && i < 31u; i++)
@@ -25873,9 +26667,16 @@ static void pubp_frame(uint32_t page, int b, float a, const float *m)
 extern void sub_003D4F60_gen(void);
 void sub_003D4F60(void)
 {
-    const uint32_t pw = MEM32(g_esp + 8u), ph = MEM32(g_esp + 12u);
+    const uint32_t pw = MEM32(g_esp + 8u), ph = MEM32(g_esp + 12u), ra = MEM32(g_esp);
 
-    sub_003D4F60_gen();
+    if ((ra == 0x001CA70Cu || ra == 0x001CCE19u || ra == 0x001EDDA3u) && hud_squeeze()) {   /* TEXT_NARROW */
+        const float narrow = MEMF(TEXT_NARROW);
+        MEMF(TEXT_NARROW) = text_unnarrow(narrow);
+        sub_003D4F60_gen();
+        MEMF(TEXT_NARROW) = narrow;
+    } else {
+        sub_003D4F60_gen();
+    }
     if (s_ml_money_meas) {              /* to-do 322: the Play page's money, drawn centred */
         s_ml_money_meas = 0;
         if (xact_va_ok(pw))
@@ -28966,6 +29767,315 @@ void sub_002F6850(void)
  * two of these and is gone before the character's next update looks at it. Not
  * a character already dying with no energy left (a scripted kill): he goes on
  * to the reload. */
+/* The DualSense / DualShock 4 light bar (to-do 499, approved 2026-12-21): with F3 > Slots > Options' "Light bar" on
+ * for a slot (pad_lightN, off by default), that slot's PlayStation pad shows Conker's energy in the story (the
+ * chocolate, [view char +0x3AE], 6 = full: orange, through yellow at half, to red; the user 2026-12-25) and the team's colour in a match (SHC green,
+ * Tediz red; Free for All / Gun Game, no teams: gold); off or outside play: the pad's own player colour (the toolkit
+ * puts it back, also at the game's end). Ten times a second at most; the toolkit sends only changes. Port p's
+ * character is view p's ([0x008470DC] + p x 0x770, +0x3E0). */
+extern void xbox_InputSetLight(DWORD port, int on, unsigned rgb);
+
+static int pad_light_colour(int p, unsigned *rgb)
+{
+    const uint32_t views = MEM32(0x008470DCu), lvl = MEM8(0x007FA1F8u);
+    uint32_t ch;
+    if (!views || lvl == 0x1Du || lvl == 0x46u || conker_OnMainMenu())
+        return 0;
+    ch = MEM32(views + (uint32_t)p * 0x770u + 0x3E0u);
+    if (ch < 0x00010000u || ch >= 0x84000000u)
+        return 0;
+    if (MEM8(0x007819D5u)) {
+        const uint32_t tp = MEM32(ch + 0x238u);
+        const uint32_t team = tp >= 0x00010000u && tp < 0x84000000u ? MEM32(tp) : 2u;
+        *rgb = gm_no_teams() ? 0xFFC020u : team == 0 ? 0x00C000u : team == 1 ? 0xD00000u : 0xC0C0C0u;
+        return 1;
+    }
+    if (p != 0)
+        return 0;
+    {
+        int h = (int16_t)MEM16(ch + 0x3AEu);
+        float f = h < 0 ? 0.0f : h > 6 ? 1.0f : (float)h / 6.0f;
+        /* green alone moves: 80 orange, 200 yellow, 0 red */
+        const unsigned g = (unsigned)(f > 0.5f ? 200.0f - 240.0f * (f - 0.5f) : 400.0f * f);
+        *rgb = 0xFF0000u | (g << 8);
+        return 1;
+    }
+}
+
+/* DualSense adaptive triggers (to-do 500, approved 2026-12-21): with F3 > Slots > Options' "Adaptive triggers" on for
+ * slot 1 (adaptive_triggers1, off by default), the right trigger (Attack's, in both schemes by default) pushes back
+ * as the story weapon out asks: the slingshots a pull that grows (Sony's feedback mode 0x21, zones 2-9), the shotgun,
+ * the crossbow and the bazooka a stop that gives (weapon mode 0x25), the SMG a buzz (vibration 0x26, ~12 Hz); off
+ * otherwise (no weapon, multiplayer, menus, cutscenes, the pause, photo mode). Weapon out = ctl +0x1F8 == 2, its kind
+ * ctl +0xA0 (docs/weapon-selector.md). Ten times a second; the toolkit sends a change only, and "off" at exit. */
+extern void xbox_InputSetTrigger(DWORD port, const unsigned char effect[11]);
+
+static void trig_effect(unsigned char e[11])
+{
+    const uint32_t views = MEM32(0x008470DCu), lvl = MEM8(0x007FA1F8u);
+    uint32_t ch, ctl, kind;
+    memset(e, 0, 11);
+    e[0] = 0x05;                        /* off */
+    if (!views || lvl == 0x1Du || lvl == 0x46u || conker_OnMainMenu() || MEM8(0x007819D5u)
+        || MEM8(0x0076F0E0u) == 1 || photo_frozen())
+        return;
+    ch = MEM32(views + 0x3E0u);
+    if (ch < 0x00010000u || ch >= 0x84000000u || (ctl = MEM32(ch + 0x568u)) < 0x00010000u || ctl >= 0x84000000u
+        || MEM32(ctl + 0x1F8u) != 2u)
+        return;
+    kind = MEM8(ctl + 0xA0u);
+    switch (kind) {
+    case 0x02: case 0x13:               /* the slingshots: a pull that grows, zones 2-9, strength 2 -> 8 */
+        e[0] = 0x21;
+        e[1] = 0xFC; e[2] = 0x03;       /* zones 2-9 */
+        {
+            uint32_t bits = 0;
+            int z;
+            for (z = 2; z <= 9; z++)
+                bits |= (uint32_t)(z - 1 > 7 ? 7 : z - 1) << (3 * z);   /* strength - 1 (8 at most), three bits a zone */
+            e[3] = (unsigned char)bits; e[4] = (unsigned char)(bits >> 8);
+            e[5] = (unsigned char)(bits >> 16); e[6] = (unsigned char)(bits >> 24);
+        }
+        break;
+    case 0x37:                          /* the shotgun: a firm stop that gives, zones 4-7 */
+        e[0] = 0x25; e[1] = (unsigned char)((1u << 4) | (1u << 7)); e[2] = 0; e[3] = 6;
+        break;
+    case 0x3B:                          /* the crossbow: a lighter one, zones 3-6 */
+        e[0] = 0x25; e[1] = (unsigned char)((1u << 3) | (1u << 6)); e[2] = 0; e[3] = 4;
+        break;
+    case 0x16: case 0x0C:               /* the bazooka: the heaviest, zones 5-8 */
+        e[0] = 0x25; e[1] = (unsigned char)(1u << 5); e[2] = (unsigned char)((1u << 8) >> 8); e[3] = 7;
+        break;
+    case 0x09:                          /* the SMG: a buzz from zone 3, amplitude 4, 12 Hz */
+        e[0] = 0x26;
+        e[1] = 0xF8; e[2] = 0x03;       /* zones 3-9 */
+        {
+            uint32_t bits = 0;
+            int z;
+            for (z = 3; z <= 9; z++)
+                bits |= 3u << (3 * z);  /* amplitude 4 */
+            e[3] = (unsigned char)bits; e[4] = (unsigned char)(bits >> 8);
+            e[5] = (unsigned char)(bits >> 16); e[6] = (unsigned char)(bits >> 24);
+        }
+        e[9] = 12;
+        break;
+    default:
+        break;
+    }
+}
+
+static void trig_frame(void)
+{
+    static int was;
+    unsigned char e[11];
+    const char *v = settings_live("adaptive_triggers1");
+    const int on = v && *v == '1';
+    if (!on && !was)
+        return;
+    if (on)
+        trig_effect(e);
+    else {
+        memset(e, 0, sizeof e);
+        e[0] = 0x05;
+    }
+    xbox_InputSetTrigger(0, e);
+    was = on;
+}
+
+static void pad_light_frame(void)
+{
+    static ULONGLONG at;
+    static int was[4];
+    const ULONGLONG now = GetTickCount64();
+    int p;
+    if (now - at < 100u)
+        return;
+    at = now;
+    trig_frame();                       /* to-do 500 */
+    for (p = 0; p < 4; p++) {
+        char key[16];
+        const char *v;
+        unsigned rgb = 0;
+        int on = 0;
+        snprintf(key, sizeof key, "pad_light%d", p + 1);
+        v = settings_live(key);
+        if (v && *v == '1')
+            on = pad_light_colour(p, &rgb);
+        if (on || was[p])
+            xbox_InputSetLight((DWORD)p, on, rgb);
+        was[p] = on;
+    }
+}
+
+/* ---- Hangover (to-do 502) ----
+ * Conker hungover in every story level, the game's own way (conker-notes "Drunk with a weapon (W-11)",
+ * docs/research/leads-1.2.0/cheats.md 2): while his controller's drink amount (+8, s16) is above 0 his update runs the
+ * drunk walk (0x002D5870: the walk clip +0xE when it is 0, half speed, the sway +0x1C -> +0x4D8, a third of it while
+ * +0x22 says hungover). Each frame with the cheat on, when the game's own amount is 0 or below: +8 = 1 and +0x22 = 1
+ * (the field's start: hungover) and +0xE = 0xAC (hangoverwalk) if 0 (the walk would pick the drunk walk 0xA6 outside
+ * the field). The game's own drunkenness (+8 above 0 not ours: the field before the cure, a beer, Rock Solid) is left
+ * alone. Held at 0 while a weapon or an item is out (the aim and the lean fought, W-11), while a scene plays and as
+ * the bat; back after. His jump: the game's jump routine 0x002F30A0 gives anyone with a drink amount only a small hop
+ * (clip 0x43, a hiccup with it), so a jump by A or the jump key is made sober until he lands (the tail spin too), with
+ * one of the hop's three hiccups at take-off; with the walk key held or by the left stick's click the hop stays (the
+ * user 2026-12-22). A new controller (a load, a death) starts again from the game's own state. Off: +8 / +0x22 back
+ * to 0 and +0xE cleared if still ours. The clips outside the ~8 levels that have them come from the carved cache
+ * (caff_cache.c, feature "hangover"). [HANGOVER] lines. */
+#define HANG_DRINK 0x8u                 /* s16 */
+#define HANG_HUNG  0x22u                /* u8: 1 hungover, 0 drunk */
+#define HANG_CLIP  0xEu                 /* u16: the walk clip, 0 = the drunk walk picks one */
+#define HANG_WALK  0xACu                /* hangoverwalk (Conker's clip table 0x0071F990) */
+#define HANG_MINE  2                    /* our drink amount: the game writes 1 (a beer, 0x00309180; the field) */
+
+static struct {
+    uint32_t ctl;                       /* whose state is ours, 0 = none */
+    int held;                           /* a weapon, a scene, the bat or a jump holds it at 0 */
+    int air;                            /* a normal jump (sub_002F30A0): sober until he lands */
+    DWORD hiccup;                       /* when its hiccup started (sub_00024FA0), 0 = none lately */
+    int logs;
+} s_hang;
+
+#include <stdarg.h>
+
+/* A [HANGOVER] line, the first 40 only. */
+static void hang_log(const char *fmt, ...)
+{
+    va_list ap;
+
+    if (s_hang.logs++ >= 40)
+        return;
+    fputs("[HANGOVER]", stderr);
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+}
+
+static void hangover_frame(uint32_t on)
+{
+    const int want = (on & CHEAT_BIT(CHEAT_HANGOVER)) && CHEAT_STORY() && !conker_OnMainMenu()
+                     && !conker_PubWalkMode();
+    const uint32_t c = MEM32(0x0084A5F8u);
+    uint32_t ctl, out;
+    int16_t drink;
+    int hold;
+
+    if (!s_hang.ctl && !want)
+        return;
+    if (!xact_va_ok(c) || !xact_va_ok(ctl = MEM32(c + 0x568u))) {
+        s_hang.ctl = 0;
+        return;
+    }
+    if (s_hang.ctl && s_hang.ctl != ctl) {
+        s_hang.ctl = 0;                 /* a new controller: the level's own state */
+        hang_log(" a new controller (a load or a death): taken again\n");
+    }
+    drink = (int16_t)MEM16(ctl + HANG_DRINK);
+    if (s_hang.ctl && drink != (s_hang.held ? 0 : HANG_MINE)) {
+        /* The game changed it (a beer, the cure, a reload, a scene's drink): its own from here. Our marker is 2
+         * because a beer writes 1 and nothing else; found by the second code review 2026-12-22. */
+        if (drink > 0) {                /* a beer (0x00309180 writes only +8 = 1): drunk, so he can pee */
+            MEM8(ctl + HANG_HUNG) = 0;
+            if (MEM16(ctl + HANG_CLIP) == HANG_WALK)
+                MEM16(ctl + HANG_CLIP) = 0;   /* the drunk walk picks its own clip */
+        }
+        s_hang.ctl = 0;
+        hang_log(" the game set his drink amount to %d: its own now\n", drink);
+    }
+    out = MEM32(ctl + 0xA0u);           /* the weapon or item out, 3 = the pee (its walk is the drunk one) */
+    hold = MEM8(0x0076F0E0u) == 1 || (out && out != 0x03u) || MEM32(c + 0x68u) == 0x9Au;   /* 0x9A: the bat */
+    if (!want) {
+        if (s_hang.ctl) {
+            MEM16(ctl + HANG_DRINK) = 0;
+            MEM8(ctl + HANG_HUNG) = 0;
+            if (MEM16(ctl + HANG_CLIP) == HANG_WALK)
+                MEM16(ctl + HANG_CLIP) = 0;
+            s_hang.ctl = 0;
+            hang_log(" off: sober again\n");
+        }
+        return;
+    }
+    if (s_hang.ctl) {
+        if (s_hang.air && ((MEMF(c + 0xDCu) <= 0.1f && MEMF(c + 0xD0u) <= 0.0f) || MEM8(c + 0x1B5u)))
+            s_hang.air = 0;             /* landed, or in the water */
+        else if (s_hang.air)
+            hold = 1;
+        if (hold != s_hang.held && !s_hang.air)
+            hang_log(" %s\n", hold ? "held sober (a weapon or item out, a scene or the bat)" : "hungover again");
+        s_hang.held = hold;
+        MEM16(ctl + HANG_DRINK) = hold ? 0u : (uint16_t)HANG_MINE;
+        if (!hold) {
+            MEM8(ctl + HANG_HUNG) = 1;
+            if (!MEM16(ctl + HANG_CLIP))
+                MEM16(ctl + HANG_CLIP) = HANG_WALK;
+        }
+        return;
+    }
+    if (drink > 0 || hold)
+        return;                         /* the game's own drunkenness, or not now */
+    MEM16(ctl + HANG_DRINK) = HANG_MINE;
+    MEM8(ctl + HANG_HUNG) = 1;
+    if (!MEM16(ctl + HANG_CLIP))
+        MEM16(ctl + HANG_CLIP) = HANG_WALK;
+    s_hang.ctl = ctl;
+    s_hang.held = s_hang.air = 0;
+    hang_log(" on: hungover (level 0x%02X)\n", MEM32(0x007FA1F8u));
+}
+
+/* The jump (cdecl: the character, ...; plain ret; only from the movement update 0x002F438B): see "Hangover" above. */
+#define HANG_HICCUP 0x148u              /* conkhicup1-3: 0x148-0x14A */
+static void char_sound(uint32_t c, uint32_t cue);
+extern void sub_002F30A0_gen(void);
+void sub_002F30A0(void)
+{
+    const uint32_t c = MEM32(g_esp + 4u), ctl = s_hang.ctl;
+    float up;
+
+    if (!ctl || s_hang.held || c != MEM32(0x0084A5F8u) || !xact_va_ok(c) || MEM32(c + 0x568u) != ctl
+        || !MEM32(0x00763324u) /* his jump press */ || s_jump_stick
+        || controls_keys_held(CONTROLS_STORY, controls_walk())) {
+        sub_002F30A0_gen();
+        return;
+    }
+    up = MEMF(c + 0xD0u);
+    MEM16(ctl + HANG_DRINK) = 0;
+    s_hang.hiccup = GetTickCount() | 1u;    /* the grunt may start in here already */
+    sub_002F30A0_gen();
+    if (MEMF(c + 0xD0u) > 10.0f && MEMF(c + 0xD0u) != up) {
+        s_hang.held = s_hang.air = 1;
+        char_sound(c, HANG_HICCUP + (uint32_t)rand() % 3u);
+    } else {
+        s_hang.hiccup = 0;
+        MEM16(ctl + HANG_DRINK) = (uint16_t)HANG_MINE;  /* no jump came of it */
+    }
+}
+
+/* A sound started (0x00024FA0: eax = how; stdcall the sound manager, the cue, the character, -1.0; its handle or -1).
+ * A character has one voice (eax 1), a new line cutting the last: the normal jump's own grunt, two frames after the
+ * take-off, cut the hungover jump's hiccup at ~36 ms (found 2026-12-22). So his voice is kept for the hiccup's first
+ * quarter second. */
+extern void sub_00024FA0_gen(void);
+void sub_00024FA0(void)
+{
+    if (s_hang.hiccup) {
+        const uint32_t cue = MEM32(g_esp + 8u) & 0x7FFFu;
+        if ((int)(GetTickCount() - s_hang.hiccup) > 250)    /* signed: | 1 may put it a ms ahead */
+            s_hang.hiccup = 0;
+        else if (MEM32(g_esp + 0xCu) == MEM32(0x0084A5F8u) && cue - HANG_HICCUP > 2u) {
+            if (s_hang.logs < 80) {
+                s_hang.logs++;
+                fprintf(stderr, "[HANGOVER] cue 0x%X (kind %u) %s the hiccup\n", cue, g_eax,
+                        g_eax == 1u ? "left out for" : "beside");
+            }
+            if (g_eax == 1u) {
+                g_eax = 0xFFFFFFFFu;
+                g_esp += 20;
+                return;
+            }
+        }
+    }
+    sub_00024FA0_gen();
+}
+
 static void cheats_frame(void)
 {
     unsigned sounds = cheats_take_sounds();
@@ -28982,6 +30092,7 @@ static void cheats_frame(void)
     speech_wait_frame();
     debug_tools_frame();       /* tp, set, kill, the jukebox (--debug) */
     speedrun_frame();          /* to-do 154 */
+    pad_light_frame();         /* to-do 499: the PlayStation pads' light bars */
     audio_fx_frame();          /* to-do 50: the I3DL2 listener to the APU */
     speaker_test_frame();      /* to-do 231: RECOMP_SPEAKER_TEST at start */
     room_reverb_frame();       /* to-do 232: the room's reverb preset to the APU */
@@ -29132,6 +30243,7 @@ static void cheats_frame(void)
     cheat_mpunlocks_frame(on);
     options_row_frame();       /* to-do 196 */
     size_frame();              /* to-do 212, every frame: off puts his size back */
+    hangover_frame(on);        /* to-do 502, every frame: off puts his own state back */
     if (!CHEAT_STORY())
         return;
     cheat_chapters_changed(on);
@@ -29587,6 +30699,17 @@ static float size_factor(void)
 float conker_SizeFactor(void)
 {
     return size_factor();
+}
+
+/* Helium / Deep Voices (to-do 501), for voice_pitch.c (any thread): 1 = every line of dialogue higher, -1 = lower,
+ * 0 = as recorded. Story only (the multiplayer speech bank is never pitched anyway). */
+int conker_DialoguePitch(void)
+{
+    const uint32_t on = cheats_active();
+
+    if (!(on & (CHEAT_BIT(CHEAT_HELIUM) | CHEAT_BIT(CHEAT_DEEP))) || !CHEAT_STORY())
+        return 0;
+    return (on & CHEAT_BIT(CHEAT_HELIUM)) ? 1 : -1;
 }
 
 /* Drawn size: the character scale +0x260 / +0x264 (+0x268 / +0x26C copies; the

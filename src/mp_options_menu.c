@@ -208,6 +208,26 @@ static uint32_t word_set(int w, const char *en)
     return at;
 }
 
+/* A row's label; a Mute row's is "Mute %s" with its volume's name, without the name's explanation in brackets. */
+static void row_label(int i, const MpoRow *m)
+{
+    char name[160], b[256], *p;
+    if (!m->mute) {
+        word_set(W_ROW0 + i, m->label);
+        return;
+    }
+    snprintf(name, sizeof name, "%s", ui_text_in(lang_code(), m->label));
+    p = strstr(name, " (");
+    if (!p)
+        p = strchr(name, '(');
+    if (!p)
+        p = strstr(name, "\xEF\xBC\x88");  /* a full-width ( */
+    if (p && p != name)
+        *p = 0;
+    snprintf(b, sizeof b, ui_text_in(lang_code(), N_("Mute %s")), name);
+    put_wide(word_at(W_ROW0 + i), b, WORD_UNITS);
+}
+
 /* The band (the strip's text): the game's way (the old text kept for its slide). */
 static void band(uint32_t text)
 {
@@ -436,7 +456,7 @@ static void page_rows_frame(void)
     if (lang_changed) {
         s_lang = (int)MEM32(GAME_LANGUAGE);
         for (i = 0; i < s_pg.n; i++)
-            word_set(W_ROW0 + i, s_pg.row[i].label);
+            row_label(i, &s_pg.row[i]);
     }
     MEM32(vec + 8u) = MEM32(vec + 4u);  /* the vector emptied (its storage kept), then this frame's rows */
     for (i = 0; i < s_pg.n; i++) {

@@ -215,6 +215,10 @@ int controls_mode(void);
  * context, aim and attack keys; the game thread drives those from the
  * game's state (recomp_manual.c). Any pointer may be NULL. */
 int controls_modern(ControlKeys *context, ControlKeys *aim, ControlKeys *attack);
+/* The keys of single player's context action in the scheme chosen (Modern's
+ * story_context, Classic's story_weapon), as last applied; any thread (the
+ * context pads' letter, context_pad.c). */
+ControlKeys controls_context_keys(void);
 /* The controller's own scheme (story_pad_scheme, to-do 369; apart from the
  * keys' above): 1 for Modern, as last applied; any thread. */
 int controls_pad_modern(void);
@@ -247,11 +251,13 @@ int controls_bat_aim(ControlKeys *toggle, ControlKeys *hold);
 int controls_cam_zoom(ControlKeys *in, ControlKeys *out);
 /* The Pub Menu's Interact keys (story_interact; to-do 296). */
 ControlKeys controls_interact(void);
+int controls_apart(const char *key_a, const char *key_b);  /* a key they share is no clash */
 /* The Weapon Selector's wheel keys, held (story_weapon_wheel; to-do 192). */
 ControlKeys controls_weapon_wheel(void);
 /* Single player's Crouch keys (story_crouch): Open Hand's punch (W-16, recomp_manual.c)
  * keeps the right trigger they make while Classic's Attack key is its punch. */
 ControlKeys controls_crouch(void);
+ControlKeys controls_walk(void);        /* story_walk */
 
 #ifdef __cplusplus
 }

@@ -20,6 +20,9 @@
 #include "options.h"
 
 extern "C" int overlay_pad_last(void);   /* overlay.cpp: the pad was pressed last */
+extern "C" int prompt_set_file(const char *name, char *out, size_t size);   /* prompt_set.c: the set that shows */
+extern "C" int prompt_set_generation(void);
+extern "C" int prompt_set_pick(void);
 
 /* ── Layout (page units; the picture is about +-447 tall, +-745 across at 16:9) ── */
 /* To-do 320: in a column narrower than the rows need (gp_page_column; the setup's
@@ -141,7 +144,13 @@ static void pic_load(int i)
     s_pic_state[i] = -1;
     j->rgba = true;
     j->hr = E_FAIL;
-    snprintf(path, sizeof path, "%s\\assets\\sharp\\%s.png", settings_save_dir(), s_btn_pic[i].file);
+    /* the button set that shows (the controller used last, or the player's pick: prompt_set.c), else the
+     * sharper set's */
+    if (!prompt_set_file(s_btn_pic[i].file, path, sizeof path))
+        snprintf(path, sizeof path, "%s\\assets\\sharp\\%s.png", settings_save_dir(), s_btn_pic[i].file);
+    for (char *q = path; *q; q++)
+        if (*q == '/')
+            *q = '\\';
     if (MultiByteToWideChar(CP_UTF8, 0, path, -1, j->path, MAX_PATH * 2)
         && GetFileAttributesW(j->path) != INVALID_FILE_ATTRIBUTES) {
         HANDLE th = CreateThread(NULL, 0, png_read, j, 0, NULL);
@@ -164,6 +173,21 @@ static void pic_load(int i)
  * set a coloured disc with its letter. */
 static void pic_draw(int i, float x, float y, float size, float a)
 {
+    /* Another button set shows: every picture read again. The ones in use may be in this frame's draw list
+     * still, so they are let go one change later. */
+    static int gen = -1;
+    static ID3D11ShaderResourceView *old[PIC_COUNT];
+    const int now = prompt_set_generation();
+    if (now != gen) {
+        gen = now;
+        for (int k = 0; k < PIC_COUNT; k++) {
+            if (old[k])
+                old[k]->Release();
+            old[k] = s_pic[k];
+            s_pic[k] = NULL;
+            s_pic_state[k] = 0;
+        }
+    }
     if (!s_pic_state[i])
         pic_load(i);
     const float hw = 0.5f * size * s_f.tx * 1.15f, hh = 0.5f * size;   /* square on the screen */
@@ -233,11 +257,20 @@ extern "C" float gp_keycap(const char *name, float x, float y, float a, int draw
 
 static int s_prompt_pad = -1;           /* this frame's: the pad's pictures (1) or key names */
 
-/* One prompt's icon (a picture or a key box) at x (its left), its width. */
-static float prompt_icon(int b, float x, float y, float a, bool draw)
+/* One prompt's icon (a picture or a key box) at x (its left), its width. key: the key name to show while the keys
+ * are shown (gp_prompts_keys, to-do 481), NULL = the kit's own. */
+static float prompt_icon(int b, float x, float y, float a, bool draw, const char *key = NULL)
 {
-    if (b == GP_BTN_LB_F) {             /* to-do 367: a small box either way (no picture of the shoulder button) */
-        const char *name = s_prompt_pad ? "LB" : "F";
+    if (b == GP_BTN_LB_F || (b == GP_BTN_BUMPERS && s_prompt_pad)) {
+        /* to-do 367: a small box either way (no picture of the shoulder buttons); 481: LB and RB */
+        const char *name = b == GP_BTN_BUMPERS ? "LB  RB" : s_prompt_pad ? "LB" : key ? key : "F";
+        const float w = keycap(name, 0.0f, y, a, false);
+        if (draw)
+            keycap(name, x + 0.5f * w, y, a, true);
+        return w;
+    }
+    if (!s_prompt_pad && (key || b == GP_BTN_BUMPERS)) {
+        const char *name = key ? key : "\xE2\x86\x90 \xE2\x86\x92";   /* GP_BTN_BUMPERS: the arrow keys */
         const float w = keycap(name, 0.0f, y, a, false);
         if (draw)
             keycap(name, x + 0.5f * w, y, a, true);
@@ -279,7 +312,7 @@ extern "C" void gp_prompts(const int *buttons, const char *const *words, int n)
     if (!s_f.dl || n <= 0)
         return;
     if (s_prompt_pad < 0)
-        s_prompt_pad = overlay_pad_last() ? 1 : 0;
+        s_prompt_pad = prompt_set_pick() >= 0 ? prompt_set_pick() : overlay_pad_last() ? 1 : 0;
     const float py = s_f.prompt_y != 0.0f ? s_f.prompt_y : GL_PROMPT_Y;   /* to-do 355: gp_prompts_y */
     GpText t = page_text(GL_PROMPT_SIZE, 1, 0.5f, 0.9f);
     t.halo = 0.4f;
@@ -295,7 +328,7 @@ extern "C" void gp_prompts(const int *buttons, const char *const *words, int n)
     float total = 0.0f;
     std::vector<float> wi((size_t)n), ww((size_t)n);
     for (int i = 0; i < n; i++) {
-        wi[i] = prompt_icon(buttons[i], 0.0f, py, 1.0f, false) * k0;
+        wi[i] = prompt_icon(buttons[i], 0.0f, py, 1.0f, false, i < 8 ? s_f.prompt_keys[i] : NULL) * k0;
         ww[i] = gp_text_width(words[i], &t);
         total += wi[i] + gap_icon * k0 + ww[i] + (i ? gap * k0 : 0.0f);
     }
@@ -322,10 +355,10 @@ extern "C" void gp_prompts(const int *buttons, const char *const *words, int n)
             /* the pictures smaller too: drawn as prompt_icon does, at the smaller size */
             const float save = s_f.persp;
             s_f.persp = kk;
-            prompt_icon(buttons[i], x / kk, py / kk, s_f.alpha, true);
+            prompt_icon(buttons[i], x / kk, py / kk, s_f.alpha, true, i < 8 ? s_f.prompt_keys[i] : NULL);
             s_f.persp = save;
         } else
-            prompt_icon(buttons[i], x, py, s_f.alpha, true);
+            prompt_icon(buttons[i], x, py, s_f.alpha, true, i < 8 ? s_f.prompt_keys[i] : NULL);
         x += wi[i] + gap_icon * kk;
         t.align = GP_ALIGN_LEFT;
         /* the pen offset (24 x s) brought back: the word starts where asked */
@@ -451,7 +484,7 @@ static void input_kind(GpList *l)
         ImGuiKey_GamepadFaceDown, ImGuiKey_GamepadFaceRight, ImGuiKey_GamepadFaceLeft,
         ImGuiKey_GamepadFaceUp, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadDown,
         ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadL2,
-        ImGuiKey_GamepadR2,
+        ImGuiKey_GamepadR2, ImGuiKey_GamepadL1, ImGuiKey_GamepadR1, ImGuiKey_GamepadStart,
     };
     static const ImGuiKey keys[] = {
         ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow,
@@ -475,7 +508,7 @@ static void input_kind(GpList *l)
         l->pad_last = 0;
     if (forced >= 0)
         l->pad_last = forced;
-    s_prompt_pad = l->pad_last;
+    s_prompt_pad = prompt_set_pick() >= 0 ? prompt_set_pick() : l->pad_last;    /* the player's pick first (Button Prompts) */
 }
 
 /* To-do 367 (the Servers page, drawn by hand): the prompts follow the pad or the keys as a list's do. *pad_last
@@ -1080,6 +1113,7 @@ struct OptCopy {
     float lo, hi;
     std::string auto_fmt;               /* to-do 321: 0 = automatic (HDR), shown as F2 shows it */
     float auto_v;
+    bool mute = false;                  /* a volume's Mute (F2's box beside its name): label = the volume's */
 };
 
 struct OptImpl {
@@ -1140,6 +1174,14 @@ static void opt_collect(OptImpl *im)
         c.lo = r.lo;
         c.hi = r.hi;
         im->rows.push_back(std::move(c));
+        if (r.kind == OPT_SLIDER && r.mute && *r.mute) {    /* the user 2026-12-25: the mutes here too */
+            OptCopy m = im->rows.back();
+            m.kind = OPT_CHECK;
+            m.key = r.mute;
+            m.tip.clear();
+            m.mute = true;
+            im->rows.push_back(std::move(m));
+        }
     }
 }
 
@@ -1245,6 +1287,7 @@ static void opt_pick(OptImpl *im, const GpOptTab &t)
                 const OptCopy &c = im->rows[i];
                 if (head ? c.kind == OPT_SECTION && c.label == k.substr(1)
                                && (!t.f2_tab || c.tab == t.f2_tab)
+                         : k == GP_OPT_PRESET_KEY ? c.kind == OPT_PRESETS
                          : !k.empty() && c.key == k) {
                     im->shown.push_back((int)i);
                     break;
@@ -1387,7 +1430,13 @@ extern "C" int gp_options(GpOptions *o, const GpOptSpec *spec)
         GpRow r = {};
         r.id = idx;
         r.label = gp_tr(c.label.c_str());
-        r.indent = !c.parent.empty();
+        r.indent = !c.parent.empty() || c.mute;
+        if (c.mute) {
+            char mb[256];
+            snprintf(mb, sizeof mb, gp_tr(N_("Mute %s")), short_name(c.label).c_str());
+            texts.push_back(mb);
+            r.label = texts.back().c_str();
+        }
         r.greyed = c.greyed;
         std::string desc = c.tip.empty() ? "" : gp_tr(c.tip.c_str());
         if (c.greyed) {
@@ -1894,7 +1943,7 @@ extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
         t.r = t.g = t.b = 1.0f;
         t.align = GP_ALIGN_CENTRE;
         const bool caret = fmodf(s_f.clock, 1.0f) < 0.6f && (int)strlen(k->text) < k->max;
-        std::string s = k->text;
+        std::string s = k->mask ? std::string(strlen(k->text), '*') : std::string(k->text);
         if (s_f.col)                    /* a long code in a column: smaller letters */
             fit_size(s.empty() ? "M" : s.c_str(), &t, 1.7f * page_half_width());
         const float w = gp_text_width(s.empty() ? "M" : s.c_str(), &t);
@@ -1961,8 +2010,8 @@ extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
     s_gk_boxes.layout = k->layout;
 
     /* the prompts: the pad's (A types, B deletes, Y done) or the keys' (Enter done, Esc back) */
-    s_prompt_pad = k->pad_last;
-    if (k->pad_last) {
+    s_prompt_pad = prompt_set_pick() >= 0 ? prompt_set_pick() : k->pad_last;
+    if (s_prompt_pad) {
         static const int b[] = { GP_BTN_A, GP_BTN_B, GP_BTN_Y };
         const char *const w[] = { gp_tr(N_("Type")), gp_tr(N_("Delete")), gp_tr(N_("Done")) };
         gp_prompts(b, w, 3);

@@ -359,10 +359,11 @@ def launcher_sections(ln, n, runtime, skia_native, linux):
 
 
 def router_sections(n):
-    """Online play's router libraries (1.0.0), static in the game on Windows and Linux alike (cmake/net_router.cmake):
-    sections n and n + 1."""
+    """Online play's router libraries (1.0.0) and the .berri packages' zip reader (1.2.0), static in the game on
+    Windows and Linux alike (cmake/net_router.cmake, CMakeLists.txt): sections n to n + 2."""
     miniupnp = os.path.join(REPO, 'third_party', 'miniupnp')
     natpmp = os.path.join(REPO, 'third_party', 'libnatpmp')
+    miniz = os.path.join(REPO, 'third_party', 'miniz')
     return [
         section(
             f'{n}. miniupnpc (online play: the router port, UPnP)',
@@ -373,6 +374,10 @@ def router_sections(n):
             f'{n + 1}. libnatpmp (online play: the router port, NAT-PMP)',
             f'https://github.com/miniupnp/libnatpmp ({git_version(natpmp)}).\n'
             'BSD 3-Clause licence:\n\n' + read(os.path.join(natpmp, 'LICENSE'))),
+        section(
+            f'{n + 2}. miniz (reading .berri packages: the button sets, the context pads)',
+            f'https://github.com/richgel999/miniz ({git_version(miniz)}).\n'
+            'MIT licence:\n\n' + read(os.path.join(miniz, 'LICENSE'))),
     ]
 
 
@@ -395,12 +400,12 @@ def windows_notices():
     parts.append(imgui_section(imgui))
     parts.append(sdl_section(sdl, '4. SDL3 (PlayStation controllers)', 'only its gamepad parts.'))
     parts += filter_and_credit_sections(lic)
-    parts += router_sections(12)
+    parts += router_sections(12)    # 12 to 14
 
     # ── conker-launcher.exe ──
     parts.append('\nPART 2: conker-launcher.exe (the launcher)\n'
                  '==========================================\n')
-    sections, launcher_appendices = launcher_sections(ln, 14, runtime, skia_native, linux=False)
+    sections, launcher_appendices = launcher_sections(ln, 15, runtime, skia_native, linux=False)
     parts += sections
 
     parts.append('\n' + CREDITS)
@@ -660,7 +665,7 @@ def linux_notices(args):
                              '\n\nOn Linux the library also holds code under the notices in Appendix E.'))
     parts += filter_and_credit_sections(lic)
     parts += router_sections(12)    # 1.0.0's Linux packages first had them only in the Windows notices
-    n = 14
+    n = 15
     if dxvk:
         parts.append(dxvk_section(n, dxvk))
         n += 1

@@ -191,6 +191,7 @@ static int name_page(void *user, unsigned w, unsigned h)
     }
     veil();
     gp_backdrop_rect(GP_LIST_BACK_W, GP_LIST_BACK_H, 1.0f);
+    s_nm_keys.mask = online_menus_streamer_name();
     const int k = keys_frame(&s_nm_keys, gp_tr(N_("Server Name")));
     if (k == GP_KEYS_DONE) {
         char nm[32];
@@ -467,6 +468,19 @@ static void sv_note(const char *s)
 {
     snprintf(s_sv.note, sizeof s_sv.note, "%s", s);
     s_sv.note_at = GetTickCount();
+}
+
+/* The game being joined, for "Joining %s...": its name (as stars with streamer mode's Hide Server Name), else the map. */
+static const char *joining_name(void)
+{
+    static char stars[sizeof s_sv.pick.name];
+    if (!s_sv.pick.name[0])
+        return s_sv.pick.map;
+    if (!online_menus_streamer_name())
+        return s_sv.pick.name;
+    memset(stars, '*', strlen(s_sv.pick.name));
+    stars[strlen(s_sv.pick.name)] = 0;
+    return stars;
 }
 
 static const char *mode_words(const char *mode)
@@ -850,6 +864,7 @@ static int list_page(void *user, unsigned w, unsigned h)
             const float gw = s_gl < 0.0f && s_gr > 0.0f ? (-s_gl < s_gr ? -s_gl : s_gr) - 24.0f : 0.0f;
             gp_keyboard_fit(gw);
         }
+        s_sv.keys.mask = online_menus_streamer();
         const int k = keys_frame(&s_sv.keys, gp_tr(N_("Password")));
         if (k == GP_KEYS_DONE) {
             char pw[GP_KEYS_MAX + 1];
@@ -1087,7 +1102,7 @@ input_done:
         if (s_sv.view == SV_QUICK)
             snprintf(line, sizeof line, "%s", gp_tr(N_("Looking for games...")));
         else
-            snprintf(line, sizeof line, gp_tr(N_("Joining %s...")), s_sv.pick.name[0] ? s_sv.pick.name : s_sv.pick.map);
+            snprintf(line, sizeof line, gp_tr(N_("Joining %s...")), joining_name());
         fit_text(0.5f * (x0 + x1), 40.0f, line, &qt, W - 40.0f);
         static const int qb[1] = { GP_BTN_B };
         const char *qw[1] = { gp_tr(N_("Back")) };
@@ -1280,7 +1295,7 @@ input_done:
         if (s_sv.view == SV_CODE)
             snprintf(line, sizeof line, "%s", gp_tr(N_("Getting the game's room code...")));
         else
-            snprintf(line, sizeof line, gp_tr(N_("Joining %s...")), s_sv.pick.name[0] ? s_sv.pick.name : s_sv.pick.map);
+            snprintf(line, sizeof line, gp_tr(N_("Joining %s...")), joining_name());
         fit_text(mid_x, bottom - 10.0f, line, &st, W);
     } else if (s_sv.note[0] && GetTickCount() - s_sv.note_at < SV_NOTE_MS) {
         st.size = 24.0f;
@@ -1348,6 +1363,7 @@ static int pw_page(void *user, unsigned w, unsigned h)
     }
     veil();
     gp_backdrop_rect(GP_LIST_BACK_W, GP_LIST_BACK_H, 1.0f);
+    s_pw_keys.mask = online_menus_streamer();
     const int k = keys_frame(&s_pw_keys, gp_tr(N_("Password")));
     if (k == GP_KEYS_DONE) {
         char pw[GP_KEYS_MAX + 1];
