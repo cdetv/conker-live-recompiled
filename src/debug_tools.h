@@ -42,6 +42,8 @@ int conker_TuneCount(void);
 const char *conker_TuneName(int i);
 void conker_TunePlay(int number);       /* replaces the music once it plays */
 void conker_TuneStop(void);             /* the replaced music back */
+/* Game thread: the tunes the game plays by itself (not while the jukebox plays or in multiplayer). */
+int conker_TunesHeard(int *ids, int max);
 int conker_TunePlaying(void);           /* the jukebox's tune, 0 = none */
 enum { TUNE_NONE, TUNE_STARTING, TUNE_PLAYING, TUNE_ENDED, TUNE_LOADING };
 /* TUNE_*; *failed = the last tune that couldn't play in its level (0 = none).
@@ -67,6 +69,12 @@ enum { SOUND_BANK_X, SOUND_BANK_ITSWAR, SOUND_BANK_SFX, SOUND_BANK_SFX_LOOPED,
 int conker_SoundBank(int which, int want);
 
 void debug_tools_frame(void);   /* game thread, end of a frame */
+
+/* The graphics pool as the game thread saw it in the last second (to-do 246; caff_guard.c): bytes free, the largest
+ * single gap, blocks in use and at most. 0 = no pool yet. Any thread. */
+typedef struct { unsigned free_b, gap_b, blocks, most; } PoolInfo;
+int  caff_pool_info(PoolInfo *out);
+void caff_pool_frame(void);     /* game thread, --debug */
 
 /* Story flags (to-do 170): the game's 238 tasks by name; done = its progress
  * bit. conker_Flag: 1 done, 0 not, -1 no story running (*state = the task's
@@ -102,6 +110,7 @@ typedef struct {
     const char *b_after_name;
     char vehicle[32];       /* what Conker drives, "" none */
     unsigned camera;        /* camera 0's mode, 0 none */
+    char carry[48];         /* what he carries that is no weapon ("battery"), "" none (to-do 206) */
 } ConkerState;
 int conker_State(ConkerState *s);
 /* A B kind's name (0x002FD7D0's switch; story and multiplayer weapons,

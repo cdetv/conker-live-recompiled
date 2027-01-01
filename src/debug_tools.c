@@ -17,6 +17,7 @@
 #include "recomp_types.h"
 #include "debug_tools.h"
 #include "spawn_tour.h"
+#include "warp.h"              /* conker_LevelLoading */
 
 #define CHARS      0x0084A5F8u      /* the character records, 0x6D0 each */
 #define NCHARS   0x81u
@@ -474,6 +475,7 @@ void conker_TunePlay(int number)
 {
     InterlockedExchange(&s_tune_play, number);
 }
+
 
 void conker_TuneStop(void)
 {
@@ -1132,6 +1134,20 @@ static int tune_bank_of(uint32_t m, int tune)
     return -1;
 }
 
+/* 1 = a level's sound set can load that wave bank here (a custom map's own place sounds, map_look.c). */
+int conker_BankLoads(int bank)
+{
+    const uint32_t m = snd_manager(), b = m ? wave_bank(m, bank) : 0;
+    return b && MEM32(b + 0x2Cu) != 1u && !MEM8(b + 0x22u) && !MEM8(b + 0x14u);
+}
+
+/* The same for a custom map's music (map_look.c), on the game thread. */
+int conker_TuneBank(int tune)
+{
+    const uint32_t m = snd_manager();
+    return m ? tune_bank_of(m, tune) : -1;
+}
+
 /* ---- tunes that can't play here (to-do 193) ----
  * Greyed in the jukebox and refused by the console's tune, with where they do
  * play. Found by trying each in the field, Harbour, PooBoss, PooCabin, UBend and
@@ -1301,6 +1317,32 @@ static int tune_load_frame(uint32_t m, uint32_t mus, uint32_t level)
     return 0;
 }
 
+/* The playing music's numbers (state 1, not ambience) but `not`; how many. */
+static int tune_music_list(uint32_t mus, int not, int *ids, int max)
+{
+    uint32_t head = MEM32(mus + 4u), node;
+    int n = 0, k = 0;
+    if (!va_ok(head))
+        return 0;
+    for (node = MEM32(head + 0xCu); va_ok(node) && node != head && n < 16 && k < max;
+         node = MEM32(node + 0xCu), n++) {
+        uint32_t t = MEM32(node);
+        int id = va_ok(t) ? (int)MEM32(t) : 0;
+        const char *name = conker_TuneName(id);
+        if (name && id != not && MEM8(t + 0x14u) == 1u && _strnicmp(name, "AD_SEQ_ambi", 11))
+            ids[k++] = id;
+    }
+    return k;
+}
+
+int conker_TunesHeard(int *ids, int max)
+{
+    uint32_t mus = tune_manager();
+    if (!mus || s_tune_ours || s_tune_loading || MEM8(MULTI))
+        return 0;
+    return tune_music_list(mus, 0, ids, max);
+}
+
 static void tune_frame(void)
 {
     LONG play = InterlockedExchange(&s_tune_play, -1);
@@ -1371,7 +1413,10 @@ static void tune_frame(void)
             }
         }
         if (s_tune_was > 0) {
-            tune_call_play(mus, s_tune_was, ours, 4);
+            if (tune_state(mus, ours) < 0)      /* ended: nothing to cross over from (to-do 518) */
+                tune_call_play(mus, s_tune_was, 0, 0);
+            else
+                tune_call_play(mus, s_tune_was, ours, 4);
             fprintf(stderr, "[JUKEBOX] tune %d stopped, %d back\n", ours, s_tune_was);
         } else {
             tune_call_stop(mus, ours);

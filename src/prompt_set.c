@@ -45,6 +45,7 @@
 #include "berri_pack.h"
 #include "prompt_set.h"
 #include "prompt_keys.h"
+#include "ui_text.h"
 #include "settings.h"
 #include "miniz.h"          /* a PNG writer (the key badges' layers) */
 
@@ -280,6 +281,54 @@ static int pad_set(void)
     if (s_kind == 3 || xbox_HostIsSteamDeck())
         return SET_GENERIC;
     return sharp_gui_on() ? SET_XBOX : SET_NONE;
+}
+
+const char *prompt_words(const char *text, int english)
+{
+    static const char *const names[4][10] = {
+        { "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Start", "Back" },
+        { N_("Cross"), N_("Circle"), N_("Square"), N_("Triangle"), "L1", "R1", "L2", "R2", "Options", "Create" },
+        { "B", "A", "Y", "X", "L", "R", "ZL", "ZR", "+", "-" },     /* by their place: its B is the bottom one */
+        { "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Start", "Back" },
+    };
+    static char ring[32][1400];
+    static int at;
+    char *out, word[40];
+    size_t o = 0, n, i;
+    int set = 0, k;
+
+    if (!text || !strchr(text, '{'))
+        return text;
+    if (!english) {
+        k = picked();
+        if (k < 0 || k == SET_NONE)     /* automatic, or the keyboard's pictures picked: the controller's own kind */
+            k = pad_set();
+        set = k == SET_PS ? 1 : k == SET_SWITCH ? 2 : k == SET_GENERIC ? 3 : 0;
+    }
+    out = ring[at++ & 31];
+    while (*text && o + 48 < sizeof ring[0]) {
+        const char *const end = *text == '{' ? strchr(text, '}') : NULL, *put = NULL;
+        n = end ? (size_t)(end - text - 1) : 0;
+        if (n && n < sizeof word) {
+            memcpy(word, text + 1, n);
+            word[n] = 0;
+            for (i = 0; i < 10 && !put; i++)
+                if (!strcmp(word, names[0][i]))
+                    put = set == 1 && i < 4 ? T(names[1][i]) : names[set][i];
+            if (!put)
+                put = controls_row_label(word);
+        }
+        if (put) {
+            o += (size_t)snprintf(out + o, sizeof ring[0] - o, "%s", put);
+            if (o >= sizeof ring[0])
+                o = sizeof ring[0] - 1;
+            text = end + 1;
+        } else {
+            out[o++] = *text++;
+        }
+    }
+    out[o] = 0;
+    return out;
 }
 
 static int wanted(void)

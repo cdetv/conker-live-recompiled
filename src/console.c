@@ -35,10 +35,14 @@
 #include "warp.h"
 #include "edit_save.h"
 #include "photo_mode.h"
+#include "photo_pose.h"
 #include "follow_cam.h"
+#include "first_person.h"       /* firstperson (to-do 244) */
 #include "net_xnet.h"
 #include "net_claims.h"
 #include "settings.h"
+#include "hud_colour.h"
+#include "mp_options_menu.h"  /* mpo_set */
 #include "controls.h"
 #include "debug_tools.h"
 #include "cmd_pipe.h"
@@ -46,6 +50,8 @@
 #include "motion_blur.h"
 #include "water.h"
 #include "char_lighting.h"
+#include "wet_look.h"
+#include "lightmaps.h"
 #include "audio_fx.h"
 #include "speaker_test.h"
 #include "room_reverb.h"
@@ -53,6 +59,7 @@
 #include "game_page.h"
 #include "menu_layout.h"
 #include "boss_rush.h"          /* bossrush (to-do 243) */
+#include "spawn_menu.h"              /* spawn (to-do 61) */
 #include "first_setup.h"       /* the first-time setup (to-do 320): setup */
 #include "menu_page.h"         /* the game's on-screen keyboard: type (to-do 66 tests) */
 #include "online_menus.h"      /* the online Join's keypad: type (to-do 66 tests) */
@@ -61,13 +68,19 @@
 #include "weapon_select.h"     /* weapon (to-do 192) */
 #include "cheat_menu.h"        /* cheatmenu (to-do 355) */
 #include "aim_assist.h"        /* aimassist (to-do 378) */
+#include "id_tool.h"           /* id, idtool (to-do 173) */
 #include "wireframe.h"         /* wireframe collide|triggers|on (to-do 58) */
 #include "mp_detail.h"         /* mpdetail (to-do 314) */
 #include "net_rules.h"         /* to-do 405: the console in an online game */
+#include "match_awards.h"
 #include "game_modes.h"        /* to-do 427: gamemode */
+#include "mp_presets.h"        /* to-do 512: preset */
 #include "spawn_tour.h"        /* to-do 474: spawns */
 #include "name_filter.h"       /* namefilter (to-do 406) */
 #include "voice_chat.h"        /* voice (to-do 429) */
+#include "custom_maps.h"       /* to-do 444: mpstart 8 */
+#include "text_chat.h"         /* chat (to-do 428) */
+#include "votes.h"             /* vote (to-do 430) */
 #include "context_pad.h"       /* pad3d (to-do 464) */
 #include "pad3d.h"
 #include "prompt_set.h"
@@ -76,6 +89,7 @@ int xbox_PadLiveLine(const char *line);
 void xbox_KbmKey(unsigned input, int down);     /* the toolkit's keyboard-and-mouse pad (key) */
 long overlay_dev_shot(const char *path, char *why, size_t why_size);
 int overlay_dev_shot_result(long seq, char *msg, size_t size);
+int overlay_photo_cmd(int argc, char **argv, char *out, size_t size);
 double overlay_fps_now(void);
 void conker_PlayCue(int cue);
 void conker_ImpAnim(int anim);
@@ -1259,8 +1273,8 @@ static void cmd_water(int argc, char **argv)
      * Ripples switch: `water ripples`). */
     static const char *const names[4] = { "original", "clear", "clear",
                                           "ultra" };
-    static const char *const views[5] = { "off", "share", "leak", "flow",
-                                          "rings" };
+    static const char *const views[6] = { "off", "share", "leak", "flow",
+                                          "rings", "light" };
     float depth, shore;
     int mode, view;
 
@@ -1303,6 +1317,50 @@ static void cmd_water(int argc, char **argv)
               rp[WATER_RIP_FADE], (set & 8) ? " (set)" : "",
               rp[WATER_RIP_SPEED], (set & 16) ? " (set)" : "",
               rp[WATER_RIP_SIZE], (set & 32) ? " (set)" : "");
+        return;
+    }
+
+    if (argc >= 2 && !strcmp(argv[1], "light")) {
+        /* To-do 525; in WATER_LIGHT_* order (src/water.h). */
+        static const char *const what[WATER_LIGHT_VALUES] = {
+            "size", "speed", "reach", "indoor" };
+        static const float lo[WATER_LIGHT_VALUES] = { 40, 0, 50, 0 };
+        static const float hi[WATER_LIGHT_VALUES] = { 2000, 1000, 10000, 100 };
+        static const char *const usage = "water light wants <0-100>, size "
+            "<40-2000>, speed <0-1000>, reach <50-10000>, indoor <0-100> or "
+            "auto for our own";
+        float lv[WATER_LIGHT_VALUES], share;
+        char *end = NULL;
+        double v;
+        int i;
+        if (argc == 3) {
+            v = strtod(argv[2], &end);
+            if (end == argv[2] || *end || !(v >= 0.0 && v <= 100.0)) {
+                complain("%s", usage);
+                return;
+            }
+            conker_SetWaterLight((float)v);
+        } else if (argc == 4) {
+            v = !strcmp(argv[3], "auto") ? -1.0 : strtod(argv[3], &end);
+            for (i = 0; i < WATER_LIGHT_VALUES && strcmp(argv[2], what[i]); i++)
+                ;
+            if (i == WATER_LIGHT_VALUES
+                || (strcmp(argv[3], "auto")
+                    && (end == argv[3] || *end || !(v >= lo[i] && v <= hi[i])))) {
+                complain("%s", usage);
+                return;
+            }
+            conker_SetWaterLightValue(i, (float)v);
+        } else if (argc != 2) {
+            complain("%s", usage);
+            return;
+        }
+        share = conker_GetWaterLightValues(lv);
+        reply("Light ripples %.0f %% with Clear / Ultra Clear, this level gets "
+              "%.0f %% of it; size %.0f, speed %.0f %%, reach %.0f, indoor %.0f "
+              "%% (this run only)", conker_GetWaterLight(), share * 100.0f,
+              lv[WATER_LIGHT_SIZE], lv[WATER_LIGHT_SPEED],
+              lv[WATER_LIGHT_REACH], lv[WATER_LIGHT_INDOOR]);
         return;
     }
 
@@ -1424,10 +1482,10 @@ static void cmd_water(int argc, char **argv)
         }
         conker_SetWaterTuning(d ? v : -1.0f, d ? -1.0f : v, -1);
     } else if (argc >= 3 && !strcmp(argv[1], "view")) {
-        for (view = 0; view < 5 && strcmp(argv[2], views[view]); view++)
+        for (view = 0; view < 6 && strcmp(argv[2], views[view]); view++)
             ;
-        if (view == 5) {
-            complain("water view wants off, share, leak, flow or rings");
+        if (view == 6) {
+            complain("water view wants off, share, leak, flow, rings or light");
             return;
         }
         conker_SetWaterTuning(-1.0f, -1.0f, view);
@@ -1437,8 +1495,8 @@ static void cmd_water(int argc, char **argv)
         if (mode == 4) {
             complain("water wants original, clear, ultra, detail <half|full>, "
                      "depth <units>, shore <percent>, view "
-                     "<off|share|leak|flow|rings>, mask [on|off], under "
-                     "[on|off], fluid ..., flow ... or ripples ...");
+                     "<off|share|leak|flow|rings|light>, mask [on|off], under "
+                     "[on|off], fluid ..., flow ..., ripples ... or light ...");
             return;
         }
         conker_SetWater(mode);
@@ -1449,6 +1507,40 @@ static void cmd_water(int argc, char **argv)
           conker_GetWaterDetail() ? "full" : "half", depth, shore, views[view],
           conker_GetWaterMask() ? "on: blue clear, orange coloured, magenta as "
           "drawn" : "off");
+}
+
+/* To-dos 106, 530, 531: the shadows baked into the levels, for this run only
+ * (F2 Graphics keeps the settings). Executor thread, as the light maps'. */
+static void cmd_shadows(int argc, char **argv)
+{
+    char line[160];
+    int i;
+
+    if (argc >= 2 && !strcmp(argv[1], "depth")) {
+        char *end = NULL;
+        double v = argc >= 3 ? strtod(argv[2], &end) : -1.0;
+        if (argc < 3 || *end || !(v >= 0.0 && v <= 200.0)) {
+            complain("shadows depth wants 0 to 200 (100 = the original)");
+            return;
+        }
+        conker_SetWorldShadowDepth((float)v);
+    } else if (argc >= 3 && !strcmp(argv[1], "smooth")
+               && (!strcmp(argv[2], "on") || !strcmp(argv[2], "off"))) {
+        conker_SetSmoothLightmaps(!strcmp(argv[2], "on"));
+    } else if (argc >= 3 && !strcmp(argv[1], "glide")
+               && (!strcmp(argv[2], "on") || !strcmp(argv[2], "off"))) {
+        conker_SetLightmapGlide(!strcmp(argv[2], "on"));
+    } else if (argc >= 2) {
+        complain("shadows wants depth <0-200>, smooth <on|off> or glide "
+                 "<on|off>");
+        return;
+    }
+    reply("World shadows: depth %.0f %%, smooth %s, glide %s (this run only)",
+          conker_GetWorldShadowDepth(),
+          conker_GetSmoothLightmaps() ? "on" : "off",
+          conker_GetLightmapGlide() ? "on" : "off");
+    for (i = 0; lightmaps_describe(i, line, sizeof line); i++)
+        reply("%s", line);
 }
 
 /* To-do 51: per-pixel character lighting off / on / in even frames only,
@@ -1473,28 +1565,102 @@ static void cmd_lit(int argc, char **argv)
         conker_SetBlobSoft(ramp, knee);
         conker_GetBlobSoft(&ramp, &knee);
     } else if (argc >= 3 && !strcmp(argv[1], "view")) {
-        for (i = 0; i < 7 && strcmp(argv[2], g_lit_view_names[i]); i++)
+        for (i = 0; i < LIT_VIEWS && strcmp(argv[2], g_lit_view_names[i]); i++)
             ;
-        if (i == 7) {
-            complain("lit view wants off, vertex, key, ambient, blobs, term "
-                     "or face");
+        if (i == LIT_VIEWS) {
+            complain("lit view wants off, vertex, key, ambient, blobs, term, "
+                     "face or edge");
             return;
         }
         conker_SetLitView(i);
+    } else if (argc >= 2 && !strcmp(argv[1], "rim")) {
+        char *end = NULL;
+        double v = argc >= 3 ? strtod(argv[2], &end) : -1.0;
+        if (argc < 3 || *end || !(v >= 0.0 && v <= 100.0)) {
+            complain("lit rim wants 0 to 100 (0 = off)");
+            return;
+        }
+        conker_SetRimLight((float)v);
     } else if (argc >= 2) {
         for (i = 0; i < 3 && strcmp(argv[1], modes[i]); i++)
             ;
         if (i == 3) {
-            complain("lit wants off, on, even, view <off|vertex|key|ambient|"
-                     "blobs|term|face> or soft <ramp> [knee]");
+            complain("lit wants off, on, even, rim <0-100>, view <off|vertex|"
+                     "key|ambient|blobs|term|face|edge> or soft <ramp> [knee]");
             return;
         }
         conker_SetPerPixel(i);
     }
     i = conker_GetPerPixel();
-    reply("Per-pixel character lighting %s, view %s, blob softness ramp %d "
-          "knee %d (this run only)", said[i >= 0 && i < 3 ? i : 0],
+    reply("Per-pixel character lighting %s, rim light %.0f %%, view %s, blob "
+          "softness ramp %d knee %d (this run only)",
+          said[i >= 0 && i < 3 ? i : 0], conker_GetRimLight(),
           g_lit_view_names[conker_GetLitView()], ramp, knee);
+}
+
+/* To-do 526: wet fur by hand, its flat version to compare, and its values
+ * (src/wet_look.h), for this run only. */
+static void cmd_wet(int argc, char **argv)
+{
+    /* In WET_* order. */
+    static const char *const what[WET_VALUES] = {
+        "dark", "shine", "sharp", "time", "flatby" };
+    static const float lo[WET_VALUES] = { 0, 0, 1, 0.5f, 0 };
+    static const float hi[WET_VALUES] = { 90, 300, 200, 120, 95 };
+    static const char *const usage = "wet wants on, off, <0-100>, hold <0-100>|off, "
+        "flat on|off, dark <0-90>, shine <0-300>, sharp <1-200>, time <0.5-120>, "
+        "flatby <0-95> or auto for our own value";
+    float v[WET_VALUES], held, now;
+    char *end = NULL;
+    double n;
+    int i;
+
+    if (argc == 2 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off"))) {
+        conker_SetWetFur(!strcmp(argv[1], "on"));
+    } else if (argc == 2) {
+        n = strtod(argv[1], &end);
+        if (end == argv[1] || *end || !(n >= 0.0 && n <= 100.0)) {
+            complain("%s", usage);
+            return;
+        }
+        conker_WetAll((float)n, 0);
+        reply("Everybody is %.0f %% wet from the next frame, then dries%s", n,
+              conker_GetWetFur() ? "" : " (wet fur is off: wet on)");
+        return;
+    } else if (argc == 3 && !strcmp(argv[1], "hold")) {
+        n = strtod(argv[2], &end);
+        if (!strcmp(argv[2], "off"))
+            n = -1.0;
+        else if (end == argv[2] || *end || !(n >= 0.0 && n <= 100.0)) {
+            complain("%s", usage);
+            return;
+        }
+        conker_WetAll((float)n, 1);
+    } else if (argc == 3 && !strcmp(argv[1], "flat")
+               && (!strcmp(argv[2], "on") || !strcmp(argv[2], "off"))) {
+        conker_SetWetFlat(!strcmp(argv[2], "on"));
+    } else if (argc == 3) {
+        n = !strcmp(argv[2], "auto") ? -1.0 : strtod(argv[2], &end);
+        for (i = 0; i < WET_VALUES && strcmp(argv[1], what[i]); i++)
+            ;
+        if (i == WET_VALUES
+            || (strcmp(argv[2], "auto")
+                && (end == argv[2] || *end || !(n >= lo[i] && n <= hi[i])))) {
+            complain("%s", usage);
+            return;
+        }
+        conker_SetWetValue(i, (float)n);
+    } else if (argc != 1) {
+        complain("%s", usage);
+        return;
+    }
+    conker_GetWetValues(v);
+    now = conker_GetWet(&held);
+    reply("Wet fur %s, flat fur %s; the player %.0f %% wet%s; dark %.0f %%, "
+          "shine %.0f %%, sharp %.0f, dry in %.1f s, flat by %.0f %% (this run only)",
+          conker_GetWetFur() ? "on" : "off", conker_GetWetFlat() ? "on" : "off",
+          now, held >= 0.0f ? " (held)" : "", v[WET_DARK], v[WET_SHINE],
+          v[WET_SHARP], v[WET_TIME], v[WET_FLAT_BY]);
 }
 
 /* To-do 288 part 2b: the texture packs on, switched while the game runs
@@ -1619,6 +1785,36 @@ static void cmd_timescale(int argc, char **argv)
     reply("Timescale %d%%", to);
 }
 
+/* To-do 123, for the test kit only (the user 2026-12-28: "there's no real reason to add it to the release"): the high frame
+ * rate fixes on / off while the game runs, and the frame rate. Not in s_commands: no help, no Tab, and unknown unless the
+ * kit started the game with RECOMP_HIGHFPSFIX_CMD=1 (scripts/test/characters-physics/fps_sweep/start.ps1). */
+extern int conker_HighFpsFix(const char *name, int on, const char **list);
+extern void conker_SetFrameRate(int fps);
+
+static void cmd_highfpsfix(int argc, char **argv)
+{
+    const char *list;
+    int on = -1;
+
+    if (argc == 3 && !_stricmp(argv[1], "rate")) {
+        const int n = atoi(argv[2]);
+        if (n < 30 || n > 1000) {
+            complain("highfpsfix rate wants 30 to 1000");
+            return;
+        }
+        conker_SetFrameRate(n);
+        reply("Frame rate %d until the game is closed", n);
+        return;
+    }
+    if (argc == 3)
+        on = !_stricmp(argv[2], "on") ? 1 : !_stricmp(argv[2], "off") ? 0 : -1;
+    if (argc == 2 || argc > 3 || (argc == 3 && on < 0) || !conker_HighFpsFix(argc == 3 ? argv[1] : "all", on, &list)) {
+        complain("highfpsfix wants nothing, <fix>|all on|off, or rate <n>");
+        return;
+    }
+    reply("Above 30 fps as at 30: %s", list);
+}
+
 /* To-dos 313 / 240: a Dumbots match with no menus (recomp_manual.c
  * conker_MpStart). From the multiplayer menus (Mp_Frontend) or a match. */
 extern void conker_MpStartAsk(int map, int bots, int minutes);   /* game thread does it */
@@ -1657,8 +1853,8 @@ static void cmd_mpstart(int argc, char **argv)
         bots = atoi(argv[2]);
     if (argc >= 4)
         minutes = atoi(argv[3]);
-    if (map < 0 || map > 7 || bots < 0 || bots > 15 || minutes < 0 || minutes > 99) {
-        complain("mpstart <map 0-7> [bots 0-15] [minutes 0-99] [alone] [shc] [class=<k>]");
+    if (map < 0 || (map > 7 && !cmap_map_name(map)) || bots < 0 || bots > 15 || minutes < 0 || minutes > 99) {
+        complain("mpstart <map 0-7, 8 = The Windmill> [bots 0-15] [minutes 0-99] [alone] [shc] [class=<k>]");
         return;
     }
     conker_MpStartClass(cls);
@@ -1867,6 +2063,31 @@ static void cmd_follow(int argc, char **argv)
 
 /* aimassist [on|off|auto] (to-do 378, tests): the multiplayer aim assist forced on / off for every player, or each
  * player's own setting again; alone it says what each local player has now and why. */
+/* hudcolour [<rrggbb> | default | open] (to-do 545): the multiplayer HUD's colour, saved as its screen does; open = the screen. */
+static void cmd_hudcolour(int argc, char **argv)
+{
+    float c[3];
+    char t[8];
+    if (argc >= 2 && !strcmp(argv[1], "open")) {
+        reply(hud_colour_menu_open(1, "the console") ? "HUD Colour is open" : "another menu is up");
+        return;
+    }
+    if (argc >= 2) {
+        const char *v = !strcmp(argv[1], "default") ? HUD_COLOUR_DEFAULT : argv[1];
+        if (!hud_colour_parse(v, c)) {
+            complain("hudcolour [<six hex digits, red green blue> | default | open]");
+            return;
+        }
+        hud_colour_text(c, t);
+        mpo_set(HUD_COLOUR_KEY, t);     /* saved by the overlay's next frame, as every option */
+        reply("HUD colour: %s", t);
+        return;
+    }
+    hud_colour_now(c);
+    hud_colour_text(c, t);
+    reply("HUD colour: %s%s", t, !strcmp(t, HUD_COLOUR_DEFAULT) ? " (the game's own blue)" : "");
+}
+
 static void cmd_aimassist(int argc, char **argv)
 {
     char line[512];
@@ -1892,14 +2113,60 @@ static void cmd_aimassist(int argc, char **argv)
     reply("Aim assist: %s", line);
 }
 
-/* netforge leave|rules|table|bots|drop all|nothost|<peer> (to-do 380, tests; drop: to-do 385): this copy sends
+/* vote [map | pick <0-3> | skip | kick <n> | yes | no] (to-do 430): the votes in this game: how it stands, the players a vote
+ * could put out, asking and answering as the pause's row and the answer keys do. */
+static void cmd_vote(int argc, char **argv)
+{
+    VoteTarget who[15];
+    const int n = votes_targets(who, 15);
+    char s[480];
+    int i;
+    if (argc < 2) {
+        for (i = 0; i < n; i++)
+            reply("  %d %s", i, who[i].name);
+        votes_text(s, sizeof s);
+        reply("%s", s);
+    } else if (!_stricmp(argv[1], "yes") || !_stricmp(argv[1], "no")) {
+        if (votes_answer(!_stricmp(argv[1], "yes")))
+            reply("Voted %s", !_stricmp(argv[1], "yes") ? "yes" : "no");
+        else
+            complain("No vote this copy could answer now");
+    } else if (!_stricmp(argv[1], "map")) {
+        if (votes_map_open())
+            reply("A map vote for 20 seconds, as after a match");
+        else
+            complain("Only the host of a network game, with no vote running and four maps or more");
+    } else if (!_stricmp(argv[1], "pick") && argc >= 3) {
+        if (votes_pick(atoi(argv[2])))
+            reply("Voted for map %d of the list", atoi(argv[2]));
+        else
+            complain("No map vote now, or not 0 to 3");
+    } else if (!_stricmp(argv[1], "skip")) {
+        if (!votes_can_ask(VOTE_SKIP))
+            complain("Not in a match whose host allows Vote Skip");
+        else {
+            votes_console_ask(VOTE_SKIP, 0);
+            reply("Asked for a vote to skip this map (vote says how it goes)");
+        }
+    } else if (!_stricmp(argv[1], "kick") && argc >= 3 && atoi(argv[2]) >= 0 && atoi(argv[2]) < n) {
+        if (!votes_can_ask(VOTE_KICK))
+            complain("Not in a match whose host allows Vote Kick");
+        else {
+            votes_console_ask(VOTE_KICK, who[atoi(argv[2])].id);
+            reply("Asked for a vote to kick %s (vote says how it goes)", who[atoi(argv[2])].name);
+        }
+    } else
+        complain("vote [map | pick <0-3> | skip | kick <n> | yes | no] (vote alone lists the players)");
+}
+
+/* netforge leave|rules|table|bots|awards|drop all|nothost|<peer> (to-do 380, tests; drop: to-do 385): this copy sends
  * one of the host's orders as a modified copy would; every receiver but one whose host this copy is drops it
  * ([NET] lines). */
 static void cmd_netforge(int argc, char **argv)
 {
     int n = argc >= 3 ? net_xnet_forge(argv[1], argv[2]) : -1;
     if (n < 0) {
-        complain("netforge leave|rules|table|bots|drop all|nothost|<peer number>");
+        complain("netforge leave|rules|table|bots|awards|vote|drop all|nothost|<peer number>");
         return;
     }
     if (!n)
@@ -1942,7 +2209,9 @@ static void cmd_netrules(int argc, char **argv)
  * All's Kill Limit (0 = Off); the mode in force in the match now. */
 static void cmd_gamemode(int argc, char **argv)
 {
-    int i, mode = -1, lim = -1, rev = -1, ab = -1;
+    static const char *const starts[4] = { "one", "quarter", "third", "half" };
+    int i, k, mode = -1, lim = -1, rev = -1, ab = -1, mut = -1, set = -1, start = -1, points = -1;
+    char mine[64], now[64];
     for (i = 1; i < argc; i++) {
         if (!_stricmp(argv[i], "map"))
             mode = GM_MAP;
@@ -1952,16 +2221,43 @@ static void cmd_gamemode(int argc, char **argv)
             mode = GM_FFA;
         else if (!_stricmp(argv[i], "gg"))
             mode = GM_GG;
+        else if (!_stricmp(argv[i], "infection"))
+            mode = GM_INF;          /* to-do 439 */
+        else if (!_stricmp(argv[i], "juggernaut"))
+            mode = GM_JUG;          /* to-do 523 */
+        else if (!_stricmp(argv[i], "points") && i + 1 < argc && atoi(argv[i + 1]) >= 0 && atoi(argv[i + 1]) <= 50)
+            points = atoi(argv[++i]);
+        else if (!_stricmp(argv[i], "start") && i + 1 < argc) {
+            for (i++, k = 0; k < 4; k++)
+                if (!_stricmp(argv[i], starts[k]))
+                    start = k;
+            if (start < 0) {
+                complain("gamemode infection start one|quarter|third|half");
+                return;
+            }
+        }
+        else if (!_stricmp(argv[i], "instant") && i + 1 < argc
+                 && (!_stricmp(argv[i + 1], "on") || !_stricmp(argv[i + 1], "off")))
+            gm_inf_instant_choose(!_stricmp(argv[++i], "on"));
         else if (!_stricmp(argv[i], "limit") && i + 1 < argc && atoi(argv[i + 1]) >= 0 && atoi(argv[i + 1]) <= 50)
             lim = atoi(argv[++i]);
+        else if (!_stricmp(argv[i], "teamlimit") && i + 1 < argc && atoi(argv[i + 1]) >= 0 && atoi(argv[i + 1]) <= 100)
+            gm_team_limit_choose(atoi(argv[++i]));
         else if (!_stricmp(argv[i], "order") && i + 1 < argc
                  && (!_stricmp(argv[i + 1], "normal") || !_stricmp(argv[i + 1], "reverse")))
             rev = !_stricmp(argv[++i], "reverse");
         else if (!_stricmp(argv[i], "abilities") && i + 1 < argc
                  && (!_stricmp(argv[i + 1], "on") || !_stricmp(argv[i + 1], "off")))
             ab = !_stricmp(argv[++i], "on");
+        else if (!_stricmp(argv[i], "mutators") && i + 1 < argc && gm_mut_parse(argv[i + 1]) >= 0)
+            mut = gm_mut_parse(argv[++i]);      /* to-do 511 */
+        else if (!_stricmp(argv[i], "set") && i + 1 < argc && gm_set_parse(argv[i + 1]) >= 0)
+            set = gm_set_parse(argv[++i]);      /* to-do 438 */
         else {
-            complain("gamemode [map|tdm|ffa|gg] [limit <0-50>] [order normal|reverse] [abilities on|off]");
+            complain("gamemode [map|tdm|ffa|gg|infection|juggernaut] [limit <0-50>] [teamlimit <0-100>] [order normal|reverse] [abilities on|off] "
+                     "[start one|quarter|third|half] [instant on|off] [points <0-50>] "
+                     "[mutators off|all|bigheads,lowgravity,oneshot,vampire] "
+                     "[set normal|snipers|melee|explosives|pistols|automatics]");
             return;
         }
     }
@@ -1969,10 +2265,53 @@ static void cmd_gamemode(int argc, char **argv)
         gm_choose(mode, lim);
     if (rev >= 0 || ab >= 0)
         gm_gg_choose(rev, ab);
-    reply("This copy's game mode: %s, Kill Limit %d%s, Gun Game order %s, abilities %s. In this match: %s",
-          gm_mode_name(gm_chosen()), gm_kill_limit_chosen(), gm_kill_limit_chosen() ? "" : " (Off)",
+    if (mut >= 0)
+        gm_mut_choose(mut);
+    if (set >= 0)
+        gm_set_choose(set);
+    if (start >= 0)
+        gm_inf_choose(start);
+    if (points >= 0)
+        gm_jug_choose(points);
+    gm_mut_text(gm_mut_chosen(), mine, sizeof mine);
+    gm_mut_text(gm_mut_now(), now, sizeof now);
+    reply("This copy's game mode: %s, Kill Limit %d%s, a team's %d, Gun Game order %s, abilities %s, Infection start %s, Instant Infection %s, Juggernaut points %d, mutators %s, "
+          "weapon set %s. "
+          "In this match: %s, mutators %s, weapon set %s",
+          gm_mode_name(gm_chosen()), gm_kill_limit_chosen(), gm_kill_limit_chosen() ? "" : " (Off)", gm_team_limit_chosen(),
           gm_gg_reverse_chosen() ? "reverse" : "normal", gm_gg_abilities_chosen() ? "on" : "off",
-          gm_ffa() ? "Free for All" : gm_gg() ? "Gun Game" : "no mode of ours");
+          starts[gm_inf_start_chosen() & 3], gm_inf_instant_chosen() ? "on" : "off", gm_jug_points_chosen(), mine,
+          gm_set_name(gm_set_chosen()), gm_ours() ? gm_mode_name(gm_now()) : "no mode of ours", now,
+          gm_set_name(gm_set_now()));
+}
+
+/* preset [list | save|load|delete <name>] (to-do 512): Configure Game's saved presets. */
+static void cmd_preset(int argc, char **argv)
+{
+    static const char *const verb[] = { "", "save", "load", "delete" };
+    const char *name = line_rest();
+    char nm[MP_PRESET_NAME], t[640];
+    int i, k;
+    if (argc < 2 || !_stricmp(argv[1], "list")) {
+        const int n = mp_presets_count();
+        for (i = 0; i < n; i++)
+            if (mp_presets_name(i, nm, sizeof nm) && mp_presets_text(i, t, sizeof t))
+                reply("  %s: %s", nm, t);
+        reply("%d preset%s (%d at most), presets.ini in the save folder", n, n == 1 ? "" : "s", MP_PRESETS_MAX);
+        return;
+    }
+    for (k = 1; k <= 3 && _stricmp(argv[1], verb[k]); k++)
+        ;
+    while (*name && *name != ' ')
+        name++;
+    while (*name == ' ')
+        name++;
+    if (k > 3 || !*name)
+        complain("preset [list | save <name> | load <name> | delete <name>]");
+    else if (!online_menus_preset_ask(k, name))
+        complain("Not now: in the multiplayer menus, out of a match, with a name that has a letter or a digit");
+    else
+        reply("Asked: preset %s \"%s\" (the [PRESET] line in the log says how it went)", verb[k], name);
 }
 
 /* ggstage [<player 0-15> <stage 1-11>] (to-do 425, tests): a Gun Game player's stage (its weapon, 11 = every weapon
@@ -2054,6 +2393,55 @@ static void cmd_spawns(int argc, char **argv)
 
 /* ffaspots [list|go <n>|redo] (to-do 427): Free for All's spawn spots of our own on this map (16, made from the bots'
  * route nodes), player 1 at one of them as a spawn there would face (the shots for the user's check). */
+/* To-do 246: the graphics pool, the game's fixed ~34 MB for models and pictures. */
+static void cmd_memory(int argc, char **argv)
+{
+    PoolInfo p;
+
+    (void)argc; (void)argv;
+    if (caff_pool_info(&p))
+        reply("Graphics memory: %.2f MB free, largest gap %.2f MB, %u of %u blocks", p.free_b / 1048576.0,
+              p.gap_b / 1048576.0, p.blocks, p.most);
+    else
+        reply("No graphics memory yet");
+}
+
+/* To-do 510: the match awards' numbers; "kills" is the boards' own. */
+static void cmd_awards(int argc, char **argv)
+{
+    char line[256];
+    int i;
+
+    (void)argc; (void)argv;
+    for (i = 0; match_awards_line(i, line, sizeof line); i++)
+        if (line[0])
+            reply("%s", line);
+}
+
+/* To-do 465: the score line's numbers, against the pause board; top / corner: where it stands, to compare. */
+static void cmd_standing(int argc, char **argv)
+{
+    GmStanding s;
+    int v, n = 0;
+
+    if (argc >= 2 && (!_stricmp(argv[1], "top") || !_stricmp(argv[1], "corner"))) {
+        score_line_place(!_stricmp(argv[1], "top"));
+        reply("The score line stands at the %s until the game ends", !_stricmp(argv[1], "top") ? "top middle" : "bottom right");
+        return;
+    }
+    for (v = 0; v < 2; v++)
+        if (gm_standing(v, &s) && s.slot >= 0) {
+            reply("view %d: player %d place %d of %d%s, %s %d of %d, %s%s", v, s.slot, s.place, s.players,
+                  s.tied ? " (level with others)" : "",
+                  s.mode == GM_INF ? "SHC left" : s.mode == GM_JUG ? "points" : s.gun_game ? "weapon" : "kills", s.value, s.limit,
+                  s.shown ? "shown" : "hidden",
+                  s.lead_age >= 0.0f && s.lead_age < GM_LEAD_SHOW_S ? s.lead_won ? ", took the lead" : ", lost the lead" : "");
+            n++;
+        }
+    if (!n)
+        reply("No Free for All or Gun Game match");
+}
+
 static void cmd_ffaspots(int argc, char **argv)
 {
     float x, y, z, h;
@@ -2097,7 +2485,7 @@ static void cmd_ffaspots(int argc, char **argv)
 static void cmd_voice(int argc, char **argv)
 {
     VoicePerson who[16];
-    const int n = voice_on() ? voice_people(who, 16) : 0;
+    const int n = voice_people(who, 16);        /* with voice chat off too (to-do 428: the mutes are text chat's) */
     int i, heard;
     if (argc >= 3 && (!_stricmp(argv[1], "mute") || !_stricmp(argv[1], "unmute"))) {
         i = atoi(argv[2]);
@@ -2119,6 +2507,48 @@ static void cmd_voice(int argc, char **argv)
           heard && i ? " and heard" : "", n, n == 1 ? "" : "s");
     for (i = 0; i < n; i++)
         reply("  %d %s%s%s", i, who[i].name, who[i].talking ? ", talking" : "", who[i].muted ? ", muted" : "");
+}
+
+/* chat ... (to-do 428): writes a line as the box does; what is shown; a modified copy's datagrams (tests). */
+static void cmd_chat(int argc, char **argv)
+{
+    static const char *const why[] = { "sent", "nothing to send", "too fast: 5 lines in 10 seconds",
+                                       "not in an online lobby or match (or text chat is off)", "no team to write to now" };
+    static TextChatLine l[32];
+    const char *text = line_rest();
+    char st[320];
+    int i, n, r;
+    if (argc < 2 || (argc == 2 && !_stricmp(argv[1], "list"))) {
+        n = argc < 2 ? 0 : text_chat_lines(l, 32, 0.0f);
+        for (i = 0; i < n; i++)
+            reply("  %u %.1f s %s%s, team %d: %s", l[i].serial, l[i].age, l[i].team_only ? "(Team) " : "",
+                  l[i].name[0] ? l[i].name : "(this player)", l[i].team, l[i].text);
+        text_chat_stats(st, sizeof st);
+        reply("Text chat: %s; %s", !text_chat_online() ? "not here (no online game, or off)" : text_chat_online() == 1
+              ? "in the lobby" : text_chat_teams() ? "in a match, with teams" : "in a match without teams", st);
+        return;
+    }
+    if (!_stricmp(argv[1], "forge")) {
+        n = argc == 3 ? text_chat_forge(argv[2]) : -1;
+        if (n < 0)
+            complain("chat forge flood|long|broken|control|team|length|format");
+        else
+            reply("%d datagram%s sent as a modified copy would", n, n == 1 ? "" : "s");
+        return;
+    }
+    r = 0;
+    if (argc > 2 && (!_stricmp(argv[1], "team") || !_stricmp(argv[1], "all"))) {
+        r = !_stricmp(argv[1], "team");
+        while (*text && *text != ' ')
+            text++;
+        while (*text == ' ')
+            text++;
+    }
+    r = text_chat_send(text, r);
+    if (r == TEXT_CHAT_SENT)
+        reply("%s", why[r]);
+    else
+        complain("Not sent: %s", why[r]);
 }
 
 /* namefilter <text> (to-do 406, tests): the text as the name filter shows another player's name. */
@@ -2197,6 +2627,46 @@ static void cmd_mpdetail(int argc, char **argv)
     }
     mp_detail_status(line, (int)sizeof line);
     reply("Detailed characters: %s", line);
+}
+
+/* photo ...: photo mode's panel by script (to-do 516; overlay.cpp). */
+static void cmd_photo(int argc, char **argv)
+{
+    char out[240];
+
+    if (overlay_photo_cmd(argc, argv, out, sizeof(out)))
+        reply("%s", out);
+    else
+        complain("%s", out);
+}
+
+/* pose <clip> [0-100] | pose off | pose (to-do 515): Conker held in a moment of one of his animations, in photo
+ * mode. The game thread does it at its next frame; `pose` alone says what came of it. */
+static void cmd_pose(int argc, char **argv)
+{
+    char out[200];
+
+    if (argc < 2) {
+        photo_pose_status(out, sizeof out);
+        reply("Pose: %s", out);
+        return;
+    }
+    if (!photo_active() || photo_freecam()) {
+        complain("pose needs photo mode (photo on)");
+        return;
+    }
+    if (!_stricmp(argv[1], "off")) {
+        photo_pose_ask(NULL, 0.0f);
+        reply("His own pose from the next frame");
+        return;
+    }
+    if (!_stricmp(argv[1], "play") || !_stricmp(argv[1], "pause")) {
+        photo_pose_play(!_stricmp(argv[1], "play"));
+        reply("The pose %s", !_stricmp(argv[1], "play") ? "plays on" : "holds its moment");
+        return;
+    }
+    photo_pose_ask(argv[1], argc >= 3 ? (float)atof(argv[2]) : 50.0f);
+    reply("Pose %s asked for; pose says what came of it", argv[1]);
 }
 
 static void cmd_freecam(int argc, char **argv)
@@ -2628,6 +3098,47 @@ static void cmd_kill(int argc, char **argv)
     }
     reply("Conker dies (a life lost)");
     watch_load_guard("the death reloads the level");
+}
+
+/* id [last]: what is in the middle of the picture (to-do 173, src/id_tool.c). The answer comes a frame or two later
+ * (id_tool_console_frame), so a script asks again with `id last`. */
+static void cmd_id(int argc, char **argv)
+{
+    char line[ID_LINES][ID_LINE];
+    float at[2];
+
+    if (argc >= 2 && !_stricmp(argv[1], "last")) {
+        const int n = id_tool_text(line, at);
+        for (int i = 0; i < n; i++)
+            reply("%s", line[i]);
+        if (!n)
+            complain("Nothing named yet (id asks)");
+        return;
+    }
+    if (argc >= 2) {
+        complain("id wants nothing, or last");
+        return;
+    }
+    id_tool_ask();
+}
+
+/* idtool [on|off]: the same all the time, in a box on the screen (no word: swaps). */
+static void cmd_idtool(int argc, char **argv)
+{
+    int on = !id_tool_get();
+
+    if (argc >= 2) {
+        if (!_stricmp(argv[1], "on"))
+            on = 1;
+        else if (!_stricmp(argv[1], "off"))
+            on = 0;
+        else {
+            complain("idtool wants on or off (no value: swaps)");
+            return;
+        }
+    }
+    id_tool_set(on);
+    reply("ID Tool: %s", on ? "on (a cross in the middle; id puts it in the log and the texture's name on the clipboard)" : "off");
 }
 
 static void cmd_chars(int argc, char **argv)
@@ -3123,6 +3634,8 @@ static void state_line(char *out, size_t size)
         n += st.b_after_name
              ? (size_t)snprintf(out + n, size - n, ", then %s", st.b_after_name)
              : (size_t)snprintf(out + n, size - n, ", then 0x%02X", st.b_after);
+    if (n < size && st.carry[0])
+        n += (size_t)snprintf(out + n, size - n, " | carries %s", st.carry);
     if (n < size && st.vehicle[0])
         n += (size_t)snprintf(out + n, size - n, " | vehicle %s", st.vehicle);
     if (n < size && st.camera)
@@ -3513,6 +4026,7 @@ void console_frame(void)
     }
     shots_frame();
     keys_frame();
+    id_tool_console_frame();    /* to-do 173: its answer */
     script_frame();
     pipe_frame();
     if (conker_LevelLoading())      /* a load the console didn't start (a door, a death) */
@@ -3964,6 +4478,29 @@ static void cmd_pad3d(int argc, char **argv)
     reply("Context pads: %s; %s", context_pad_forced(), pad3d_state());
 }
 
+/* First-person view (first_person.h; to-do 244), for this run. */
+static void cmd_firstperson(int argc, char **argv)
+{
+    char line[160];
+
+    if (argc >= 3 && !_stricmp(argv[1], "bob") && (!_stricmp(argv[2], "on") || !_stricmp(argv[2], "off"))) {
+        first_person_bob_set(!_stricmp(argv[2], "on"));
+        reply("Head bob in first person: %s", argv[2]);
+        return;
+    }
+    if (argc >= 2 && _stricmp(argv[1], "on") && _stricmp(argv[1], "off")) {
+        complain("firstperson wants on, off or bob on|off (no value: says how it stands)");
+        return;
+    }
+    if (argc >= 2) {
+        first_person_set(!_stricmp(argv[1], "on"));
+        reply("First-person view: %s", first_person_wanted() ? "on" : "off");
+        return;
+    }
+    first_person_state(line, sizeof line);
+    reply("First-person view: %s", line);
+}
+
 static void cmd_cheatmenu(int argc, char **argv)
 {
     if (argc >= 2 && !_stricmp(argv[1], "close")) {
@@ -4031,6 +4568,82 @@ static void cmd_saves(int argc, char **argv)
         complain("%s", msg);
     else
         reply("%s", msg);
+}
+
+/* The spawn menu's command (spawn_menu.h; to-do 61). Everything is only asked for here and done at the game's next frame:
+ * the [SPAWN] line in the log and `spawn` alone say how it went. */
+static void cmd_spawn(int argc, char **argv)
+{
+    char name[80] = "", line[MAX_TEXT];
+    const int try_it = argc >= 2 && !_stricmp(argv[1], "try");
+    const int place = argc >= 2 && !_stricmp(argv[1], "place");
+    int words = argc, i;
+    float at[3];
+    const float *where = NULL;
+
+    if (argc < 2) {
+        spawn_state(line, sizeof line);
+        reply("Spawn: %s", line);
+        return;
+    }
+    if (!_stricmp(argv[1], "list")) {
+        for (i = 0; spawn_name(i); i++)
+            reply("  %-20s %s%s", spawn_name(i), spawn_here(i) ? "here" : "not in this level",
+                  spawn_listed(i) ? "" : " (not watched yet: not on the page)");
+        return;
+    }
+    if (!_stricmp(argv[1], "clear")) {
+        spawn_ask_clear();
+        reply("Spawn: %d to take away", spawn_used());
+        return;
+    }
+    if (!_stricmp(argv[1], "max")) {
+        const int n = argc >= 3 ? atoi(argv[2]) : 0;
+        if (argc >= 3 && (n < 1 || n > SPAWN_MOST)) {
+            complain("spawn max wants 1 to %d", SPAWN_MOST);
+            return;
+        }
+        if (argc >= 3)
+            spawn_set_max(n);
+        reply("Spawn: %d at once from the next load (%d now)", spawn_max(), spawn_room());
+        return;
+    }
+    if (!_stricmp(argv[1], "menu")) {
+        if (cheat_menu_open_spawn("the console"))
+            reply("The spawn page opened");
+        else
+            complain("Not opened: a menu is up");
+        return;
+    }
+    if (spawn_why_not()) {
+        complain("%s", spawn_why_not());
+        return;
+    }
+    /* A place at the end: three numbers after the name (or after "place"). */
+    if (argc >= 5 && parse_float(argv[argc - 3], &at[0]) && parse_float(argv[argc - 2], &at[1])
+        && parse_float(argv[argc - 1], &at[2])) {
+        where = at;
+        words = argc - 3;
+    }
+    if (place && words == 2) {
+        spawn_ask_place(where);
+        reply("Spawn: the last one goes %s", where ? "there" : "where Conker stands");
+        return;
+    }
+    for (i = try_it ? 2 : 1; i < words; i++) {
+        strncat_s(name, sizeof name, name[0] ? " " : "", _TRUNCATE);
+        strncat_s(name, sizeof name, argv[i], _TRUNCATE);
+    }
+    i = !name[0] || place ? -1 : try_it ? spawn_find_type(name) : spawn_find(name);
+    if (i < 0) {
+        complain("spawn wants list, <name> [x y z], try <the game's type name or number> [x y z], place [x y z], clear, "
+                 "max <1-%d> or menu", SPAWN_MOST);
+        return;
+    }
+    if (!(try_it ? spawn_ask_type(i, where) : spawn_ask(i, where)))
+        complain("Too many asked for at once");
+    else
+        reply("Spawn: %s asked for (%d of %d out)", name, spawn_used(), spawn_room());
 }
 
 /* The boss rush (boss_rush.h; to-do 243). */
@@ -4398,6 +5011,10 @@ static const Command s_commands[] = {
       "the boss rush (to-do 243): start = the eight bosses back to back (from boss n), "
       "nothing saved; stop = back to the main menu; state (or no word) = where it stands",
       cmd_bossrush },
+    { "spawn", "[list | <name> [x y z] | try <type> [x y z] | place [x y z] | clear | max <1-32> | menu]",
+      "puts one of the level's own characters in front of Conker (to-do 61), or at a place; try: any type by the "
+      "game's name or number (chars), tested or not; place: the last one moved to Conker or there; clear: all of "
+      "them away; max: how many at once, from the next load; menu: the page; no word: how it went", cmd_spawn },
     { "warp", "list | <level> | soak <level> | cp list [level] | cp <number> | scene <level> <scene>",
       "goes to a level, checkpoint or cutscene; nothing is saved until the main menu", cmd_warp },
     { "cutscene", "list [level] | <level> <scene> | seek <seconds>|+<s>|-<s>",
@@ -4422,8 +5039,15 @@ static const Command s_commands[] = {
     { "editSave", "<1|2|3> <word><number> | list",
       "moves a save to the start of a chapter's part, as the Chapters list starts it",
       cmd_editsave },
+    { "firstperson", "[on|off] | bob on|off", "the story from Conker's eyes (to-do 244, being built): walking, looking and "
+      "aiming; bob = the head bob (off); a cutscene, water, a vehicle or photo mode shows the game's view meanwhile; no word: how it stands", cmd_firstperson },
     { "freecam", "[on|off] | at [<x> <y> <z> <yaw> <pitch>]",
       "photo mode's fly camera with the world running; at = put it there (no values: where it is)", cmd_freecam },
+    { "pose", "<clip> [0-100] | play | pause | off", "photo mode: Conker held in a moment (percent, 50) of one of his animations (a clip of "
+      "characters\\conker\\Single this level has, e.g. idlysitting); off = his own pose; no word: what came of it", cmd_pose },
+    { "photo", "on | off | take | size <1-4> | look <0-6> [strength] | grain|fringe <0-100> | tilt off|[place] [width]",
+      "photo mode and its panel by script: a photo, the colour look (1 black and white, 2 sepia, 3 warm, 4 cool, "
+      "5 faded, 6 high contrast), film grain, colour fringing, tilt-shift (percent)", cmd_photo },
     { "mpstart", "<map 0-7> [bots] [minutes] [alone] [shc] [class=<k>]",
       "a Dumbots match on that map with no menus (from the multiplayer menus or a match)", cmd_mpstart },
     { "roomcode", "",
@@ -4434,15 +5058,31 @@ static const Command s_commands[] = {
       "the host takes a joiner's reply code, as a paste in the lobby (keepalives open the way in)", cmd_reply },
     { "follow", "",
       "the follow cam for each local player: held / out / off, team, whom it follows", cmd_follow },
-    { "netforge", "leave|rules|table|bots|drop all|nothost|<peer>",
+    { "vote", "[map | pick <0-3> | skip | kick <n> | yes]", "votes in an online game (to-do 430): map = a map vote now (the "
+      "host), pick = vote in it; alone: how it stands and the players; ask to skip the map or kick player n; "
+      "vote yes, as the vote key", cmd_vote },
+    { "netforge", "leave|rules|table|bots|awards|vote|drop all|nothost|<peer>",
       "online tests: this copy sends one of the host's orders as a modified game would; only a copy whose host "
       "this is takes it, every other drops it", cmd_netforge },
-    { "gamemode", "[map|tdm|ffa|gg] [limit <0-50>] [order normal|reverse] [abilities on|off]", "the game mode this "
-      "copy hosts or plays alone (Free for All, to-do 427; Gun Game, to-do 425), Free for All's Kill Limit (0 = Off), "
-      "Gun Game's Weapon Order and Abilities; with nothing: the mode now", cmd_gamemode },
+    { "gamemode", "[map|tdm|ffa|gg|infection|juggernaut] [limit <0-50>] [teamlimit <0-100>] [order normal|reverse] [abilities on|off] [start "
+      "one|quarter|third|half] [instant on|off] [points <0-50>] [mutators "
+      "off|all|bigheads,lowgravity,oneshot,vampire] [set "
+      "normal|snipers|melee|explosives|pistols|automatics]", "the game mode this "
+      "copy hosts or plays alone (Free for All, to-do 427; Gun Game, to-do 425), Free for All's Kill Limit (0 = Off) and Team Deathmatch's for a team, "
+      "Gun Game's Weapon Order and Abilities, how many start as Tediz in Infection (to-do 439), Juggernaut's "
+      "Points to Win (to-do 523, 0 = Off), the party mutators (to-do "
+      "511), the weapon set (to-do 438); "
+      "with nothing: the mode now", cmd_gamemode },
     { "ggstage", "[<player 0-15> <stage 1-11>]", "Gun Game tests (to-do 425): set a player's stage (its weapon; 11 = "
       "every weapon done, the win) on the copy that owns the player; with nothing: every player's stage and kills",
       cmd_ggstage },
+    { "memory", "", "the game's graphics memory (to-do 246): free, the largest single gap, blocks in use", cmd_memory },
+    { "preset", "[list | save|load|delete <name>]", "Configure Game's saved presets (to-do 512), in the multiplayer menus: the "
+      "list with what each holds; save the setup as it is now, load one, delete one", cmd_preset },
+    { "awards", "", "the match awards' numbers (to-do 510): per player kills (the boards' own), deaths, streaks and lives of "
+      "this match, or of the last one until the next begins; the awards once it is over", cmd_awards },
+    { "standing", "[top|corner]", "the score line's numbers in Free for All and Gun Game (to-do 465): place, kills or "
+      "weapon, shown or not; top / corner: the line at the top middle or the bottom right, to compare", cmd_standing },
     { "spawns", "[map <0-7> | <n> | next | prev | back | turn <degrees> | mark [note] | marks | list | off]",
       "every spawn spot of a multiplayer map one by one, ours and the map's own, with noclip on (arrow keys or D-pad; "
       "down marks a broken one, spawn_marks.txt; turn: look that way there)", cmd_spawns },
@@ -4461,6 +5101,8 @@ static const Command s_commands[] = {
     { "aimassist", "[on|off|auto] | keys|pad on|off",
       "the multiplayer aim assist: forced on / off for every player, or each player's own setting (auto); "
       "keys / pad: player 1's profile value for that device", cmd_aimassist },
+    { "hudcolour", "[<rrggbb> | default | open]",
+      "the multiplayer HUD's colour (to-do 545): six hex digits, or the game's own blue; open: its screen", cmd_hudcolour },
     { "mpdetail", "[all|<n>|off|auto] | load on|off|auto | log on|off | helmet 0|1 | head 0|1 | headshot <n>|followed",
       "detailed multiplayer characters (to-do 314; F2's option for this run): everyone, character n (see chars), "
       "nobody or as the option says; load: whether the select models load with the next match; research: log "
@@ -4469,7 +5111,9 @@ static const Command s_commands[] = {
       "types into the game's on-screen keyboard (a profile name, the online Join's room code box; the server "
       "browser's name and password keyboards)", cmd_type },
     { "voice", "[mute|unmute <n>]", "voice chat (to-do 429): the other players, who is talking, who is muted here; "
-      "mute n = that player's voice off on this PC until the game is closed", cmd_voice },
+      "mute n = that player's voice and text off on this PC until the game is closed", cmd_voice },
+    { "chat", "[list | [all|team] <text> | forge <kind>]", "text chat (to-do 428): the counts, the lines kept, a line "
+      "written; forge flood|long|broken|control|team|length|format = what a modified copy could send (tests)", cmd_chat },
     { "servers", "[pick <n>]",
       "the Servers page's rows (online play, to-do 367); pick n = A on row n (0 first)", cmd_servers },
     { "timescale", "[0-300]", "the game's speed in percent; no value swaps with the last",
@@ -4518,6 +5162,11 @@ static const Command s_commands[] = {
       "hide = parts whose name holds a word left out of his draw, parts = the drawn models' parts; "
       "hat / acc = the Accessories page's choices (saved); unlock / lock = the "
       "Outfits menu's unlocks; menu opens it", cmd_outfit },
+    { "id", "[last]", "what is in the middle of the picture: who or what, its texture's name (also on the clipboard, for a "
+      "replacement texture), what is in front and behind; every draw there in the log ([ID]); last: the last answer again",
+      cmd_id },
+    { "idtool", "[on|off]", "the ID Tool: a cross in the middle of the picture and a box that says what is there (see id)",
+      cmd_idtool },
     { "wireframe", "[models|all|collide|triggers|on|off]", "draws characters and objects, or everything, as lines; "
       "collide / triggers / on: the level's collision and trigger zones over the picture; off ends all",
       cmd_wireframe },
@@ -4531,12 +5180,18 @@ static const Command s_commands[] = {
     { "ao", "[off|on|alone] | strength <0-100> | radius <10-100> | span|luma|floor <0-1>",
       "ambient occlusion for this run (alone = the AO term only, grey; span, luma, "
       "floor: the pass's tuning)", cmd_ao },
+    { "shadows", "[depth <0-200> | smooth <on|off> | glide <on|off>]",
+      "the shadows baked into the levels for this run: how dark they are (percent, 100 = "
+      "the original), read smoothly or not, and swinging lamps' shadows gliding from "
+      "picture to picture (part of smooth); no value also lists the level's animated "
+      "light maps", cmd_shadows },
     { "mblur", "[off|on|view] | strength <0-100> | ramp <lo> <hi> | max <px> | middle <0-1>",
       "camera motion blur for this run (view = the motion as colour each frame; ramp: "
       "none under lo, all from hi degrees a second; max: the longest smear, guest pixels; "
       "middle: the share of the half diagonal kept sharp)", cmd_mblur },
     { "water", "[original|clear|ultra] | detail <half|full> | depth <units> | "
-      "shore <percent> | view <off|share|leak|flow|rings> | mask [on|off] | under [on|off] | fluid [on|off|"
+      "shore <percent> | light <0-100> | light size|speed|reach|indoor <value|auto> | "
+      "view <off|share|leak|flow|rings|light> | mask [on|off] | under [on|off] | fluid [on|off|"
       "depth|least <value|auto>] | flow [on|off|strength|strength2|size|size2|"
       "sparkle|speed|shade <value|auto>] | ripples [on|off|bend|shade|sparkle|fade|"
       "speed|size <value|auto>]",
@@ -4558,14 +5213,24 @@ static const Command s_commands[] = {
       "the bed (percent), shade and sparkle (percent), fade (seconds), speed "
       "(world units a second), size (percent of each ring's dip); view rings: a "
       "checker of 100 world units on the water, red round the player, that must "
-      "stay put as the camera moves; under: the game's look where the camera is "
+      "stay put as the camera moves; light: the net of light on the bed (F2 Light "
+      "ripples), percent, its size (world units), speed and indoor share (percent), "
+      "reach (how far it shows under water), view light: it alone, in grey; "
+      "under: the game's look where the camera is "
       "below the surface (photo mode, freecam), on or off for comparing; the share, "
       "leak and flow views show those pixels blue)",
       cmd_water },
-    { "lit", "[off|on|even] | view <off|vertex|key|ambient|blobs|term|face> | soft <ramp> [knee]",
+    { "wet", "[on|off] | <0-100> | hold <0-100>|off | flat on|off | dark|shine|sharp|time|flatby <value|auto>",
+      "wet fur for this run: a number makes everybody that wet now (percent), then they dry; "
+      "hold keeps them so; flat: their fur lies flatter too, to compare; dark: percent darker, "
+      "shine: percent, sharp: how small the highlight is, time: seconds to dry, flatby: "
+      "percent shorter fur when flat", cmd_wet },
+    { "lit", "[off|on|even] | rim <0-100> | view <off|vertex|key|ambient|blobs|term|face|edge> | soft <ramp> [knee]",
       "per-pixel character lighting for this run (even = in even frames only; views: "
       "vertex = the maths at the corners, key / ambient / blobs / term alone, face = "
-      "outside green, inside red; soft: the blob shadows' soft edge, ramp 0-255 = "
+      "outside green, inside red, edge = where the rim light can show: characters dark "
+      "with a white outline, other lit things blue; rim: the rim light's strength, 0 = "
+      "off; soft: the blob shadows' soft edge, ramp 0-255 = "
       "hundredths of a blob's size around its edge, knee 0-100 = how round their sum "
       "reaches full shadow, 0 0 = the game's hard blobs)", cmd_lit },
     { "prompts", "[xbox | playstation | switch | generic | keyboard | off | auto]", "the button pictures' set: a controller "
@@ -4743,6 +5408,11 @@ static void run_line(const char *line, int typed)
          tok = strtok_s(NULL, " \t", &ctx))
         argv[argc++] = tok;
     s_cur_line = line;
+    if (argc && !_stricmp(argv[0], "highfpsfix") && getenv("RECOMP_HIGHFPSFIX_CMD")) {
+        cmd_highfpsfix(argc, argv);
+        s_cur_line = was;
+        return;
+    }
     for (int i = 0; i < COMMANDS; i++)
         if (!_stricmp(argv[0], s_commands[i].name)) {
             s_commands[i].run(argc, argv);

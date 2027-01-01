@@ -32,6 +32,7 @@
 #endif
 
 #include "recomp_types.h"
+#include "custom_maps.h"                /* to-do 444 */
 #include "menu_page.h"
 #include "net_xnet.h"
 #include "room_code.h"
@@ -46,6 +47,9 @@
 #include "net_rules.h"                  /* to-dos 404 / 405: Allow MP Unlocks, Debug */
 #include "game_modes.h"                 /* to-do 427: Free for All in the Gamemode row */
 #include "auto_balance.h"               /* to-do 434 */
+#include "votes.h"                      /* to-do 430: the voted map */
+#include "mp_presets.h"                 /* to-do 512 */
+#include "mp_shared_config.h"
 #include "settings.h"                   /* settings_debug_launch: the Debug row only for a --debug host */
 
 #define TEXT_TABLE    0x00849800u       /* -> one guest pointer per text key */
@@ -86,6 +90,14 @@ enum { W_ENTER_CODE, W_BOX_TITLE, W_LOOKING, W_NOT_FOUND, W_BAD, W_ROOM, W_VERSI
        W_DEBUG_HOST, W_DEBUG_ALL, W_FFA, W_KILL_LIMIT, W_GG, W_GG_ORDER, W_NORMAL, W_REVERSE, W_ABILITIES,
        W_SERVER, W_PUBLIC, W_SERVER_NAME, W_PUBLIC_GAME, W_CFG_HINT, W_QUICK_MATCH,
        W_AUTO_BALANCE, W_STREAMER, W_HIDE_NAME,
+       W_MUT_HEADS, W_MUT_GRAVITY, W_MUT_ONE_SHOT, W_MUT_VAMPIRE,       /* in GM_MUT_*'s order */
+       W_INFECTION, W_INF_START, W_INF_ONE, W_INF_QUARTER, W_INF_THIRD, W_INF_HALF,     /* to-do 439 */
+       W_JUGGERNAUT, W_JUG_POINTS,                                                      /* to-do 523 */
+       W_SET, W_SET_SNIPERS, W_SET_MELEE, W_SET_EXPLOSIVES, W_SET_PISTOLS, W_SET_AUTOMATICS,    /* in GM_SET_*'s order */
+       W_PRESETS, W_PS_SAVE, W_PS_DELETE, W_PS_LOADED, W_PS_SAVED, W_PS_ASK_DELETE, W_PS_ASK_REPLACE, W_PS_FULL, W_PS_FAILED,
+       W_VOTE_MAP, W_VOTE_SKIP, W_VOTE_KICK, W_KICKED_VOTE, W_MUTATORS, W_INF_INSTANT, W_FRIENDLY,
+       W_CTF, W_ONE_FLAG, W_TOWER_HOLD, W_FRONT_LINE, W_THREE_TOWERS, W_ATTACK,         /* a custom map's Gamemode row */
+       W_QUIT_LOBBY, W_QUIT_MENU, W_QL_TITLE, W_QL_MSG,                                 /* to-do 576 */
        W_COUNT };
 static const char *const k_words[W_COUNT] = {
     N_("Enter Code"),
@@ -138,6 +150,50 @@ static const char *const k_words[W_COUNT] = {
     N_("Auto Balance"),                 /* to-do 434: Configure Game's row (even teams) */
     N_("Streamer Mode"),                /* to-do 486: Configure Game's Server part (F2's setting) */
     N_("Hide Server Name"),             /* ... its second row, shown while that is on */
+    N_("Big Heads"),                    /* to-do 511: Configure Game's party mutators (Map part), each Off / On */
+    N_("Low Gravity"),
+    N_("One Shot"),                     /* ... every hit kills */
+    N_("Vampire"),                      /* ... a kill heals */
+    N_("Infection"),                    /* to-do 439: a value of the Gamemode row */
+    N_("Infected at Start"),            /* ... its row: how many begin as Tediz */
+    N_("One player"),                   /* ... its values */
+    N_("One in four"),
+    N_("One in three"),
+    N_("Half"),
+    N_("Juggernaut"),                   /* to-do 523: a value of the Gamemode row */
+    N_("Points to Win"),                /* ... its row (Off, 5-50) */
+    N_("Weapon Set"),                   /* to-do 438: Configure Game's row with Free for All and Team Deathmatch */
+    N_("Snipers"),                      /* ... its values after "Normal" */
+    N_("Melee"),
+    N_("Explosives"),
+    N_("Pistols"),
+    N_("Automatics"),
+    [W_VOTE_MAP] = N_("Map Vote"),
+    [W_VOTE_SKIP] = N_("Vote Skip"),
+    [W_VOTE_KICK] = N_("Vote Kick"),    /* to-do 430: Configure Game's Server part */
+    [W_KICKED_VOTE] = N_("The players voted you out"),  /* ... the lobby's message box for him */
+    [W_PRESETS] = N_("Presets"),        /* to-do 512: Configure Game's third part, its rows and what they say */
+    [W_PS_SAVE] = N_("Save Current Settings"),
+    [W_PS_DELETE] = N_("Delete a Preset"),
+    [W_PS_LOADED] = N_("Loaded"),
+    [W_PS_SAVED] = N_("Saved"),
+    [W_PS_ASK_DELETE] = N_("Delete? Press again"),      /* (in the preset's own row, for a few seconds) */
+    [W_PS_ASK_REPLACE] = N_("Replace? Press again"),
+    [W_PS_FULL] = N_("16 presets at most"),
+    [W_PS_FAILED] = N_("Could not be saved"),
+    [W_INF_INSTANT] = N_("Instant Infection"),  /* to-do 439: Infection's second row, Off / On */
+    [W_FRIENDLY] = N_("Friendly Fire"),         /* to-do 550: a row with every mode that has friends in it, Off / On */
+    [W_MUTATORS] = N_("Mutators"),      /* to-do 511: the Map part's button to the four switches' own page */
+    [W_CTF] = N_("Capture the Flag"),             /* a custom map's Gamemode row, for the original maps' "Map" */
+    [W_ONE_FLAG] = N_("One Flag"),                     /* ... T.M.S. Spamono's rules: one flag, both teams want it */
+    [W_FRONT_LINE] = N_("Front Line"),  /* ... Castle Von Tedistein's: four pads in a row, then the enemy base */
+    [W_THREE_TOWERS] = N_("Three Towers"),      /* ... Three Towers': the towers in a row, then the enemy's core */
+    [W_ATTACK] = N_("Attack and Defend"),       /* ... a mode of ours for custom maps with goals (attack.c) */
+    [W_TOWER_HOLD] = N_("Tower Hold"),                   /* ... The Ditch's: one flag, brought to four towers */
+    [W_QUIT_LOBBY] = N_("Quit to Lobby"),   /* to-do 576: the host's row in the multiplayer pause, above ... */
+    [W_QUIT_MENU] = N_("Quit to Menu"),     /* ... the game's "Quit", for everyone */
+    [W_QL_TITLE] = N_("Quit to Lobby?"),    /* ... its question */
+    [W_QL_MSG] = N_("The match ends for everyone"),
 };
 
 #define WORD_UNITS 96u                  /* wide characters a word may take, with its end */
@@ -206,7 +262,57 @@ static const char *const k_words[W_COUNT] = {
 #define OFF_HN_ROW (OFF_HN_OBJ + 0x10u)
 #define OFF_HN_KEY (OFF_HN_ROW + 0x10u)
 #define OFF_HN_VAL (OFF_HN_KEY + 0x40u)
-#define BLOCK      (OFF_HN_VAL + 4u)
+#define OFF_MT     (OFF_HN_VAL + 4u)                        /* to-do 511: the four mutators' pickers, OFF_MT_SIZE each: */
+#define OFF_MT_SIZE 0x74u
+#define OFF_MT_OBJ(i) (OFF_MT + OFF_MT_SIZE * (uint32_t)(i))    /* ... the picker (0x1C) */
+#define OFF_MT_ROW(i) (OFF_MT_OBJ(i) + 0x20u)               /* ... its row */
+#define OFF_MT_KEY(i) (OFF_MT_ROW(i) + 0x10u)               /* ... its key */
+#define OFF_MT_VAL(i) (OFF_MT_KEY(i) + 0x40u)               /* ... its byte (0 Off, 1 On) */
+#define OFF_END_511 OFF_MT_OBJ(GM_MUTS)
+#define OFF_WS_OBJ OFF_END_511                              /* to-do 438: Weapon Set's picker (0x1C) */
+#define OFF_WS_ROW (OFF_WS_OBJ + 0x20u)                     /* ... its row */
+#define OFF_WS_KEY (OFF_WS_ROW + 0x10u)                     /* ... its key */
+#define OFF_WS_VAL (OFF_WS_KEY + 0x40u)                     /* ... its byte (GM_SET_*) */
+#define OFF_IS_OBJ (OFF_WS_VAL + 4u)                        /* to-do 439: Infected at Start's picker (0x1C) */
+#define OFF_IS_ROW (OFF_IS_OBJ + 0x20u)                     /* ... its row */
+#define OFF_IS_KEY (OFF_IS_ROW + 0x10u)                     /* ... its key */
+#define OFF_IS_VAL (OFF_IS_KEY + 0x40u)                     /* ... its byte (0 one player .. 3 half) */
+#define OFF_JP_OBJ (OFF_IS_VAL + 4u)                        /* to-do 523: Points to Win's picker (0x1C) */
+#define OFF_JP_ROW (OFF_JP_OBJ + 0x20u)                     /* ... its row */
+#define OFF_JP_KEY (OFF_JP_ROW + 0x10u)                     /* ... its key */
+#define OFF_JP_VAL (OFF_JP_KEY + 0x40u)                     /* ... its byte (0 Off, 5-50) */
+#define OFF_TK_OBJ (OFF_JP_VAL + 4u)                        /* Team Deathmatch's Kill Limit: its picker (0x1C) */
+#define OFF_TK_ROW (OFF_TK_OBJ + 0x20u)                     /* ... its row */
+#define OFF_TK_KEY (OFF_TK_ROW + 0x10u)                     /* ... its key */
+#define OFF_TK_VAL (OFF_TK_KEY + 0x40u)                     /* ... its byte (0 Off, 5-100) */
+#define OFF_END_438 (OFF_TK_VAL + 4u)
+#define OFF_PS     OFF_END_438                              /* to-do 512: the presets' buttons, OFF_PS_SIZE each: */
+#define OFF_PS_SIZE 0xA0u
+#define OFF_PS_OBJ(k) (OFF_PS + OFF_PS_SIZE * (uint32_t)(k))    /* ... the button (0x10) */
+#define OFF_PS_ROW(k) (OFF_PS_OBJ(k) + 0x10u)               /* ... its row */
+#define OFF_PS_KEY(k) (OFF_PS_ROW(k) + 0x10u)               /* ... its key */
+#define OFF_PS_NAME(k) (OFF_PS_KEY(k) + 0x40u)              /* ... a preset's name (32 wide characters) */
+enum { PS_PART, PS_SAVE, PS_DELETE, PS_FIRST };             /* "Presets", the two actions, then the presets */
+#define OFF_END_512 OFF_PS_OBJ(PS_FIRST + MP_PRESETS_MAX)
+#define OFF_VT     OFF_END_512                              /* to-do 430: the votes' checkboxes (0 map, 1 skip, 2 kick): */
+#define OFF_VT_OBJ(i) (OFF_VT + 0x64u * (uint32_t)(i))      /* ... the checkbox (0x10) */
+#define OFF_VT_ROW(i) (OFF_VT_OBJ(i) + 0x10u)
+#define OFF_VT_KEY(i) (OFF_VT_ROW(i) + 0x10u)
+#define OFF_VT_VAL(i) (OFF_VT_KEY(i) + 0x40u)
+#define OFF_END_430 OFF_VT_OBJ(3)
+#define OFF_MB_OBJ OFF_END_430                              /* to-do 511: the Mutators button (0x10) */
+#define OFF_MB_ROW (OFF_MB_OBJ + 0x10u)
+#define OFF_MB_KEY (OFF_MB_ROW + 0x10u)
+#define OFF_II_OBJ (OFF_MB_KEY + 0x40u)                     /* to-do 439: Instant Infection's picker (0x1C) */
+#define OFF_II_ROW (OFF_II_OBJ + 0x20u)
+#define OFF_II_KEY (OFF_II_ROW + 0x10u)
+#define OFF_II_VAL (OFF_II_KEY + 0x40u)
+#define OFF_FF_OBJ (OFF_II_VAL + 4u)                        /* to-do 550: Friendly Fire's picker (0x1C) */
+#define OFF_FF_ROW (OFF_FF_OBJ + 0x20u)
+#define OFF_FF_KEY (OFF_FF_ROW + 0x10u)
+#define OFF_FF_VAL (OFF_FF_KEY + 0x40u)
+#define OFF_QL_KEY (OFF_FF_VAL + 4u)                        /* to-do 576: the pause's Quit to Lobby row, its key */
+#define BLOCK      (OFF_QL_KEY + 0x40u)
 
 static uint32_t s_block;                /* our guest block (the game's allocator) */
 static int s_word_lang[W_COUNT];        /* the language each word was last written in (+1) */
@@ -237,7 +343,9 @@ static void online_frame(void);         /* to-do 367 (the server browser, at the
 static void password_row(uint32_t may);
 static void servers_text_back(void);
 /* To-do 367 round 3: Configure Game's parts (the section after the Password row's). */
-enum { PART_CHOOSE, PART_SERVER, PART_MAP };
+enum { PART_CHOOSE, PART_SERVER, PART_MAP, PART_PRESETS, PART_PS_DELETE,       /* (these two: to-do 512) */
+       PART_MUTATORS };                 /* to-do 511: opened from the Map part, B goes back there */
+static uint32_t s_mut_cursor;           /* the Mutators button's place in the Map part */
 static int s_cfg_part;                  /* the part shown: PART_CHOOSE as Configure opens */
 static int s_cfg_now = -1;              /* this row's build: the part (-1: the one list, Configure Game not here) */
 static DWORD s_cfg_at;                  /* the list last built under Configure Game */
@@ -245,9 +353,17 @@ static volatile long s_nm_keys;         /* the Server Name keyboard asked */
 static void put_wide(uint32_t dst, const char *s, uint32_t max);
 static int cfg_part(void);
 static void cfg_choose_rows(void);
+static void cfg_button(uint32_t obj, uint32_t row, uint32_t key);
 static void server_top_rows(void);
 static void cfg_back_frame(void);
 static int password_configure(void);
+static void presets_frame(void);        /* to-do 512 */
+static void vote_rows(void);            /* to-do 430 */
+static void preset_rows(void);
+static void preset_pick(int k, uint32_t curp);
+static uint32_t preset_label(int k);
+static uint32_t s_menu_frames, s_cfg_frame; /* the menus' frames; the one Configure's list was last built in */
+static int s_ps_hold;                   /* the preset name keyboard is up over the list: the part stays */
 
 /* Guest addresses we may read as a table: not null. The game's heap sits high in its address space
  * (the text table at 0x740CD8D0 live), so no upper bound but the runtime's. */
@@ -304,6 +420,26 @@ static uint32_t block(void)
         put_wide(s_block + OFF_BL_KEY, "RECOMP_AUTO_BALANCE", 32u);     /* to-do 434 */
         put_wide(s_block + OFF_SM_KEY, "RECOMP_STREAMER", 32u);         /* to-do 486 */
         put_wide(s_block + OFF_HN_KEY, "RECOMP_HIDE_NAME", 32u);
+        put_wide(s_block + OFF_MB_KEY, "RECOMP_MUTATORS_PAGE", 32u);    /* to-do 511 */
+        put_wide(s_block + OFF_MT_KEY(0), "RECOMP_MUT_HEADS", 32u);
+        put_wide(s_block + OFF_MT_KEY(1), "RECOMP_MUT_GRAVITY", 32u);
+        put_wide(s_block + OFF_MT_KEY(2), "RECOMP_MUT_ONE_SHOT", 32u);
+        put_wide(s_block + OFF_MT_KEY(3), "RECOMP_MUT_VAMPIRE", 32u);
+        put_wide(s_block + OFF_WS_KEY, "RECOMP_WEAPON_SET", 32u);       /* to-do 438 */
+        put_wide(s_block + OFF_IS_KEY, "RECOMP_INFECTION_START", 32u);  /* to-do 439 */
+        put_wide(s_block + OFF_II_KEY, "RECOMP_INFECTION_INSTANT", 32u);
+        put_wide(s_block + OFF_FF_KEY, "RECOMP_FRIENDLY_FIRE", 32u);
+        put_wide(s_block + OFF_JP_KEY, "RECOMP_JUGG_POINTS", 32u);      /* to-do 523 */
+        put_wide(s_block + OFF_TK_KEY, "RECOMP_TEAM_KILLS", 32u);
+        put_wide(s_block + OFF_VT_KEY(0), "RECOMP_VOTE_MAP", 32u);      /* to-do 430 */
+        put_wide(s_block + OFF_VT_KEY(1), "RECOMP_VOTE_SKIP", 32u);
+        put_wide(s_block + OFF_VT_KEY(2), "RECOMP_VOTE_KICK", 32u);
+        put_wide(s_block + OFF_QL_KEY, "RECOMP_QUIT_LOBBY", 32u);       /* to-do 576 */
+        for (i = 0; i < PS_FIRST + MP_PRESETS_MAX; i++) {
+            char ps[32];
+            snprintf(ps, sizeof ps, "RECOMP_PRESET_%u", (unsigned)i);   /* to-do 512 */
+            put_wide(s_block + OFF_PS_KEY(i), ps, 32u);
+        }
         for (i = 0; key[i]; i++)
             MEM16(s_block + OFF_AA_KEY + 2u * i) = (uint16_t)key[i];
         for (i = 0; key_mu[i]; i++)
@@ -640,6 +776,7 @@ void online_menus_frame(void)
     }
     names_frame();
     kick_frame();                       /* to-do 362: players over a lowered Max# Players leave */
+    votes_menu_frame();                 /* to-do 430: the map the players voted for */
     /* to-do 378: hosting, the host's Allow Aim Assist from its profile; out of a session, the heard one forgotten */
     aim_assist_session_frame(MEM8(HOST_FLAG_ADDR) && MEM32(GAME_TYPE_ADDR) == 2u && MEM32(SESSION) != 0u,
                              MEM32(SESSION) != 0u);
@@ -661,6 +798,10 @@ void online_menus_frame(void)
         }
         s_last_state = state;
     }
+    /* to-do 444: not on the host's map list (0x11) or its Configure (0x12): there a map is only looked at */
+    if (session == 2u && MEM8(HOST_FLAG_ADDR) && MEM32(GAME_TYPE_ADDR) == 2u && state != 0x11u && state != 0x12u
+        && !online_menus_in_match())
+        gm_lobby_frame();
     if (state == ST_ONLINE)
         online_frame();                 /* to-do 367: Servers / Host open our pages */
     if (s_servers_join_at) {            /* round 4: the Servers page on the Join page, its panes in place */
@@ -894,6 +1035,81 @@ int online_menus_pause_copy(void)
     return 1;
 }
 
+/* ---- the host's "Quit to Lobby" in the multiplayer pause (to-do 576) ---------------------------
+ * The user (2026-12-31): "Can we also add a "Quit to lobby" option, for the host only, that allows you to end the game
+ * early and send you and everyone else to the pregame lobby", then "Put it above the normal quit, and make the normal quit
+ * say "Quit to Menu". I think I'd prefer keeping the results board."
+ * The pause goes by the row's number (1 = Quit: its question is the cursor with 0x40), so a real row in between would move
+ * every row after it. Ours is drawn only (recomp_manual.c, pause_list): on it the game's cursor stands on Quit and s_ql
+ * says which of the two it is. A then opens the game's own Quit question, here with our words; its Yes ends the match
+ * (gm_host_end_match) in place of leaving it, and closes the pause as Start does. */
+#define PAUSE_CURSOR  0x00849874u       /* the row; 0x40 = the Quit question */
+#define PAUSE_MOVING  0x008498A8u       /* u8: not 0 while the pause comes or goes (no presses taken) */
+#define PAUSE_LOCKED  0x00862D08u       /* u8: no presses taken */
+#define PAUSE_WAIT    0x00776148u       /* float: > 0 = no presses taken */
+#define PAD_WORD      0x007761F0u       /* the pause's presses: A 0x100, B 0x200, Start 0x10 */
+#define KEY_PT_QUIT   0x005F74E4u       /* L"PT_QUIT": item 1 */
+#define KEY_PT_QUIT_Q 0x005F7524u       /* L"PT_QUIT?": the question's title */
+#define KEY_QUIT_MESS 0x005F73FCu       /* L"PT_QUIT_MESS_SYS": its message in a networked match, */
+#define KEY_QUIT_MES2 0x005F7420u       /* L"PT_QUIT_MESS": ... or on Live */
+
+static int s_ql;                        /* the cursor on Quit means our row */
+
+/* The row's key while it shows (this PC hosts a networked match that is still going), else 0. */
+uint32_t online_menus_lobby_row(void)
+{
+    return MEM32(GAME_TYPE_ADDR) == 2u && gm_host_can_end() && block() ? s_block + OFF_QL_KEY : 0u;
+}
+
+/* The list's draw: the cursor is on our row (1) or not (0); -1 = only asks. Our question leaves it as it was. */
+int online_menus_lobby_on(int on)
+{
+    if (on >= 0)
+        s_ql = on;
+    return s_ql;
+}
+
+/* From the pause each frame, just after it read its pad: our question's Yes. */
+void online_menus_pause_input(void)
+{
+    const uint32_t w = MEM32(PAD_WORD);
+    if (!s_ql || !(MEM32(PAUSE_CURSOR) & 0x40u) || (MEM32(PAUSE_CURSOR) & ~0x41u))
+        return;
+    if (!online_menus_lobby_row()) {    /* decided meanwhile: never the game's Quit in its place */
+        s_ql = 0;
+        MEM32(PAUSE_CURSOR) = 0;
+        MEM32(PAD_WORD) = w & ~0x300u;
+        fprintf(stderr, "[ONLINE] Quit to Lobby: the match is over already, the question closed\n");
+        return;
+    }
+    if (!(w & 0x100u))
+        return;
+    MEM32(PAD_WORD) = w & ~0x300u;
+    if (MEM8(PAUSE_MOVING) || MEM8(PAUSE_LOCKED) || MEMF(PAUSE_WAIT) > 0.0f)
+        return;                         /* the game takes no press now either */
+    s_ql = 0;
+    MEM32(PAUSE_CURSOR) = 0;
+    MEM32(PAD_WORD) |= 0x10u;           /* Start: the pause closes the game's own way */
+    gm_host_end_match();
+    fprintf(stderr, "[ONLINE] Quit to Lobby: the host ends the match\n");
+    fflush(stderr);
+}
+
+static uint32_t quit_text(uint32_t ret, uint32_t key)
+{
+    if (ret == RET_PAUSE_TXT && key == KEY_PT_QUIT)
+        return word(W_QUIT_MENU);
+    if (ret == RET_PAUSE_TXT && s_block && key == s_block + OFF_QL_KEY)
+        return word(W_QUIT_LOBBY);
+    if (s_ql && (MEM32(PAUSE_CURSOR) & 0x40u)) {
+        if (key == KEY_PT_QUIT_Q)
+            return word(W_QL_TITLE);
+        if (key == KEY_QUIT_MESS || key == KEY_QUIT_MES2)
+            return word(W_QL_MSG);
+    }
+    return 0;
+}
+
 static uint32_t gamemode_text(uint32_t ret, uint32_t key, uint32_t game_text);
 static uint32_t allow_aim_text(uint32_t ret, uint32_t key);     /* to-do 378 */
 static uint32_t kicked_text(uint32_t key);
@@ -934,6 +1150,7 @@ static float measure(uint32_t text)
     return w;
 }
 
+#define KEY_BRIEF     0x006050D8u       /* L"FT_Menu_Brief" (Configure's Mission Brief) */
 #define KEY_EVEN_TEAMS 0x005F80B8u      /* L"FT_Adv_EvenTeams" (Configure's Advanced page, the Details panel) */
 
 static uint32_t swap_victory_text(uint32_t ret, uint32_t key)
@@ -1009,7 +1226,7 @@ uint32_t online_menus_text(uint32_t ret, uint32_t key, uint32_t game_text)
         return word(GetTickCount() - s_copied_at < COPIED_MS ? W_COPIED : W_COPY_CODE);
     if (ret == RET_PAUSE_TXT && key == KEY_PT_CONTROLLER && quick_options_on())
         return word(W_QUICK_OPTIONS);   /* to-do 376: the pause's "Controller" reads "Quick Options" */
-    return 0;
+    return quit_text(ret, key);         /* to-do 576 */
 }
 
 /* ---- the lobby and Configure (slices 3 and 5) ------------------------------------------------- */
@@ -1284,6 +1501,7 @@ int online_menus_lobby_reply(void)
  * +0x80; we write "Map" (0) or the game's own "Team Deathmatch" (1: the row's label text, copied when the
  * list looks it up at 0x00245FAD) there instead, and the label reads "Gamemode".
  * RECOMP_GAMEMODE_ROW=0: the game's checkbox. */
+#define GS_INDEX      0x0077627Cu       /* s8: the map picked (8 on = a custom map, custom_maps.c) */
 #define RET_TDM_ROW   0x0029188Cu       /* the Team Deathmatch row's 0x00244870 returns here */
 #define RET_PLAYERS_ROW 0x00291A4Fu     /* ... Max# Players' (to-do 367 round 3: Configure Game's Server part) */
 #define RET_ROW_LABEL 0x00245FADu       /* the Configure list (0x00245E80) looks up each row's label here */
@@ -1309,15 +1527,37 @@ static int gamemode_on(void)
     return on;
 }
 
+/* The Gamemode row's values: game_modes.c, k_gm_row. */
+#define GM_VALUES ((uint32_t)gm_rows())
+
 static int gm_of_value(uint32_t v)
 {
-    return v == 3u ? GM_GG : v == 2u ? GM_FFA : v ? GM_TDM : GM_MAP;
+    return gm_of_row((int)v);
+}
+
+/* A custom map's row has two more, both the Map mode for the game: One Flag and Tower Hold (custom_maps.c, cm_rules_rows). */
+static int value_dm(uint32_t v)
+{
+    return gm_of_value(v) != GM_MAP;
+}
+
+static void choose_value(uint32_t v)
+{
+    gm_choose(gm_of_value(v), -1);
+    cmap_rules_want(value_dm(v) ? 0 : (int)v);
+}
+
+/* The row's last value: on a custom map the last mode its file names. */
+static uint8_t gm_last_value(void)
+{
+    return (uint8_t)cmap_mode_top((int8_t)MEM8(GS_INDEX));
 }
 
 /* Our Gamemode byte for this copy's pick when the game's own byte says a deathmatch. */
 static uint8_t gm_value_of_pick(void)
 {
-    return gm_chosen() == GM_GG ? 3u : gm_chosen() == GM_FFA ? 2u : 1u;
+    const int v = gm_row_of(gm_chosen());
+    return v >= 2 ? (uint8_t)v : 1u;
 }
 
 /* Just before the Gamemode row goes into the list: Team Deathmatch hides Swap After Victory above it (0x002916A4:
@@ -1363,16 +1603,20 @@ static void gamemode_row(void)
     own = s_block + OFF_GMV;
     if (GetTickCount() - s_gmo_at > 1000u)
         s_gmo_shown = -1;               /* a new visit: the game's byte, with Free for All if that was the pick */
+    if (s_gmo_shown >= 0 && (int)MEM8(own) != s_gmo_shown)  /* to-do 444: a custom map's own modes only */
+        MEM8(own) = (uint8_t)cmap_mode_fit((int8_t)MEM8(GS_INDEX), MEM8(own), (int)MEM8(own) - s_gmo_shown);
     if (s_gmo_shown >= 0 && (int)MEM8(own) != s_gmo_shown) {
-        MEM8(val) = MEM8(own) ? 1u : 0u;
-        gm_choose(gm_of_value(MEM8(own)), -1);
+        MEM8(val) = value_dm(MEM8(own)) ? 1u : 0u;
+        choose_value(MEM8(own));
         fprintf(stderr, "[ONLINE] X Configure: Gamemode %s\n", gm_mode_name(gm_of_value(MEM8(own))));
     } else if (s_gmo_shown < 0) {
-        MEM8(own) = !MEM8(val) ? 0u : gm_value_of_pick();
-        gm_choose(gm_of_value(MEM8(own)), -1);
-    } else if ((MEM8(own) != 0u) != (MEM8(val) != 0u)) {
-        MEM8(own) = MEM8(val) ? 1u : 0u;  /* the game changed its byte (Reset to Default) */
-        gm_choose(gm_of_value(MEM8(own)), -1);
+        MEM8(own) = (uint8_t)cmap_mode_fit((int8_t)MEM8(GS_INDEX), !MEM8(val) ? cmap_rules_wanted() : gm_value_of_pick(), 1);
+        MEM8(val) = value_dm(MEM8(own)) ? 1u : 0u;
+        choose_value(MEM8(own));
+    } else if (value_dm(MEM8(own)) != (MEM8(val) != 0u)) {
+        MEM8(own) = (uint8_t)cmap_mode_fit((int8_t)MEM8(GS_INDEX), MEM8(val) ? 1 : 0, 1);  /* the game changed its byte */
+        MEM8(val) = value_dm(MEM8(own)) ? 1u : 0u;                                                  /* (Reset to Default) */
+        choose_value(MEM8(own));
     }
     s_gmo_shown = MEM8(own);
     s_gmo_at = GetTickCount();
@@ -1382,7 +1626,7 @@ static void gamemode_row(void)
         MEM32(gm + 4u) = PICKER_REFS;
     MEM32(gm + 8u) = own;
     MEM8(gm + 0xCu) = 0u;
-    MEM8(gm + 0xDu) = 3u;
+    MEM8(gm + 0xDu) = gm_last_value();
     MEM8(gm + 0xEu) = 1u;
     MEM8(gm + 0xFu) = 0u;
     MEM8(gm + 0x10u) = 0u;
@@ -1467,6 +1711,37 @@ static uint32_t gamemode_text(uint32_t ret, uint32_t key, uint32_t game_text)
 void online_menus_picker_drawn(uint32_t self, uint32_t item)
 {
     uint32_t w, i, v;
+    if (s_block && (self == s_block + OFF_JP_OBJ || self == s_block + OFF_TK_OBJ) && guest_ok(item)) {
+        /* to-do 523: Points to Win, and Team Deathmatch's Kill Limit: 0 = Off */
+        if (MEM8(s_block + (self == s_block + OFF_JP_OBJ ? OFF_JP_VAL : OFF_TK_VAL)))
+            return;                     /* the game's own number */
+        w = word(W_OFF);
+        for (i = 0; w && i + 1u < 0x40u && MEM16(w + 2u * i); i++)
+            MEM16(item + 0x80u + 2u * i) = MEM16(w + 2u * i);
+        if (w)
+            MEM16(item + 0x80u + 2u * i) = 0;
+        return;
+    }
+    if (s_block && self == s_block + OFF_IS_OBJ && guest_ok(item)) {     /* to-do 439: Infected at Start */
+        w = word(W_INF_ONE + (MEM8(s_block + OFF_IS_VAL) & 3));
+        for (i = 0; w && i + 1u < 0x40u && MEM16(w + 2u * i); i++)
+            MEM16(item + 0x80u + 2u * i) = MEM16(w + 2u * i);
+        if (w)
+            MEM16(item + 0x80u + 2u * i) = 0;
+        return;
+    }
+    if (s_block && self >= s_block + OFF_MT && self < s_block + OFF_END_438 && guest_ok(item)) {    /* to-do 511 */
+        if (self == s_block + OFF_WS_OBJ) {     /* to-do 438 */
+            v = MEM8(s_block + OFF_WS_VAL);
+            w = word(v > 0u && v < GM_SETS ? W_SET + (int)v : W_NORMAL);
+        } else
+            w = word(MEM8(s_block + OFF_MT_VAL((self - s_block - OFF_MT) / OFF_MT_SIZE)) ? W_ON : W_OFF);
+        for (i = 0; w && i + 1u < 0x40u && MEM16(w + 2u * i); i++)
+            MEM16(item + 0x80u + 2u * i) = MEM16(w + 2u * i);
+        if (w)
+            MEM16(item + 0x80u + 2u * i) = 0;
+        return;
+    }
     if (s_block && self == s_block + OFF_PWPICK && guest_ok(item)) {   /* to-do 367: Password Off / On */
         w = word(MEM8(s_block + OFF_PWVAL) ? W_ON : W_OFF);
         for (i = 0; w && i + 1u < 0x40u && MEM16(w + 2u * i); i++)
@@ -1475,11 +1750,12 @@ void online_menus_picker_drawn(uint32_t self, uint32_t item)
             MEM16(item + 0x80u + 2u * i) = 0;
         return;
     }
-    if (s_block && (self == s_block + OFF_GO_OBJ || self == s_block + OFF_AB_OBJ) && guest_ok(item)) {
+    if (s_block && (self == s_block + OFF_GO_OBJ || self == s_block + OFF_AB_OBJ || self == s_block + OFF_II_OBJ
+                    || self == s_block + OFF_FF_OBJ) && guest_ok(item)) {
         if (self == s_block + OFF_GO_OBJ)   /* to-do 425: Weapon Order Normal / Reverse, Abilities Off / On */
             w = word(MEM8(s_block + OFF_GO_VAL) ? W_REVERSE : W_NORMAL);
-        else
-            w = word(MEM8(s_block + OFF_AB_VAL) ? W_ON : W_OFF);
+        else                            /* ... Infection's Instant Infection, Friendly Fire */
+            w = word(MEM8(MEM32(self + 8u)) ? W_ON : W_OFF);
         for (i = 0; w && i + 1u < 0x40u && MEM16(w + 2u * i); i++)
             MEM16(item + 0x80u + 2u * i) = MEM16(w + 2u * i);
         if (w)
@@ -1523,8 +1799,15 @@ void online_menus_picker_drawn(uint32_t self, uint32_t item)
         w = word(W_FFA);                /* to-do 427 */
     else if (v == 3u)
         w = word(W_GG);                 /* to-do 425 */
+    else if (gm_of_value(v) == GM_INF)
+        w = word(W_INFECTION);          /* to-do 439 */
+    else if (gm_of_value(v) == GM_JUG)
+        w = word(W_JUGGERNAUT);         /* to-do 523 */
+    else if (gm_of_value(v) == GM_ATTACK)
+        w = word(W_ATTACK);
     else
-        w = v ? (s_tdm_ok ? s_block + OFF_TDM : 0u) : word(W_MAP);
+        w = v == CMAP_ONEFLAG ? word(W_ONE_FLAG) : v == CMAP_TOWER ? word(W_TOWER_HOLD) : v == CMAP_PADS ? word(W_FRONT_LINE) : v == CMAP_THREE ? word(W_THREE_TOWERS) : v ? (s_tdm_ok ? s_block + OFF_TDM : 0u)
+            : word(cmap_map_name((int8_t)MEM8(GS_INDEX)) ? W_CTF : W_MAP);     /* (the user: a custom map's first is "Capture the Flag") */
     if (!w)
         return;
     for (i = 0; i + 1u < 0x40u && MEM16(w + 2u * i); i++)
@@ -1602,14 +1885,40 @@ static void allow_aim_row(void)
 
 static uint32_t allow_aim_text(uint32_t ret, uint32_t key)
 {
+    int i;
     if (ret != RET_ROW_LABEL || !s_block)
         return 0;
+    for (i = 0; i < GM_MUTS; i++)
+        if (key == s_block + OFF_MT_KEY(i))
+            return word(W_MUT_HEADS + i);       /* to-do 511 */
+    if (key == s_block + OFF_MB_KEY)
+        return word(W_MUTATORS);
+    if (key == s_block + OFF_WS_KEY)
+        return word(W_SET);             /* to-do 438 */
+    if (key == s_block + OFF_IS_KEY)
+        return word(W_INF_START);       /* to-do 439 */
+    if (key == s_block + OFF_II_KEY)
+        return word(W_INF_INSTANT);
+    if (key == s_block + OFF_FF_KEY)
+        return word(W_FRIENDLY);
+    if (key == s_block + OFF_JP_KEY)
+        return word(W_JUG_POINTS);      /* to-do 523 */
+    if (key == s_block + OFF_VT_KEY(0))
+        return word(W_VOTE_MAP);
+    if (key == s_block + OFF_VT_KEY(1))
+        return word(W_VOTE_SKIP);
+    if (key == s_block + OFF_VT_KEY(2))
+        return word(W_VOTE_KICK);       /* to-do 430 */
+    if (key >= s_block + OFF_PS && key < s_block + OFF_END_512)
+        return preset_label((int)((key - s_block - OFF_PS) / OFF_PS_SIZE));     /* to-do 512 */
     if (key == s_block + OFF_AA_KEY)
         return word(W_ALLOW_AIM);
     if (key == s_block + OFF_MU_KEY)
         return word(W_ALLOW_UNLOCKS);   /* to-do 404 */
     if (key == s_block + OFF_DB_KEY)
         return word(W_DEBUG);           /* to-do 405 */
+    if (key == s_block + OFF_TK_KEY)
+        return word(W_KILL_LIMIT);
     if (key == s_block + OFF_KL_KEY)
         return word(W_KILL_LIMIT);      /* to-do 427 */
     if (key == s_block + OFF_GO_KEY)
@@ -1664,7 +1973,7 @@ static void auto_balance_row(void)
 {
     static int logged;
     uint32_t obj, row, val;
-    if (!block() || gm_chosen() == GM_FFA || gm_chosen() == GM_GG)
+    if (!block() || gm_chosen() > GM_TDM)       /* Infection makes its own sides */
         return;
     obj = s_block + OFF_BL_OBJ;
     row = s_block + OFF_BL_ROW;
@@ -1799,6 +2108,23 @@ static int panel_line_wanted(uint32_t ebp)
  * step closer to the one above (online_menus_panel_end). */
 static uint32_t s_panel_lives_at;       /* the details' Number of Lives read as none while they are drawn */
 static uint8_t s_panel_lives;
+#define PANEL_AWARE   0x00862990u       /* u8: Dumbots' Task Aware, the panel's "Mission Aware" (TASK_AWARE below) */
+static int s_panel_aware = -1;          /* ... as it was, while the panel draws what the map can play */
+
+/* mp_map_details_draw was called by the map list (return 0x0022161C), not by the lobby's X. ebp is another by now: its frame is found from the panel, which stands
+ * 0xD0 below the frame's end, rounded down to 16. */
+static int panel_in_list(uint32_t panel)
+{
+    uint32_t at;
+    for (at = panel + 0xD0u; at < panel + 0xE0u; at += 4u)
+        if (MEM32(at + 4u) == 0x0022161Cu)
+            return 1;
+    return 0;
+}
+
+static int s_info;                      /* lines of a custom map's own on the panel, 0 = the settings */
+static uint32_t s_info_text[11];
+static float s_info_y;
 
 void online_menus_panel_start(uint32_t ret, uint32_t panel)
 {
@@ -1807,11 +2133,33 @@ void online_menus_panel_start(uint32_t ret, uint32_t panel)
     if (ret == RET_PANEL_TOP && guest_ok(panel)) {
         const uint32_t set = MEM32(panel + 0xACu);
         s_panel_lives_at = 0;
-        if (guest_ok(set) && MEM8(set + 0x12u) && gm_gg_next(MEM8(set + 0x18u))) {
+        if (guest_ok(set) && MEM8(set + 0x12u) && gm_no_lives_next(MEM8(set + 0x18u))) {
             s_panel_lives_at = set + 0x12u;
             s_panel_lives = MEM8(set + 0x12u);
             MEM8(set + 0x12u) = 0;
         }
+    }
+    /* Dumbots' map list: "Mission Aware" = the mode is Map (Capture the Flag...). A custom map (to-do 444) may offer other
+     * modes only: X Configure and the match then go by the nearest it does (cmap_mode_fit), and so does this line. Until
+     * 2026-12-20 it showed a tick there while X Configure showed a cross. */
+    s_panel_aware = -1;
+    if (ret == RET_PANEL_TOP && MEM8(0x00862998u) && MEM32(0x00776BE0u)) {
+        const int index = (int8_t)MEM8(0x0077627Cu);
+        {
+            const int had = MEM8(PANEL_AWARE) ? cmap_rules_wanted() : (int)gm_value_of_pick();
+            const int fit = cmap_mode_fit(index, had, 1);
+            if (value_dm((uint32_t)fit) != value_dm((uint32_t)had)) {
+                s_panel_aware = MEM8(PANEL_AWARE);
+                MEM8(PANEL_AWARE) = !value_dm((uint32_t)fit);
+            }
+        }
+    }
+    /* The map list on a custom map with an author or a description: its panel tells of the map instead of the settings (docs/berri-editor.md 8: "an info
+     * panel"; X Configure and the lobby's X keep those). The game's lines go far below the panel, ours are drawn at its end. */
+    s_info = 0;
+    if (ret == RET_PANEL_TOP && guest_ok(panel) && panel_in_list(panel) && (s_info = cmap_info_lines((int8_t)MEM8(0x0077627Cu), s_info_text, 11)) > 0) {
+        s_info_y = MEMF(panel + 0xCu);
+        MEMF(panel + 0xCu) += 4000.0f;
     }
     if (ret == RET_PANEL_TOP && guest_ok(panel) && panel_line_wanted(g_ebp))
         MEMF(panel + 0xCu) -= 0.2f * MEMF(PANEL_DOWN);
@@ -1830,6 +2178,35 @@ void online_menus_panel_end(void)
     if (MEM32(g_esp) == RET_PANEL_END && s_panel_lives_at) {
         MEM8(s_panel_lives_at) = s_panel_lives;
         s_panel_lives_at = 0;
+    }
+    if (MEM32(g_esp) == RET_PANEL_END && s_panel_aware >= 0) {
+        MEM8(PANEL_AWARE) = (uint8_t)s_panel_aware;
+        s_panel_aware = -1;
+    }
+    if (MEM32(g_esp) == RET_PANEL_END && s_info > 0 && guest_ok(panel) && block()) {
+        int i;
+        float y = s_info_y;
+        for (i = 0; i < s_info; i++) {
+            g_save(&r);
+            g_push(0x3EB851ECu);        /* (1.25, 1.4, 0.36): the settings lines' look, smaller */
+            g_push(0x3FB33333u);
+            g_push(0x3FA00000u);
+            g_push(0);
+            sub_00218BC0();
+            g_restore(&r);
+            MEMF(at) = -98.0f;
+            MEMF(at + 4u) = y;
+            g_save(&r);
+            g_ecx = s_info_text[i];
+            g_eax = at;
+            g_esi = panel;
+            g_push(1);                  /* the text itself, not a key */
+            g_push(0);
+            sub_002018F0();
+            g_restore(&r);
+            y += MEMF(panel + 0x10u) * (i == 1 ? 1.25f : 0.85f);
+        }
+        s_info = 0;
     }
     if (MEM32(g_esp) != RET_PANEL_END || !panel_line_wanted(g_ebp) || !guest_ok(panel)
         || !(text = word(W_AIM_LINE)))
@@ -1911,6 +2288,9 @@ static DWORD s_kick_at, s_kick_sent_at;
 static int s_xn_off = -1;               /* where a machine entry holds its XNADDR's abEnet (02 4B id) */
 static DWORD s_kicked_at;               /* the joiner: when this copy was put out (its message's words) */
 static int s_kicked_old_map = -1;
+static int s_kicked_reason;             /* ... why (the host's ask): 1 the player limit, 4 voted out (to-do 430; 2 and 3 are
+                                           the dedicated server's: kick, ban) */
+static DWORD s_match_kicked_at;         /* ... out of a match (match_kick_frame) */
 
 static int hosting_session(void)
 {
@@ -2068,6 +2448,7 @@ int online_menus_lobby_before(void)
     s_kicked_old_map = MEM8(MAP_INDEX);
     MEM8(MAP_INDEX) = 0xFFu;
     s_kicked_at = GetTickCount();
+    s_kicked_reason = r;
     fprintf(stderr, "[ONLINE] the host put this player out (reason %d): leaving the lobby\n", r);
     fflush(stderr);
     return 1;
@@ -2086,7 +2467,44 @@ static uint32_t kicked_text(uint32_t key)
 {
     if (key != KEY_NO_LEVEL || !s_kicked_at || GetTickCount() - s_kicked_at > KICKED_MSG_MS)
         return 0;
-    return word(W_KICKED);
+    return word(s_kicked_reason == 4 ? W_KICKED_VOTE : W_KICKED);
+}
+
+/* To-do 430: put out in the middle of a match (the host's ask, as in the lobby): the game's own way out of a networked
+ * match, 0x002955D0(1), the multiplayer pause's Quit (0x001F9B20): the session left, back to the multiplayer menus. Taken
+ * from the dedicated server's branch (to-do 371), where it was seen working; votes_draw.cpp says why. */
+extern void sub_002955D0(void);
+
+static void match_kick_frame(void)
+{
+    GRegs keep;
+    int r;
+    if (MEM8(HOST_FLAG))
+        return;
+    /* In no session: an ask still arriving from the game this copy left (the host repeats it until it drops the player) is
+     * let go, or the next game joined would be left at once. */
+    if (MEM32(SESSION) == 0u) {
+        if ((r = net_xnet_leave_asked()) != 0)
+            fprintf(stderr, "[ONLINE] an ask to leave (reason %d) from a game this copy is no longer in: dropped\n", r);
+        return;
+    }
+    if (MEM32(GAME_TYPE) != 2u || MEM32(SESSION) != 3u || MEM32(0x007FA1F8u) < 0x4Bu || !(r = net_xnet_leave_asked()))
+        return;                         /* (levels below 0x4B: a load, the menus) */
+    s_kicked_reason = r;
+    s_match_kicked_at = GetTickCount();
+    fprintf(stderr, "[ONLINE] the host put this player out of the match (reason %d): leaving the match\n", r);
+    fflush(stderr);
+    g_save(&keep);
+    g_push(1);                          /* cdecl: the argument */
+    g_push(0);                          /* return address */
+    sub_002955D0();
+    g_restore(&keep);
+}
+
+/* 1 = this copy was voted out of a match in the last ms (votes.c; the lobby's way has the game's message box). */
+int online_menus_voted_out(unsigned ms)
+{
+    return s_match_kicked_at && s_kicked_reason == 4 && GetTickCount() - s_match_kicked_at < ms;
 }
 
 /* ---- X Configure: Gamemode in solo Dumbots (to-do 424) ------------------------------------------------------------
@@ -2124,10 +2542,12 @@ static void gamemode_solo_row(void)
         s_gs_on = MEM8(TASK_AWARE);
     if (GetTickCount() - s_gs_at > 1000u)
         s_gs_shown = -1;                /* a new visit: Task Aware's */
+    if (s_gs_shown >= 0 && (int)MEM8(val) != s_gs_shown)    /* to-do 444: a custom map's own modes only */
+        MEM8(val) = (uint8_t)cmap_mode_fit((int8_t)MEM8(GS_INDEX), MEM8(val), (int)MEM8(val) - s_gs_shown);
     if (s_gs_shown >= 0 && (int)MEM8(val) != s_gs_shown) {
         const int map = (int8_t)MEM8(GS_MAP);
-        MEM8(TASK_AWARE) = MEM8(val) ? 0u : s_gs_on;
-        gm_choose(gm_of_value(MEM8(val)), -1);  /* to-do 427: 2 = Free for All (Task Aware off, as Team Deathmatch) */
+        MEM8(TASK_AWARE) = value_dm(MEM8(val)) ? 0u : s_gs_on;
+        choose_value(MEM8(val));  /* to-do 427: 2 = Free for All (Task Aware off, as Team Deathmatch) */
         fprintf(stderr, "[ONLINE] X Configure (Dumbots): Gamemode %s, Task Aware %u (to-do 424)\n",
                 gm_mode_name(gm_of_value(MEM8(val))), MEM8(TASK_AWARE));
         if (map >= 0 && map < 32) {
@@ -2138,9 +2558,14 @@ static void gamemode_solo_row(void)
             g_restore(&r);
         }
     } else {
-        const uint8_t want = MEM8(TASK_AWARE) ? 0u : gm_value_of_pick();
+        const uint8_t had = MEM8(TASK_AWARE) ? (uint8_t)cmap_rules_wanted() : gm_value_of_pick();
+        const uint8_t want = (uint8_t)cmap_mode_fit((int8_t)MEM8(GS_INDEX), had, 1);
+        if (want != had) {
+            MEM8(TASK_AWARE) = value_dm(want) ? 0u : s_gs_on;
+            choose_value(want);
+        }
         if (s_gs_shown < 0)
-            gm_choose(gm_of_value(want), -1);   /* a new visit: the pick follows what the row shows */
+            choose_value(want);   /* a new visit: the pick follows what the row shows */
         MEM8(val) = want;
     }
     s_gs_shown = MEM8(val);
@@ -2150,7 +2575,7 @@ static void gamemode_solo_row(void)
         MEM32(gm + 4u) = PICKER_REFS;
     MEM32(gm + 8u) = val;
     MEM8(gm + 0xCu) = 0u;
-    MEM8(gm + 0xDu) = 3u;
+    MEM8(gm + 0xDu) = gm_last_value();
     MEM8(gm + 0xEu) = 1u;
     MEM8(gm + 0xFu) = 0u;
     MEM8(gm + 0x10u) = 0u;
@@ -2287,6 +2712,208 @@ static void gun_game_rows(void)
     gg_picker_row(s_block + OFF_AB_OBJ, s_block + OFF_AB_ROW, s_block + OFF_AB_VAL, s_block + OFF_AB_KEY);
 }
 
+/* ---- X Configure: Weapon Set (to-do 438) ---------------------------------------------------------------------------
+ * Shown while the Gamemode row says Team Deathmatch or Free for All (the user's pick; the maps' own games lean on the
+ * class tools, Gun Game has its own weapons): Normal and the five sets of game_modes.c; this copy's own choice, sent to
+ * joiners with the host's rules. */
+static int s_ws_shown = -1;
+static DWORD s_ws_at;
+
+static void weapon_set_row(void)
+{
+    const uint32_t val = s_block + OFF_WS_VAL;
+    const DWORD now = GetTickCount();
+    uint32_t mode;
+    if (MEM32(g_esp) != RET_RESET_AA || !gamemode_on() || !s_block)
+        return;
+    if (MEM8(DUMBOTS_AA) && MEM32(DUMBOTS_CTX))
+        mode = now - s_gs_at < 1000u ? MEM8(s_block + OFF_GS_VAL) : 0u;
+    else
+        mode = now - s_gmo_at < 1000u ? MEM8(s_block + OFF_GMV) : 0u;
+    if (mode != 1u && mode != 2u)
+        return;
+    if (now - s_ws_at > 1000u)
+        s_ws_shown = -1;                /* a new visit: the remembered pick */
+    if (s_ws_shown < 0)
+        MEM8(val) = (uint8_t)gm_set_chosen();
+    else if ((int)MEM8(val) != s_ws_shown)
+        gm_set_choose(MEM8(val));
+    s_ws_shown = MEM8(val);
+    s_ws_at = now;
+    gg_picker_row(s_block + OFF_WS_OBJ, s_block + OFF_WS_ROW, val, s_block + OFF_WS_KEY);
+    MEM8(s_block + OFF_WS_OBJ + 0xDu) = GM_SETS - 1;    /* the most: not Off / On (the list keeps a pointer to it) */
+}
+
+/* ---- X Configure: Infected at Start (to-do 439) --------------------------------------------------------------------
+ * Shown while the Gamemode row says Infection: how many players begin as Tediz, one, one in four, one in three or half (the
+ * user 2026-12-25: "A row in Configure Game"); then Instant Infection, Off / On: the infected's Dagger kills with one hit (the
+ * user 2026-12-26). This copy's own choices, sent to joiners with the host's rules. */
+static int s_is_shown = -1, s_ii_shown = -1;
+static DWORD s_is_at;
+
+/* The Gamemode row's value as it stands in the list being built, 0 = no such row. */
+static uint32_t gamemode_value_now(void)
+{
+    const DWORD now = GetTickCount();
+    if (MEM8(DUMBOTS_AA) && MEM32(DUMBOTS_CTX))
+        return now - s_gs_at < 1000u ? MEM8(s_block + OFF_GS_VAL) : 0u;
+    return now - s_gmo_at < 1000u ? MEM8(s_block + OFF_GMV) : 0u;
+}
+
+static void infection_row(void)
+{
+    const uint32_t val = s_block + OFF_IS_VAL, vi = s_block + OFF_II_VAL;
+    const DWORD now = GetTickCount();
+    if (MEM32(g_esp) != RET_RESET_AA || !gamemode_on() || !s_block || gm_of_value(gamemode_value_now()) != GM_INF)
+        return;
+    if (now - s_is_at > 1000u)
+        s_is_shown = s_ii_shown = -1;   /* a new visit: the remembered picks */
+    if (s_is_shown < 0)
+        MEM8(val) = (uint8_t)gm_inf_start_chosen();
+    else if ((int)MEM8(val) != s_is_shown)
+        gm_inf_choose(MEM8(val));
+    s_is_shown = MEM8(val);
+    if (s_ii_shown < 0)
+        MEM8(vi) = (uint8_t)gm_inf_instant_chosen();
+    else if ((int)MEM8(vi) != s_ii_shown)
+        gm_inf_instant_choose(MEM8(vi));
+    s_ii_shown = MEM8(vi);
+    s_is_at = now;
+    gg_picker_row(s_block + OFF_IS_OBJ, s_block + OFF_IS_ROW, val, s_block + OFF_IS_KEY);
+    MEM8(s_block + OFF_IS_OBJ + 0xDu) = 3u;     /* the most (the list keeps a pointer to it) */
+    gg_picker_row(s_block + OFF_II_OBJ, s_block + OFF_II_ROW, vi, s_block + OFF_II_KEY);
+}
+
+/* ---- X Configure: Points to Win (to-do 523) ------------------------------------------------------------------------
+ * Shown while the Gamemode row says Juggernaut: Off and 5 to 50 in steps of 5, as Free for All's Kill Limit, 20 by default
+ * (the user 2026-12-25: "first to 20"); this copy's own choice, sent to joiners with the host's rules. */
+static int s_jp_shown = -1;
+static DWORD s_jp_at;
+
+static void jug_points_row(void)
+{
+    const uint32_t val = s_block + OFF_JP_VAL;
+    const DWORD now = GetTickCount();
+    if (MEM32(g_esp) != RET_RESET_AA || !gamemode_on() || !s_block || gm_of_value(gamemode_value_now()) != GM_JUG)
+        return;
+    if (now - s_jp_at > 1000u)
+        s_jp_shown = -1;                /* a new visit: the remembered pick */
+    if (s_jp_shown < 0)
+        MEM8(val) = (uint8_t)gm_jug_points_chosen();
+    else if ((int)MEM8(val) != s_jp_shown)
+        gm_jug_choose(MEM8(val));
+    s_jp_shown = MEM8(val);
+    s_jp_at = now;
+    gg_picker_row(s_block + OFF_JP_OBJ, s_block + OFF_JP_ROW, val, s_block + OFF_JP_KEY);
+    MEM8(s_block + OFF_JP_OBJ + 0xDu) = 50u;    /* the most, the step (the list keeps a pointer to it) */
+    MEM8(s_block + OFF_JP_OBJ + 0xEu) = 5u;
+}
+
+/* ---- X Configure: Team Deathmatch's Kill Limit ---------------------------------------------------------------------
+ * The user (2026-12-31): "For team death match, add a kill limit selector above "Number of Lives" on the map configure, off by
+ * default. You can move it up in increments of 5, from off to 100 ... When a kill limit is set, the number of lives option
+ * disappears from the menu." Put in as the game adds its Number of Lives row, which gun_game_lives_row then leaves out. */
+#define KEY_LIVES     0x006050B4u       /* L"FT_Adv_LivesLimit" */
+static uint32_t mode_shown(void);
+static int s_tk_shown = -1;
+static DWORD s_tk_at;
+
+static void team_limit_row(void)
+{
+    const DWORD now = GetTickCount();
+    if (!guest_ok(g_ecx) || MEM32(g_ecx + 4u) != KEY_LIVES || !gamemode_on() || !block() || gm_of_value(mode_shown()) != GM_TDM)
+        return;
+    if (now - s_tk_at > 1000u)
+        s_tk_shown = -1;                /* a new visit: the remembered pick */
+    if (s_tk_shown < 0)
+        MEM8(s_block + OFF_TK_VAL) = (uint8_t)gm_team_limit_chosen();
+    else if ((int)MEM8(s_block + OFF_TK_VAL) != s_tk_shown)
+        gm_team_limit_choose(MEM8(s_block + OFF_TK_VAL));
+    s_tk_shown = MEM8(s_block + OFF_TK_VAL);
+    s_tk_at = now;
+    gg_picker_row(s_block + OFF_TK_OBJ, s_block + OFF_TK_ROW, s_block + OFF_TK_VAL, s_block + OFF_TK_KEY);
+    MEM8(s_block + OFF_TK_OBJ + 0xDu) = 100u;   /* the most, the step (the list keeps a pointer to it) */
+    MEM8(s_block + OFF_TK_OBJ + 0xEu) = 5u;
+}
+
+/* ---- X Configure: Friendly Fire (to-do 550) ------------------------------------------------------------------------
+ * The user (2026-12-27): "The vanilla game has friendly fire at all times. We can add a "Friendly Fire" toggle to map settings."
+ * Off / On, On by default, with every Gamemode that has friends in it: Map, Team Deathmatch, Infection and Juggernaut (whose normal
+ * players are friends), not Free for All and Gun Game. */
+static int s_ff_shown = -1;
+static DWORD s_ff_at;
+
+static void friendly_fire_row(void)
+{
+    const uint32_t val = s_block + OFF_FF_VAL;
+    const DWORD now = GetTickCount();
+    int mode;
+    if (MEM32(g_esp) != RET_RESET_AA || !gamemode_on() || !s_block || !gamemode_live())
+        return;
+    mode = gm_of_value(gamemode_value_now());
+    if (mode == GM_FFA || mode == GM_GG)
+        return;
+    if (now - s_ff_at > 1000u)
+        s_ff_shown = -1;                /* a new visit: the remembered pick */
+    if (s_ff_shown < 0)
+        MEM8(val) = (uint8_t)gm_ff_chosen();
+    else if ((int)MEM8(val) != s_ff_shown)
+        gm_ff_choose(MEM8(val));
+    s_ff_shown = MEM8(val);
+    s_ff_at = now;
+    gg_picker_row(s_block + OFF_FF_OBJ, s_block + OFF_FF_ROW, val, s_block + OFF_FF_KEY);
+}
+
+/* ---- X Configure: the party mutators (to-do 511) -------------------------------------------------------------------
+ * Big Heads, Low Gravity, One Shot and Vampire, each Off / On, with every Gamemode (the user 2026-12-25: "All, off by
+ * default"), on a page of their own behind a "Mutators" button, last before Reset to Default in Configure Game's Map part
+ * and in solo Dumbots (the user 2026-12-26: "add these to a new "Mutators" button in the map configure menu that opens the
+ * Mutator menu"). Without Configure Game's parts (RECOMP_SERVERS_ROW=0) the four rows stand in the one list.
+ * This copy's own choice (game_modes.c), sent to joiners with the host's rules. */
+static int s_mt_shown = -1;
+static DWORD s_mt_at;
+
+static void mutator_rows(void)
+{
+    const DWORD now = GetTickCount();
+    int i, bits = 0;
+    if (now - s_mt_at > 1000u)
+        s_mt_shown = -1;                /* a new visit: the remembered picks */
+    for (i = 0; i < GM_MUTS; i++)
+        bits |= (MEM8(s_block + OFF_MT_VAL(i)) ? 1 : 0) << i;
+    if (s_mt_shown < 0) {
+        bits = gm_mut_chosen();
+        for (i = 0; i < GM_MUTS; i++)
+            MEM8(s_block + OFF_MT_VAL(i)) = (uint8_t)(bits >> i & 1);
+    } else if (bits != s_mt_shown)
+        gm_mut_choose(bits);
+    s_mt_shown = bits;
+    s_mt_at = now;
+    for (i = 0; i < GM_MUTS; i++)
+        gg_picker_row(s_block + OFF_MT_OBJ(i), s_block + OFF_MT_ROW(i), s_block + OFF_MT_VAL(i),
+                      s_block + OFF_MT_KEY(i));
+}
+
+/* The Map part (or the one list), before Reset to Default. */
+static void mutators_in_list(int part)
+{
+    if (MEM32(g_esp) != RET_RESET_AA || !gamemode_on() || !block() || !gamemode_live())
+        return;
+    if (part == PART_MAP)
+        cfg_button(s_block + OFF_MB_OBJ, s_block + OFF_MB_ROW, s_block + OFF_MB_KEY);
+    else
+        mutator_rows();
+}
+
+/* Their own page, at the list's first row (every game row stays out: online_menus_row_skip). */
+static void mutators_page(void)
+{
+    const uint32_t b = MEM32(g_esi + 4u);
+    if (!block() || (guest_ok(b) && MEM32(g_esi + 8u) != b))
+        return;
+    mutator_rows();
+}
+
 /* sub_00244870 builds one Configure row (ecx = {object, key, callback, flags}); called from
  * 0x00291A4F it is Max# Players, a picker (vtable 0x005FA124): min 4, step 2 in the game. The user
  * (2026-12-02): every number 2-16. From 0x0029188C it is Team Deathmatch (to-do 363, above). */
@@ -2308,6 +2935,14 @@ void online_menus_row_built(void)
         cfg_choose_rows();
         return;
     }
+    if (part == PART_MUTATORS) {
+        mutators_page();                /* to-do 511 */
+        return;
+    }
+    if (part >= PART_PRESETS) {
+        preset_rows();                  /* to-do 512: rows of ours only */
+        return;
+    }
     if (ret == RET_TDM_ROW) {
         if (part != PART_SERVER)
             gamemode_row();
@@ -2318,9 +2953,15 @@ void online_menus_row_built(void)
     if (part != PART_MAP)
         online_dumbots_before_reset_row();  /* to-do 364: our Dumbots row before Reset to Default */
     if (part != PART_SERVER) {
+        team_limit_row();               /* before the game's Number of Lives */
         gamemode_solo_row();            /* to-do 424: solo Dumbots' Gamemode row before it */
         kill_limit_row();               /* to-do 427: Free for All's Kill Limit */
         gun_game_rows();                /* to-do 425: Gun Game's Weapon Order and Abilities */
+        infection_row();                /* to-do 439: Infection's Infected at Start */
+        jug_points_row();               /* to-do 523: Juggernaut's Points to Win */
+        weapon_set_row();               /* to-do 438: Free for All's and Team Deathmatch's Weapon Set */
+        friendly_fire_row();            /* to-do 550 */
+        mutators_in_list(part);         /* to-do 511: the party mutators */
     }
     if (ret == RET_RESET_AA && MEM8(DUMBOTS_AA) && MEM32(DUMBOTS_CTX))
         auto_balance_row();             /* to-do 434: solo Dumbots (Server part or not, it has one list) */
@@ -2331,6 +2972,8 @@ void online_menus_row_built(void)
         if (allow_aim_row_on())
             auto_balance_row();         /* to-do 434 */
         unlocks_row();                  /* to-do 404: Allow MP Unlocks */
+        if (allow_aim_row_on())
+            vote_rows();                /* to-do 430: the host's votes */
         debug_row();                    /* to-do 405: Debug (a --debug host) */
     }
     if (!net_system_link() || MEM32(g_esp) != 0x00291A4Fu || !guest_ok(g_ecx))
@@ -2579,7 +3222,10 @@ void online_menus_tick(void)
     int pub;
     char name[32], pw[64];
     memset(&h, 0, sizeof h);
-    if (!net_system_link() || !online_menus_servers_on())
+    if (!net_system_link())
+        return;
+    match_kick_frame();                 /* to-do 430 (with any Servers row setting) */
+    if (!online_menus_servers_on())
         return;
     server_browser_tick();              /* the list stops being fetched once its page is gone */
     session = MEM32(SESSION);
@@ -2594,14 +3240,21 @@ void online_menus_tick(void)
     if (pub) {
         const char *why = "";
         unsigned map = MEM8(MAP_INDEX);
+        const char *map_name = map < 8u ? k_maps[map] : cmap_map_name((int)map);  /* to-do 444 */
         int most = (int8_t)MEM8(MOST_PLAYERS), humans = session_humans(NULL);
-        if (net_xnet_room_code(h.code, sizeof h.code, &why) && map < 8u && most >= 2 && most <= 16) {
+        if (net_xnet_room_code(h.code, sizeof h.code, &why) && map_name && most >= 2 && most <= 16) {
             h.on = 1;
             strcpy_s(h.name, sizeof h.name, name[0] ? name : "Public Game");
-            strcpy_s(h.map, sizeof h.map, k_maps[map]);
+            snprintf(h.map, sizeof h.map, "%s", map_name);
             strcpy_s(h.mode, sizeof h.mode, !MEM8(TDM_FLAG) ? "Objectives"
-                     : gm_chosen() == GM_FFA || gm_chosen() == GM_GG ? gm_mode_name(gm_chosen())
+                     : gm_chosen() > GM_TDM ? gm_mode_name(gm_chosen())
                      : "Team Deathmatch");   /* to-dos 427, 425 */
+            /* To-do 438: "Team Deathmatch (Automatics)". The lobby server takes a mode of at most 32 letters and no
+             * comma (MAP_RE, server/lobby/src/index.js), else the game is not listed at all. */
+            if (MEM8(TDM_FLAG) && gm_chosen() <= GM_FFA && gm_set_chosen()) {
+                const size_t len = strlen(h.mode);
+                snprintf(h.mode + len, sizeof h.mode - len, " (%s)", gm_set_name(gm_set_chosen()));
+            }
             h.max = most;
             h.players = humans < 1 ? 1 : humans > most ? most : humans;
             h.bots = net_bots_on();
@@ -2758,6 +3411,20 @@ void online_menus_list_input(void)
         fflush(stderr);
         return;
     }
+    if (obj == s_block + OFF_MB_OBJ && GetTickCount() - s_cfg_at <= 500u) {
+        MEM32(g_esp + 0x10u) = bits & ~BIT_A;
+        s_mut_cursor = cur;
+        s_cfg_part = PART_MUTATORS;     /* to-do 511 */
+        MEM32(curp) = 0;
+        fprintf(stderr, "[ONLINE] Configure Game: Mutators\n");
+        fflush(stderr);
+        return;
+    }
+    if (obj >= s_block + OFF_PS && obj < s_block + OFF_END_512 && GetTickCount() - s_cfg_at <= 500u) {
+        MEM32(g_esp + 0x10u) = bits & ~BIT_A;
+        preset_pick((int)((obj - s_block - OFF_PS) / OFF_PS_SIZE), curp);       /* to-do 512 */
+        return;
+    }
     if (obj == s_block + OFF_NM_OBJ && GetTickCount() - s_cfg_at <= 500u) {
         MEM32(g_esp + 0x10u) = bits & ~BIT_A;
         if (s_pub.on)
@@ -2875,6 +3542,10 @@ static int cfg_part(void)
     const DWORD now = GetTickCount();
     if (m == CFG_NONE)
         return -1;
+    if (s_ps_hold) {                    /* to-do 512: back from the preset name keyboard, however long that took */
+        s_ps_hold = server_browser_up();
+        s_cfg_at = now;
+    }
     if (now - s_cfg_at > CFG_SEEN_MS && s_cfg_part != PART_CHOOSE) {
         s_cfg_part = PART_CHOOSE;       /* Configure was closed: it opens on the two buttons */
         fprintf(stderr, "[ONLINE] Configure Game: the parts again (the list was closed)\n");
@@ -2882,6 +3553,7 @@ static int cfg_part(void)
     if (m == CFG_SOLO && s_cfg_part == PART_SERVER)
         s_cfg_part = PART_MAP;
     s_cfg_at = now;
+    s_cfg_frame = s_menu_frames;
     return s_cfg_part;
 }
 
@@ -2909,6 +3581,7 @@ static void cfg_choose_rows(void)
     if (cfg_mode() == CFG_SPLIT)
         cfg_button(s_block + OFF_CS_OBJ, s_block + OFF_CS_ROW, s_block + OFF_CS_KEY);
     cfg_button(s_block + OFF_CM_OBJ, s_block + OFF_CM_ROW, s_block + OFF_CM_KEY);
+    cfg_button(s_block + OFF_PS_OBJ(PS_PART), s_block + OFF_PS_ROW(PS_PART), s_block + OFF_PS_KEY(PS_PART));
     if (!logged) {
         logged = 1;
         fprintf(stderr, "[ONLINE] Configure Game: the parts (%s)\n", cfg_mode() == CFG_SPLIT ? "Server, Map"
@@ -3024,6 +3697,25 @@ static void streamer_rows(void)
                     !strcmp(settings_live("streamer_hide_name"), "1"), &hn_shown, &hn_at);
 }
 
+/* To-do 430: which votes the players of this host's games may hold, each its own checkbox ("all toggleable in server
+ * settings"), off for a new server (the user 2026-12-25); sent to the joiners with the host's rules (net_rules.c). */
+static void vote_box(int i, const char *name)
+{
+    static int shown[3] = { -1, -1, -1 };
+    static DWORD at[3];
+    setting_box(OFF_VT_OBJ(i), OFF_VT_ROW(i), OFF_VT_KEY(i), OFF_VT_VAL(i), name, !strcmp(settings_live(name), "1"), &shown[i],
+                &at[i]);
+}
+
+static void vote_rows(void)
+{
+    if (!block())
+        return;
+    vote_box(0, "vote_map");
+    vote_box(1, "vote_skip");
+    vote_box(2, "vote_kick");
+}
+
 /* The Server part, at Max# Players' row: Public, Server Name and Password before it (with the server browser), then
  * Streamer Mode. */
 static void server_top_rows(void)
@@ -3046,17 +3738,56 @@ static void server_top_rows(void)
  * "number of lives" option from the configure screen when gun game is active. Gun game always has unlimited lives").
  * It is built before the Gamemode row, so what that row showed last says it; on the first build of a visit the pick
  * itself. The match's side: game_modes.c gg_lives_off. */
-#define KEY_LIVES     0x006050B4u       /* L"FT_Adv_LivesLimit" */
-
 static int gun_game_lives_row(void)
 {
     const DWORD now = GetTickCount();
     if (!guest_ok(g_ecx) || MEM32(g_ecx + 4u) != KEY_LIVES || !gamemode_on() || !s_block)
         return 0;
+    if (gm_team_limit_chosen() > 0 && gm_of_value(mode_shown()) == GM_TDM)
+        return 1;                       /* Team Deathmatch with a Kill Limit (team_limit_row) */
     if (MEM8(DUMBOTS_AA) && MEM32(DUMBOTS_CTX))
-        return now - s_gs_at < 1000u ? MEM8(s_block + OFF_GS_VAL) == 3u
-                                     : !MEM8(TASK_AWARE) && gm_chosen() == GM_GG;
-    return now - s_gmo_at < 1000u ? MEM8(s_block + OFF_GMV) == 3u : MEM8(TDM_FLAG) && gm_chosen() == GM_GG;
+        return now - s_gs_at < 1000u ? gm_unlimited_lives(gm_of_value(MEM8(s_block + OFF_GS_VAL)))
+                                     : !MEM8(TASK_AWARE) && gm_unlimited_lives(gm_chosen());
+    return now - s_gmo_at < 1000u ? gm_unlimited_lives(gm_of_value(MEM8(s_block + OFF_GMV)))    /* Infection too (439) */
+                                  : MEM8(TDM_FLAG) && gm_unlimited_lives(gm_chosen());
+}
+
+/* Flag Reset On VC (key FT_Gen_FlagRest) with a mode without flags picked: left out (the user 2026-12-31: "our custom
+ * game modes have a "flags reset on VC" toggle that does nothing for these game modes"). The game adds it for every map
+ * that has flags, whatever the mode. What the Gamemode row shows says it, as above; on the first build of a visit what it
+ * is about to show (a custom map may not offer the last pick). */
+#define KEY_FLAG_RESET 0x005F800Cu      /* L"FT_Gen_FlagRest" */
+
+/* The Gamemode row's value, also while its row is not built yet in this pass (the rows above it in the game's order). */
+static uint32_t mode_shown(void)
+{
+    const int solo = MEM8(DUMBOTS_AA) && MEM32(DUMBOTS_CTX);
+    if (GetTickCount() - (solo ? s_gs_at : s_gmo_at) < 1000u)
+        return MEM8(s_block + (solo ? OFF_GS_VAL : OFF_GMV));
+    return (uint32_t)cmap_mode_fit((int8_t)MEM8(GS_INDEX), (solo ? !MEM8(TASK_AWARE) : MEM8(TDM_FLAG) != 0)
+                                   ? gm_value_of_pick() : cmap_rules_wanted(), 1);
+}
+
+static int flag_reset_row(void)
+{
+    if (!guest_ok(g_ecx) || MEM32(g_ecx + 4u) != KEY_FLAG_RESET || !gamemode_on() || !s_block)
+        return 0;
+    return value_dm(mode_shown());
+}
+
+/* Timer (key FT_Adv_TimeLimit): the game's picker goes from 10 to 60 minutes by 10; ours from 5 by 5 (the user 2026-12-31:
+ * "make it so you can adjust the time amount per game by increments of 5, starting at 5 minutes ... Keep the selectable
+ * range the same as vanilla"). The picker (0x005FA124): +0xC the least, +0xD the most, +0xE the step, set at 0x00291500
+ * at every build of the rows. */
+#define KEY_TIME_LIMIT 0x005F8168u      /* L"FT_Adv_TimeLimit" */
+
+static void time_limit_steps(void)
+{
+    uint32_t obj;
+    if (!guest_ok(g_ecx) || MEM32(g_ecx + 4u) != KEY_TIME_LIMIT || !guest_ok(obj = MEM32(g_ecx)) || MEM32(obj) != VT_PICKER)
+        return;
+    if (MEM8(obj + 0xCu) == 10u && MEM8(obj + 0xDu) == 60u && MEM8(obj + 0xEu) == 10u)
+        MEM8(obj + 0xCu) = MEM8(obj + 0xEu) = 5u;
 }
 
 /* sub_00244870's wrapper, after online_menus_row_built (which set s_cfg_now for this call): 1 = leave this game row
@@ -3066,13 +3797,16 @@ int online_menus_row_skip(void)
     const uint32_t ret = MEM32(g_esp);
     const int part = s_cfg_now;
     int server_row;
+    time_limit_steps();
     if (ret && guest_ok(g_ecx) && MEM32(g_ecx + 4u) == KEY_EVEN_TEAMS)
         return 1;                       /* to-do 434: Auto Balance is this row now */
-    if (ret && gun_game_lives_row())
+    if (ret && guest_ok(g_ecx) && MEM32(g_ecx + 4u) == KEY_BRIEF && cmap_no_brief())
+        return 1;                       /* to-do 444: a custom map has no briefing movie */
+    if (ret && (gun_game_lives_row() || flag_reset_row()))
         return 1;
     if (!ret || part < 0)
         return 0;                       /* ours, or the one list */
-    if (part == PART_CHOOSE)
+    if (part == PART_CHOOSE || part >= PART_PRESETS)
         return 1;
     server_row = ret == RET_PLAYERS_ROW || (guest_ok(g_ecx) && MEM32(g_ecx + 4u) == KEY_FRIEND_SLOTS);
     return part == PART_SERVER ? !server_row : server_row;
@@ -3083,16 +3817,31 @@ int online_menus_row_skip(void)
 static void cfg_back_frame(void)
 {
     const int was = s_cfg_part;
+    s_menu_frames++;
+    presets_frame();                    /* to-do 512 */
     gm_lives_back();                    /* Gun Game's last match is over: Number of Lives as picked again */
     /* Solo Dumbots' own pages opened from the list (Dumbot Configure, its questions) don't close it: back from them
      * to the rows, not to the lone "Map" row (seen 2026-12-15). */
     if (was != PART_CHOOSE && MEM8(DUMBOTS_AA) && (MEM32(MP_STATE) == 0x1Au || MEM32(MP_STATE) == 0x26u))
         s_cfg_at = GetTickCount();
-    if (was == PART_CHOOSE || GetTickCount() - s_cfg_at > 250u || !(MEM32(MENU_BITS) & BIT_B) || cfg_mode() == CFG_NONE)
+    /* Closed = not built for a while, in time and in frames: by time alone, B after a stall of the game (0.25 s) went to
+     * the game, which closed all of Configure (2026-12-31, presets_back.py stall). */
+    if (was == PART_CHOOSE || (GetTickCount() - s_cfg_at > 250u && s_menu_frames - s_cfg_frame > 3u)
+        || !(MEM32(MENU_BITS) & BIT_B) || cfg_mode() == CFG_NONE)
         return;
     MEM32(MENU_BITS) &= ~BIT_B;
+    if (was == PART_PS_DELETE) {        /* to-do 512: back to the presets, on "Delete a Preset" */
+        s_cfg_part = PART_PRESETS;
+        MEM32(CFG_CURSOR) = (uint32_t)mp_presets_count() + 1u;
+        return;
+    }
+    if (was == PART_MUTATORS) {         /* to-do 511: back to the Map part, on the button */
+        s_cfg_part = PART_MAP;
+        MEM32(CFG_CURSOR) = s_mut_cursor;
+        return;
+    }
     s_cfg_part = PART_CHOOSE;
-    MEM32(CFG_CURSOR) = was == PART_MAP && cfg_mode() == CFG_SPLIT ? 1u : 0u;
+    MEM32(CFG_CURSOR) = was - PART_SERVER > 0 ? (uint32_t)(was - PART_SERVER - (cfg_mode() == CFG_SOLO)) : 0u;
     fprintf(stderr, "[ONLINE] Configure Game: back to the parts\n");
     fflush(stderr);
 }
@@ -3112,6 +3861,346 @@ int online_menus_is_cfg_hint(uint32_t text)
             return 1;
     }
     return 0;
+}
+
+/* ---- Configure Game: Presets (to-do 512) ---------------------------------------------------------------------------
+ * The host saves the whole setup under a name and loads it again. The user's answers (2026-12-25): "The whole PC" (one
+ * presets.ini beside settings.ini, mp_presets.c), "The game rules plus Aim Assist and MP Unlocks" (never the password,
+ * Public, the server's name or Max# Players), "None" ready-made, solo Dumbots' bots and teams "Not at first".
+ * A third button beside Server and Map (solo Dumbots too). Its part: one row a preset (A loads it, the row says "Loaded"),
+ * then Save Current Settings (A: the name keyboard; a name there already: its own row asks, the next press on it
+ * replaces) and Delete a Preset (the presets alone; the first press asks, the next deletes). All of it on the game
+ * thread but preset_typed (the keyboard's Done, overlay thread) and the console's preset_ask.
+ * A load is done at the start of the next frame, before Configure runs: its body reads Swap After Victory before the list
+ * and sets 40 minutes when it came on inside it, over the preset's own Time Limit. */
+#define PS_PROFILE    0x0084B11Cu       /* -> the profile whose map records Configure edits */
+#define PS_SAY_MS     2000u
+#define PS_ASK_MS     8000u
+
+static int s_ps_say_k = -1, s_ps_say_w; /* a row that says something for a moment: its button, the word */
+static DWORD s_ps_say_at;
+static int s_ps_ask_k = -1, s_ps_ask_w; /* a row that asks ("Delete? Press again") */
+static DWORD s_ps_ask_at;
+static char s_ps_last[MP_PRESET_NAME];  /* the preset loaded or saved last: the keyboard opens with it */
+static int s_ps_open;                   /* the keyboard is to open */
+static int s_ps_load = -1;              /* the preset to load at the next frame */
+static int s_ps_replace;                /* ... or to save over (its place + 1) */
+static volatile long s_ps_typed;        /* a name typed (s_ps_name, under s_pub_lock) */
+static char s_ps_name[MP_PRESET_NAME];
+static volatile long s_ps_cmd;          /* the console's: 1 save, 2 load, 3 delete (s_ps_cmd_name) */
+static char s_ps_cmd_name[MP_PRESET_NAME];
+static volatile DWORD s_ps_frame_at;    /* the multiplayer menus' last frame */
+
+static void preset_say(int k, int w)
+{
+    s_ps_say_k = k;
+    s_ps_say_w = w;
+    s_ps_say_at = GetTickCount();
+}
+
+static void preset_ask_row(int k, int w)
+{
+    s_ps_ask_k = k;
+    s_ps_ask_w = w;
+    s_ps_ask_at = GetTickCount();
+}
+
+static int preset_map(void)
+{
+    return (int8_t)MEM8(MAP_INDEX);
+}
+
+/* The setup as Configure shows it now; 0 = no profile's record (nothing to save). */
+static int preset_collect(int v[MPP_COUNT])
+{
+    static const uint8_t at[][2] = {    /* the checkbox rows' bytes in the block */
+        { MPP_FLAG_REST, 0x16 }, { MPP_SWAP, 0x14 }, { MPP_UPGRADES, 0x13 }, { MPP_NO_VEHICLES, 8 }, { MPP_TERMINALS, 0x17 },
+        { MPP_RADAR, 3 }, { MPP_CLASS_LIMIT, 5 }, { MPP_NO_SNIPERS, 9 }, { MPP_NO_DEMOLISHERS, 0xA }, { MPP_NO_POISONERS, 0xB },
+        { MPP_NO_GRUNTS, 0xC }, { MPP_NO_JOCKEYS, 0xD }, { MPP_NO_SNEEKERS, 0xE },
+    };
+    uint8_t b[26];
+    unsigned i;
+    int none;
+    if (!guest_ok(MEM32(PS_PROFILE)) || !mpcfg_block_read(MEM32(PS_PROFILE), preset_map(), b))
+        return 0;
+    for (i = 0; i < sizeof at / sizeof at[0]; i++)
+        v[at[i][0]] = b[at[i][1]] != 0;
+    none = cfg_mode() == CFG_SOLO ? MEM8(TASK_AWARE) != 0 : !b[0x18];   /* the map's own game */
+    v[MPP_MODE] = none ? GM_MAP : gm_of_value(gm_value_of_pick());
+    v[MPP_KILL_LIMIT] = gm_kill_limit_chosen();
+    v[MPP_TEAM_LIMIT] = gm_team_limit_chosen();
+    v[MPP_GG_REVERSE] = gm_gg_reverse_chosen();
+    v[MPP_GG_ABILITIES] = gm_gg_abilities_chosen();
+    v[MPP_JUG_POINTS] = gm_jug_points_chosen();
+    v[MPP_INF_START] = gm_inf_start_chosen();
+    v[MPP_INF_INSTANT] = gm_inf_instant_chosen();
+    v[MPP_FRIENDLY_FIRE] = gm_ff_chosen();
+    v[MPP_WEAPON_SET] = gm_set_chosen();
+    v[MPP_MUTATORS] = gm_mut_chosen();
+    v[MPP_LIVES] = !b[7] || (int8_t)b[0x12] < 0 ? 0 : b[0x12] > 12 ? 12 : b[0x12];
+    v[MPP_TIME] = b[0x11] < 5 ? -1 : b[0x11] > 60 ? 60 : b[0x11];
+    v[MPP_AUTO_BALANCE] = auto_balance_chosen() != 0;
+    v[MPP_ALLOW_AIM] = aim_assist_host_remembered() != 0;
+    v[MPP_ALLOW_UNLOCKS] = net_rules_host_unlocks_remembered() != 0;
+    return 1;
+}
+
+/* A preset's values put where the rows keep them (a value of -1 leaves its setting alone). */
+static int preset_apply(const int v[MPP_COUNT])
+{
+    static const uint8_t at[][2] = {
+        { MPP_FLAG_REST, 0x16 }, { MPP_SWAP, 0x14 }, { MPP_UPGRADES, 0x13 }, { MPP_NO_VEHICLES, 8 }, { MPP_TERMINALS, 0x17 },
+        { MPP_RADAR, 3 }, { MPP_CLASS_LIMIT, 5 }, { MPP_NO_SNIPERS, 9 }, { MPP_NO_DEMOLISHERS, 0xA }, { MPP_NO_POISONERS, 0xB },
+        { MPP_NO_GRUNTS, 0xC }, { MPP_NO_JOCKEYS, 0xD }, { MPP_NO_SNEEKERS, 0xE },
+    };
+    const uint32_t prof = MEM32(PS_PROFILE);
+    const int solo = cfg_mode() == CFG_SOLO, map = preset_map();
+    uint8_t b[26];
+    unsigned i;
+    if (!guest_ok(prof) || !mpcfg_block_read(prof, map, b))
+        return 0;
+    for (i = 0; i < sizeof at / sizeof at[0]; i++)
+        if (v[at[i][0]] >= 0)
+            b[at[i][1]] = (uint8_t)v[at[i][0]];
+    if (v[MPP_LIVES] >= 0) {
+        b[0x12] = (uint8_t)v[MPP_LIVES];
+        b[7] = v[MPP_LIVES] > 0;
+    }
+    if (v[MPP_TIME] >= 0)
+        b[0x11] = (uint8_t)v[MPP_TIME];
+    if (v[MPP_MODE] >= 0)
+        b[0x18] = v[MPP_MODE] != GM_MAP;
+    /* what Configure itself never leaves together (0x00290F60's end, the Advanced page's start) */
+    if (b[0x18])
+        b[0x16] = 0;
+    if (b[0x18] || b[0x12])
+        b[0x14] = 0;
+    if (b[0x14] && b[0x11] < 40)
+        b[0x11] = 40;
+    if (b[9] && b[0xA] && b[0xB] && b[0xC] && b[0xD] && b[0xE])
+        b[0xA] = 0;                     /* every class banned: the Demolisher, as the game does */
+    b[0x15] = 2;                        /* saved: the Details panel shows the record, not the map's defaults */
+    gm_choose(v[MPP_MODE], v[MPP_KILL_LIMIT]);
+    if (v[MPP_TEAM_LIMIT] >= 0)
+        gm_team_limit_choose(v[MPP_TEAM_LIMIT]);
+    gm_gg_choose(v[MPP_GG_REVERSE], v[MPP_GG_ABILITIES]);
+    if (v[MPP_JUG_POINTS] >= 0)
+        gm_jug_choose(v[MPP_JUG_POINTS]);
+    if (v[MPP_INF_START] >= 0)
+        gm_inf_choose(v[MPP_INF_START]);
+    if (v[MPP_INF_INSTANT] >= 0)
+        gm_inf_instant_choose(v[MPP_INF_INSTANT]);
+    if (v[MPP_FRIENDLY_FIRE] >= 0)
+        gm_ff_choose(v[MPP_FRIENDLY_FIRE]);
+    if (v[MPP_WEAPON_SET] >= 0)
+        gm_set_choose(v[MPP_WEAPON_SET]);
+    if (v[MPP_MUTATORS] >= 0)
+        gm_mut_choose(v[MPP_MUTATORS]);
+    if (v[MPP_AUTO_BALANCE] >= 0)
+        auto_balance_choose(v[MPP_AUTO_BALANCE]);
+    if (!solo && v[MPP_ALLOW_AIM] >= 0) /* (solo Dumbots has no such rows: nothing changed behind the player's back) */
+        aim_assist_host_choose(v[MPP_ALLOW_AIM]);
+    if (!solo && v[MPP_ALLOW_UNLOCKS] >= 0)
+        net_rules_host_unlocks_choose(v[MPP_ALLOW_UNLOCKS]);
+    /* the block's bytes above, and not Max# Players (0), Auto Balance's own (4) and Xbox Live's friend slots (0x10) */
+    mpcfg_block_write(prof, map, b, 0x01FE7FA8u);
+    if (solo && v[MPP_MODE] >= 0 && (int8_t)MEM8(GS_MAP) >= 0 && MEM8(GS_MAP) < 32u) {
+        GRegs r;                        /* Dumbots keeps the mode as Task Aware (as gamemode_solo_row, to-do 424) */
+        MEM8(TASK_AWARE) = v[MPP_MODE] == GM_MAP ? s_gs_on : 0u;
+        g_save(&r);
+        g_push(MEM8(GS_MAP));
+        g_push(0);                      /* return address (cdecl: the caller pops the map) */
+        sub_0023B5D0();
+        g_restore(&r);
+    }
+    /* every row reads its setting again instead of taking its old byte for a change of the player's */
+    s_gmo_shown = s_gs_shown = s_kl_shown = s_tk_shown = s_go_shown = s_ab_shown = s_ws_shown = s_mt_shown = s_is_shown = s_ii_shown = s_jp_shown = s_ff_shown = -1;
+    s_bl_shown = s_aa_shown = s_mu_shown = -1;
+    return 1;
+}
+
+static int preset_load(int i)
+{
+    int v[MPP_COUNT], ok;
+    char nm[MP_PRESET_NAME];
+    if (!mp_presets_values(i, v) || !mp_presets_name(i, nm, sizeof nm))
+        return 0;
+    ok = preset_apply(v);
+    if (ok)
+        snprintf(s_ps_last, sizeof s_ps_last, "%s", nm);
+    fprintf(stderr, "[PRESET] \"%s\" %s\n", nm, ok ? "loaded" : "not loaded (no profile's settings here)");
+    fflush(stderr);
+    return ok;
+}
+
+/* The preset's place, or MP_PRESETS_FULL / _FAILED. */
+static int preset_save(const char *name)
+{
+    int v[MPP_COUNT], i = MP_PRESETS_FAILED;
+    if (preset_collect(v))
+        i = mp_presets_save(name, v);
+    if (i >= 0)
+        mp_presets_name(i, s_ps_last, sizeof s_ps_last);
+    return i;
+}
+
+/* Before the game's menu code, every frame of the multiplayer menus. */
+static void presets_frame(void)
+{
+    const DWORD now = GetTickCount();
+    const int shown = now - s_cfg_at <= 500u && s_cfg_part == PART_PRESETS;
+    char nm[MP_PRESET_NAME];
+    long cmd;
+    int i;
+    s_ps_frame_at = now;
+    if ((s_ps_ask_k >= 0 && now - s_ps_ask_at > PS_ASK_MS) || (s_cfg_part != PART_PRESETS && s_cfg_part != PART_PS_DELETE))
+        s_ps_ask_k = -1;
+    if (s_ps_open) {
+        s_ps_open = 0;
+        if (!server_browser_open_preset()) {
+            s_ps_hold = 0;
+            fprintf(stderr, "[PRESET] the name keyboard could not open (another menu of ours is up)\n");
+        }
+    }
+    if (_InterlockedExchange(&s_ps_typed, 0)) {
+        AcquireSRWLockShared(&s_pub_lock);
+        snprintf(nm, sizeof nm, "%s", s_ps_name);
+        ReleaseSRWLockShared(&s_pub_lock);
+        i = mp_presets_find(nm);
+        if (i >= 0) {                   /* there already: its own row asks */
+            preset_ask_row(PS_FIRST + i, W_PS_ASK_REPLACE);
+            MEM32(CFG_CURSOR) = (uint32_t)i;
+        } else {
+            i = preset_save(nm);
+            preset_say(i >= 0 ? PS_FIRST + i : PS_SAVE, i >= 0 ? W_PS_SAVED : i == MP_PRESETS_FULL ? W_PS_FULL : W_PS_FAILED);
+            MEM32(CFG_CURSOR) = (uint32_t)(i >= 0 ? i : mp_presets_count());
+        }
+    }
+    if (s_ps_replace) {
+        i = s_ps_replace - 1;
+        s_ps_replace = 0;
+        if (mp_presets_name(i, nm, sizeof nm))
+            preset_say(PS_FIRST + i, preset_save(nm) >= 0 ? W_PS_SAVED : W_PS_FAILED);
+    }
+    if (s_ps_load >= 0) {
+        i = s_ps_load;
+        s_ps_load = -1;
+        if (preset_load(i))
+            preset_say(PS_FIRST + i, W_PS_LOADED);
+    }
+    if ((cmd = _InterlockedExchange(&s_ps_cmd, 0)) != 0) {
+        AcquireSRWLockShared(&s_pub_lock);
+        snprintf(nm, sizeof nm, "%s", s_ps_cmd_name);
+        ReleaseSRWLockShared(&s_pub_lock);
+        i = mp_presets_find(nm);
+        if (cmd == 1)
+            i = preset_save(nm);
+        else if (i < 0)
+            fprintf(stderr, "[PRESET] there is no preset \"%s\"\n", nm);
+        else if (cmd == 2)
+            i = preset_load(i) ? i : -1;
+        else
+            mp_presets_delete(i);
+        s_ps_ask_k = -1;
+        if (shown && i >= 0 && cmd != 3)
+            preset_say(PS_FIRST + i, cmd == 1 ? W_PS_SAVED : W_PS_LOADED);
+    }
+}
+
+/* The part's rows, at the list's first row (every game row stays out: online_menus_row_skip). */
+static void preset_rows(void)
+{
+    const uint32_t b = MEM32(g_esi + 4u);
+    char nm[MP_PRESET_NAME];
+    int i, n;
+    if (!block() || (guest_ok(b) && MEM32(g_esi + 8u) != b))
+        return;
+    n = mp_presets_count();
+    if (!n && s_cfg_part == PART_PS_DELETE)
+        s_cfg_part = PART_PRESETS;      /* the last one went: never a list without a row (its cursor would be -1) */
+    if (s_ps_ask_k >= 0 && (int)MEM32(CFG_CURSOR) != s_ps_ask_k - PS_FIRST)
+        s_ps_ask_k = -1;                /* the cursor went on: not asked any more */
+    for (i = 0; i < n; i++) {
+        mp_presets_name(i, nm, sizeof nm);
+        put_wide(s_block + OFF_PS_NAME(PS_FIRST + i), nm, 32u);
+        cfg_button(s_block + OFF_PS_OBJ(PS_FIRST + i), s_block + OFF_PS_ROW(PS_FIRST + i), s_block + OFF_PS_KEY(PS_FIRST + i));
+    }
+    if (s_cfg_part != PART_PRESETS)
+        return;
+    cfg_button(s_block + OFF_PS_OBJ(PS_SAVE), s_block + OFF_PS_ROW(PS_SAVE), s_block + OFF_PS_KEY(PS_SAVE));
+    if (n)
+        cfg_button(s_block + OFF_PS_OBJ(PS_DELETE), s_block + OFF_PS_ROW(PS_DELETE), s_block + OFF_PS_KEY(PS_DELETE));
+}
+
+static uint32_t preset_label(int k)
+{
+    if (k == s_ps_ask_k)
+        return word(s_ps_ask_w);
+    if (k == s_ps_say_k && GetTickCount() - s_ps_say_at < PS_SAY_MS)
+        return word(s_ps_say_w);
+    return k == PS_PART ? word(W_PRESETS) : k == PS_SAVE ? word(W_PS_SAVE) : k == PS_DELETE ? word(W_PS_DELETE)
+         : s_block + OFF_PS_NAME(k);
+}
+
+/* A on one of the buttons (the Configure list's entry; curp -> its cursor). */
+static void preset_pick(int k, uint32_t curp)
+{
+    const int asked = k == s_ps_ask_k;
+    s_ps_ask_k = -1;
+    s_ps_say_k = -1;
+    if (k == PS_PART || k == PS_DELETE) {
+        s_cfg_part = k == PS_PART ? PART_PRESETS : PART_PS_DELETE;
+        MEM32(curp) = 0;
+        fprintf(stderr, "[ONLINE] Configure Game: %s\n", k == PS_PART ? "Presets" : "Presets, delete one");
+    } else if (k == PS_SAVE) {
+        s_ps_open = s_ps_hold = 1;
+    } else if (s_cfg_part == PART_PS_DELETE) {
+        if (!asked)
+            preset_ask_row(k, W_PS_ASK_DELETE);
+        else if (mp_presets_delete(k - PS_FIRST))
+            preset_say(k, W_PS_FAILED);
+        else if (!mp_presets_count()) {
+            s_cfg_part = PART_PRESETS;
+            MEM32(curp) = 0;
+        }
+    } else if (asked)
+        s_ps_replace = k - PS_FIRST + 1;
+    else
+        s_ps_load = k - PS_FIRST;
+    fflush(stderr);
+}
+
+/* The name keyboard (server_browser.cpp, overlay thread): the text it opens with, and its Done. */
+void online_menus_preset_name(char *out, size_t n)
+{
+    snprintf(out, n, "%s", s_ps_last);
+}
+
+int online_menus_preset_typed(const char *name)
+{
+    char nm[MP_PRESET_NAME];
+    if (!mp_presets_clean(name, nm, sizeof nm))
+        return 0;
+    AcquireSRWLockExclusive(&s_pub_lock);
+    snprintf(s_ps_name, sizeof s_ps_name, "%s", nm);
+    ReleaseSRWLockExclusive(&s_pub_lock);
+    _InterlockedExchange(&s_ps_typed, 1);
+    return 1;
+}
+
+/* The console's `preset save|load|delete <name>` (any thread): done by the game thread at its next frame of the
+ * multiplayer menus; 0 = they are not up, or the name is no good. */
+int online_menus_preset_ask(int what, const char *name)
+{
+    char nm[MP_PRESET_NAME];
+    if (what < 1 || what > 3 || GetTickCount() - s_ps_frame_at > 1000u || online_menus_in_match()
+        || !mp_presets_clean(name, nm, sizeof nm))
+        return 0;
+    AcquireSRWLockExclusive(&s_pub_lock);
+    snprintf(s_ps_cmd_name, sizeof s_ps_cmd_name, "%s", nm);
+    ReleaseSRWLockExclusive(&s_pub_lock);
+    _InterlockedExchange(&s_ps_cmd, what);
+    return 1;
 }
 
 /* The Server Name keyboard's Done (overlay thread): "" = none. */

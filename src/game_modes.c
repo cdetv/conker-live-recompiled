@@ -32,9 +32,17 @@
 #include <string.h>
 
 #include "recomp_types.h"
+#include "follow_cam.h"
+#include "custom_maps.h"                /* to-do 444 */
 #include "game_modes.h"
+#include "auto_balance.h"
+#include "infection.h"
+#include "juggernaut.h"
+#include "net_xnet.h"                   /* net_xnet_rules_now */
 #include "open_fields.h"
 #include "winner_screen.h"
+#include "match_awards.h"
+#include "net_bots.h"                   /* a stand-in's entry: its name */
 #include "net_rules.h"
 #include "name_filter.h"
 #include "mp_options_menu.h"            /* mpo_set: the pick kept in settings.ini */
@@ -78,6 +86,7 @@
 #define DUMBOTS      0x00862998u        /* u8: a Dumbots game */
 #define TASK_AWARE   0x00862990u        /* u8: Dumbots' Task Aware (0 = a team deathmatch) */
 #define TDM_BYTE     0x00862C9Cu        /* u8: the settings' Team Deathmatch (the Gamemode row: 1 = a deathmatch) */
+#define NO_TASKS     0x00862C66u        /* u8: this match is a deathmatch, what the map's script asks: no flags, no flag jobs */
 #define ORDNANCE     0x00862C9Bu        /* u8: Weapons Terminals (Specialist Ordnance) */
 #define NO_VEHICLES  0x00862C8Cu        /* u8: No Vehicles (the vehicle terminals left out) */
 #define UPGRADES     0x00862C97u        /* u8: Upgrades (0: the map's MP_UPGRADE orbs left out) */
@@ -104,10 +113,11 @@
 
 static int s_mode = -1;                 /* this copy's pick (GM_*), -1 not read yet */
 static int s_kill_limit = 20;           /* Free for All's Kill Limit (0 = Off), the user's default */
+static int s_team_limit;                /* Team Deathmatch's: a team's kills (0 = Off, the user's default; to 100) */
 static int s_gg_reverse;                /* Gun Game's Weapon Order: 0 Normal, 1 Reverse */
 static int s_gg_abilities = 1;          /* Gun Game's Abilities (the Med Gun and the Hacker): 1 On */
 static volatile LONG s_heard_mode = -1; /* a joiner: the host's mode, -1 not heard */
-static volatile LONG s_heard_limit;
+static volatile LONG s_heard_limit;     /* Free for All's, or with Team Deathmatch the team's */
 static volatile LONG s_heard_gg = 2;    /* a joiner: the host's Gun Game settings (bit 0 Reverse, bit 1 Abilities) */
 static int s_said_mode = -1;
 /* To-do 467 (find 1): the host left and this copy took its game over (gm_host_moving / gm_host_moved): the mode, the
@@ -116,10 +126,86 @@ static int s_said_mode = -1;
  * its own pick and told the others: a Gun Game match went on as Team Deathmatch for everybody. */
 static int s_kept;                      /* 1 = the three below are in force, not this copy's own pick */
 static int s_kept_mode, s_kept_limit, s_kept_gg;
+/* Party mutators (to-do 511). They travel in the rules message's options byte [5] (all bits: docs/research/
+ * plans-after-1.2.0/511-party-mutators.md "The one allocation"): bits 0-2 the weapon set (to-do 438), 3-6 the mutators,
+ * 7 kept for Allow Spectators (to-do 441). */
+#define OPT_MUT_SHIFT 3
+static int s_mut;                       /* this copy's own mutators (GM_MUT_*) */
+static int s_set;                       /* this copy's own weapon set (GM_SET_*, to-do 438) */
+static int s_kept_opts;                 /* the old host's options byte, as s_kept_gg */
+/* The rules message's byte [6] (to-do 439): the settings of the mode in [2] alone. Infection: bits 0-1 how many start as
+ * Tediz. King of the Hill and Hold the Bat: planned in docs/research/plans-after-1.2.0/439-infection.md. */
+static int s_inf_start = 1;             /* this copy's own pick: one in four */
+static int s_inf_instant;               /* ... the infected's Dagger kills with one hit (byte [6] bit 2) */
+#define INF_INSTANT 4
+static int s_jug_points = 20;           /* Juggernaut (to-do 523), bits 0-5: the points that win ("first to 20"), 0 Off */
+static int s_kept_own;                  /* the old host's byte */
+/* Friendly Fire (to-do 550; the user 2026-12-27: "The vanilla game has friendly fire at all times. We can add a "Friendly Fire"
+ * toggle to map settings."), the host's: the rules message's byte [7], bit 0 = off. */
+static int s_ff = 1, s_kept_ff = 1;
+static volatile LONG s_heard_more;      /* a joiner: the host's byte */
+#define MORE_FF_OFF 1
+static volatile LONG s_heard_own = 1;   /* a joiner: the host's */
+static volatile LONG s_heard_opts;      /* a joiner: the host's options byte */
 
 const char *gm_mode_name(int mode)
 {
-    return mode == GM_GG ? "Gun Game" : mode == GM_FFA ? "Free for All" : mode == GM_TDM ? "Team Deathmatch" : "Map";
+    return mode == GM_ATTACK ? "Attack and Defend" : mode == GM_JUG ? "Juggernaut" : mode == GM_INF ? "Infection" : mode == GM_GG ? "Gun Game" : mode == GM_FFA ? "Free for All"
+           : mode == GM_TDM ? "Team Deathmatch" : "Map";
+}
+
+/* 5 to 7 are kept for the modes to come (game_modes.h): a number this version has no rules for is never in force. */
+int gm_mode_known(int mode)
+{
+    return (mode >= GM_MAP && mode <= GM_INF) || mode == GM_JUG || mode == GM_ATTACK;
+}
+
+/* A mode of ours, over the game's own deathmatch rules. */
+static int is_ours(int mode)
+{
+    return mode > GM_TDM && gm_mode_known(mode);
+}
+
+/* settings.ini's and the console's words, by number. */
+static const char *const k_mode_word[] = { "map", "tdm", "ffa", "gg", "infection", "", "", "juggernaut", "attack" };
+
+const char *gm_mode_word(int mode)
+{
+    return k_mode_word[gm_mode_known(mode) ? mode : GM_TDM];
+}
+
+/* The Gamemode row's values in their order; a new mode goes at the end. A custom map's file names its modes in the same order
+ * (custom_maps.c, k_cm_mode). */
+static const uint8_t k_gm_row[] = { GM_MAP, GM_TDM, GM_FFA, GM_GG, GM_INF, GM_JUG };
+
+int gm_rows(void)
+{
+    return (int)sizeof k_gm_row;
+}
+
+int gm_of_row(int v)
+{
+    return v == CMAP_ATTACK ? GM_ATTACK : v >= 0 && v < gm_rows() ? k_gm_row[v] : v >= CMAP_ONEFLAG && v <= CMAP_THREE ? GM_MAP : GM_TDM;   /* (a custom map's four more: the Map mode under other rules) */
+}
+
+int gm_row_of(int gm)
+{
+    int v;
+    if (gm == GM_ATTACK)
+        return CMAP_ATTACK;
+    for (v = 0; v < gm_rows(); v++)
+        if (k_gm_row[v] == gm)
+            return v;
+    return 1;
+}
+
+int gm_mode_parse(const char *s)
+{
+    int i;
+    for (i = 0; s && i < (int)(sizeof k_mode_word / sizeof k_mode_word[0]); i++)
+        if (gm_mode_known(i) && !_stricmp(s, k_mode_word[i]))
+            return i;
+    return -1;
 }
 
 static int ptr_ok(uint32_t p)
@@ -198,6 +284,10 @@ static void read_env(void)
         s_mode = GM_FFA;
     else if (e && (!_stricmp(e, "gg") || !strcmp(e, "3")))
         s_mode = GM_GG;
+    else if (e && (!_stricmp(e, "infection") || !strcmp(e, "4")))
+        s_mode = GM_INF;
+    else if (e && (!_stricmp(e, "juggernaut") || !strcmp(e, "7")))
+        s_mode = GM_JUG;
     else if (e && (!_stricmp(e, "map") || !strcmp(e, "0")))
         s_mode = GM_MAP;
     e = getenv("RECOMP_KILL_LIMIT");
@@ -205,12 +295,33 @@ static void read_env(void)
         int n = atoi(e);
         s_kill_limit = n < 0 ? 0 : n > 50 ? 50 : n;
     }
+    e = getenv("RECOMP_TEAM_KILL_LIMIT");
+    if (e && *e)
+        s_team_limit = atoi(e) < 0 ? 0 : atoi(e) > 100 ? 100 : atoi(e);
     e = getenv("RECOMP_GG_ORDER");
     if (e && *e)
         s_gg_reverse = !_stricmp(e, "reverse") || !strcmp(e, "1");
     e = getenv("RECOMP_GG_ABILITIES");
     if (e && *e)
         s_gg_abilities = !(*e == '0' || !_stricmp(e, "off"));
+    e = getenv("RECOMP_MUTATORS");
+    if (e && *e && gm_mut_parse(e) >= 0)
+        s_mut = gm_mut_parse(e);
+    e = getenv("RECOMP_WEAPON_SET");
+    if (e && *e && gm_set_parse(e) >= 0)
+        s_set = gm_set_parse(e);
+    e = getenv("RECOMP_JUGGERNAUT_POINTS");
+    if (e && *e)
+        s_jug_points = atoi(e) < 0 ? 0 : atoi(e) > 50 ? 50 : atoi(e);
+    e = getenv("RECOMP_INFECTION_START");
+    if (e && *e)
+        s_inf_start = !_stricmp(e, "one") ? 0 : !_stricmp(e, "third") ? 2 : !_stricmp(e, "half") ? 3 : 1;
+    e = getenv("RECOMP_INFECTION_INSTANT");
+    if (e && *e)
+        s_inf_instant = *e != '0';
+    e = getenv("RECOMP_FRIENDLY_FIRE");
+    if (e && *e)
+        s_ff = *e != '0';
     if (s_mode == GM_FFA)
         fprintf(stderr, "[FFA] Free for All for the matches this copy hosts or plays alone (Kill Limit %d; "
                 "settings.ini game_mode / RECOMP_GAME_MODE)\n", s_kill_limit);
@@ -226,10 +337,10 @@ void gm_choose(int mode, int kill_limit)
 {
     char n[8];
     read_env();
-    if (mode >= GM_MAP && mode <= GM_GG && mode != gm_chosen()) {
+    if (gm_mode_known(mode) && mode != gm_chosen()) {
         s_mode = s_kept_mode = mode;    /* (s_kept_*: read only while a host's settings are kept) */
         fprintf(stderr, "[FFA] this copy's game mode: %s\n", gm_mode_name(mode));
-        mpo_set("game_mode", mode == GM_GG ? "gg" : mode == GM_FFA ? "ffa" : mode == GM_TDM ? "tdm" : "map");
+        mpo_set("game_mode", gm_mode_word(mode));
     }
     if (kill_limit >= 0 && kill_limit <= 50 && kill_limit != gm_kill_limit_chosen()) {
         s_kill_limit = s_kept_limit = kill_limit;
@@ -274,6 +385,29 @@ int gm_kill_limit_chosen(void)
     return s_tour_mode ? 0 : s_kept ? s_kept_limit : s_kill_limit;
 }
 
+/* Team Deathmatch's Kill Limit (the user 2026-12-31: "Add a kill limit for team death match, so games can end when a team hits a
+ * certain number of kills ... off by default ... in increments of 5, from off to 100"), a value of its own beside Free for
+ * All's. It rides in the same byte of the host's rules (gm_rules_fill). */
+int gm_team_limit_chosen(void)
+{
+    read_env();
+    return s_tour_mode ? 0 : s_kept && !is_ours(s_kept_mode) ? s_kept_limit : s_team_limit;
+}
+
+void gm_team_limit_choose(int kills)
+{
+    char n[8];
+    read_env();
+    if (kills < 0 || kills > 100 || kills == gm_team_limit_chosen())
+        return;
+    s_team_limit = kills;
+    if (s_kept && !is_ours(s_kept_mode))
+        s_kept_limit = kills;
+    fprintf(stderr, "[TDM] this copy's Kill Limit for a team: %d%s\n", kills, kills ? "" : " (Off)");
+    snprintf(n, sizeof n, "%d", kills);
+    mpo_set("team_kill_limit", n);
+}
+
 void gm_gg_choose(int reverse, int abilities)
 {
     read_env();
@@ -309,9 +443,226 @@ static int joiner(void)
     return net_rules_networked() && !MEM8(HOST_FLAG);
 }
 
+int gm_joiner(void)
+{
+    return joiner();
+}
+
+/* ---- Infection's setting (to-do 439): how many start as Tediz ------------------------------------------------ */
+static const char *const k_inf_word[4] = { "one", "quarter", "third", "half" };
+
+/* This copy's byte [6]: its own pick's settings, or the old host's in a match taken over. */
+static int own_byte(void)
+{
+    read_env();
+    return s_kept ? s_kept_own : gm_chosen() == GM_INF ? (s_inf_start & 3) | (s_inf_instant ? INF_INSTANT : 0)
+         : gm_chosen() == GM_JUG ? s_jug_points : 0;
+}
+
+int gm_jug_points_chosen(void)
+{
+    read_env();
+    return s_kept && s_kept_mode == GM_JUG ? s_kept_own & 63 : s_jug_points;
+}
+
+void gm_jug_choose(int points)
+{
+    char n[8];
+    read_env();
+    if (points < 0 || points > 50 || points == gm_jug_points_chosen())
+        return;
+    s_jug_points = points;
+    if (s_kept_mode == GM_JUG)
+        s_kept_own = points;
+    fprintf(stderr, "[JUGG] this copy's Points to Win: %d%s\n", points, points ? "" : " (Off)");
+    snprintf(n, sizeof n, "%d", points);
+    mpo_set("juggernaut_points", n);
+}
+
+static int jug_points_now(void)
+{
+    return joiner() ? (int)(s_heard_own & 63) : gm_jug_points_chosen();
+}
+
+int gm_inf_start_chosen(void)
+{
+    read_env();
+    return s_kept && s_kept_mode == GM_INF ? s_kept_own & 3 : s_inf_start;
+}
+
+void gm_inf_choose(int start)
+{
+    read_env();
+    if (start < 0 || start > 3 || start == gm_inf_start_chosen())
+        return;
+    s_inf_start = start;
+    if (s_kept_mode == GM_INF)
+        s_kept_own = (s_kept_own & INF_INSTANT) | start;        /* (read only while a host's settings are kept) */
+    fprintf(stderr, "[INFECT] this copy's first Tediz: %s\n", k_inf_word[start]);
+    mpo_set("infection_start", k_inf_word[start]);
+}
+
+int gm_inf_start_now(void)
+{
+    return joiner() ? (int)(s_heard_own & 3) : gm_inf_start_chosen();
+}
+
+int gm_inf_instant_chosen(void)
+{
+    read_env();
+    return s_kept && s_kept_mode == GM_INF ? (s_kept_own & INF_INSTANT) != 0 : s_inf_instant;
+}
+
+void gm_inf_instant_choose(int on)
+{
+    read_env();
+    on = on != 0;
+    if (on == gm_inf_instant_chosen())
+        return;
+    s_inf_instant = on;
+    if (s_kept_mode == GM_INF)
+        s_kept_own = (s_kept_own & 3) | (on ? INF_INSTANT : 0);
+    fprintf(stderr, "[INFECT] this copy's Instant Infection: %s\n", on ? "on" : "off");
+    mpo_set("infection_instant", on ? "1" : "0");
+}
+
+static int inf_instant_now(void)
+{
+    return joiner() ? (s_heard_own & INF_INSTANT) != 0 : gm_inf_instant_chosen();
+}
+
+int gm_ff_chosen(void)
+{
+    read_env();
+    return s_kept ? s_kept_ff : s_ff;
+}
+
+void gm_ff_choose(int on)
+{
+    read_env();
+    on = on != 0;
+    if (on == gm_ff_chosen())
+        return;
+    s_ff = s_kept_ff = on;
+    fprintf(stderr, "[MODE] this copy's Friendly Fire: %s\n", on ? "on" : "off");
+    mpo_set("friendly_fire", on ? "1" : "0");
+}
+
+static int ff_now(void)
+{
+    return joiner() ? !(s_heard_more & MORE_FF_OFF) : gm_ff_chosen();
+}
+
+/* ---- party mutators (to-do 511): the switches --------------------------------------------------------------
+ * Four Off / On rows of Configure Game's Map part, the host's choice in every mode, all off by default (the user's
+ * answers of 2026-12-25: "All, off by default"). Big Heads: every player's head drawn bigger (recomp_manual.c bh_*).
+ * Low Gravity: every player's jumps and falls, no fall damage (sub_002EBAD0). One Shot: any hit by an enemy kills
+ * (gm_one_shot_*). Vampire: a kill heals its killer (vampire_kill). Each machine works them out for itself from the same
+ * bits. */
+static const char *const k_mut_word[GM_MUTS] = { "bigheads", "lowgravity", "oneshot", "vampire" };
+
+int gm_mut_parse(const char *s)
+{
+    int bits = 0, i;
+    if (!s || !*s)
+        return -1;
+    if (!_stricmp(s, "off") || !_stricmp(s, "none"))
+        return 0;
+    if (!_stricmp(s, "all"))
+        return GM_MUT_ALL;
+    if (*s >= '0' && *s <= '9')
+        return atoi(s) <= GM_MUT_ALL ? atoi(s) : -1;
+    while (*s) {
+        const size_t n = strcspn(s, ",+");
+        for (i = 0; i < GM_MUTS; i++)
+            if (strlen(k_mut_word[i]) == n && !_strnicmp(s, k_mut_word[i], n))
+                break;
+        if (i == GM_MUTS)
+            return -1;
+        bits |= 1 << i;
+        s += n;
+        if (*s)
+            s++;
+    }
+    return bits;
+}
+
+void gm_mut_text(int bits, char *out, size_t n)
+{
+    int i;
+    size_t k = 0;
+    if (!n)
+        return;
+    out[0] = 0;
+    for (i = 0; i < GM_MUTS && k < n; i++)
+        if (bits >> i & 1)
+            k += (size_t)snprintf(out + k, n - k, "%s%s", k ? "," : "", k_mut_word[i]);
+    if (!k)
+        snprintf(out, n, "off");
+}
+
+/* This copy's own options byte (the taken-over match keeps the old host's: to-do 467). */
+static int opts_chosen(void)
+{
+    read_env();
+    return s_kept ? s_kept_opts : s_mut << OPT_MUT_SHIFT | s_set;
+}
+
+int gm_mut_chosen(void)
+{
+    return opts_chosen() >> OPT_MUT_SHIFT & GM_MUT_ALL;
+}
+
+void gm_mut_choose(int bits)
+{
+    char t[64], n[8];
+    read_env();
+    if (bits < 0 || bits > GM_MUT_ALL || bits == gm_mut_chosen())
+        return;
+    s_mut = bits;
+    s_kept_opts = (s_kept_opts & ~(GM_MUT_ALL << OPT_MUT_SHIFT)) | bits << OPT_MUT_SHIFT;
+    gm_mut_text(bits, t, sizeof t);
+    fprintf(stderr, "[MUT] this copy's mutators: %s\n", t);
+    snprintf(n, sizeof n, "%d", bits);
+    mpo_set("mutators", n);
+}
+
+int gm_mut_now(void)
+{
+    if (!g_xbox_mem_offset || !MEM8(MP_FLAG) || MEM32(SESSION) != 3u || s_tour_mode || winner_screen_level())
+        return 0;                       /* the story, the menus, the lobby, the spawn tour, the results screen */
+    return joiner() ? (int)(s_heard_opts >> OPT_MUT_SHIFT & GM_MUT_ALL) : gm_mut_chosen();
+}
+
+int gm_mut(int which)
+{
+    return (gm_mut_now() & which) != 0;
+}
+
+/* One log line a change, so a log says what a match was played with. */
+static void mut_say(void)
+{
+    static int said;
+    const int now = gm_mut_now();
+    char t[64];
+    if (now == said)
+        return;
+    said = now;
+    gm_mut_text(now, t, sizeof t);
+    fprintf(stderr, "[MUT] in this match: %s (%s)\n", t,
+            joiner() ? "the host's rules" : MEM8(HOST_FLAG) ? "this copy hosts" : "a local game");
+}
+
 static int kill_limit_now(void)
 {
     return joiner() ? (int)s_heard_limit : gm_kill_limit_chosen();
+}
+
+static int team_limit_now(void);
+
+int gm_win_limit(void)
+{
+    return gm_jug() ? jug_points_now() : gm_ffa() ? kill_limit_now() : team_limit_now();
 }
 
 /* The game's deathmatch rules are in force (the map's tasks off): Free for All builds on them. */
@@ -325,7 +676,17 @@ static int deathmatch_rules(void)
 static int ours_now(void)
 {
     const int m = gm_chosen();
-    return (m == GM_FFA || m == GM_GG) && (s_kept || deathmatch_rules());
+    return is_ours(m) && (s_kept || deathmatch_rules());
+}
+
+/* The team's Kill Limit in force here: Team Deathmatch's rules and no mode of ours, else 0. */
+static int team_limit_now(void)
+{
+    if (!g_xbox_mem_offset)
+        return 0;
+    if (joiner())
+        return s_heard_mode == GM_TDM ? (int)s_heard_limit : 0;
+    return !is_ours(gm_chosen()) && deathmatch_rules() ? gm_team_limit_chosen() : 0;
 }
 
 /* To-do 467 (find 1): net_host_migrate's wrapper (recomp_manual.c), before and after it, on every copy. Kept before
@@ -340,6 +701,9 @@ void gm_host_moving(int in_match)
     s_kept_mode = (int)s_heard_mode;
     s_kept_limit = (int)s_heard_limit;
     s_kept_gg = (int)(s_heard_gg & 3);
+    s_kept_opts = (int)(s_heard_opts & 0xFF);       /* to-do 511 */
+    s_kept_own = (int)(s_heard_own & 0xFF);         /* to-do 439 */
+    s_kept_ff = !(s_heard_more & MORE_FF_OFF);      /* to-do 550 */
     s_kept = s_moving = 1;
 }
 
@@ -367,7 +731,75 @@ void gm_session_frame(int in_match)
             gm_mode_name(gm_chosen()));
 }
 
-/* The no-teams mode in force in this match (GM_FFA / GM_GG), else 0. */
+/* ---- weapon sets (to-do 438): the pick ----------------------------------------------------------------------
+ * The user's sets (2026-12-25): "Snipers: Widowmaker, Krotch 45; Melee: Sabre, Dagger; Explosives: Bazooka, Hogster, frag
+ * grenade; Pistols: DP 500, Krotch 45; Automatics: Sturm 21, Strayfur"; for Free for All and Team Deathmatch only. */
+#define OPT_SET 7                       /* the options byte's bits 0-2 */
+static const char *const k_set_name[GM_SETS] = { "Normal", "Snipers", "Melee", "Explosives", "Pistols", "Automatics" };
+static const uint8_t k_set_weapons[GM_SETS][3] = {     /* two weapons and a grenade (the game's weapon ids), 0 = none */
+    { 0, 0, 0 }, { 2, 50, 0 }, { 10, 5, 0 }, { 3, 9, 12 }, { 1, 50, 0 }, { 4, 8, 0 },
+};
+static int mode_now(void);
+
+const char *gm_set_name(int set)
+{
+    return k_set_name[set > 0 && set < GM_SETS ? set : 0];
+}
+
+int gm_set_parse(const char *s)
+{
+    int i;
+    for (i = 0; s && i < GM_SETS; i++)
+        if (!_stricmp(s, k_set_name[i]))
+            return i;
+    return -1;
+}
+
+int gm_set_chosen(void)
+{
+    const int s = opts_chosen() & OPT_SET;
+    return s < GM_SETS ? s : 0;
+}
+
+void gm_set_choose(int set)
+{
+    char t[16];
+    int i;
+    read_env();
+    if (set < 0 || set >= GM_SETS || set == gm_set_chosen())
+        return;
+    s_set = set;
+    s_kept_opts = (s_kept_opts & ~OPT_SET) | set;
+    fprintf(stderr, "[SET] this copy's weapon set: %s\n", k_set_name[set]);
+    snprintf(t, sizeof t, "%s", k_set_name[set]);
+    for (i = 0; t[i]; i++)
+        if (t[i] >= 'A' && t[i] <= 'Z')
+            t[i] = (char)(t[i] + ('a' - 'A'));
+    mpo_set("weapon_set", t);
+}
+
+int gm_set_now(void)
+{
+    int m, s;
+    if (!g_xbox_mem_offset || !MEM8(MP_FLAG) || s_tour_mode)
+        return 0;
+    if (joiner()) {
+        m = (int)s_heard_mode;
+        s = (int)(s_heard_opts & OPT_SET);
+        return (m == GM_FFA || m == GM_TDM) && s < GM_SETS ? s : 0;
+    }
+    m = mode_now();                     /* a mode of ours or 0: the map's own game or Team Deathmatch */
+    if ((m && m != GM_FFA) || (m == 0 && !(s_kept ? s_kept_mode == GM_TDM : deathmatch_rules())))
+        return 0;
+    return gm_set_chosen();
+}
+
+unsigned gm_set_weapon(int k)
+{
+    return k >= 0 && k < 3 ? k_set_weapons[gm_set_now()][k] : 0u;
+}
+
+/* The mode of ours in force in this match, else 0. */
 static int mode_now(void)
 {
     int m;
@@ -377,7 +809,7 @@ static int mode_now(void)
         m = (int)s_heard_mode;
     else
         m = ours_now() ? gm_chosen() : 0;
-    m = m == GM_FFA || m == GM_GG ? m : 0;
+    m = is_ours(m) ? m : 0;
     if (m != s_said_mode && MEM32(SESSION) == 3u) {
         s_said_mode = m;
         fprintf(stderr, "[FFA] %s in this match (%s)\n", m ? gm_mode_name(m) : "no mode of ours",
@@ -391,25 +823,97 @@ int gm_ffa(void)
     return mode_now() == GM_FFA;
 }
 
+/* The mode of the match being loaded or played, all four (a custom map's "in <modes>" lines, the Berri Editor's mode
+ * ticks; the user 2026-12-20): a joiner goes by what the host said, else this copy's own pick under the deathmatch rules. */
+int gm_mode_in_play(void)
+{
+    if (joiner() && s_heard_mode >= 0)
+        return (int)s_heard_mode;
+    if (!deathmatch_rules())
+        return GM_MAP;
+    return ours_now() ? gm_chosen() : GM_TDM;
+}
+
 int gm_gg(void)
 {
     return mode_now() == GM_GG;
 }
 
+/* The modes without teams, Infection (SHC against Tediz) left out. */
 int gm_no_teams(void)
 {
+    const int m = mode_now();
+    return m != 0 && m != GM_INF && m != GM_ATTACK;
+}
+
+int gm_ours(void)
+{
     return mode_now() != 0;
+}
+
+int gm_now(void)
+{
+    return mode_now();
+}
+
+int gm_infection(void)
+{
+    return mode_now() == GM_INF;
+}
+
+int gm_jug(void)
+{
+    return mode_now() == GM_JUG;
+}
+
+int gm_attack(void)
+{
+    return mode_now() == GM_ATTACK;
+}
+
+/* tag_is_friend puts a player's side back to the player list's every 2 s, which in solo Dumbots is the setup's two lists:
+ * an infected bot would turn back. */
+int gm_sides_held(void)
+{
+    return gm_infection() && MEM32(GAME_TYPE) == 1u;
 }
 
 /* Gun Game is what the next (or this) match will be, also in the menus and while a match loads: `tdm` = the settings'
  * Team Deathmatch byte to go by (a map's own in the host's map list), -1 the session's. */
 int gm_gg_next(int tdm)
 {
+    return gm_mode_next(GM_GG, tdm);
+}
+
+int gm_mode_next(int mode, int tdm)
+{
     if (!g_xbox_mem_offset)
         return 0;
     if (joiner())
-        return s_heard_mode == GM_GG;
-    return gm_chosen() == GM_GG && (tdm >= 0 && !MEM8(DUMBOTS) ? tdm == 1 : deathmatch_rules());
+        return s_heard_mode == mode;
+    return gm_chosen() == mode && (s_kept || (tdm >= 0 && !MEM8(DUMBOTS) ? tdm == 1 : deathmatch_rules()));
+}
+
+/* Gun Game (the user 2026-12-15), Infection (a player who dies turns: nobody is ever out) and Juggernaut (points decide). */
+int gm_unlimited_lives(int mode)
+{
+    return mode == GM_GG || mode == GM_INF || mode == GM_JUG || mode == GM_ATTACK;
+}
+
+int gm_no_lives_next(int tdm)
+{
+    const int m = joiner() ? (int)s_heard_mode : gm_chosen();
+    if (!g_xbox_mem_offset)
+        return 0;
+    if (joiner() ? team_limit_now() > 0        /* Team Deathmatch with a Kill Limit (the user 2026-12-31) */
+                 : !is_ours(m) && gm_team_limit_chosen() > 0 && (tdm >= 0 && !MEM8(DUMBOTS) ? tdm == 1 : deathmatch_rules()))
+        return 1;
+    return gm_unlimited_lives(m) && gm_mode_next(m, tdm);
+}
+
+int gm_teams_next(void)
+{
+    return !gm_mode_next(GM_FFA, -1) && !gm_mode_next(GM_GG, -1) && !gm_mode_next(GM_INF, -1) && !gm_mode_next(GM_JUG, -1);
 }
 
 static int gg_reverse_now(void)
@@ -426,16 +930,18 @@ void gm_rules_fill(uint8_t *mode, uint8_t *kill_limit)
 {
     /* what is in force here, so a joiner never plays a mode of ours where the host doesn't */
     *mode = (uint8_t)(ours_now() ? gm_chosen() : MEM8(TDM_BYTE) ? GM_TDM : GM_MAP);
-    *kill_limit = (uint8_t)gm_kill_limit_chosen();
+    *kill_limit = (uint8_t)(*mode == GM_TDM ? gm_team_limit_chosen() : gm_kill_limit_chosen());
 }
 
 void gm_rules_heard(uint8_t mode, uint8_t kill_limit)
 {
-    LONG m = mode <= GM_GG ? mode : GM_TDM;
+    const LONG m = gm_mode_known(mode) ? mode : GM_TDM;
+    const LONG lim = kill_limit <= (m == GM_TDM ? 100 : 50) ? kill_limit : 0;
+    LONG was;
     if (!MEM32(SESSION))
         return;                         /* out of every session: not ours to use (as net_rules_heard) */
-    InterlockedExchange(&s_heard_limit, kill_limit <= 50 ? kill_limit : 0);
-    if (InterlockedExchange(&s_heard_mode, m) != m)
+    was = InterlockedExchange(&s_heard_limit, lim);
+    if (InterlockedExchange(&s_heard_mode, m) != m || (was != lim && (m == GM_TDM || m == GM_FFA)))
         fprintf(stderr, "[FFA] the host's game mode heard: %s (Kill Limit %u)\n", gm_mode_name((int)m), kill_limit);
 }
 
@@ -558,7 +1064,7 @@ static uint32_t guest_alloc(uint32_t size)
 
 /* Our guest block: wide strings the game draws (the boards' header, the winner's name lines). */
 #define WSTR_UNITS 80u
-enum { WS_HEADER, WS_NAME0, WS_NAME1, WS_CC_MSG, WS_CC_TITLE, WS_CC_YES, WS_CC_NO, WS_LINE, WS_COUNT };
+enum { WS_HEADER, WS_HEADER2, WS_NAME0, WS_NAME1, WS_CC_MSG, WS_CC_TITLE, WS_CC_YES, WS_CC_NO, WS_LINE, WS_KILLS, WS_JUG, WS_COUNT };
 static uint32_t s_wblock;
 
 static uint32_t wstr(int which)
@@ -597,6 +1103,11 @@ static const char *tr(const char *en)
     return ui_text_in(lang < 7 ? codes[lang] : "", en);
 }
 
+const char *gm_tr(const char *en)
+{
+    return tr(en);
+}
+
 /* ---- a team made the other side's for one call ------------------------------------------------ */
 
 #define MAX_SWAPS 64                     /* calls within calls: up to 15 players each */
@@ -622,18 +1133,38 @@ static void swap_back(uint32_t mark)
     }
 }
 
-/* Player `cand` on the same side (0 / 1) as `other` and not `other`: its team reads as other's opposite. */
+static int s_showdown;                  /* the time limit ended with a tie for the lead: the tied play it off */
+
+/* Are players a and b enemies? Without teams everybody is, but in Juggernaut only he and each of the others (the user
+ * 2026-12-27: "bots were trying to attack me even when I wasn't the juggernaut, as well as attacking other non-juggernaut
+ * bots"); a tie played off there is everyone for himself. */
+int gm_foes(int a, int b)
+{
+    if (a == b || a < 0 || b < 0)
+        return 0;
+    if (gm_jug() && !s_showdown)
+        return a == juggernaut_slot() || b == juggernaut_slot();
+    return gm_no_teams() || team_of(char_of(a)) != team_of(char_of(b));
+}
+
+/* Without teams: c's team reads as a friend's or an enemy's of side `side` for the call. */
+static void side_put(uint32_t c, int side, int foe)
+{
+    const uint32_t rec = team_rec(c), want = (uint32_t)(foe ? side ^ 1 : side);
+    if (rec && MEM32(rec) < 2u && MEM32(rec) != want)
+        swap_put(rec, want);
+}
+
+/* Player `cand`'s team as it is for `other`: the opposite of other's for an enemy, other's own for a friend. */
 uint32_t gm_swap_begin(uint32_t cand, uint32_t other)
 {
-    uint32_t mark = (uint32_t)s_nswap, rc;
-    int tc, to;
+    uint32_t mark = (uint32_t)s_nswap;
+    int to;
     if (!gm_no_teams() || cand == other || !is_player(cand))
         return mark;
-    rc = team_rec(cand);
-    tc = team_of(cand);
     to = team_of(other);
-    if (rc && tc == to && (tc == 0 || tc == 1))
-        swap_put(rc, (uint32_t)(to ^ 1));
+    if ((to == 0 || to == 1) && team_rec(cand) != team_rec(other))
+        side_put(cand, to, !is_player(other) || gm_foes(index_of(cand), index_of(other)));
     return mark;
 }
 
@@ -644,8 +1175,26 @@ void gm_swap_end(uint32_t token)
 
 /* ---- kills ---------------------------------------------------------------------------------- */
 
+/* A team kill online (the user 2026-12-27: "If killing a bot doesn't lose you cp in solo remove it from online as well, just
+ * have it cost you a kill. have it remove it if you kill a teammate though"): the game's own penalty (event 9: a kill and CP
+ * off, past its third band the pad dead for some seconds) looks at the killer alone. For a teammate who is a bot only the kill
+ * stays, and the count its bands go by is not raised (gm_bot_tk_stats). Solo the game takes nothing, as ever. */
+static int s_bot_tk;
+
+/* The host's bot, or on a joiner that bot's stand-in. */
+static int slot_is_bot(int p)
+{
+    return p >= 0 && p < 16 && char_of(p) && (MEM8(SLOT_KIND + (uint32_t)p) == 0xFDu || net_bots_puppet_entry(char_of(p)) != 0u);
+}
+
+/* The killer's own statistics for a kill told by the victim's machine (0x00345F90 from 0x00345F48; edi = the kind, 2 a team
+ * kill; esi = the victim): 1 = left out. */
+int gm_bot_tk_stats(uint32_t kind, uint32_t victim)
+{
+    return kind == 2u && is_player(victim) && slot_is_bot(index_of(victim));
+}
+
 static int s_cutting;                   /* the showdown puts players out (no kill off for it) */
-static int s_showdown;                  /* the time limit ended with a tie for the lead: the tied play it off */
 static uint32_t s_tied;                 /* the tied players (slots on this machine) */
 static uint32_t s_sd_done;              /* this machine's players already given their showdown lives */
 static DWORD s_sd_at;
@@ -655,12 +1204,13 @@ static uint32_t s_kb_hitter;            /* the object that hit (a character, a p
 static void gg_kill_after(void);
 
 /* mp_kill_bookkeeping (eax = the hitter, [esp+4] = the victim): a kill of a same-side player is scored as an
- * ordinary kill (the game's own event by weapon, its kill list line and unlock counting), never a team kill. Runs on
+ * ordinary kill (the game's own event by weapon, its kill list line and unlock counting), never a team kill; in Juggernaut a
+ * kill between two normal players always as a team kill, whatever their sides ("friendly kills lose you cp"). Runs on
  * the victim's machine. A suicide (the same player) and a class change stay the game's. */
 uint32_t gm_kill_begin(uint32_t hitter, uint32_t victim)
 {
-    uint32_t mark = (uint32_t)s_nswap, k, v, rv;
-    int tk, tv;
+    uint32_t mark = (uint32_t)s_nswap, k, v;
+    int tk;
     s_kb_victim = s_kb_killer = s_kb_alive = 0;
     s_kb_hitter = hitter;
     if (!gm_no_teams())
@@ -678,10 +1228,8 @@ uint32_t gm_kill_begin(uint32_t hitter, uint32_t victim)
     if (!is_player(k) || !is_player(v) || k == v)
         return mark;
     tk = team_of(k);
-    tv = team_of(v);
-    rv = team_rec(v);
-    if (rv && tk == tv && (tk == 0 || tk == 1))
-        swap_put(rv, (uint32_t)(tk ^ 1));
+    if (tk == 0 || tk == 1)
+        side_put(v, tk, gm_foes(index_of(k), index_of(v)));
     return mark;
 }
 
@@ -693,8 +1241,12 @@ void gm_kill_end(uint32_t token)
 }
 
 /* mp_event_points (ecx = the event, esi -> the kills it adds): a suicide (event 10) costs a kill. */
-void gm_event_points(uint32_t event, uint32_t pkills)
+void gm_event_points(uint32_t event, uint32_t pkills, uint32_t pdead)
 {
+    if (event == 9u && s_bot_tk && ptr_ok(pdead)) {     /* (gm_score_begin) */
+        g_eax = 0;                      /* no CP */
+        MEM32(pdead) = 0;               /* no dead controls, and nothing counted towards them */
+    }
     if (event == 10u && !s_cutting && gm_ffa() && ptr_ok(pkills))
         MEM32(pkills) = 0xFFFFFFFFu;
 }
@@ -726,21 +1278,172 @@ void gm_char_died(uint32_t ch, uint32_t was_alive)
 /* char_take_hit (eax = the victim): while the winner is shown at the end, no player takes a hit. */
 static int hold_on(void);
 
-int gm_hit_ignored(uint32_t victim)
+static int friendly_hit(uint32_t victim, uint32_t attacker, uint32_t key);
+
+int gm_hit_ignored(uint32_t victim, uint32_t attacker, uint32_t key)
 {
-    return (MEM8(ENDING) || hold_on()) && gm_no_teams() && is_player(victim);
+    if ((MEM8(ENDING) || hold_on()) && gm_ours() && is_player(victim))
+        return 1;
+    return friendly_hit(victim, attacker, key);
 }
 
 /* char_take_hit (eax = the victim, [esp+4] the attacker, [esp+0x30] the hit's multiplier): in Gun Game a hit by a
  * player holding the Dagger kills at once (the user 2026-12-13: "If it is not already, make the dagger 1 hit kill");
- * a rocket or grenade hits through its own character, so only the stab is a player's own hit. 0 = unchanged. */
+ * a rocket or grenade hits through its own character, so only the stab is a player's own hit. Infection with Instant
+ * Infection on: a stab by an infected player on an SHC (his own side is hurt as always). 0 = unchanged. */
 static uint32_t weapon_in_hand(uint32_t c);
 
 float gm_hit_scale(uint32_t victim, uint32_t attacker)
 {
-    if (!gm_gg() || !is_player(victim) || !is_player(attacker) || victim == attacker)
+    if (!gm_gg() && !(gm_infection() && inf_instant_now()))
+        return 0.0f;
+    if (!is_player(victim) || !is_player(attacker) || victim == attacker)
+        return 0.0f;
+    if (gm_infection() && (gm_slot_side(index_of(attacker)) != 1 || gm_slot_side(index_of(victim)) != 0))
         return 0.0f;
     return weapon_in_hand(attacker) == 5u ? 100.0f : 0.0f;     /* 5 = the Dagger */
+}
+
+/* ---- One Shot (to-do 511): "every hit kills" ----------------------------------------------------------------
+ * A hit by another player (a shot, a blade, a blast's edge: "does the edge of an explosion kill too?" "Yes") that takes
+ * anything off kills. Marked for the length of char_take_hit; the damage it asks of 0x002F7D20 (armour, the second pool,
+ * then the energy) is then the game's own "kills outright" value. Falls and burning on one's own go past the mark. A
+ * teammate's hit is left as it is (the game has no friendly-fire switch: teammates always hurt each other a little);
+ * without teams (Free for All, Gun Game) everyone is an enemy. One's own blast hurts as always. Both the shooter's machine
+ * (which foresees the death) and the victim's (which decides) mark it.
+ * Fast weapons do 0 on most hits: a damage record with +0xF above 1 adds its hits up in the victim's +0x3B2 and gives 1
+ * point when the sum goes over it (0x002ED900). So the sum is put to exactly that limit for the call: a hit worth 1 or
+ * more goes over it, one worth nothing (outside a blast) does not. Only for records that hurt (+9 above 0): the Med
+ * Gun's heal. */
+#define DAMAGE_LIST  0x0084A5CCu        /* -> the damage records' list (0x002EDA90 walks it): [head], nodes {value, id, ,
+                                           next +0xC}, the value -> the record */
+#define DEADLY       0xFFFF             /* what the game's own records that kill outright give */
+/* Juggernaut (the user 2026-12-27: "Sniper headshots still seem to insta-kill the juggernaut. Can you make it so instead they only
+ * do the equivalent of 1/3 their total health?"): marked the same way, by what hit him; the "kills outright" of the sniper
+ * rifle's records becomes a third of his full energy. The game gives a headshot that value by the attack's number
+ * (0x6A-0x6D), not by the rifle's record, and takes the head off as well (0x00132AA0): not while he lives on. Before that hit the
+ * shooter's machine takes 0x20 energy and the head off by itself (bullet_hit_char 0x0019AF70, the head hit: +0xE2 of the
+ * hit's record 0x14): left out for him (gm_jug_headshot). */
+#define SNIPER_STANDARD 4u              /* XML_MP_DAMAGE's numbers */
+#define SNIPER_DUM_DUM  5u
+static uint32_t s_jug_shot;             /* the hit under way: the Juggernaut hit by a sniper rifle, 0 = no */
+static GmOneShot s_one_shot;            /* the hit under way: its victim (0 = not one of ours) */
+
+static uint32_t damage_record(uint32_t key)
+{
+    const uint32_t list = MEM32(DAMAGE_LIST);
+    uint32_t head, n, v;
+    int k;
+    if (!key || !ptr_ok(list) || !ptr_ok(head = MEM32(list)))
+        return 0;
+    for (k = 0, n = MEM32(head + 0xCu); k < 1024 && n != head && ptr_ok(n); k++, n = MEM32(n + 0xCu))
+        if (MEM32(n + 4u) == key)
+            return ptr_ok(v = MEM32(n)) && ptr_ok(v = MEM32(v)) ? v : 0;
+    return 0;
+}
+
+static int owned(int p);
+
+static int sniper_key(uint32_t key)
+{
+    return key == SNIPER_STANDARD || key == SNIPER_DUM_DUM;
+}
+
+static int jug_third(uint32_t ch)
+{
+    return ((int16_t)MEM16(ch + 0x3B0u) + 2) / 3;
+}
+
+/* bullet_hit_char's arguments (the victim, the bullet's hit record, the damage key): 1 = a sniper's headshot the Juggernaut lives
+ * through. The caller then hides the head hit and gives the attack a headshot's number, so it is one everywhere after. */
+int gm_jug_headshot(uint32_t victim, uint32_t rec, uint32_t key)
+{
+    return gm_jug() && is_player(victim) && index_of(victim) == juggernaut_slot() && ptr_ok(rec) && MEM32(rec + 0xE4u) == 3u
+        && MEM8(rec + 0xE2u) == 0x14u && sniper_key(key) && !gm_mut(GM_MUT_ONE_SHOT)
+        && (int16_t)MEM16(victim + 0x3AEu) > jug_third(victim);
+}
+
+/* The head-off effect of a headshot (0x00132AA0, after the damage): 1 = not for him, he lives (on the shooter's machine his energy
+ * is still what his own one said last). */
+int gm_head_stays(uint32_t victim)
+{
+    const int e = victim && victim == s_jug_shot ? (int16_t)MEM16(victim + 0x3AEu) : 0;
+    return e > 0 && (owned(index_of(victim)) || e > jug_third(victim));
+}
+
+/* Friendly Fire off (to-do 550): a teammate's hit on a player does nothing, nor one on a vehicle with only teammates of his in it.
+ * One's own blast hurts as always, and so does a hit that heals (the Med Gun's: a damage record of 0 or less). The victim's
+ * machine decides and the shooter's foresees the same. */
+static int friendly_hit(uint32_t victim, uint32_t attacker, uint32_t key)
+{
+    uint32_t k, rec, o;
+    int i, seats, in = 0;
+    if (!g_xbox_mem_offset || !MEM8(MP_FLAG) || MEM32(SESSION) != 3u || ff_now() || !ptr_ok(victim))
+        return 0;
+    k = hit_owner(attacker);            /* the player behind a bullet, a rocket, a gas cloud or a vehicle */
+    if (!is_player(k) || k == victim)
+        return 0;
+    if (is_player(victim)) {
+        if (gm_foes(index_of(k), index_of(victim)))
+            return 0;
+        rec = damage_record(key);
+        return !rec || (int8_t)MEM8(rec + 9u) > 0;
+    }
+    if (MEM32(victim + 0x64u) != 0x35u || !ptr_ok(o = MEM32(victim + 0x570u)))
+        return 0;
+    seats = (int8_t)MEM8(o + 0x1ECu);
+    for (i = 0; i < seats && i < 4; i++) {
+        const uint32_t c = MEM32(o + 0x1F0u + 0xB0u * (uint32_t)i);
+        if (!is_player(c))
+            continue;
+        if (c == k || gm_foes(index_of(k), index_of(c)))
+            return 0;
+        in++;
+    }
+    return in > 0;
+}
+
+GmOneShot gm_one_shot_begin(uint32_t victim, uint32_t attacker, uint32_t key, float *mul)
+{
+    const GmOneShot before = s_one_shot;
+    uint32_t k, rec;
+    s_one_shot.victim = 0;
+    s_one_shot.sum_put = 0;
+    s_jug_shot = 0;
+    if (gm_jug() && is_player(victim) && index_of(victim) == juggernaut_slot() && sniper_key(key))
+        s_jug_shot = victim;
+    if (!gm_mut(GM_MUT_ONE_SHOT) || !is_player(victim) || index_of(victim) < 0 || index_of(victim) >= 16)
+        return before;
+    k = hit_owner(attacker);            /* the player behind a bullet, a rocket, a gas cloud or a vehicle */
+    if (!is_player(k) || k == victim || !gm_foes(index_of(k), index_of(victim)))
+        return before;
+    s_one_shot.victim = victim;
+    rec = damage_record(key);
+    if (rec && MEM8(rec + 0xFu) > 1u && (int8_t)MEM8(rec + 9u) > 0) {
+        s_one_shot.sum = MEM16(victim + 0x3B2u);
+        s_one_shot.sum_put = 1;
+        MEM16(victim + 0x3B2u) = MEM8(rec + 0xFu);
+    }
+    if (*mul > 0.0f && *mul < 1.0f)
+        *mul = 1.0f;                    /* a weakened hit of 1 would round to 0 */
+    return before;
+}
+
+void gm_one_shot_end(GmOneShot before)
+{
+    s_jug_shot = 0;
+    if (s_one_shot.victim && s_one_shot.sum_put)
+        MEM16(s_one_shot.victim + 0x3B2u) = s_one_shot.sum;
+    s_one_shot = before;
+}
+
+int32_t gm_one_shot_damage(uint32_t ch, int32_t damage)
+{
+    if (ch && ch == s_one_shot.victim && damage > 0 && damage < DEADLY)
+        return DEADLY;
+    if (ch && ch == s_jug_shot && ch != s_one_shot.victim && damage >= DEADLY)
+        return jug_third(ch);
+    return damage;
 }
 
 /* bots_team_strategy (0x00371160), after it: the bots' sight bits ([0x0084B330] + 0x8CF8 + 8 n: bit m = character m
@@ -791,7 +1494,8 @@ void gm_bots_sight_after(void)
             continue;
         ci = char_of(i);
         cj = char_of(j);
-        if (!is_player(ci) || !is_player(cj) || team_of(ci) != team_of(cj) || (!bot_here(i) && !bot_here(j)))
+        if (!is_player(ci) || !is_player(cj) || team_of(ci) != team_of(cj) || (!bot_here(i) && !bot_here(j))
+            || !gm_foes(i, j))
             continue;
         sight_put(st, i, j, 0);
         regs_save(&r);
@@ -813,7 +1517,7 @@ void gm_bots_sight_after(void)
         for (b = a + 1; b < n; b++) {
             const uint32_t ca = char_of(a), cb = char_of(b);
             if (is_player(ca) && is_player(cb) && team_of(ca) == team_of(cb) && (bot_here(a) || bot_here(b)))
-                sight_put(st, a, b, s_sight[a] >> b & 1);
+                sight_put(st, a, b, gm_foes(a, b) && (s_sight[a] >> b & 1));
         }
 }
 
@@ -839,8 +1543,8 @@ uint32_t gm_bot_foes_begin(uint32_t bot)
     n = nplayers();
     for (i = 0; i < n; i++) {
         const uint32_t c = char_of(i);
-        if (c != bot && is_player(c) && team_rec(c) && team_rec(c) != team_rec(bot) && team_of(c) == side)
-            swap_put(team_rec(c), (uint32_t)(side ^ 1));
+        if (c != bot && is_player(c) && team_rec(c) != team_rec(bot))
+            side_put(c, side, gm_foes(i, index_of(bot)));
     }
     return mark;
 }
@@ -855,17 +1559,18 @@ uint32_t gm_char(uint32_t slot)
 /* aim_assist_list_enemies ([esp+0xC] = the looking player's team): every other player of that side reads as the
  * other side's for the call (the looker itself too: its caller skips it). Flags, turrets and sentries of the side
  * stay out, as before. */
-uint32_t gm_aim_begin(uint32_t team)
+uint32_t gm_aim_begin(uint32_t team, uint32_t looker)
 {
     uint32_t mark = (uint32_t)s_nswap;
+    const int me = is_player(looker) ? index_of(looker) : -1;
     int n, i;
     if (!gm_no_teams() || (team != 0u && team != 1u))
         return mark;
     n = nplayers();
     for (i = 0; i < n; i++) {
         uint32_t c = char_of(i), rec = team_rec(c);
-        if (is_player(c) && rec && MEM32(rec) == team)
-            swap_put(rec, team ^ 1u);
+        if (is_player(c) && rec)        /* (Juggernaut: a friend's as the looker's own) */
+            side_put(c, (int)team, me < 0 || c == looker || gm_foes(me, i));
     }
     return mark;
 }
@@ -877,12 +1582,21 @@ uint32_t gm_aim_end(uint32_t token, uint32_t list, uint32_t n)
     return n;
 }
 
-/* tag_is_friend (target, viewer; 1 = green): another player is red unless disguised (the Sneeker), as an enemy's. */
+/* tag_is_friend (target, viewer; 1 = green): another player is red unless disguised (the Sneeker), as an enemy's; Juggernaut:
+ * green between two normal players. Infection (the user 2026-12-27: "players on the enemy team should have red names and players
+ * on your team should have green names"): by the two sides as they are now, seen by who looks (one just caught: as a
+ * survivor till his respawn, infection_seen_from), and nothing else: the game's own
+ * test also says friend for the Sneeker's disguise and for the same team record, which a player who has just been caught keeps
+ * till his respawn, so all the names were green for him. */
 uint32_t gm_tag_friend(uint32_t target, uint32_t viewer, uint32_t was)
 {
     uint32_t ctl, inv, d;
+    if (gm_infection() && is_player(target) && is_player(viewer))
+        return gm_slot_side(index_of(target)) == infection_seen_from(index_of(viewer)) ? 1u : 0u;
     if (!gm_no_teams() || target == viewer || !is_player(target))
         return was;
+    if (gm_jug() && is_player(viewer) && !gm_foes(index_of(target), index_of(viewer)))
+        return 1u;
     ctl = ctl_of(target);
     inv = ctl ? MEM32(ctl + 0x444u) : 0;
     d = ptr_ok(inv) ? MEM32(inv + 0x280u) : 0;
@@ -890,11 +1604,36 @@ uint32_t gm_tag_friend(uint32_t target, uint32_t viewer, uint32_t was)
 }
 
 /* The kill list line (0x0027A1F0 from mp_kill_line_build: [esp+4] kind, [esp+8] picture, [esp+0xC] friendly fire):
- * no friendly-fire line or icon, and a killer of this machine's side is coloured as any other enemy. */
+ * no friendly-fire line or icon, and a killer of this machine's side is coloured as any other enemy. Juggernaut: both by who was
+ * whose enemy. Infection: by the side the player sees from (infection_seen_from). Whose line it is: the builder walks the players in their order and writes a dead one's when his count
+ * (0x00779EA8) has just come down to 1; s_line_done = those whose line is written already (gm_mp_frame). */
+#define KILL_COUNT 0x00779EA8u
+static uint32_t s_line_done;
+
 void gm_kill_line_args(uint32_t args)
 {
-    if (!gm_no_teams())
+    const int inf = gm_infection();
+    if (!inf && !gm_no_teams())
         return;
+    if (inf || (gm_jug() && !s_showdown)) {
+        int v = 0, k, me;
+        while (v < 16 && (MEM8(KILL_COUNT + (uint32_t)v) != 1u || (s_line_done >> v & 1u)))
+            v++;
+        if (v < 16) {
+            s_line_done |= 1u << v;
+            k = gm_slot_killer(v);
+            me = (int8_t)MEM8(LOCAL_IDX);
+            if (inf) {
+                if (k >= 0 && k < 16 && k != v && (MEM32(args + 4u) == 2u || MEM32(args + 4u) == 3u))
+                    MEM32(args + 4u) = gm_slot_side(k) == infection_seen_from(me) ? 2u : 3u;
+            } else if (k >= 0 && k < 16 && k != v) {
+                if (MEM32(args + 4u) == 2u || MEM32(args + 4u) == 3u)
+                    MEM32(args + 4u) = gm_foes(me, k) ? 3u : 2u;
+                MEM32(args + 0xCu) = !gm_foes(k, v);
+            }
+        }
+        return;
+    }
     if (MEM32(args + 4u) == 2u)
         MEM32(args + 4u) = 3u;
     MEM32(args + 0xCu) = 0;
@@ -927,7 +1666,7 @@ int gm_turret_idle(uint32_t sentry)
 {
     uint32_t c, kind;
     static int said;
-    if (!gm_no_teams() || !ptr_ok(sentry) || !ptr_ok(c = MEM32(sentry + 0x50u)))
+    if (!gm_ours() || gm_attack() || !ptr_ok(sentry) || !ptr_ok(c = MEM32(sentry + 0x50u)))   /* Infection too: no SHC safe behind them */
         return 0;
     kind = MEM32(c + 0x68u);
     if (kind != 0xC5u && kind != 0x138u)
@@ -942,7 +1681,7 @@ int gm_turret_idle(uint32_t sentry)
 /* dumbots_team_greyed: no side greyed on the team page (every side may be picked, solo too). */
 int gm_team_greyed_off(void)
 {
-    return !joiner() && (gm_chosen() == GM_FFA || gm_chosen() == GM_GG);
+    return !joiner() && is_ours(gm_chosen());
 }
 
 /* A joiner's lobby (our wrappers of lobby_team_page 0x0028E590, its pad input 0x0028EBD0 and 0x00290160, which read
@@ -956,7 +1695,7 @@ int gm_even_teams_off(void)
 {
     static int said;
     const LONG m = s_heard_mode;
-    if (!joiner() || (m != GM_FFA && m != GM_GG))
+    if (!joiner() || !is_ours((int)m) || m == GM_INF)       /* Infection: everyone starts as SHC, no side to pick */
         return 0;
     if (!said) {
         said = 1;
@@ -970,7 +1709,7 @@ int gm_one_side_ok(void)
 {
     static int said;
     const int m = joiner() ? (int)s_heard_mode : gm_chosen();   /* a joiner: the host's (1.1.1 refused it there) */
-    if (m != GM_FFA && m != GM_GG)
+    if (!is_ours(m))
         return 0;
     if (!said) {
         said = 1;
@@ -1009,7 +1748,7 @@ void gm_class_built(uint32_t inv)
 {
     static int said;
     int k;
-    if (!gm_ffa() || !ptr_ok(inv))
+    if ((!gm_ffa() && !gm_jug()) || !ptr_ok(inv))   /* (Juggernaut has Free for All's rules) */
         return;
     for (k = 0; k < 8; k++) {
         uint32_t slot = inv + 0x40u + 0x38u * (uint32_t)k;
@@ -1023,21 +1762,25 @@ void gm_class_built(uint32_t inv)
 }
 
 /* mp_object_init_from_name: the weapon terminals (MP_TERMINAL_VEND_*: Specialist Ordnance and what it hands out) are
- * made only when Weapons Terminals [0x00862C9B] is set: read as 0 for the call (each machine makes its own). */
+ * made only when Weapons Terminals [0x00862C9B] is set: read as 0 for the call (each machine makes its own). With a weapon
+ * set on in Team Deathmatch too (the user 2026-12-26: "Terminals off while a set is on"). */
 uint32_t gm_objects_begin(void)
 {
     uint32_t was;
-    open_fields_objects(gm_no_teams());
-    if (!gm_no_teams())
+    open_fields_objects(gm_ours() && !gm_attack());     /* Infection too: an SHC behind a field of his side could never be caught */
+    if ((!gm_ours() || gm_attack()) && !gm_set_now())
         return 0;
     was = MEM8(ORDNANCE) | (uint32_t)MEM8(NO_VEHICLES) << 8 | (uint32_t)MEM8(UPGRADES) << 24;
     MEM8(ORDNANCE) = 0;
-    if (gm_gg()) {
+    if (gm_gg() || gm_infection() || gm_jug())
         MEM8(NO_VEHICLES) = 1;          /* Gun Game: no vehicles either (the user: "Turrets/vehicles/Special Ordnance
-                                           are disabled for gun game") */
+                                           are disabled for gun game"); 2026-12-27: "Remove vehicles and turrets from
+                                           infection", "Remove vehicles from juggernaut as well" */
+    if (gm_gg())
         MEM8(UPGRADES) = 0;             /* and no upgrade orbs (MP_UPGRADE; the user 2026-12-13: "Remove upgrade orbs
                                            from gun game, they serve no purpose. They can stay in free-for-all") */
-    }
+    if (gm_ffa() && cmap_armed())
+        MEM8(NO_VEHICLES) = 1;          /* a custom map has no vehicles in Free for All (the user 2026-12-25); the originals keep theirs */
     return was | 0x10000u;
 }
 
@@ -1050,23 +1793,23 @@ void gm_objects_end(uint32_t token)
     }
 }
 
-/* ... after it (eax was the locator's name, [esp+4] the record): Gun Game leaves the mounted turrets out
+/* ... after it (eax was the locator's name, [esp+4] the record): Gun Game and Infection leave the mounted turrets out
  * (MP_TURRET_GUN*, player-controlled guns: the record's +0xA = 1, as the game marks a record it skips). */
 void gm_objects_name(uint32_t name, uint32_t rec)
 {
     char buf[40];
     int i;
-    if (gm_no_teams())
+    if (gm_ours() && !gm_attack())
         open_fields_object(rec);        /* every door opens for both sides (the user 2026-12-15) */
-    if (!gm_gg() || !ptr_ok(name) || !ptr_ok(rec))
+    if ((!gm_gg() && !gm_infection()) || !ptr_ok(name) || !ptr_ok(rec))
         return;
     for (i = 0; i < 39 && MEM8(name + (uint32_t)i); i++)
         buf[i] = (char)MEM8(name + (uint32_t)i);
     buf[i] = 0;
     if (!strncmp(buf, "MP_TURRET_GUN", 13)) {
         MEM8(rec + 0xAu) = 1;
-        fprintf(stderr, "[GG] %s left out (no turrets in Gun Game)\n", buf);
-    } else if (MEM32(rec) == 0x00607F00u && MEM8(rec + 0xAu))     /* the record named "Upgrade" (MP_UPGRADE) */
+        fprintf(stderr, "[GG] %s left out (no turrets in %s)\n", buf, gm_mode_name(mode_now()));
+    } else if (gm_gg() && MEM32(rec) == 0x00607F00u && MEM8(rec + 0xAu))     /* the record named "Upgrade" (MP_UPGRADE) */
         fprintf(stderr, "[GG] %s left out (no upgrade orbs in Gun Game)\n", buf);
 }
 
@@ -1257,7 +2000,8 @@ static void dagger_melee_only(uint32_t rec)
     MEM32(rec + 0x10u) = 1;
 }
 
-static void slot_put(uint32_t inv, int k, uint32_t id, uint32_t kind, int hidden, uint32_t flag)
+/* throws: 1 = the Dagger keeps its throw (the Melee set; the user 2026-12-26: "Let it be thrown too"). */
+static void slot_put(uint32_t inv, int k, uint32_t id, uint32_t kind, int hidden, int throws, uint32_t flag)
 {
     uint32_t s = inv + 0x40u + 0x38u * (uint32_t)k, rec, n, m;
     slot_free(s);
@@ -1267,7 +2011,7 @@ static void slot_put(uint32_t inv, int k, uint32_t id, uint32_t kind, int hidden
         MEM32(s + 0x18u) = 0;
         return;
     }
-    if (id == GG_DAGGER)
+    if (id == GG_DAGGER && !throws)
         dagger_melee_only(rec);
     MEM8(s) = 1;
     MEM8(s + 0xDu) = (uint8_t)hidden;
@@ -1302,13 +2046,13 @@ static void gg_loadout(uint32_t inv, int p, uint32_t flag)
         if (k < 4 && MEM8(s) && MEM32(s + 0x14u) == GG_OPEN_HAND)
             continue;
         if (k == 0)
-            slot_put(inv, 0, w, 2u, 0, flag);
+            slot_put(inv, 0, w, 2u, 0, 0, flag);
         else if (k == 1 && w != GG_DAGGER)
-            slot_put(inv, 1, GG_DAGGER, 2u, 0, flag);
+            slot_put(inv, 1, GG_DAGGER, 2u, 0, 0, flag);
         else if (k == 4 && gg_abilities_now())
-            slot_put(inv, 4, GG_MEDGUN, 10u, 1, flag);
+            slot_put(inv, 4, GG_MEDGUN, 10u, 1, 0, flag);
         else if (k == 5 && gg_abilities_now())
-            slot_put(inv, 5, GG_HACKER, 10u, 1, flag);
+            slot_put(inv, 5, GG_HACKER, 10u, 1, 0, flag);
         else
             slot_clear(inv, k);
     }
@@ -1337,7 +2081,8 @@ static void gg_loadout(uint32_t inv, int p, uint32_t flag)
 #define ANIM_SETS 0x006C86A8u           /* -> 25 animation sets: 0 the default, then 4 groups of the 6 classes */
 #define ANIM_SET_N 25
 #define ANIM_LIST_MAX 32
-static const uint8_t k_gg_borrow[] = { 3, 9, 8, 4, 11, 1, 50, 2, 10, 5, GG_MEDGUN, GG_HACKER };
+static const uint8_t k_gg_borrow[] = { 3, 9, 8, 4, 11, 1, 50, 2, 10, 5, GG_MEDGUN, GG_HACKER,
+                                       12 };    /* the frag grenade, the Explosives set's (to-do 438) */
 static struct { uint32_t set, orig, mine; } s_anim[ANIM_SET_N];
 static int s_nanim;
 static int s_anim_on;
@@ -1445,6 +2190,114 @@ static void gg_anims_off(void)
         fprintf(stderr, "[GG] the classes' own animation lists put back (%d sets)\n", back);
 }
 
+/* A player's weapons with a weapon set on (to-do 438), in the inventory mpclass_new just built, whatever the class: the
+ * Open Hand and the class's tools (Med Gun, Arc Welder, Snoopa, Hacking Device) stay in their slots as the mode has them
+ * (the user: "As each mode has them now"; Free for All has already left the Med Gun out), its weapons and grenade go,
+ * the set's take the first free slots. The Sky Jockey's tool sits in slot 3 (his class has one weapon less), so his
+ * grenade goes to slot 5 of 8 (number 4): the wheel, G and the keys find it, a bot (first four slots) never throws it.
+ * The kinds as the game gives them: 2 a weapon that is there from the start, 8 a grenade. The Dagger can be
+ * thrown too, unlike Gun Game's (the user 2026-12-26). Nothing about ammo: the game's weapons have no reserve, only a clip that
+ * is reloaded without end ("Never runs out, reloading stays" is how it always was). */
+static void set_loadout(uint32_t inv, int p, int set, uint32_t flag)
+{
+    uint32_t taken = 0;
+    int k, w;
+    for (k = 0; k < 8; k++) {
+        const uint32_t s = inv + 0x40u + 0x38u * (uint32_t)k, id = MEM32(s + 0x14u);
+        if (ptr_ok(MEM32(s + 0x1Cu)) && (id == GG_OPEN_HAND || id == GG_MEDGUN || id == 32u || id == 33u || id == GG_HACKER))
+            taken |= 1u << k;
+        else {
+            slot_clear(inv, k);
+            MEM32(s + 0x14u) = 0;       /* no old id for the number keys to find */
+        }
+    }
+    for (w = 0, k = 0; w < 3; w++) {
+        uint32_t s;
+        if (!k_set_weapons[set][w])
+            continue;
+        while (k < 8 && (taken >> k & 1u))
+            k++;
+        if (k == 8)
+            break;
+        s = inv + 0x40u + 0x38u * (uint32_t)k;
+        slot_put(inv, k, k_set_weapons[set][w], w == 2 ? 8u : 2u, 0, 1, flag);
+        MEM32(s + 4u) = (uint32_t)k;    /* the slot's own number, as mpclass_build writes it */
+        MEM32(s + 0x30u) = 0;
+        MEM32(s + 0x34u) = 0;
+        if (w == 0)
+            MEM32(inv + 0x34u) = (uint32_t)k;   /* in hand */
+        taken |= 1u << k;
+    }
+    MEM32(inv + 0x30u) = 0;
+    fprintf(stderr, "[SET] player %d's weapons: %s (%u, %u, grenade %u; slots taken %02X)\n", p, k_set_name[set],
+            k_set_weapons[set][0], k_set_weapons[set][1], k_set_weapons[set][2], taken);
+}
+
+/* ---- a mode's own weapons (to-do 439) --------------------------------------------------------------------------
+ * The weapons a mode gives one player whatever his class (zero-ended), NULL = his class's own. Infection: a Tediz has the
+ * Dagger alone (the user 2026-12-25: "Close combat only"; which side he is of: the class record his character is built
+ * from, set on every machine before the build). */
+#define CLASS_REC    0x00800408u        /* -> each slot's class record: +8 the side */
+static const uint8_t k_infected[] = { GG_DAGGER, 0 };
+/* The Juggernaut (to-do 523; the user 2026-12-25: "The Strayfur, Bazooka, Hogster, and a dagger"), all four at once. */
+static const uint8_t k_juggernaut[] = { 8, 3, 9, GG_DAGGER, 0 };
+
+static const uint8_t *mode_weapons(int p)
+{
+    uint32_t rec;
+    if (p < 0 || p >= 16)
+        return NULL;
+    if (gm_infection() && ptr_ok(rec = MEM32(CLASS_REC + 4u * (uint32_t)p)) && MEM32(rec + 8u) == 1u)
+        return k_infected;
+    if (gm_jug() && p == juggernaut_slot())
+        return k_juggernaut;
+    return NULL;
+}
+
+unsigned gm_mode_weapon(uint32_t ch, int k)
+{
+    const uint8_t *w = mode_weapons(index_of(ch));
+    int i;
+    if (!w)
+        return 0xFFFFu;
+    for (i = 0; w[i] && i < k; i++)
+        ;
+    return w[i];
+}
+
+/* They take the first free slots of the inventory mpclass_new just built, the first in hand; the Open Hand stays where it is,
+ * everything else goes (the grenade, the class's tools), and of the item wheel all but the Spray Can, as in Gun Game. */
+static void own_loadout(uint32_t inv, int p, const uint8_t *w, uint32_t flag)
+{
+    int k, hand = -1;
+    for (k = 0; k < 8; k++) {
+        const uint32_t s = inv + 0x40u + 0x38u * (uint32_t)k;
+        if (k < 4 && MEM8(s) && MEM32(s + 0x14u) == GG_OPEN_HAND)
+            continue;
+        if (!*w) {
+            slot_clear(inv, k);
+            MEM32(s + 0x14u) = 0;       /* no old id for the number keys to find */
+            continue;
+        }
+        slot_put(inv, k, *w++, 2u, 0, 0, flag);
+        MEM32(s + 4u) = (uint32_t)k;    /* as set_loadout */
+        MEM32(s + 0x30u) = 0;
+        MEM32(s + 0x34u) = 0;
+        if (hand < 0)
+            hand = k;
+    }
+    for (k = 0; k < 4; k++) {
+        const uint32_t it = inv + 0x200u + 0x20u * (uint32_t)k;
+        if (MEM32(it + 0x14u) != GG_SPRAY) {
+            MEM8(it) = 0;
+            MEM32(it + 0x14u) = 10u;
+        }
+    }
+    MEM32(inv + 0x34u) = hand < 0 ? 0u : (uint32_t)hand;
+    MEM32(inv + 0x30u) = 0;
+    fprintf(stderr, "[MODE] player %d's weapons are the mode's (%s)\n", p, gm_mode_name(mode_now()));
+}
+
 void gm_class_new_begin(uint32_t ch, uint32_t flag)
 {
     s_new_char = ch;
@@ -1455,13 +2308,24 @@ void gm_class_new_end(uint32_t inv)
 {
     int p = index_of(s_new_char);
     uint32_t flag = s_new_flag;
+    const int set = gm_set_now();
     s_new_char = 0;
-    if (gm_gg())
+    if (gm_gg() || set || gm_infection() || gm_jug())
         gg_anims_on();                  /* every build: cheap once in, and a list somebody reset is made again */
     else if (s_anim_on)
         gg_anims_off();
-    if (!gm_gg() || !ptr_ok(inv) || p < 0 || p >= 16 || winner_screen_level())
+    if (!ptr_ok(inv) || p < 0 || p >= 16 || winner_screen_level())
         return;                         /* (the results' player: his class's own weapon) */
+    if (mode_weapons(p)) {
+        own_loadout(inv, p, mode_weapons(p), flag);     /* to-do 439 */
+        return;
+    }
+    if (!gm_gg() && !set)
+        return;
+    if (set) {
+        set_loadout(inv, p, set, flag);         /* to-do 438 */
+        return;
+    }
     gg_loadout(inv, p, flag);
     s_built[p] = stage_of(p);
     bot_knife_forget(p);                /* fresh records: the bots' Dagger rule reads their reaches again */
@@ -1516,9 +2380,36 @@ static int own_doing(int p)
 }
 
 /* ... before it: the scorer's match row, the kills and the score as they are (0 for a slot out of range). */
-uint32_t gm_score_begin(uint32_t scorer)
+uint32_t gm_score_begin(uint32_t scorer, uint32_t other, uint32_t event)
 {
+    s_bot_tk = event == 9u && slot_is_bot((int)other);
+    if (s_bot_tk && MEM32(GAME_TYPE) != 1u)
+        fprintf(stderr, "[MODE] player %u killed a teammate, a bot (slot %u): a kill off, no CP\n", scorer, other);
     return scorer < 16u ? MEM32(KILLS + 0x2Cu * scorer) : 0u;
+}
+
+/* Vampire (to-do 511): a kill gives its killer "a small piece" of his energy back (the user 2026-12-25): this part of the
+ * full energy (char +0x3B0: his class's own; a bot's by the difficulty), never past full. On the killer's own machine,
+ * which keeps his energy; the others hear it from there. Not for a suicide (event 10) or a team kill (9), nor for the
+ * dead (a grenade that kills after its thrower fell). */
+#define VAMPIRE_PART 0.20f              /* the user 2026-12-26: "do 1/5" */
+
+static void vampire_kill(int p, uint32_t event, int kills_before)
+{
+    uint32_t c;
+    int full, was, now;
+    if (!gm_mut(GM_MUT_VAMPIRE) || p < 0 || p >= 16 || event == 9u || event == 10u || kills_of(p) <= kills_before
+        || !owned(p) || !is_player(c = char_of(p)))
+        return;
+    was = (int16_t)MEM16(c + 0x3AEu);
+    full = (int16_t)MEM16(c + 0x3B0u);
+    if (was <= 0 || was >= full)
+        return;
+    now = was + (int)ceilf((float)full * VAMPIRE_PART);
+    if (now > full)
+        now = full;
+    MEM16(c + 0x3AEu) = (uint16_t)now;
+    fprintf(stderr, "[MUT] Vampire: player %d's kill, energy %d -> %d of %d\n", p, was, now, full);
 }
 
 /* mp_score_event (cdecl [esp+4] the scorer's slot; edi the event), after it, on the scorer's machine: one of this
@@ -1534,9 +2425,19 @@ void gm_score_event(uint32_t scorer, uint32_t event, uint32_t row_before)
     const int16_t kills_before = (int16_t)(row_before & 0xFFFFu);
     int p = (int)scorer, st;
     uint32_t id;
-    if (!gm_gg() || p < 0 || p >= 16)
+    if (event == 9u && !s_bot_tk && p >= 0 && p < 16 && kills_of(p) < kills_before)
+        fprintf(stderr, "[MODE] player %d killed a teammate, a player: a kill off, %d CP, controls dead %.0f s\n", p,
+                (int16_t)MEM16(KILLS + 0x2Cu * (uint32_t)p + 2u) - (int16_t)(row_before >> 16), (double)MEMF(ctl_of(char_of(p)) + 0x66Cu));
+    s_bot_tk = 0;
+    vampire_kill(p, event, kills_before);       /* to-do 511: in every mode */
+    if ((!gm_gg() && !gm_jug()) || p < 0 || p >= 16)
         return;
     MEM16(KILLS + 0x2Cu * (uint32_t)p + 2u) = (uint16_t)(row_before >> 16);
+    if (gm_jug()) {                     /* to-do 523: the field holds the mode's own points */
+        if (owned(p))
+            juggernaut_score(p, event != 9u && event != 10u && kills_of(p) > kills_before);
+        return;
+    }
     if (!owned(p))
         return;
     st = stage_of(p);
@@ -2029,6 +2930,7 @@ static int s_cc_open;                   /* the box is up */
 static int s_cc_wait;                   /* Change Now asked: the class list's row kept until the change is made */
 static uint32_t s_cc_go;                /* bit per player: Change Now's death under way, he respawns by himself */
 static DWORD s_cc_go_at[16];
+static float s_cc_clock[16];             /* the match clock then */
 static uint32_t s_cc_local, s_cc_class, s_cc_row;
 static uint8_t s_cc_world;
 static DWORD s_cc_seen;
@@ -2062,6 +2964,42 @@ int gm_class_pick(uint32_t local, uint32_t cls)
     fprintf(stderr, "[GG] player %d picks class %u while alive (stage %d): the warning box\n", p, cls, st);
     fflush(stderr);
     return 1;
+}
+
+/* Infection (the user 2026-12-27: "Make it so the player can only change class during the first 10 second countdown to avoid
+ * players swapping class to escape infection."; after it closed "for everyone"). "Is this class free" (0x00292E10) is asked
+ * for each row of the pause's list (no = the row is grey), again before the change is made, here or by a joiner's message,
+ * and on the host when that message comes (0x00284B60: no = the joiner keeps his class). */
+int gm_class_locked(void)
+{
+    return MEM32(SESSION) == 3u && gm_infection() && infection_class_locked();
+}
+
+int gm_class_free(uint32_t ret, int was)
+{
+    if (!was || (ret != 0x001F84DEu && ret != 0x001F87BCu && ret != 0x001F88B0u && ret != 0x00284C19u) || !gm_class_locked())
+        return was;
+    if (ret != 0x001F84DEu) {
+        fprintf(stderr, "[INFECT] a class change after the countdown: %s\n", ret == 0x00284C19u ? "a joiner's, refused" : "not made");
+        fflush(stderr);
+    }
+    return 0;
+}
+
+/* The change asked for in the countdown is due at once (the game's wait of 5 to 20 s would outlast it), and he respawns by
+ * himself (gm_class_respawn). */
+void gm_class_picked(uint32_t local)
+{
+    int p;
+    if (local > 1u || !gm_infection() || infection_class_locked())
+        return;
+    p = (int8_t)MEM8(LOCAL_IDX + local);
+    if (p < 0 || p >= 16)
+        return;
+    MEM32(KILLS + 0x2Cu * (uint32_t)p + 0x18u) = 0;
+    s_cc_go |= 1u << p;
+    s_cc_go_at[p] = GetTickCount();
+    s_cc_clock[p] = MEMF(CLOCK);
 }
 
 static void cc_box_draw(void)
@@ -2122,7 +3060,7 @@ static void cc_change_now(void)
     fflush(stderr);
 }
 
-/* Change Now's own death (follow_cam.c, gm_state_frame): 1 = player i of this machine goes straight on to his
+/* Change Now's own death, or Infection's class change (follow_cam.c, gm_state_frame): 1 = player i of this machine goes straight on to his
  * respawn: no follow cam waiting for A, no respawn-point pane. Only while the class change's death is what he is dead
  * of (ctl +0x640, the old class; no other killer in +0x3A4: shot in between, he gets the usual screen). The kill takes its
  * countdown from how the body died (3 s for two of them): none here. */
@@ -2131,7 +3069,7 @@ int gm_class_respawn(int i)
     uint32_t ctl;
     if (i < 0 || i >= 16 || !(s_cc_go >> i & 1u))
         return 0;
-    if (!gm_gg() || GetTickCount() - s_cc_go_at[i] > 15000u) {
+    if ((!gm_gg() && !gm_infection()) || GetTickCount() - s_cc_go_at[i] > 15000u) {
         s_cc_go &= ~(1u << i);
         return 0;
     }
@@ -2143,7 +3081,9 @@ int gm_class_respawn(int i)
         s_cc_go &= ~(1u << i);
         return 0;
     }
-    MEM16(ctl + 0x212u) = 0;
+    /* Infection: a moment longer, till the kill list has its "changed to ..." (30 frames on, from the fields a respawn clears). */
+    MEM16(ctl + 0x212u) = gm_infection() && MEMF(CLOCK) >= s_cc_clock[i] && MEMF(CLOCK) < s_cc_clock[i] + 1.1f
+                                  && GetTickCount() - s_cc_go_at[i] < 4000u ? 2u : 0u;
     return 1;
 }
 
@@ -2222,6 +3162,14 @@ static Cand s_spot[NSPOTS];
 static int s_nspots;
 static uint32_t s_spots_level = 0xFFFFFFFFu;
 static int s_spots_nodes = -1;
+
+/* The map the spots are for, as the tables below name it: the level, or 0x100 + the story level for a custom map (to-do
+ * 444: the Windmill keeps its rules' level number, Fortress Deux's 76, so that map's places would count there too). */
+static uint32_t spots_map(void)
+{
+    const int w = cmap_story_level();
+    return w >= 0 ? 0x100u + (uint32_t)w : MEM32(LEVEL_NOW);
+}
 
 /* The nearest of the game's open spawn points to p (for the fade's spawn camera and the game's own records). */
 static int nearest_game_point(const float p[3])
@@ -2424,8 +3372,21 @@ static void spots_make(void)
     float cx = 0.0f, cy = 0.0f, cz = 0.0f;
 
     s_nspots = 0;
-    s_spots_level = MEM32(LEVEL_NOW);
+    s_spots_level = spots_map();
     s_spots_nodes = n;
+    while (s_nspots < NSPOTS) {         /* a custom map's own, from its file: the same on every machine */
+        Cand *s = &s_spot[s_nspots];
+        float h;
+        if (!cmap_ffa_spot(s_nspots, s->p, &h))
+            break;
+        s->yaw = heading_yaw(h);
+        s->game = nearest_game_point(s->p);
+        s_nspots++;
+    }
+    if (s_nspots) {
+        fprintf(stderr, "[FFA] spots: %d of the custom map's own\n", s_nspots);
+        return;
+    }
     if (!ptr_ok(tab) || n <= 0)
         return;
     if (n > 1024)
@@ -2544,7 +3505,7 @@ static void spots_make(void)
  * placed (the test of 2026-12-13: a 3-bot match had none at its start, then 526). */
 static void spots_check(void)
 {
-    if (MEM32(LEVEL_NOW) != s_spots_level || (int16_t)MEM16(NROUTES) != s_spots_nodes)
+    if (spots_map() != s_spots_level || (int16_t)MEM16(NROUTES) != s_spots_nodes)
         spots_make();
 }
 
@@ -2919,6 +3880,13 @@ static int start_rank(int slot, int *humans)
  * out, [esp+0x10] pitch out, [esp+0x14] yaw out, [esp+0x18] / [esp+0x1C] two more): after the game's pick, a player
  * of this machine (or a bot it runs) gets our candidate instead. One place for the match's start, every respawn of a
  * human here and every bot's. */
+/* Who spawns at our spread-out spots, with no point to pick: everybody without teams, and in Infection the infected (the user
+ * 2026-12-27: "You should instead spawn at one of the free-for-all spawns whenever spawning as an infected"). */
+static int free_spawn(int p)
+{
+    return gm_no_teams() || (gm_infection() && gm_slot_side(p) == 1);
+}
+
 void gm_spawn_point(uint32_t sp, uint32_t gen_ret)
 {
     uint32_t tab = MEM32(SPAWNS), c, ctl, pos, cam, p;
@@ -2926,9 +3894,11 @@ void gm_spawn_point(uint32_t sp, uint32_t gen_ret)
     float d = -1.0f;
     Cand cd;
     DWORD now = GetTickCount();
-    if (gen_ret || !gm_no_teams() || !ptr_ok(tab))
+    if (gen_ret || !gm_ours() || !ptr_ok(tab))
         return;
     idx = (int)MEM8(sp + 4u);
+    if (!free_spawn(idx))
+        return;
     c = char_of(idx);
     ctl = ctl_of(c);
     if (idx >= 16 || !is_player(c) || !ctl || MEM32(ctl + 0xBCu) == 2u)
@@ -3090,15 +4060,90 @@ static void showdown_apply(void)
 
 /* ---- the respawn without the point pane ----------------------------------------------------- */
 
+/* Infection's survivors come back where the match began (the user 2026-12-27: "If a player changes their class during infection,
+ * they can choose any spawn location. Remove the ability to do so from infection and respawn them at the maps initial spawn
+ * point."): ctl +0x216, which the pane would write, still holds the group the match's start picked; else one of the side's,
+ * as that does (0x002B6FD0: +0x17 bit 7 = a group's first point, the low bits its side). -1 = the map has none. */
+static int first_group(uint32_t ctl, int side)
+{
+    const uint32_t tab = MEM32(SPAWNS);
+    const int n = (int)MEM32(NSPAWNS), now = (int8_t)MEM8(ctl + 0x216u);
+    int k, list[128], got = 0;
+    if (!ptr_ok(tab))
+        return -1;
+    for (k = 0; k < n && k < 128; k++)
+        if (MEM8(tab + 0x18u * (uint32_t)k + 0x17u) == (uint8_t)(0x80 | side)) {
+            if (k == now)
+                return k;
+            list[got++] = k;
+        }
+    return got ? list[rnd() % (uint32_t)got] : -1;
+}
+
 /* Before the player state machine (after the follow cam's hold): a local human whose death countdown ran out skips
  * the respawn-point pane. Its far spot is picked now (the fade's camera shows that area: +0x216), and the state goes
  * straight to 0xB, as after an A on the pane: the fade, the spawn camera, the respawn. A player who would go out of
  * the match (lives) is left to the game; one the follow cam holds reads state 1 here and comes through after its A. */
+/* A custom map whose teams have one base each (to-do 444): the respawn-point pane would offer one row, or the names of
+ * its rules' map. The only open spawn group of player i's side (a head: +0x17 bit 7, the side below it, 2 = both's) as
+ * its index in the table; -1 with none or several, or not on a custom map: the pane as ever. */
+static int one_base(int i)
+{
+    const uint32_t tab = MEM32(SPAWNS);
+    const int n = (int)MEM32(NSPAWNS);
+    int k, found = -1;
+    if (!cmap_custom_world() || !ptr_ok(tab) || i < 0 || i > 15)
+        return -1;
+    for (k = 0; k < n && k < 127; k++) {
+        const uint32_t s = MEM8(tab + 0x18u * (uint32_t)k + 0x17u);
+        if (!(s & 0x80u) || ((s & 0x7Fu) != 2u && (s & 0x7Fu) != MEM32(0x007761A0u + 4u * (uint32_t)i)))
+            continue;
+        if (found >= 0)
+            return -1;
+        found = k;
+    }
+    return found;
+}
+
+/* The players of this machine whose respawn countdown ran out go back to that base at once: what A on the pane does. */
+static void one_base_frame(void)
+{
+    const int nv = (int)MEM32(VIEWS_M1) + 1;
+    int v;
+    for (v = 0; v < nv && v < 2; v++) {
+        const int i = (int8_t)MEM8(LOCAL_IDX + (uint32_t)v);
+        const uint32_t ctl = ctl_of(char_of(i));
+        int k;
+        if (!ctl || MEM32(ctl + 0xBCu) != 0u || MEM32(ctl + 0x204u) != 2u || (int16_t)MEM16(ctl + 0x212u) >= 1
+            || (lives_counted() && lives_of(i) < 2) || (k = one_base(i)) < 0)
+            continue;
+        MEM8(ctl + 0x216u) = (uint8_t)k;
+        MEM32(ctl + 0x204u) = 0xBu;
+    }
+}
+
+/* The pane opened all the same (a class change while alive goes straight to it): with one base it takes it by itself. */
+void gm_one_base_pane(uint32_t c)
+{
+    const uint32_t ctl = ctl_of(c);
+    if (ctl && !gm_no_teams() && one_base(index_of(c)) >= 0)
+        MEM16(ctl + 0x212u) = 0;
+}
+
+/* A showdown in a match without Number of Lives: that view's player has no life to come back with. With Number of Lives the
+ * game leaves its countdown text out by itself (0x002CBA5A). */
+int gm_out_view(int view)
+{
+    return s_showdown && !MEM8(LIVES_ON) && lives_of((int8_t)MEM8(LOCAL_IDX + (uint32_t)(view & 1))) < 2;
+}
+
 void gm_state_frame(void)
 {
     int v, nv;
     DWORD now;
-    if (!gm_no_teams() || MEM32(SESSION) != 3u || MEM8(ENDING))
+    if (!gm_no_teams() && cmap_custom_world() && MEM32(SESSION) == 3u && !MEM8(ENDING))
+        one_base_frame();
+    if (!gm_ours() || MEM32(SESSION) != 3u || MEM8(ENDING))
         return;
     now = GetTickCount();
     nv = (int)MEM32(VIEWS_M1) + 1;
@@ -3110,10 +4155,33 @@ void gm_state_frame(void)
         float d = -1.0f;
         Cand cd;
         const int change = gm_class_respawn(i);     /* to-do 456: no death, whatever his lives say */
+        const int home = gm_infection() && !free_spawn(i);
+        if (!home && !free_spawn(i))
+            continue;
         if (!ctl || MEM32(ctl + 0xBCu) != 0u || MEM32(ctl + 0x204u) != 2u || (int16_t)MEM16(ctl + 0x212u) >= 1)
             continue;
-        if (!change && lives_counted() && lives_of(i) < 2)
-            continue;                   /* out of the match at the countdown's end: the game's */
+        if (!change && lives_counted() && lives_of(i) < 2) {
+            /* out of the match at the countdown's end: the game's own way, but for a showdown in a match without Number of
+             * Lives: the game would offer its point pane for a respawn that never comes (step 5 of to-do 444, 2026-12-31).
+             * What A on the pane does: the fade, then player_died takes the last life. */
+            if (!MEM8(LIVES_ON)) {
+                if (MEM8(ctl + 0x216u) >= MEM32(NSPAWNS))
+                    MEM8(ctl + 0x216u) = 0;
+                MEM32(ctl + 0x204u) = 0xBu;
+                fprintf(stderr, "[FFA] showdown: player %d is out, without the point pane\n", i);
+            }
+            continue;
+        }
+        if (home) {
+            if ((gp = first_group(ctl, gm_slot_side(i))) < 0)
+                continue;
+            MEM8(ctl + 0x216u) = (uint8_t)gp;
+            MEM32(ctl + 0x204u) = 0xBu;
+            s_cc_go &= ~(1u << i);
+            fprintf(stderr, "[INFECT] player %d comes back at the match's first spawn (group %d)%s\n", i, gp,
+                    change ? ", a new class" : "");
+            continue;
+        }
         if (!plan_for(i, &cd)) {
             k = pick_spawn(i, 0, &d, NULL);
             if (k < 0 || !cand_get(k, &cd))
@@ -3140,6 +4208,7 @@ void gm_state_frame(void)
 /* ---- the match's end -------------------------------------------------------------------------- */
 
 static int s_end_winner = -1;           /* the winner's slot on this machine (-1 none / a draw / not heard yet) */
+static int s_end_side = 2;              /* with no one winner: the side that won (0 SHC, 1 Tediz; Infection), 2 a draw */
 static int s_end_reason;                /* 1 Kill Limit, 2 last standing, 3 time limit, 4 showdown, 5 no human left */
 static DWORD s_end_seen_at;             /* when this machine saw the match decided */
 static int s_end_said;
@@ -3154,7 +4223,13 @@ static int s_rows_logged;
 static int s_built_logged;              /* "[FFA] board built" lines this match */
 
 static const char *const reason_names[] = { "?", "the Kill Limit", "last player standing", "the time limit",
-                                            "the tie showdown", "no human left", "every weapon done" };
+                                            "the tie showdown", "no human left", "every weapon done",
+                                            "the last survivor", "no survivor left", "the Points to Win",
+                                            "a vote to skip it", "the last goal", "the host's Quit to Lobby" };
+#define END_SKIPPED 10
+#define END_GOALS   11                  /* Attack and Defend: the last goal */
+#define END_HOST    12                  /* to-do 576: the host's Quit to Lobby */
+static int s_skip;                      /* to-do 430: the players voted to skip this match; 2 = to-do 576, its host ended it */
 
 /* The round-end check's own alive test: the controller there, not out, lives not 0 (a player dead and waiting to
  * respawn with lives left counts). */
@@ -3168,6 +4243,8 @@ static int score_of(int p)
     int s = kills_of(p);
     if (gm_gg())
         return stage_of(p);             /* the user: "Time limits up, player with highest weapon wins" (then kills) */
+    if (gm_jug())
+        return juggernaut_points(p);    /* (then kills) */
     if (MEM8(LIVES_ON)) {
         int l = lives_of(p);
         if (l > 0)
@@ -3182,7 +4259,7 @@ static int score_of(int p)
 static void end_now(int winner, int reason)
 {
     Regs r;
-    int w = winner >= 0 ? team_of(char_of(winner)) : 2;
+    int w = winner >= 0 ? team_of(char_of(winner)) : s_end_side;
     if (w != 0 && w != 1)
         w = 2;
     MEM8(WINNER) = (uint8_t)w;
@@ -3202,7 +4279,7 @@ static void end_now(int winner, int reason)
     s_end_winner = winner;
     s_end_reason = reason;
     fprintf(stderr, "[FFA] the match ends by %s: %s%d (%d kills), winner byte %d\n", reason_names[reason],
-            winner >= 0 ? "player " : "a draw ", winner, winner >= 0 ? kills_of(winner) : 0, w);
+            winner >= 0 ? "player " : w == 2 ? "a draw " : "a side's win ", winner, winner >= 0 ? kills_of(winner) : 0, w);
 }
 
 /* The winner is shown for HOLD_MS before the match is decided (the game darkens the screen once it is decided, the
@@ -3249,6 +4326,15 @@ static void name_fallback(int w)
             if (j)
                 return;
         }
+    /* on a joiner a bot of the host's: its stand-in's own entry has the host's name for it (in a team match that was
+     * the only way: its awards and double kills were left out, seen 2026-12-26) */
+    if (c && ptr_ok(a = net_bots_puppet_entry(c))) {
+        for (i = 0; i < 16 && MEM8(a + 0x794u + (uint32_t)i); i++)
+            s_wname[w][i] = MEM8(a + 0x794u + (uint32_t)i);
+        s_wname[w][i] = 0;
+        if (i)
+            return;
+    }
     /* a bot (on a joiner: the host's bot's stand-in, SLOT_KIND not FD there): its Dumbots name, found as the name
      * tags do (hud_char_name 0x00348480: the character's index +0x60, less one or two) */
     if ((MEM8(SLOT_KIND + (uint32_t)w) == 0xFDu || (ctl && MEM32(ctl + 0xBCu) == 1u))
@@ -3302,15 +4388,85 @@ static int best_of(uint32_t set, int by_kills_only)
     return tie ? -1 : best;
 }
 
+/* Infection's end (to-do 439, infection.c): nobody left: the Tediz; the time limit: the SHC, and one left alone is shown.
+ * The game's own check would end it at once, with nobody on the Tediz side yet. */
+static int infection_end(void)
+{
+    const float limit_s = (float)(MEM8(TIME_LIMIT) < 1u ? 20u : MEM8(TIME_LIMIT)) * 60.0f;
+    const int time_up = MEMF(CLOCK) > limit_s;
+    int w = -1;
+    const int side = infection_over(time_up, &w), why = w >= 0 ? 7 : side ? 8 : 3;
+    if (side < 0)
+        return 0;
+    s_end_side = side;
+    if (w >= 0)
+        return show_then_end(w, why);
+    /* no one winner: the end's words (infection_end_draw) stand as long, over the match as it is */
+    s_show_reason = why;
+    s_show_at = GetTickCount() ? GetTickCount() : 1u;
+    fprintf(stderr, "[FFA] the match is decided by %s: its words for %u ms, then the end\n", reason_names[why], HOLD_MS);
+    return 0;
+}
+
 /* mp_round_end_check's replacement in Free for All (no arguments, eax 0 / 1; -1 = not ours, the game's own runs).
  * The game's team rules would end it wrongly (a "team" with nobody left, a team's score at the time limit). Only the
  * host or a local game decides; a joiner hears the end in the host's EndG. */
+void gm_skip_match(void)
+{
+    s_skip = 1;
+}
+
+/* Team Deathmatch's Kill Limit reached (the user 2026-12-31: "When a kill limit is selected, the game ends when a teams combined
+ * kills is equal to the kill limit"): that team wins, at once, as at the time limit. Kills as the boards count them. Both
+ * in the same frame: the one with more, else a draw. Under it the game's own end at the time limit stands: the most kills. */
+static int team_limit_end(void)
+{
+    const int lim = team_limit_now(), n = nplayers();
+    int k[2] = { 0, 0 }, p;
+    if (lim <= 0 || gm_ours() || !MEM8(NO_TASKS) || MEM32(SESSION) != 3u || !MEM8(MATCH_ON) || MEM8(ENDING)
+        || (MEM8(NET_ON) && !MEM8(HOST_FLAG)))
+        return 0;
+    for (p = 0; p < n && p < 16; p++)
+        if (present(p))
+            k[gm_slot_side(p)] += kills_of(p);
+    if (k[0] < lim && k[1] < lim)
+        return 0;
+    s_end_side = k[0] > k[1] ? 0 : k[1] > k[0] ? 1 : 2;
+    fprintf(stderr, "[TDM] the Kill Limit of %d: SHC %d, Tediz %d\n", lim, k[0], k[1]);
+    end_now(-1, 1);
+    return 1;
+}
+
+/* To-do 576 (the user 2026-12-31): the host's "Quit to Lobby" in the pause: the same end as a skip vote's, in every mode. */
+int gm_host_can_end(void)
+{
+    return MEM32(SESSION) == 3u && MEM8(NET_ON) && MEM8(HOST_FLAG) && MEM8(MATCH_ON) && !MEM8(ENDING) && !s_show_at;
+}
+
+void gm_host_end_match(void)
+{
+    if (gm_host_can_end())
+        s_skip = 2;
+}
+
 int gm_end_check(void)
 {
     int n, p, lim, nalive = 0, nout = 0, humans = 0;
     uint32_t all = 0, living = 0;
     float limit_s;
-    if (!gm_no_teams())
+    /* To-do 430, in every mode: "A draw, with the results board" (the user 2026-12-25), so nobody skips to win. */
+    if (s_skip && s_show_at)            /* its winner is being shown: too late to make it a draw */
+        s_skip = 0;
+    if (s_skip && MEM32(SESSION) == 3u && MEM8(MATCH_ON) && !MEM8(ENDING) && (!MEM8(NET_ON) || MEM8(HOST_FLAG))) {
+        const int why = s_skip == 2 ? END_HOST : END_SKIPPED;
+        s_skip = 0;
+        s_show_at = 0;
+        end_now(-1, why);
+        return 1;
+    }
+    if (team_limit_end())
+        return 1;
+    if (!gm_ours())
         return -1;
     if (MEM32(SESSION) != 3u || !MEM8(MATCH_ON))
         return 0;
@@ -3324,6 +4480,16 @@ int gm_end_check(void)
             return 1;
         }
         return 0;
+    }
+    if (gm_infection())
+        return infection_end();
+    if (gm_attack()) {
+        const int side = attack_over(MEMF(CLOCK) > (float)(MEM8(TIME_LIMIT) < 1u ? 20u : MEM8(TIME_LIMIT)) * 60.0f);
+        if (side < 0)
+            return 0;
+        s_end_side = side;
+        end_now(-1, side == cmap_attackers() ? END_GOALS : 3);
+        return 1;
     }
     n = nplayers();
     for (p = 0; p < n; p++) {
@@ -3364,6 +4530,14 @@ int gm_end_check(void)
             if ((all >> p & 1u) && stage_of(p) > GG_STAGES) {
                 return show_then_end(p, 6);
             }
+    }
+    if (gm_jug() && jug_points_now() > 0) {         /* to-do 523: the first to the Points to Win */
+        int best = -1;
+        for (p = 0; p < 16; p++)
+            if ((all >> p & 1u) && score_of(p) >= jug_points_now() && (best < 0 || score_of(p) > score_of(best)))
+                best = p;
+        if (best >= 0)
+            return show_then_end(best, 9);
     }
     lim = gm_ffa() ? kill_limit_now() : 0;
     if (lim > 0) {
@@ -3469,6 +4643,10 @@ void gm_board_row_push(uint32_t ret, uint32_t row, uint32_t elem)
     Regs r;
     void (*fn)(void);
     int slot;
+    /* This machine's player without a profile (the console's mpstart, the Berri Editor's Test) has no name: his row was
+     * blank. */
+    if (ret == 0x00228150u && ptr_ok(row) && !MEM8(row + 4u) && MEM32(GAME_TYPE) == 1u)
+        memcpy((void *)XBOX_PTR(row + 4u), "Player", 7);
     if (!s_stamp || ret != 0x00228150u || !ptr_ok(row) || !ptr_ok(elem) || !ptr_ok(MEM32(elem)))
         return;
     fn = recomp_lookup(MEM32(MEM32(elem)));         /* the element's slot (its first method) */
@@ -3516,7 +4694,7 @@ void gm_board_row_push(uint32_t ret, uint32_t row, uint32_t elem)
 void gm_name_seen(uint32_t ch, uint32_t wname)
 {
     int slot = index_of(ch), i;
-    if (slot < 0 || slot >= 16 || !ptr_ok(wname) || !MEM16(wname) || !gm_no_teams())
+    if (slot < 0 || slot >= 16 || !ptr_ok(wname) || !MEM16(wname) || !gm_ours())
         return;
     for (i = 0; i < 31 && MEM16(wname + 2u * (uint32_t)i); i++)
         s_wname[slot][i] = MEM16(wname + 2u * (uint32_t)i);
@@ -3526,8 +4704,27 @@ void gm_name_seen(uint32_t ch, uint32_t wname)
 /* mp_board_fill_compare (edx = list A, ecx = list B; [esp+4] &winner, [esp+8] &tie, [esp+0xC] the EndGStat flag):
  * before it, in Free for All, the lists are built from this machine's own match block (flag 0: a joiner's kills
  * follow within seconds; EndGStat's lists would lose the out flags and the slots). */
+/* The results' two big words in the glass, "SHC" "Win": Infection's side by its own name. After the game made the list. */
+void gm_results_title(void)
+{
+    const uint32_t it = MEM32(0x00849924u), w = MEM8(WINNER);
+    uint32_t s, i;
+    if (!gm_infection() || w > 1u || !ptr_ok(it))
+        return;
+    s = wstr_set(WS_LINE, w ? tr(N_("Infected")) : tr(N_("Survivors")));
+    for (i = 0; s && i < 63u && MEM16(s + 2u * i); i++)
+        MEM16(it + 2u * i) = MEM16(s + 2u * i);
+    if (s)
+        MEM16(it + 2u * i) = 0;
+}
+
 int gm_board_begin(uint32_t flag_at)
 {
+    if (gm_infection() || gm_attack()) {                /* the two sides' lists stay (infection_board) */
+        s_stamp = 1;
+        s_board_seen = 0;
+        return 1;
+    }
     if (!gm_no_teams())
         return 0;
     if (!joiner())
@@ -3539,7 +4736,7 @@ int gm_board_begin(uint32_t flag_at)
 
 #define ROW_SIZE 0x94u
 
-typedef struct { uint8_t b[ROW_SIZE]; int slot, named, key1, key2, key3; } Row;
+typedef struct { uint8_t b[ROW_SIZE]; int slot, named, who, key1, key2, key3; } Row;
 
 static int row_cmp(const void *pa, const void *pb)
 {
@@ -3551,6 +4748,72 @@ static int row_cmp(const void *pa, const void *pb)
     if (a->key3 != b->key3)
         return b->key3 - a->key3;
     return strncmp((const char *)a->b + 4, (const char *)b->b + 4, 127);
+}
+
+static char s_jug_name[32];             /* the Juggernaut's, as the boards write it (gm_mp_frame) */
+
+/* The first n rows into the two lists anew, each to the one its slot field says; the lists' buffers stay the board's. */
+static int deal_rows(const uint32_t list[2], Row *rows, int n)
+{
+    static uint32_t scratch;            /* a row while it is pushed */
+    int i;
+    if (!scratch && !(scratch = guest_alloc(ROW_SIZE)))
+        return 0;
+    for (i = 0; i < 2; i++)
+        MEM32(list[i] + 8u) = MEM32(list[i] + 4u);      /* empty */
+    for (i = 0; i < n; i++) {
+        Regs r;
+        memcpy((void *)XBOX_PTR(scratch), rows[i].b, ROW_SIZE);
+        regs_save(&r);
+        g_eax = list[rows[i].slot & 1];
+        g_ecx = scratch;
+        g_esp -= 4;
+        MEM32(g_esp) = 0;
+        sub_0022D760();
+        regs_load(&r);
+    }
+    return 1;
+}
+
+/* Infection's boards (to-do 439) keep the two sides' lists (A the Tediz, B the SHC). In solo Dumbots the game sorts the bots by
+ * the setup's two lists, where an infected one is still an SHC: the rows are dealt again by the side each is on now, most
+ * kills first. Once the match is decided the winner is the side the mode says, not the one with more points. */
+#define LOCAL_TEAM   0x00862CC0u        /* u32 x2 */
+#define SLOT_TEAM    0x007761A0u        /* u32 x16: the side of each slot's next spawn */
+
+static uint32_t infection_board(uint32_t list_a, uint32_t list_b, uint32_t pwin, uint32_t ptie, uint32_t al)
+{
+    static Row rows[32];
+    const uint32_t list[2] = { list_b, list_a };    /* by side */
+    const int w = MEM8(WINNER);
+    int n = 0, s, p;
+    if (MEM32(GAME_TYPE) == 1u) {
+        for (s = 0; s < 2; s++) {
+            const uint32_t b = MEM32(list[s] + 4u), e = MEM32(list[s] + 8u);
+            uint32_t r;
+            for (r = b; ptr_ok(b) && r + ROW_SIZE <= e && n < 32; r += ROW_SIZE, n++) {
+                memcpy(rows[n].b, (const void *)XBOX_PTR(r), ROW_SIZE);
+                rows[n].slot = s;       /* (the side, here) */
+                for (p = 0; p < nplayers(); p++)
+                    if (present(p) && s_name[p][0] && !strncmp(s_name[p], (const char *)rows[n].b + 4, 31)) {
+                        rows[n].slot = infection_side(p);
+                        break;
+                    }
+                rows[n].key1 = *(const int32_t *)(rows[n].b + 0x84);     /* kills, then points: the game's order */
+                rows[n].key2 = *(const int32_t *)(rows[n].b + 0x88);
+                rows[n].key3 = 0;
+            }
+        }
+        qsort(rows, (size_t)n, sizeof rows[0], row_cmp);
+        deal_rows(list, rows, n);
+    }
+    if (!MEM8(ENDING) || w > 1)
+        return al;
+    if (ptr_ok(pwin))
+        MEM8(pwin) = (uint8_t)w;
+    if (ptr_ok(ptie))
+        MEM8(ptie) = 0;
+    return (al & ~0xFFu) | ((int)(MEM32(LOCAL_TEAM) & 1u) == w ? 1u : 0u);
 }
 
 /* ... after it: every row of list B into list A (the game's push, which copies), B left empty (its buffer stays the
@@ -3566,6 +4829,8 @@ uint32_t gm_board_end(uint32_t list_a, uint32_t list_b, uint32_t pwin, uint32_t 
     s_stamp = 0;
     if (!ptr_ok(list_a) || !ptr_ok(list_b))
         return al;
+    if (gm_infection() || gm_attack())
+        return infection_board(list_a, list_b, pwin, ptie, al);
     into_b = MEM8(ENDING) && MEM8(WINNER) == 0u;
     A = into_b ? list_b : list_a;       /* the list every row goes into */
     B = into_b ? list_a : list_b;
@@ -3600,6 +4865,7 @@ uint32_t gm_board_end(uint32_t list_a, uint32_t list_b, uint32_t pwin, uint32_t 
             if (present(p) && s_name[p][0] && !strncmp(s_name[p], (const char *)w->b + 4, 31))
                 slot = p;
         w->named = slot >= 0;
+        w->who = slot;
         if (slot >= 0 && *(int32_t *)(w->b + 0x84) != kills_of(slot))
             slot = -1;                  /* its kills not caught up yet (a joiner): not used for the order */
         w->slot = slot;
@@ -3613,7 +4879,7 @@ uint32_t gm_board_end(uint32_t list_a, uint32_t list_b, uint32_t pwin, uint32_t 
                 }
             w->key1 = same;
         }
-        if (gm_gg())                    /* the weapon stage is the row's own points column */
+        if (gm_gg() || gm_jug())        /* the weapon stage, or the Juggernaut's points, is the row's own points column */
             w->key2 = *(int32_t *)(w->b + 0x88);
         else {
             w->key2 = *(int32_t *)(w->b + 0x84);
@@ -3653,6 +4919,32 @@ uint32_t gm_board_end(uint32_t list_a, uint32_t list_b, uint32_t pwin, uint32_t 
             n = k;
         }
     }
+    if (gm_jug()) {
+        /* Juggernaut (the user 2026-12-27): "the juggernaut is listed at the top in red and non-juggernauts ... are underneath in
+         * green, sorted by kill count high to low": list A, which the board writes in red, and list B in green, A first. */
+        const uint32_t list[2] = { list_b, list_a };
+        const int jug = juggernaut_slot();
+        int known = 0;
+        for (i = 0; i < n; i++)
+            known |= jug >= 0 && rows[i].who == jug;
+        for (i = 0; i < n; i++) {
+            /* (a joiner's results come with the host's names, and the bots' players are gone by then: by his name) */
+            rows[i].slot = jug >= 0 && (known ? rows[i].who == jug : s_jug_name[0] && !strncmp(s_jug_name, (const char *)rows[i].b + 4, 31));
+            known |= rows[i].slot;
+            rows[i].key1 = 0;
+            rows[i].key2 = *(const int32_t *)(rows[i].b + 0x84);
+            rows[i].key3 = *(const int32_t *)(rows[i].b + 0x88);
+        }
+        qsort(rows, (size_t)n, sizeof rows[0], row_cmp);
+        deal_rows(list, rows, n);
+        if (ptr_ok(pwin))
+            MEM8(pwin) = 1u;
+        if (ptr_ok(ptie))
+            MEM8(ptie) = 0;
+        for (i = 0; i < 2 && (int8_t)MEM8(LOCAL_IDX + (uint32_t)i) != s_end_winner; i++)
+            ;
+        return (al & ~0xFFu) | (MEM8(ENDING) && s_end_winner >= 0 && i < 2 ? 1u : 0u);
+    }
     qsort(rows, (size_t)n, sizeof rows[0], row_cmp);
     for (i = 0; i < n; i++) {
         char name[128], pre[8];
@@ -3681,11 +4973,22 @@ uint32_t gm_board_end(uint32_t list_a, uint32_t list_b, uint32_t pwin, uint32_t 
 
 /* mp_board_draw: the first list's header reads "Free for All" for the call (both header slots: the first list uses
  * one by the winner byte). */
+static int s_hdr_inf;                   /* the two lists' own words are in (Infection, Juggernaut) */
+static int s_win_was = -1;              /* Juggernaut: the winner byte during the draw, which would put its side's list first */
+
 uint32_t gm_board_draw_begin(void)
 {
     uint32_t t = MEM32(BOARD_TEXTS), s;
-    if (!gm_no_teams() || !ptr_ok(t) || !(s = wstr_set(WS_HEADER, gm_gg() ? tr(N_("Gun Game"))
-                                                                               : tr(N_("Free for All")))))
+    s_hdr_inf = 0;
+    if (gm_infection() && ptr_ok(t)) {  /* the user 2026-12-27: "should be "Survivors" and "Infected"" */
+        s_hdr_inf = wstr_set(WS_HEADER2, tr(N_("Infected"))) != 0u;
+        return s_hdr_inf ? wstr_set(WS_HEADER, tr(N_("Survivors"))) : 0u;
+    }
+    if (gm_jug() && ptr_ok(t)) {        /* the user 2026-12-27: "Keep it "Weakling"" */
+        s_hdr_inf = wstr_set(WS_HEADER2, tr(N_("Juggernaut"))) != 0u;
+        return s_hdr_inf ? wstr_set(WS_HEADER, tr(N_("Weaklings"))) : 0u;
+    }
+    if (!gm_no_teams() || !ptr_ok(t) || !(s = wstr_set(WS_HEADER, gm_gg() ? tr(N_("Gun Game")) : tr(N_("Free for All")))))
         return 0;
     return s;
 }
@@ -3695,23 +4998,52 @@ static uint32_t s_hdr_old[2];
 void gm_board_draw_swap(uint32_t s, int put)
 {
     uint32_t t = MEM32(BOARD_TEXTS);
+    if (!put && s_win_was >= 0) {
+        MEM8(WINNER) = (uint8_t)s_win_was;
+        s_win_was = -1;
+    }
     if (!s || !ptr_ok(t))
         return;
+    if (put && gm_jug() && s_hdr_inf) {
+        s_win_was = MEM8(WINNER);
+        MEM8(WINNER) = 1u;
+    }
     if (put) {
         s_hdr_old[0] = MEM32(t + 0xBCCu);
         s_hdr_old[1] = MEM32(t + 0xBD0u);
-        MEM32(t + 0xBCCu) = s;
-        MEM32(t + 0xBD0u) = s;
+        MEM32(t + 0xBCCu) = s;          /* the SHC's list, the Tediz' */
+        MEM32(t + 0xBD0u) = s_hdr_inf ? wstr(WS_HEADER2) : s;
     } else {
         MEM32(t + 0xBCCu) = s_hdr_old[0];
         MEM32(t + 0xBD0u) = s_hdr_old[1];
     }
 }
 
+/* Team Deathmatch: the two scores the pause's and the results' board show (the two s32 at args: the Tediz', the SHC's) are each
+ * team's kills (the user 2026-12-31: "Show team kills"). The game counts flags and the like there, so they stood at 0 / 0;
+ * what decides the match is the sum of the rows' kills, then of their CPs (0x002281A0), and these are the same rows: the
+ * board's two lists, +0x20 and +0x30 (+4 begin, +8 end; a row: +0x84 kills). */
+void gm_board_team_kills(uint32_t board, uint32_t args)
+{
+    int k;
+    if (!ptr_ok(board) || gm_ours() || !MEM8(NO_TASKS))
+        return;
+    for (k = 0; k < 2; k++) {
+        const uint32_t v = board + 0x20u + 0x10u * (uint32_t)k, end = MEM32(v + 8u);
+        uint32_t r = MEM32(v + 4u);
+        int32_t sum = 0;
+        int i;
+        if (ptr_ok(r) && ptr_ok(end))
+            for (i = 0; i < 32 && r + ROW_SIZE <= end; i++, r += ROW_SIZE)
+                sum += (int32_t)MEM32(r + 0x84u);
+        MEM32(args + 4u * (uint32_t)k) = (uint32_t)sum;
+    }
+}
+
 /* The boards' team scores and team pictures at the top (0x002284F0): none in Free for All. */
 int gm_board_team_scores_off(void)
 {
-    return gm_no_teams();
+    return gm_ours();                   /* Infection: a side's points decide nothing */
 }
 
 /* The HUD's two team scores at the top (mp_hud_team_scores_draw 0x001CB330): not drawn in these modes (the user
@@ -3721,7 +5053,7 @@ int gm_board_team_scores_off(void)
  * maps' scripts hide the row in a match started from the menus. */
 int gm_hud_scores_off(void)
 {
-    return gm_no_teams();
+    return gm_ours();
 }
 
 static uint32_t s_hud_char;             /* the view's character, told by mp_hud_draw */
@@ -3755,69 +5087,100 @@ int gm_mode_icon_off(void)
  *   RADAR_R (RECOMP_RADAR_EDGE) round (0, RADAR_CY). The game's fade alone let dots ahead show up to r 1.25, well past
  *   the ring's far edge (the user's shot);
  * - Free for All and Gun Game ("Everyone's dot should be red in gun game and free for all"): a player of the viewer's
- *   original side is red too; a disguised Sneeker stays yellow, as his name tag stays green (gm_tag_friend). */
+ *   original side is red too; a disguised Sneeker stays yellow, as his name tag stays green (gm_tag_friend);
+ * - Juggernaut (the user 2026-12-27: "Only the juggernaut should show as a red dot."): he is red and the normal players each
+ *   other's yellow; to him everybody is red. */
 #define RADAR_DRAW   0x008717B1u
 #define RADAR_COLOUR 0x008717B4u
 #define RADAR_ICON   0x00871294u
 #define RADAR_ICON_ENEMY 0x008717BCu
+#define RADAR_ICON_FRIEND 0x008717B8u
 #define RADAR_XY     0x0087129Cu
 #define RADAR_VIEWER 0x0084B350u
-#define RADAR_R      1.18f
-#define RADAR_CY     0.43f
-/* To-do 476 (the user 2026-12-17: "Somewhat rare, but sometimes dots will show up outside of the radar still", shots of
- * an online Gun Game match at 120 fps): the blip pass also gives each person a height (0x0087129C + 12 n + 4: -16 x the
- * scale x how far above the viewer, so negative above), which the callback copies with x and y into the script's
- * variables (0x00871278 x, 0x0087127C height, 0x00871280 y) and the script lifts the dot by it: measured on 1.1.0b1
- * (`_work\gg477\old2`, radar_height.py: a bot held over the viewer at 0-900 units, and 300 ahead), 9.5 px a height unit
- * at 720p against 47.5 px a y unit, so the dot sits at y + 0.20 h. A player high above (a ledge, a tower, a Sky Jockey)
- * was drawn past the ring though its x / y were well inside. Now the lift is cut where the dot would leave the ring: the
- * dot stays on the radar, at the ring's edge (the player is near, only far above or below). */
-#define RADAR_LIFT   0.20f
+/* The place of a dot (the user 2026-12-29: "if they are directly in front of you and walk closer the dot moves closer from the center of the
+ * radar, if they walk away the dot moves further from the center"): by the flat distance and direction only. The disc is a flat plate seen at a
+ * slant, its middle the wedge's tip, its ring 5000 units away all round; the blip pass and the scene (UIRadar) place x / y on it rightly:
+ *   f = behind / 5000, l = right / 5000, d = 5/6 - f/6, x = l / d, y = f / (0.8 d).
+ * Two things spoiled it: the scene lifts the dot by the height (its mark on the plate, SP_PersonBase, has opacity 0), and our ring cut of 1.1.0
+ * took x / y for straight lines on the screen and hid people ahead from 2780 units on (the ring: 5000). Now the height is 0 and the cut is the flat distance (to-do 557).
+ * RECOMP_RADAR_ORIGINAL=1 = the original game (whole lift, no cut), 2 = as 1.1.0 to 1.1.1 (its cuts); for comparing. */
+#define RADAR_X_VAR  0x00871278u
 #define RADAR_H_VAR  0x0087127Cu
-static float s_radar_edge = -1.0f;
-static int s_lift_cut = -1;
+#define RADAR_Y_VAR  0x00871280u
+#define RADAR_EDGE   0.95f              /* of 5000: a dot's middle on the ring's line behind (4755), just inside it ahead */
+#define RADAR_R      1.18f              /* RECOMP_RADAR_ORIGINAL=2 */
+#define RADAR_CY     0.43f
+#define RADAR_LIFT   0.20f
+
+static int radar_way(void)
+{
+    static int way = -1;
+    if (way < 0) {
+        const char *s = getenv("RECOMP_RADAR_ORIGINAL");
+        way = s && (*s == '1' || *s == '2') ? *s - '0' : 0;
+    }
+    return way;
+}
+
+/* 1.1.0's cuts (to-dos 457, 476); 0 = the dot is not drawn. */
+static int radar_old_cuts(float x, float h, float y)
+{
+    const float e = sqrtf(x * x + (y - RADAR_CY) * (y - RADAR_CY)) / RADAR_R, yd = y + RADAR_LIFT * h;
+    if (e > 1.0f)
+        return 0;
+    if (sqrtf(x * x + (yd - RADAR_CY) * (yd - RADAR_CY)) > RADAR_R) {
+        const float half = RADAR_R * RADAR_R - x * x, lim = half > 0.0f ? sqrtf(half) : 0.0f;
+        MEMF(RADAR_H_VAR) = ((yd < RADAR_CY ? RADAR_CY - lim : RADAR_CY + lim) - y) / RADAR_LIFT;
+    }
+    return 1;
+}
 
 void gm_radar_person(uint32_t n)
 {
-    float x, y, r, e, h, yd, ed;
+    static float edge = -1.0f;
+    static int log_on = -1;
+    float x, h, y, f, l, r;
+    int in;
     uint32_t c, v;
-    if (n >= 16u || !MEM8(RADAR_DRAW))
+    if (!MEM8(RADAR_DRAW))
         return;
-    if (s_radar_edge < 0.0f) {
-        const char *s = getenv("RECOMP_RADAR_EDGE");
-        s_radar_edge = s && *s ? (float)atof(s) : RADAR_R;
-        if (s_radar_edge <= 0.0f)
-            s_radar_edge = RADAR_R;
+    if (edge < 0.0f) {
+        const char *s = getenv("RECOMP_RADAR_EDGE");        /* of the reach, 5000 units */
+        edge = s && *s ? (float)atof(s) : RADAR_EDGE;
+        if (edge <= 0.0f)
+            edge = RADAR_EDGE;
+        log_on = getenv("RECOMP_RADAR_LOG") != NULL;
     }
-    x = MEMF(RADAR_XY + 12u * n);
-    h = MEMF(RADAR_XY + 12u * n + 4u);
-    y = MEMF(RADAR_XY + 12u * n + 8u);
-    r = sqrtf(x * x + y * y);
-    e = sqrtf(x * x + (y - RADAR_CY) * (y - RADAR_CY)) / s_radar_edge;     /* 1 = on the ring */
-    yd = y + RADAR_LIFT * h;            /* where the lift puts it */
-    ed = sqrtf(x * x + (yd - RADAR_CY) * (yd - RADAR_CY)) / s_radar_edge;
-    if (getenv("RECOMP_RADAR_LOG")) {   /* tests: each dot's place, at most once a second a person */
+    x = MEMF(RADAR_X_VAR);              /* the callback has just put this dot's three numbers there */
+    h = MEMF(RADAR_H_VAR);
+    y = MEMF(RADAR_Y_VAR);
+    f = y * (2.0f / 3.0f) / (1.0f + y * (2.0f / 15.0f));    /* back to the flat place */
+    l = x * (5.0f - f) / 6.0f;
+    r = sqrtf(f * f + l * l);
+    in = radar_way() == 1 ? 1 : radar_way() == 2 ? n >= 16u || radar_old_cuts(x, h, y) : r <= edge;
+    if (radar_way() == 0)
+        MEMF(RADAR_H_VAR) = 0.0f;
+    if (log_on && n < 16u) {            /* tests: each dot's place, at most once a second a person */
         static DWORD said[16];
         if (GetTickCount() - said[n] > 1000u) {
             said[n] = GetTickCount();
-            fprintf(stderr, "[RADAR] person %u: e %.3f r %.3f x %.3f y %.3f height %.3f lifted e %.3f %s\n", n, e, r, x,
-                    y, h, ed, e > 1.0f ? "past the ring: not drawn"
-                    : ed > 1.0f ? "drawn, its lift cut at the ring" : "drawn");
+            fprintf(stderr, "[RADAR] person %u: e %.3f flat %.0f ahead %.0f right %.0f x %.3f y %.3f height %.3f %s\n", n, r / edge,
+                    r * 5000.0f, -f * 5000.0f, l * 5000.0f, x, y, h, in ? "drawn" : "past the ring: not drawn");
         }
     }
-    if (e > 1.0f) {
+    if (!in) {
         MEM8(RADAR_DRAW) = 0;
         return;
     }
-    if (s_lift_cut < 0) {
-        const char *s = getenv("RECOMP_RADAR_LIFT_CUT");    /* 0: the game's whole lift (1.1.0b1) */
-        s_lift_cut = !(s && *s == '0');
-    }
-    if (ed > 1.0f && s_lift_cut && MEMF(RADAR_H_VAR) == h) {
-        const float half = s_radar_edge * s_radar_edge - x * x;
-        const float lim = half > 0.0f ? sqrtf(half) : 0.0f;
-        const float edge_y = yd < RADAR_CY ? RADAR_CY - lim : RADAR_CY + lim;  /* the ring's edge on the lift's side */
-        MEMF(RADAR_H_VAR) = (edge_y - y) / RADAR_LIFT;
+    if (n >= 16u)                       /* the game's second list (an enemy's things, shown to a Sneeker): its own colour */
+        return;
+    if (gm_jug()) {                     /* to-do 523: by who is whose enemy, whatever their sides */
+        const int me = index_of(MEM32(RADAR_VIEWER)), foe = gm_foes(me, (int)n);
+        if (me < 0 || me == (int)n)
+            return;
+        MEM32(RADAR_ICON) = MEM32(foe ? RADAR_ICON_ENEMY : RADAR_ICON_FRIEND);
+        MEM32(RADAR_COLOUR) = (MEM32(RADAR_COLOUR) & 0xFF000000u) | (foe ? 0x00FF0000u : 0x00FFFF00u);
+        return;
     }
     if (!gm_no_teams() || (MEM32(RADAR_COLOUR) & 0x00FFFFFFu) != 0x00FFFF00u)
         return;
@@ -3838,7 +5201,7 @@ static int hold_on(void)
 
 int gm_showing_winner(void)
 {
-    return hold_on() && s_show_winner >= 0 && gm_no_teams();
+    return hold_on() && (s_show_winner >= 0 || gm_infection()) && gm_ours();
 }
 
 /* camera_update_view_matrix (cdecl: the camera): while the winner is shown, every local view looks at them from the
@@ -3849,7 +5212,7 @@ int gm_winner_camera(uint32_t cam)
     uint32_t ctl, c, off;
     float p[3], anchor[3], eye[3], hit[3], h, t, fit = 1.0f, len2 = 0.0f, dot = 0.0f;
     int k;
-    if (!hold_on() || s_show_winner < 0 || !gm_no_teams() || !ptr_ok(base) || cam < base)
+    if (!hold_on() || s_show_winner < 0 || !gm_ours() || !ptr_ok(base) || cam < base)
         return 0;
     off = cam - base;
     if (off % CAM_SIZE || off / CAM_SIZE > 1u)
@@ -3896,11 +5259,6 @@ int gm_winner_camera(uint32_t cam)
 
 /* The winner's name over them: one centred line per view through the game's font printf (as the follow cam's). */
 static void print_centred_at(uint32_t text, int32_t x, int32_t y, float scale);
-
-static void print_centred(uint32_t text, int32_t y, float scale)
-{
-    print_centred_at(text, 213, y, scale);
-}
 
 /* x: the line's middle on the 640-wide screen as the printf takes it; the text pass places it in the 4:3 area
  * centred on the window (at 1280x720: host x = 160 + x * 1.5, measured on the death recap's shots), so 320 is the
@@ -4145,15 +5503,16 @@ static void winner_name_draw(void)
     if (nv > 2)
         nv = 2;
     for (v = 0; v < nv; v++)
-        print_centred(s, nv == 1 ? 120 : v == 0 ? 52 : 292, 1.3f);
+        print_centred_at(s, 320, nv == 1 ? 120 : v == 0 ? 52 : 292, 1.3f);     /* (its words stand under it) */
 }
 
 /* ---- online: the match's state to the joiners (KIND_RULES after the mode) ------------------------------- */
 
 static volatile LONG s_txlock, s_rxlock;
-static uint8_t s_tx[GM_RULES_EXT_MAX - 1];      /* the GG settings byte goes before it */
+#define EXT_HEAD 4                      /* the GG settings byte, the options byte, the mode's own and one more go before the state */
+static uint8_t s_tx[GM_RULES_EXT_MAX - EXT_HEAD];
 static int s_ntx;
-static uint8_t s_rx[GM_RULES_EXT_MAX - 1];
+static uint8_t s_rx[GM_RULES_EXT_MAX - EXT_HEAD];
 static int s_nrx;
 static DWORD s_rx_at;
 static DWORD s_rx_used_at;
@@ -4169,21 +5528,26 @@ static void unlock(volatile LONG *l)
     InterlockedExchange(l, 0);
 }
 
-/* [0] Gun Game's settings (bit 0 Reverse, bit 1 Abilities: sent in the lobby too, before any class is made), then
- * the match's state (host_tx). */
+/* [0] Gun Game's settings (bit 0 Reverse, bit 1 Abilities: sent in the lobby too, before any class is made), [1] the
+ * options byte (to-do 511: OPT_MUT_SHIFT above; the message's own [5]), [2] the settings of the mode picked (to-do 439: own_byte;
+ * the message's [6]), [3] one more (to-do 550: MORE_*; the message's [7]), then the match's state (host_tx). Both sides
+ * always run the same version (net_xnet.c refuses another), so the state could move one byte on. */
 int gm_rules_fill_ext(uint8_t *out, int cap)
 {
-    int n = 1;
-    if (cap < 1)
+    int n = EXT_HEAD;
+    if (cap < EXT_HEAD)
         return 0;
+    out[3] = (uint8_t)(gm_ff_chosen() ? 0 : MORE_FF_OFF);
+    out[2] = (uint8_t)own_byte();
+    out[1] = (uint8_t)opts_chosen();
     out[0] = (uint8_t)((gm_gg_reverse_chosen() ? 1u : 0u) | (gm_gg_abilities_chosen() ? 2u : 0u));
     lock(&s_txlock);
     /* To-do 467 (find 7): only while a match runs. The last match's state went out from the lobby too, and a joiner
      * whose next match had begun (the host a moment behind) took its winner or showdown for this one's. */
     if (MEM32(SESSION) != 3u)
         s_ntx = 0;
-    if (s_ntx > 0 && s_ntx + 1 <= cap) {
-        memcpy(out + 1, s_tx, (size_t)s_ntx);
+    if (s_ntx > 0 && s_ntx + EXT_HEAD <= cap) {
+        memcpy(out + EXT_HEAD, s_tx, (size_t)s_ntx);
         n += s_ntx;
     }
     unlock(&s_txlock);
@@ -4199,6 +5563,32 @@ void gm_rules_heard_ext(const uint8_t *p, int len)
                 p[0] & 1u ? "Reverse" : "Normal", p[0] & 2u ? "On" : "Off");
     p++;
     len--;
+    if (len <= 0)
+        return;
+    {
+        const LONG was = InterlockedExchange(&s_heard_opts, p[0]);
+        if ((was ^ p[0]) >> OPT_MUT_SHIFT & GM_MUT_ALL) {
+            char t[64];
+            gm_mut_text(p[0] >> OPT_MUT_SHIFT & GM_MUT_ALL, t, sizeof t);
+            fprintf(stderr, "[MUT] the host's mutators heard: %s\n", t);
+        }
+        if ((was ^ p[0]) & OPT_SET)
+            fprintf(stderr, "[SET] the host's weapon set heard: %s\n", gm_set_name(p[0] & OPT_SET));
+    }
+    p++;
+    len--;
+    if (len <= 0)
+        return;
+    if (InterlockedExchange(&s_heard_own, p[0]) != (LONG)p[0])
+        fprintf(stderr, "[MODE] the host's settings of its mode heard: %02X\n", p[0]);
+    p++;
+    len--;
+    if (len <= 0)
+        return;
+    if (InterlockedExchange(&s_heard_more, p[0]) != (LONG)p[0])
+        fprintf(stderr, "[MODE] the host's Friendly Fire heard: %s\n", p[0] & MORE_FF_OFF ? "off" : "on");
+    p++;
+    len--;
     if (len <= 0 || len > (int)sizeof s_rx)
         return;
     lock(&s_rxlock);
@@ -4209,17 +5599,47 @@ void gm_rules_heard_ext(const uint8_t *p, int len)
 }
 
 /* The host, every frame: [0] flags (1 showdown, 2 decided with a winner, 4 a plan follows), [1..3] the winner's key
- * (id, j), [4] the tied players' count, 3 bytes a key each, then the plan's count and per player its key and where
+ * (id, j), [4] the tied players' count, 3 bytes a key each, then with flag 8 the mode block (GM_MODE_BLOCK bytes, to-do 439;
+ * modes without one, Free for All and Gun Game, send none), then the plan's count and per player its key and where
  * it spawns next (s16 x y z, yaw): 10 bytes each; players still loading into the match first (to-do 479). */
+static int mode_block_fill(uint8_t b[GM_MODE_BLOCK])
+{
+    memset(b, 0, GM_MODE_BLOCK);
+    b[0] = (uint8_t)mode_now();
+    if (b[0] == GM_INF)
+        infection_fill(b);
+    else if (b[0] == GM_JUG)
+        juggernaut_fill(b);
+    else if (b[0] == GM_ATTACK)
+        attack_fill(b);
+    else
+        return 0;
+    return 1;
+}
+
+static void mode_block_heard(const uint8_t b[GM_MODE_BLOCK])
+{
+    if (b[0] != mode_now())
+        return;                         /* the mode changed between the two */
+    if (b[0] == GM_INF)
+        infection_heard(b);
+    else if (b[0] == GM_JUG)
+        juggernaut_heard(b);
+    else if (b[0] == GM_ATTACK)
+        attack_heard(b);
+}
+
 static void host_tx(void)
 {
     static DWORD plan_at;
-    uint8_t b[sizeof s_tx];             /* 16 players: 1 + 3 + 1 + 48 + 1 + 160 = 214 */
+    uint8_t b[sizeof s_tx];             /* 16 players: 1 + 3 + 1 + 48 + 14 + 1 + 160 = 228 */
+    uint8_t mb[GM_MODE_BLOCK];
+    const int block = mode_block_fill(mb), plan = gm_no_teams() || gm_infection();
     int n = 0, p, cnt_at;
     uint16_t id;
     uint8_t j;
     DWORD now = GetTickCount();
-    b[n++] = (uint8_t)((s_showdown ? 1 : 0) | (s_show_winner >= 0 ? 2 : 0) | 4);
+    b[n++] = (uint8_t)((s_showdown ? 1 : 0) | (s_show_winner >= 0 ? 2 : 0) | (plan ? 4 : 0) | (block ? 8 : 0));
     if (s_show_winner >= 0 && key_of(s_show_winner, &id, &j)) {
         b[n++] = (uint8_t)id; b[n++] = (uint8_t)(id >> 8); b[n++] = j;
     } else {
@@ -4234,6 +5654,17 @@ static void host_tx(void)
                 b[n++] = (uint8_t)id; b[n++] = (uint8_t)(id >> 8); b[n++] = j;
                 b[cnt_at]++;
             }
+    if (block) {
+        memcpy(b + n, mb, sizeof mb);
+        n += (int)sizeof mb;
+    }
+    if (!plan) {                        /* with teams the game picks the spawns */
+        lock(&s_txlock);
+        memcpy(s_tx, b, (size_t)n);
+        s_ntx = n;
+        unlock(&s_txlock);
+        return;
+    }
     if (now - plan_at >= PLAN_MS) {     /* each player's next spawn, no two on one candidate */
         uint8_t taken[MAX_CANDS];
         uint32_t keys[16];
@@ -4331,6 +5762,10 @@ static void joiner_rx(void)
         s_tied = tied;
     } else
         at += 3 * cnt;
+    if ((b[0] & 8u) && at + GM_MODE_BLOCK <= n) {
+        mode_block_heard(b + at);
+        at += GM_MODE_BLOCK;
+    }
     if ((b[0] & 4u) && at < n) {
         cnt = b[at++];
         s_nplan = 0;
@@ -4478,7 +5913,7 @@ static void lives_off(void)
         return;
     s_lives_kept = MEM8(LIVES_ON);
     MEM8(LIVES_ON) = 0;
-    fprintf(stderr, "[GG] Number of Lives read as off (Gun Game: unlimited lives)\n");
+    fprintf(stderr, "[GG] Number of Lives read as off (this mode has unlimited lives)\n");
 }
 
 void gm_lives_back(void)
@@ -4490,12 +5925,263 @@ void gm_lives_back(void)
     }
 }
 
+int gm_mode_picked(void)
+{
+    return !deathmatch_rules() ? GM_MAP : ours_now() ? gm_chosen() : GM_TDM;
+}
+
+/* To-do 444: a custom map offers only the modes its file names. A pick from another map that it doesn't offer gives way
+ * to the nearest one it does. */
+static void custom_map_mode(void)
+{
+    const int index = (int8_t)MEM8(0x0077627Cu);
+    const int now = !deathmatch_rules() ? GM_MAP : ours_now() ? gm_chosen() : GM_TDM;
+    const int row = now == GM_MAP ? cmap_rules_wanted() : gm_row_of(now);
+    int fit;
+    if (joiner())
+        return;
+    fit = cmap_mode_fit(index, row, 1);
+    if (fit != row)
+        cmap_rules_want(gm_of_row(fit) == GM_MAP ? fit : 0);
+    if ((fit = gm_of_row(fit)) == now)
+        return;
+    fprintf(stderr, "[FFA] the map %s has no %s: %s instead\n", cmap_map_name(index) ? cmap_map_name(index) : "(an original)", gm_mode_name(now), gm_mode_name(fit));
+    gm_choose(fit, -1);
+    MEM8(TASK_AWARE) = fit == GM_MAP;
+    MEM8(TDM_BYTE) = fit != GM_MAP;
+    /* mp_match_start 0x0025B170 has made this of the two just before (0x0025B1B8): with the old answer, "not a deathmatch", the map's
+     * script gave the bots its flag jobs in Team Deathmatch (2026-12-31, the user: "you are good to go with the fix") */
+    MEM8(NO_TASKS) = fit != GM_MAP;
+}
+
+/* The host's lobby (online_menus.c, every frame of it, the map picked): the same already here, not only as the match starts. A
+ * host who never opened Configure Game's Map part was listed as "Objectives", and a joiner waiting in the lobby had worked out
+ * "not a deathmatch" from the old byte before the new one came: flags and team scores on that copy alone (step 5's online test,
+ * 2026-12-31; the user: "Yes, fix it"). */
+void gm_lobby_frame(void)
+{
+    if (!s_kept)
+        custom_map_mode();
+}
+
+/* ---- for the match awards (to-do 510, match_awards.c) ------------------------------------------------------------ */
+
+int gm_match_live(void)
+{
+    return MEM8(MP_FLAG) && MEM32(SESSION) == 3u;
+}
+
+int gm_slot_there(int p)
+{
+    return p >= 0 && p < 16 && present(p);
+}
+
+int gm_slot_owned(int p)
+{
+    return p >= 0 && p < 16 && owned(p);
+}
+
+int gm_slot_side(int p)
+{
+    return p >= 0 && p < 16 ? (int)(MEM32(SLOT_TEAM + 4u * (uint32_t)p) & 1u) : 0;
+}
+
+int gm_slot_key(int p, uint8_t k[3])
+{
+    uint16_t id;
+    uint8_t j;
+    if (!MEM8(NET_ON) || p < 0 || p >= 16 || !present(p) || !key_of(p, &id, &j))
+        return 0;
+    k[0] = (uint8_t)id;
+    k[1] = (uint8_t)(id >> 8);
+    k[2] = j;
+    return 1;
+}
+
+int gm_key_slot(const uint8_t k[3])
+{
+    return slot_of_key((uint16_t)(k[0] | k[1] << 8), k[2]);
+}
+
+int gm_weapons_rebuild(int p)
+{
+    const uint32_t c = char_of(p), ctl = ctl_of(c);
+    return ctl ? weapons_rebuild(p, c, ctl) : 0;
+}
+
+int gm_showdown(void)
+{
+    return s_showdown;
+}
+
+/* To-do 523, "marked for everyone": over the Juggernaut stands that word in gold in place of his name (the name is in the
+ * score line and the kill list). The tag pass alone (recomp_manual.c); a disguise does not hide him. */
+static int tag_is_jug(uint32_t ch)
+{
+    const int p = index_of(ch);
+    return p >= 0 && p < 16 && gm_jug() && p == juggernaut_slot();
+}
+
+/* Juggernaut (the user 2026-12-27: "Make it so the juggernaut can reload the strayfur while moving. currently they are forced to
+ * stand still (only make this change for this game mode)"): the Strayfur's update 0x00325870 alone sets the "can't run"
+ * count +0x180 to 0xFF as its reload starts, till the clip ends; every other weapon's reload walks on (the legs are a layer
+ * of their own). */
+int gm_reload_walks(uint32_t ch)
+{
+    return tag_is_jug(ch);
+}
+
+uint32_t gm_tag_name(uint32_t ch, uint32_t name)
+{
+    const uint32_t s = name && tag_is_jug(ch) ? wstr_set(WS_JUG, tr(N_("Juggernaut"))) : 0u;
+    return s ? s : name;
+}
+
+int gm_tag_gold(uint32_t ch)
+{
+    return tag_is_jug(ch);
+}
+
+float gm_clock(void)
+{
+    return MEMF(CLOCK);
+}
+
+/* A player of this machine out of his seat, the game's own way (0x0038DF90, edi = the character: the call the Exit button leads to;
+ * the other machines hear it with his state). char +0x135 = the vehicle's character + 1; its object (+0x570, +4 points
+ * back) has +0x1EC seats from +0x1F0 on, 0xB0 each. An empty vehicle blows up by its own countdown. The short time without
+ * hits (+0x234) as after the Exit button (0x002F3909). */
+extern void sub_0038DF90(void);
+#define VT_MAP_GUN   0x006416B8u        /* a mounted gun of the map */
+
+int gm_out_of_seat(int p, int guns)
+{
+    const uint32_t c = char_of(p), base = MEM32(CHARS);
+    uint32_t v, o;
+    int i, seats, in = 0;
+    Regs r;
+    if (!gm_slot_owned(p) || !c || !MEM8(c + 0x135u) || MEM8(c + 0x135u) > 0x80u)
+        return 0;
+    v = base + CHAR_SIZE * (MEM8(c + 0x135u) - 1u);
+    if (MEM32(v + 0x64u) != 0x35u || !ptr_ok(o = MEM32(v + 0x570u)) || MEM32(o + 4u) != v
+        || (!guns && MEM32(o) == VT_MAP_GUN))
+        return 0;
+    seats = (int8_t)MEM8(o + 0x1ECu);
+    for (i = 0; i < seats && i < 4; i++)
+        in |= MEM32(o + 0x1F0u + 0xB0u * (uint32_t)i) == c;
+    if (!in)
+        return 0;                       /* he only stands on it */
+    regs_save(&r);
+    g_edi = c;
+    g_esp -= 4;
+    MEM32(g_esp) = 0;
+    sub_0038DF90();
+    regs_load(&r);
+    MEM8(c + 0x234u) = 0x14u;
+    fprintf(stderr, "[MODE] player %d is put out of his %s\n", p, MEM32(o) == VT_MAP_GUN ? "gun seat" : "vehicle");
+    return 1;
+}
+
+int gm_slot_alive(int p)
+{
+    return gm_slot_there(p) && alive(p, -1);
+}
+
+int gm_slot_kills(int p)
+{
+    return kills_of(p);
+}
+
+int gm_slot_killer(int p)
+{
+    const uint32_t ctl = ctl_of(char_of(p));
+    return ctl ? (int8_t)MEM8(ctl + 0x3A4u) - 1 : -1;
+}
+
+/* mp_kill_line_build's own test for "changes class" instead of "just died": no other killer, ctl +0x640 the old class. */
+int gm_slot_class_change(int p)
+{
+    const uint32_t ctl = ctl_of(char_of(p));
+    const int k = gm_slot_killer(p);
+    return ctl && (k < 0 || k == p) && MEM32(ctl + 0x640u) != 0u;
+}
+
+int gm_slot_same_side(int a, int b)
+{
+    return a != b && !gm_foes(a, b);    /* (Juggernaut: two normal players, whose kills are team kills) */
+}
+
+void gm_slot_name(int p, char *out, size_t n)
+{
+    recap_name(p, out, n);
+}
+
+void gm_slot_name_forget(int p)
+{
+    if (p >= 0 && p < 16)
+        memset(s_wname[p], 0, sizeof s_wname[p]);
+}
+
+/* The host's own id is written FFFF on the wire (key_of there), but a joiner's entry for the host may hold another
+ * number: asked the other way round. */
+void gm_slot_keys(uint32_t keys[16])
+{
+    uint16_t id;
+    uint8_t j;
+    int p;
+    memset(keys, 0, 16 * sizeof keys[0]);
+    if (!MEM8(NET_ON))
+        return;
+    for (p = 0; p < 16; p++)
+        if (present(p) && key_of(p, &id, &j))
+            keys[p] = 0x80000000u | (uint32_t)id << 8 | j;
+    if (joiner())
+        for (j = 0; j < 2; j++)
+            if ((p = slot_of_key(0xFFFFu, j)) >= 0 && p < 16)
+                keys[p] = 0x80000000u | 0xFFFFu << 8 | j;
+}
+
+/* The kill list's own line function (cdecl kind, picture, friendly fire; ebx = the text, copied): kind 1 without a picture
+ * is the game's "X just died". A paragraph sign starts a place for a name there: none from ours. */
+extern void sub_0027A1F0(void);
+void gm_kill_list_say(const char *utf8)
+{
+    const uint32_t s = wstr_set(WS_KILLS, utf8);
+    uint32_t i;
+    Regs r;
+    if (!s)
+        return;
+    for (i = 0; MEM16(s + 2u * i); i++)
+        if (MEM16(s + 2u * i) == 0xA7u)
+            MEM16(s + 2u * i) = ' ';
+    regs_save(&r);
+    g_ebx = s;
+    g_esp -= 4; MEM32(g_esp) = 0;       /* friendly fire */
+    g_esp -= 4; MEM32(g_esp) = 0;       /* the picture */
+    {
+        /* the kind picks the line's colour: 0 light blue as the clock (seen 2026-12-26: 1 dark purple, 2 / 6 green,
+         * 3 red, 4 white, 5 nothing, 7 black); RECOMP_SAY_KIND tries another */
+        static int kind = -1;
+        if (kind < 0) {
+            const char *e = getenv("RECOMP_SAY_KIND");
+            kind = e && *e ? atoi(e) : 0;
+        }
+        g_esp -= 4; MEM32(g_esp) = (uint32_t)kind;
+    }
+    g_esp -= 4; MEM32(g_esp) = 0;       /* the return address */
+    sub_0027A1F0();
+    regs_load(&r);
+}
+
 /* mp_match_setup: a new match; everything of the last one forgotten. */
 void gm_match_setup(void)
 {
+    custom_map_mode();
+    cmap_rules_sync();                  /* before the game reads the map's row (0x002408CF) */
     memset(s_recap, 0, sizeof s_recap);     /* to-do 509 */
+    match_awards_reset();               /* to-do 510 */
     s_kept = 0;                         /* to-dos 467, 470: the match taken over is over, its mode with it */
-    if (gm_gg_next(-1))
+    if (gm_no_lives_next(-1))
         lives_off();
     else if (s_lives_kept) {
         MEM8(LIVES_ON) = s_lives_kept;
@@ -4505,8 +6191,15 @@ void gm_match_setup(void)
     memset(s_sight, 0, sizeof s_sight);
     s_showdown = 0;
     s_tied = s_sd_done = 0;
+    infection_reset();                  /* to-do 439 */
+    juggernaut_reset();                 /* to-do 523 */
+    attack_reset();
+    if (!joiner() && gm_mode_next(GM_INF, -1))
+        auto_balance_all_shc();         /* the slots are dealt, no character made yet */
+    s_end_side = 2;
     s_end_winner = -1;
     s_end_reason = 0;
+    s_skip = 0;
     s_end_seen_at = 0;
     s_end_said = 0;
     s_show_winner = -1;
@@ -4545,6 +6238,128 @@ void gm_match_setup(void)
     unlock(&s_txlock);
 }
 
+/* ---- the score line's numbers (to-do 465; drawn by score_line.cpp) --------------------------------------------- */
+
+static GmStanding s_stand[2];           /* the game thread's; read under s_stand_seq (odd = being written) */
+static volatile LONG s_stand_seq;
+static volatile ULONGLONG s_stand_at;   /* when they were last written (a solo pause stops that, and hides the line itself) */
+#define STAND_FRESH_MS 1000u
+static int s_led[2] = { -1, -1 };       /* this view's player led when last looked: 1, 0, -1 not known */
+static ULONGLONG s_lead_at[2];
+static int s_lead_won[2];
+extern int conker_MpPauseOpen(void);    /* recomp_manual.c */
+extern int conker_MpHudHidden(void);
+
+/* a before b on the boards: by score, then kills */
+static int ahead(int a, int b)
+{
+    const int sa = score_of(a), sb = score_of(b);
+    return sa > sb || (sa == sb && kills_of(a) > kills_of(b));
+}
+
+static void standing_frame(void)
+{
+    const ULONGLONG now = GetTickCount64();
+    const int on = gm_ours() && MEM32(SESSION) == 3u && MEM8(MP_FLAG);
+    int nv = (int)MEM32(VIEWS_M1) + 1, v, p;
+
+    nv = nv < 1 ? 1 : nv > 2 ? 2 : nv;
+    s_stand_at = now;
+    InterlockedIncrement(&s_stand_seq);
+    for (v = 0; v < 2; v++) {
+        GmStanding *s = &s_stand[v];
+        const int me = on && v < nv ? (int8_t)MEM8(LOCAL_IDX + (uint32_t)v) : -1;
+        int behind = 0, level = 0, better = 0, leads;
+
+        memset(s, 0, sizeof *s);
+        s->slot = -1;
+        s->lead_age = -1.0f;
+        if (me < 0 || !present(me)) {
+            if (!on)
+                s_led[v] = -1;
+            continue;
+        }
+        for (p = 0; p < 16; p++) {
+            if (p == me || !present(p))
+                continue;
+            if (ahead(p, me))
+                better++;
+            else if (ahead(me, p))
+                behind++;
+            else
+                level++;
+        }
+        s->views = nv;
+        s->slot = me;
+        s->gun_game = gm_gg();
+        s->mode = mode_now();
+        s->players = better + behind + level + 1;
+        s->place = better + 1;
+        s->tied = level;
+        s->value = s->gun_game ? stage_of(me) : gm_jug() ? juggernaut_points(me) : kills_of(me);
+        s->limit = s->gun_game ? GG_STAGES : gm_jug() ? jug_points_now() : kill_limit_now();
+        if (gm_jug() && juggernaut_slot() >= 0) {
+            s->is_jug = juggernaut_slot() == me;
+            recap_name(juggernaut_slot(), s->who, sizeof s->who);
+        }
+        if (s->gun_game && s->value > GG_STAGES)
+            s->value = GG_STAGES;
+        if (s->mode == GM_ATTACK) {
+            s->shown = attack_view(me, v, &s->atk) && !MEM8(ENDING) && s_show_winner < 0 && !conker_MpPauseOpen() && !conker_MpHudHidden();
+            s_led[v] = -1;
+            continue;
+        }
+        if (s->mode == GM_INF) {        /* to-do 439: how many SHC are left, no places */
+            s->value = infection_left();
+            s->limit = 0;
+            s->shown = infection_running() && !MEM8(ENDING) && !s_show_at && !conker_MpPauseOpen()
+                && !conker_MpHudHidden();
+            s_led[v] = -1;
+            continue;
+        }
+        /* The lead: alone at the top with something done for it. Someone level with him takes nothing away yet: it is
+         * lost when someone is ahead. */
+        leads = !better && !level && s->players > 1
+            && (gm_jug() ? s->value > 0 : kills_of(me) > 0 || (s->gun_game && s->value > 1));
+        if (s_led[v] < 0)
+            s_led[v] = leads;
+        else if (leads && !s_led[v]) {
+            s_led[v] = 1;
+            s_lead_won[v] = 1;
+            s_lead_at[v] = now;
+        } else if (better && s_led[v]) {
+            s_led[v] = 0;
+            s_lead_won[v] = 0;
+            s_lead_at[v] = now;
+        }
+        s->lead_won = s_lead_won[v];
+        s->lead_age = s_lead_at[v] ? (float)(now - s_lead_at[v]) / 1000.0f : -1.0f;
+        s->shown = alive(me, -1) && !MEM8(ENDING) && s_show_winner < 0 && !conker_MpPauseOpen() && !conker_MpHudHidden();
+    }
+    InterlockedIncrement(&s_stand_seq);
+}
+
+int gm_standing(int view, GmStanding *out)
+{
+    LONG a;
+    int tries;
+
+    /* The user 2026-12-27: "After quitting the game, the position/score counter ... remains on the bottom right of the screen,
+     * through to the menus": the match's frames, which write the numbers, end with it and left the last ones standing. */
+    if (view < 0 || view > 1 || !g_xbox_mem_offset || MEM32(SESSION) != 3u || !MEM8(MP_FLAG)
+        || GetTickCount64() - s_stand_at > STAND_FRESH_MS)
+        return 0;
+    for (tries = 0; tries < 100; tries++) {
+        a = s_stand_seq;
+        if (a & 1)
+            continue;
+        *out = s_stand[view];
+        if (s_stand_seq == a)
+            return out->views > 0;
+    }
+    return 0;
+}
+
 /* After task_mp_update (where the round-end check ran): the joiner's copy of the host's state, the showdown's lives,
  * the host's state for the joiners, and once the match is decided the winner shown for HOLD_MS (the end countdown
  * held at 1; no hits meanwhile, gm_hit_ignored) before the game's end goes on. */
@@ -4554,21 +6369,62 @@ void gm_mp_frame(void)
     if (g_xbox_mem_offset && MEM8(MP_FLAG) && MEM32(SESSION) == 3u) {
         gm_points_turn();
         spots_check();                  /* the game thread (the camera's wall test is not safe elsewhere) */
-        open_fields_routes(gm_no_teams());  /* after the spots: they are picked by the links as the level has them */
-        open_fields_frame(gm_no_teams());
+        open_fields_routes(gm_ours() && !gm_attack());  /* after the spots: they are picked by the links as the level has them */
+        open_fields_frame(gm_ours() && !gm_attack());
     }
-    if (!gm_no_teams() || MEM32(SESSION) != 3u)
+    standing_frame();
+    if (g_xbox_mem_offset) {
+        int v;
+        mut_say();                      /* to-do 511 */
+        for (v = 0; v < 16; v++)        /* gm_kill_line_args */
+            if (MEM8(KILL_COUNT + (uint32_t)v) == 1u)
+                s_line_done |= 1u << v;
+            else
+                s_line_done &= ~(1u << v);
+    }
+    if (!gm_ours() || MEM32(SESSION) != 3u)
         return;
     if (joiner())
         joiner_rx();
-    if (joiner() && !MEM8(ENDING))
+    if (joiner() && !MEM8(ENDING) && gm_no_teams())
         joiner_start_fix();
+    if (gm_infection() && !MEM8(ENDING)) {
+        MEM8(UNLIMITED) |= 1u;          /* lives are not counted (Dumbots fill the settings after the set-up) */
+        lives_off();
+        infection_frame();
+    }
+    if (gm_attack() && !MEM8(ENDING)) {
+        MEM8(UNLIMITED) |= 1u;
+        lives_off();
+        attack_frame();
+    } else if (!gm_attack())
+        cmap_gates(99);                     /* the other modes: as after the last goal */
     if (gm_gg() && !MEM8(ENDING))
         gg_frame();
+    if (gm_jug() && !MEM8(ENDING)) {    /* to-do 523 */
+        if (!s_showdown)
+            MEM8(UNLIMITED) |= 1u;
+        lives_off();
+        juggernaut_frame();
+        {
+            char name[32];
+            if (juggernaut_slot() < 0)
+                s_jug_name[0] = 0;
+            else {
+                recap_name(juggernaut_slot(), name, sizeof name);
+                if (name[0])
+                    memcpy(s_jug_name, name, sizeof s_jug_name);
+            }
+        }
+    }
     if (s_showdown && !MEM8(ENDING))
         showdown_apply();
     if (!joiner() && net_rules_networked())
         host_tx();
+    if (gm_attack() && attack_changed())
+        net_xnet_rules_now();
+    if (gm_jug() && juggernaut_changed())
+        net_xnet_rules_now();           /* the joiners hear who it is at once, not up to 0.5 s later */
     if (joiner() && s_win_heard && s_show_winner < 0) {
         static uint32_t said_key = 0xFFFFFFFFu;
         s_show_winner = s_end_winner = slot_of_key(s_win_id, s_win_j);
@@ -4581,6 +6437,8 @@ void gm_mp_frame(void)
         if (s_show_winner >= 0 && !MEM8(ENDING))
             s_show_at = GetTickCount() ? GetTickCount() : 1u;
     }
+    if (joiner() && gm_infection() && infection_ended() && !s_show_at && !MEM8(ENDING))      /* no one winner */
+        s_show_at = GetTickCount() ? GetTickCount() : 1u;
     if (s_show_at && !s_end_said) {
         char nm[32];
         int i;
@@ -4592,7 +6450,10 @@ void gm_mp_frame(void)
     }
     if (hold_on())
         winner_name_draw();
-    winner_note();
+    if (hold_on() && gm_infection())
+        infection_end_draw(s_show_winner);
+    if (gm_no_teams())
+        winner_note();                  /* (Infection's results are a side's win, as the game shows it) */
     (void)task;
     if (MEM8(ENDING) && !s_end_seen_at)
         s_end_seen_at = GetTickCount() ? GetTickCount() : 1u;

@@ -23,6 +23,13 @@
  * r3-looks [51] B1; conker-notes findings 2026-11-25 "lit vertex
  * programs"). The scan checks every program against the maths itself, so
  * a program that lights differently stays per vertex.
+ *
+ * The rim light (to-do 529; F2 "Rim light", off by default until the user
+ * has seen it): with the light behind a character a thin line of it shows
+ * round his outline, in the scene's own light colour (user 2026-12-25: "The
+ * scene's own light", "Characters only"). An extra of ours: the original
+ * has none. It needs per-pixel lighting and the view's camera (view_eye.c),
+ * which is sent only while the rim or its debug view is on.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,6 +37,7 @@
 #include <string.h>
 
 #include "char_lighting.h"
+#include "view_eye.h"
 
 void xbox_SetLitPattern(int key_dir, int key_col, int amb_first,
                         int blob_first, int blob_groups);
@@ -39,11 +47,13 @@ void xbox_SetLitView(int view);
 int nv2a_vsh_lit_view(void);
 void xbox_SetBlobSoftness(int ramp, int knee);
 void nv2a_vsh_lit_soft(int *ramp, int *knee);
+void xbox_SetRimLight(float strength);
 
 /* The toolkit's views (nv2a_vsh_lit.h NV2A_LIT_VIEW_*), by name. */
-const char *const g_lit_view_names[7] = {
-    "off", "vertex", "key", "ambient", "blobs", "term", "face"
+const char *const g_lit_view_names[LIT_VIEWS] = {
+    "off", "vertex", "key", "ambient", "blobs", "term", "face", "edge"
 };
+#define LIT_VIEW_EDGE 7                 /* the one that needs the eye */
 
 /* 0 off, 1 on, 2 even frames only (the held-picture check), at once. */
 void conker_SetPerPixel(int mode)
@@ -59,7 +69,27 @@ int conker_GetPerPixel(void)
 /* A debug view by its number (g_lit_view_names), at once. */
 void conker_SetLitView(int view)
 {
+    view_eye_want(VIEW_EYE_DEBUG, view == LIT_VIEW_EDGE);
     xbox_SetLitView(view);
+}
+
+static float s_rim_pct;
+
+/* F2's slider and the console's lit rim, at once. */
+void conker_SetRimLight(float pct)
+{
+    if (!(pct >= 0.0f))
+        pct = 0.0f;
+    if (pct > 100.0f)
+        pct = 100.0f;
+    s_rim_pct = pct;
+    view_eye_want(VIEW_EYE_RIM, pct > 0.0f);
+    xbox_SetRimLight(pct / 100.0f);
+}
+
+float conker_GetRimLight(void)
+{
+    return s_rim_pct;
 }
 
 int conker_GetLitView(void)
@@ -101,8 +131,9 @@ void conker_GetBlobSoft(int *ramp, int *knee)
  * settings.ini [picture] per_pixel_lighting (F2 Graphics) sets it to 0 when
  * off (settings.c); the F2 checkbox and the presets switch it at once
  * through conker_SetPerPixel.
- * RECOMP_LIT_VIEW=vertex|key|ambient|blobs|term|face: a debug view from
- * the start (the console's lit view). RECOMP_BLOB_SOFT=<ramp>[,<knee>]:
+ * RECOMP_LIT_VIEW=vertex|key|ambient|blobs|term|face|edge: a debug view
+ * from the start (the console's lit view). RECOMP_RIM_LIGHT=0-100
+ * (rim_light): the rim light. RECOMP_BLOB_SOFT=<ramp>[,<knee>]:
  * the blobs' softness in place of BLOB_RAMP / BLOB_KNEE (tests; 0,0 = the
  * programs' hard blobs per pixel too). */
 void char_lighting_init(void)
@@ -110,6 +141,7 @@ void char_lighting_init(void)
     const char *e = getenv("RECOMP_PERPIXEL");
     const char *v = getenv("RECOMP_LIT_VIEW");
     const char *s = getenv("RECOMP_BLOB_SOFT");
+    const char *r = getenv("RECOMP_RIM_LIGHT");
     int i, ramp = BLOB_RAMP, knee = BLOB_KNEE;
 
     xbox_SetLitPattern(LIT_KEY_DIR, LIT_KEY_COLOUR, LIT_AMBIENT, LIT_BLOBS,
@@ -122,7 +154,9 @@ void char_lighting_init(void)
             knee = atoi(c + 1);
     }
     xbox_SetBlobSoftness(ramp, knee);
-    for (i = 1; v && i < 7; i++)
+    if (r && r[0])
+        conker_SetRimLight((float)atof(r));
+    for (i = 1; v && i < LIT_VIEWS; i++)
         if (!strcmp(v, g_lit_view_names[i]))
-            xbox_SetLitView(i);
+            conker_SetLitView(i);
 }

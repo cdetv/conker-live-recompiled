@@ -25,6 +25,9 @@ es: Arreglos
 en: Extras
 es: Extras
 
+en: Jukebox
+es: Gramola
+
 ## cat_shown
 en: Screen
 es: Pantalla
@@ -35,9 +38,41 @@ es: Interfaz de usuario
 en: Unload Reloaded
 es: Unload Reloaded
 
+## cats_describe
+en: The story's music, to play whenever you like
+es: La música de la historia, cuando quieras
+
 ## advanced_menu_word16
 en: Advanced
 es: Avanzado
+
+## say_step
+en: Goal %d of %d has fallen
+es: El objetivo %d de %d ha caído
+
+en: Stand clear: %d
+es: Aléjate: %d
+
+en: The charge goes off in %d
+es: La carga explota en %d
+
+en: A defender holds it: get them out
+es: Un defensor lo aguanta: échalo
+
+en: You are holding it
+es: Lo estás aguantando
+
+en: Setting the charge: %d
+es: Colocando la carga: %d
+
+en: Opening it: %d
+es: Abriendo: %d
+
+en: Attack: take the goals one by one
+es: Ataque: tomad los objetivos uno a uno
+
+en: Defend: keep them away from the goals
+es: Defensa: alejadlos de los objetivos
 
 ## auto_balance_frame
 en: Auto Balance: you are on the Tediz now
@@ -128,6 +163,28 @@ es: Introducir trampa
 en: Wrong code
 es: Código incorrecto
 
+## spawn_frame
+en: Spawn
+es: Hacer aparecer
+
+en: Not in this level.
+es: No está en este nivel.
+
+en: Clear spawned (%d)
+es: Quitar los añadidos (%d)
+
+en: Takes away every character you spawned.
+es: Quita todos los personajes que has hecho aparecer.
+
+en: At once
+es: A la vez
+
+en: How many can be in the level together. From the next load.
+es: Cuántos puede haber a la vez en el nivel. Desde la próxima carga.
+
+en: No room: clear first.
+es: No queda sitio: quítalos primero.
+
 ## page
 en: Cheats
 es: Trampas
@@ -199,8 +256,8 @@ es: Un golpe y Conker muere (se pierde una vida, como en cualquier muerte). Si a
 en: Bullet time
 es: Tiempo bala
 
-en: T (F3 > Shortcuts) or its controller chord (both sticks clicked unless changed in F3 > Slots > Chords) switch slow motion on and off; the sound stays at normal speed.
-es: T (F3 > Atajos) o su atajo del mando (los dos sticks pulsados, salvo que se cambie en F3 > Puestos > Atajos) activan y desactivan la cámara lenta; el sonido sigue a velocidad normal.
+en: {bullet_key} (F3 > Shortcuts) or its controller chord (both sticks clicked unless changed in F3 > Slots > Chords) switch slow motion on and off; the sound stays at normal speed.
+es: {bullet_key} (F3 > Atajos) o su atajo del mando (los dos sticks pulsados, salvo que se cambie en F3 > Puestos > Atajos) activan y desactivan la cámara lenta; el sonido sigue a velocidad normal.
 
 en: Moon Jump
 es: Salto lunar
@@ -253,14 +310,14 @@ es: Conker al doble de su tamaño, con la voz más grave. Conker el ratón se de
 en: Vampire Rat
 es: Rata vampiro
 
-en: B (F3 > Shortcuts) or its controller chord (Back + Y unless changed in F3 > Slots > Chords) turn Conker into the bat from Count Batula and back, in any level. Cutscenes turn him back for a while.
-es: B (F3 > Atajos) o su atajo del mando (Back + Y, salvo que se cambie en F3 > Puestos > Atajos) convierten a Conker en el murciélago del Conde Batula y viceversa, en cualquier nivel. Las cinemáticas lo devuelven a su forma un rato.
+en: {bat_key} (F3 > Shortcuts) or its controller chord ({Back} + {Y} unless changed in F3 > Slots > Chords) turn Conker into the bat from Count Batula and back, in any level. Cutscenes turn him back for a while.
+es: {bat_key} (F3 > Atajos) o su atajo del mando ({Back} + {Y}, salvo que se cambie en F3 > Puestos > Atajos) convierten a Conker en el murciélago del Conde Batula y viceversa, en cualquier nivel. Las cinemáticas lo devuelven a su forma un rato.
 
 en: Weapon Selector
 es: Selector de armas
 
-en: Hold D-pad left (Tab on the keyboard) for a wheel of the story's weapons; let go on one and Conker takes it out, in any level.
-es: Mantén la cruceta izquierda (Tab en el teclado) para una rueda con las armas de la historia; suelta sobre una y Conker la saca, en cualquier nivel.
+en: Hold D-pad left ({story_weapon_wheel} on the keyboard) for a wheel of the story's weapons; let go on one and Conker takes it out, in any level.
+es: Mantén la cruceta izquierda ({story_weapon_wheel} en el teclado) para una rueda con las armas de la historia; suelta sobre una y Conker la saca, en cualquier nivel.
 
 en: Mirror mode
 es: Modo espejo
@@ -285,6 +342,9 @@ es: Resaca
 
 en: Conker hungover in every level of the story: the game's own slow, swaying walk, and a hiccup with each jump. Jumping with the walk key held or with the left stick's click is only a small hop. Not while a weapon is out or a scene plays.
 es: Conker con resaca en cada nivel de la historia: el paso lento y tambaleante del propio juego, y un hipo en cada salto. Con la tecla de caminar mantenida o pulsando el stick izquierdo, el salto es solo un saltito. No mientras lleva un arma fuera o se reproduce una escena.
+
+en: Puts a character in front of Conker. Story only; gone at the next load.
+es: Pone un personaje delante de Conker. Solo en la historia; desaparece en la próxima carga.
 
 ## chords.c
 en: D-pad Up
@@ -420,14 +480,14 @@ es: Agacharse (mantener)
 en: Right trigger
 es: Gatillo derecho
 
-en: Weapon out / away
-es: Sacar / guardar el arma
-
 en: Weapon out / away, context action
 es: Sacar / guardar arma, acción contextual
 
 en: Context action (on a B pad)
 es: Acción contextual (en una plataforma B)
+
+en: Weapon out / away
+es: Sacar / guardar el arma
 
 en: Aim weapon (hold)
 es: Apuntar arma (mantener)
@@ -618,9 +678,6 @@ es: Tumbarse
 en: B held (Long Ranger)
 es: B mantenido (Long Ranger)
 
-en: Vote
-es: Votar
-
 en: Team Voice
 es: Voz de equipo
 
@@ -632,6 +689,15 @@ es: Voz para todos
 
 en: White twice, held
 es: Blanco dos veces, mantenido
+
+en: Text Chat
+es: Chat de texto
+
+en: Scoreboard (Hold)
+es: Marcador (mantener)
+
+en: Back held
+es: Back mantenido
 
 en: Pause / options
 es: Pausa / opciones
@@ -823,8 +889,8 @@ es: Una pulsación: agacharse. Long Ranger con la Widowmaker en mano: mantenido,
 en: The Long Ranger with the Widowmaker out lies down at once (kneels when already lying).
 es: El Long Ranger con la Widowmaker en mano se tumba al instante (se arrodilla si ya está tumbado).
 
-en: Terminals and the like (the controller's A, as Reload).
-es: Terminales y similares (la A del controlador, como Recargar).
+en: Terminals and the like (the controller's {A}, as Reload).
+es: Terminales y similares (la {A} del controlador, como Recargar).
 
 en: A tap uses the class's ability. On the same key as Ability Wheel (Hold), holding it opens the wheel.
 es: Una pulsación usa la habilidad de la clase. En la misma tecla que Rueda de habilidades (mantener), mantenerla abre la rueda.
@@ -843,6 +909,12 @@ es: Chat de voz con tu equipo. En Todos contra todos y Juego de armas: con los j
 
 en: Voice chat with everyone. In Free for All and Gun Game: with the players near you.
 es: Chat de voz con todos. En Todos contra todos y Juego de armas: con los jugadores cercanos.
+
+en: Opens the text chat box, in the lobby and in a match. In a match Enter opens it too.
+es: Abre el cuadro del chat de texto, en la sala y en la partida. En la partida también lo abre Intro.
+
+en: Held: the pause menu's scoreboard in the middle of the screen. The match goes on and every control keeps working.
+es: Mantenido: el marcador del menú de pausa en el centro de la pantalla. La partida sigue y todos los controles funcionan.
 
 ## shortcut_row
 en: Cheat menu
@@ -881,12 +953,6 @@ es: Para el controlador; el teclado tiene el suyo en la pestaña Teclado.
 
 en: For the keyboard and mouse; the controller has its own on the Controller tab.
 es: Para el teclado y el ratón; el controlador tiene el suyo en la pestaña Controlador.
-
-en: Slingshot Aim
-es: Apuntar con tirachinas
-
-en: On a slingshot pad. One setting for the keyboard and the controller (when Modern).
-es: En una plataforma de tirachinas. Un solo ajuste para el teclado y el controlador (en Moderno).
 
 en: Crouch
 es: Agacharse
@@ -936,8 +1002,8 @@ es: Botones
 en: The controller's own: not rebindable
 es: Propio del controlador: no reasignable
 
-en: A: press its new button on slot 1's controller.
-es: A: pulsa su nuevo botón en el controlador del puesto 1.
+en: {A}: press its new button on slot 1's controller.
+es: {A}: pulsa su nuevo botón en el controlador del puesto 1.
 
 ## multi_keyboard_profile
 en: Make a profile in the multiplayer menu first.
@@ -977,6 +1043,9 @@ es: Cambiar equipo
 
 en: Posture
 es: Postura
+
+en: Vote
+es: Votar
 
 en: Radio Mode
 es: Modo radio
@@ -1173,8 +1242,8 @@ es: Teclas ahora: %s
 en: none
 es: ninguna
 
-en: Esc or the controller's B: no change. Delete or the controller's Y: no key.
-es: Esc o la B del controlador: sin cambios. Supr o la Y del controlador: ninguna tecla.
+en: Esc or the controller's {B}: no change. Delete or the controller's {Y}: no key.
+es: Esc o la {B} del controlador: sin cambios. Supr o la {Y} del controlador: ninguna tecla.
 
 en: On slot 1's controller, press the button for:
 es: En el controlador del puesto 1, pulsa el botón para:
@@ -1191,8 +1260,8 @@ es: En el controlador del puesto 1, mantén dos botones a la vez para:
 en: Chord now: %s
 es: Atajo ahora: %s
 
-en: Hold one button and press the other. B alone or Esc: no change. Delete: no chord.
-es: Mantén un botón y pulsa el otro. B solo o Esc: sin cambios. Supr: ningún atajo.
+en: Hold one button and press the other. {B} alone or Esc: no change. Delete: no chord.
+es: Mantén un botón y pulsa el otro. {B} solo o Esc: sin cambios. Supr: ningún atajo.
 
 en: %s is %s's: pick another
 es: %s es de %s: elige otro
@@ -1206,6 +1275,28 @@ es: No
 ## controls_menu_page
 en: Slot %d controller
 es: Controlador del puesto %d
+
+## cmap_info_lines
+en: By %s
+es: De %s
+
+en: %d to %d players
+es: De %d a %d jugadores
+
+## cmap_base_text
+en: Base %d
+es: Base %d
+
+## ask
+en: Try again
+es: Reintentar
+
+en: Cancel
+es: Cancelar
+
+## on_disk_full
+en: The drive with your save folder is full:\n%s\n\nThe game needs room there for its files, so it is waiting. Free up some space (1 GB is plenty), then try again: the game goes on where it stopped.\n\nIf you cancel, the game closes and everything since your last save is lost.
+es: La unidad donde está tu carpeta de guardado está llena:\n%s\n\nEl juego necesita espacio ahí para sus archivos, por eso está esperando. Libera algo de espacio (con 1 GB sobra) y vuelve a intentarlo: el juego seguirá donde se quedó.\n\nSi cancelas, el juego se cierra y se pierde todo lo hecho desde la última vez que guardaste.
 
 ## page_question
 en: Yeah, alright
@@ -1252,7 +1343,20 @@ es: Cambiar ya
 en: Nevermind
 es: Mejor no
 
+## gm_results_title
+en: Infected
+es: Infectados
+
+en: Survivors
+es: Vivos
+
 ## gm_board_draw_begin
+en: Juggernaut
+es: Juggernaut
+
+en: Weaklings
+es: Debiluchos
+
 en: Gun Game
 es: Juego de armas
 
@@ -1345,6 +1449,435 @@ es: No se pudo usar la tarjeta gráfica (%s), así que el juego dibuja con el pr
 en: Continue
 es: Continuar
 
+## hud_colour_menu.cpp
+en: Default
+es: Predeterminado
+
+en: Red
+es: Rojo
+
+en: Orange
+es: Naranja
+
+en: Yellow
+es: Amarillo
+
+en: Green
+es: Verde
+
+en: Turquoise
+es: Turquesa
+
+en: Blue
+es: Azul
+
+en: Purple
+es: Morado
+
+en: Pink
+es: Rosa
+
+en: White
+es: Blanco
+
+## hud_colour_menu_page
+en: HUD Colour
+es: Color del HUD
+
+en: Select
+es: Seleccionar
+
+en: Change
+es: Cambiar
+
+## sides_step
+en: %s is infected
+es: %s está infectado
+
+## lines_step
+en: Infection starts in %d
+es: La infección empieza en %d
+
+en: You are infected: hunt the survivors
+es: Estás infectado: caza a los supervivientes
+
+## infection_end_draw
+en: The infection has spread to everyone
+es: La infección ha llegado a todos
+
+en: You survived the infection... for now
+es: Has sobrevivido a la infección... por ahora
+
+en: A survivor has escaped
+es: Un superviviente ha escapado
+
+en: Some survivors have escaped
+es: Algunos supervivientes han escapado
+
+## take_role
+en: %s is the Juggernaut
+es: %s es el Juggernaut
+
+## lines_step
+en: The Juggernaut comes in %d
+es: El Juggernaut llega en %d
+
+en: No mounted guns for the Juggernaut
+es: Sin torretas para el Juggernaut
+
+en: You are the Juggernaut
+es: Eres el Juggernaut
+
+## jukebox.c
+en: The pub
+es: El pub
+
+en: Berri's dance
+es: El baile de Berri
+
+en: Multiplayer menus 1
+es: Menús multijugador 1
+
+en: Multiplayer menus 2
+es: Menús multijugador 2
+
+en: Multiplayer menus 3
+es: Menús multijugador 3
+
+en: After the match
+es: Después de la partida
+
+en: The scarecrow
+es: El espantapájaros
+
+en: The field
+es: El campo
+
+en: Sad bees
+es: Abejas tristes
+
+en: Angry wasps 1
+es: Avispas furiosas 1
+
+en: Angry wasps 2
+es: Avispas furiosas 2
+
+en: Happy bees
+es: Abejas felices
+
+en: The poo
+es: La caca
+
+en: The bulls
+es: Los toros
+
+en: The wasps' cavern
+es: La cueva de las avispas
+
+en: Relief 1
+es: Alivio 1
+
+en: Inside Bat's Tower
+es: Dentro de Bat's Tower
+
+en: The dogfish 1
+es: Los peces perro 1
+
+en: The dogfish 2
+es: Los peces perro 2
+
+en: Angry wasps 3
+es: Avispas furiosas 3
+
+en: Backing
+es: Acompañamiento
+
+en: The keep
+es: El torreón
+
+en: Drunk
+es: Borracho
+
+en: Relief 2
+es: Alivio 2
+
+en: The bullfish is loose
+es: El pez toro anda suelto
+
+en: The bullfish 1
+es: El pez toro 1
+
+en: The bullfish 2
+es: El pez toro 2
+
+en: Outside the barn
+es: Fuera del granero
+
+en: Inside the barn
+es: Dentro del granero
+
+en: The pitchfork
+es: La horca
+
+en: The haybot 1
+es: El robot de heno 1
+
+en: The haybot 2
+es: El robot de heno 2
+
+en: The flooded pit 1
+es: El foso inundado 1
+
+en: The flooded pit 1a
+es: El foso inundado 1a
+
+en: The flooded pit 1b
+es: El foso inundado 1b
+
+en: The flooded pit 2
+es: El foso inundado 2
+
+en: The flooded pit 2a
+es: El foso inundado 2a
+
+en: The flooded pit 2b
+es: El foso inundado 2b
+
+en: The flooded pit 3
+es: El foso inundado 3
+
+en: The flooded pit 3a
+es: El foso inundado 3a
+
+en: The flooded pit 3b
+es: El foso inundado 3b
+
+en: Great Mighty Poo: opening
+es: Great Mighty Poo: apertura
+
+en: Great Mighty Poo: verse 1, start
+es: Great Mighty Poo: estrofa 1, inicio
+
+en: Great Mighty Poo: verse 1
+es: Great Mighty Poo: estrofa 1
+
+en: Great Mighty Poo: verse 1b
+es: Great Mighty Poo: estrofa 1b
+
+en: Great Mighty Poo: verse 2, start
+es: Great Mighty Poo: estrofa 2, inicio
+
+en: Great Mighty Poo: verse 2
+es: Great Mighty Poo: estrofa 2
+
+en: Great Mighty Poo: verse 2b
+es: Great Mighty Poo: estrofa 2b
+
+en: Great Mighty Poo: verse 3, start
+es: Great Mighty Poo: estrofa 3, inicio
+
+en: Great Mighty Poo: verse 3
+es: Great Mighty Poo: estrofa 3
+
+en: Great Mighty Poo: verse 3b
+es: Great Mighty Poo: estrofa 3b
+
+en: Great Mighty Poo: end 1
+es: Great Mighty Poo: final 1
+
+en: Great Mighty Poo: end 2
+es: Great Mighty Poo: final 2
+
+en: After the song 1
+es: Después de la canción 1
+
+en: After the song 2
+es: Después de la canción 2
+
+en: The dinosaur
+es: El dinosaurio
+
+en: Rock Solid 1
+es: Rock Solid 1
+
+en: Rock Solid 2
+es: Rock Solid 2
+
+en: The weasel boss
+es: El jefe comadreja
+
+en: The bomb run
+es: La carrera de la bomba
+
+en: The bomb run 1
+es: La carrera de la bomba 1
+
+en: The bomb run 3
+es: La carrera de la bomba 3
+
+en: The bomb run 4
+es: La carrera de la bomba 4
+
+en: The bomb run 5
+es: La carrera de la bomba 5
+
+en: The bomb run 6
+es: La carrera de la bomba 6
+
+en: The lava chase
+es: La persecución en la lava
+
+en: The lava race
+es: La carrera en la lava
+
+en: The arena
+es: La arena
+
+en: The brontosaurus
+es: El brontosaurio
+
+en: The brontosaurus, muffled
+es: El brontosaurio, amortiguado
+
+en: Goodbye, raptor
+es: Adiós, raptor
+
+en: Conker the bat
+es: Conker el murciélago
+
+en: Inside the mansion
+es: Dentro de la mansión
+
+en: Zombies
+es: Zombis
+
+en: The harbour
+es: El puerto
+
+en: The eel
+es: La anguila
+
+en: The electricity
+es: La electricidad
+
+en: The bunker
+es: El búnker
+
+en: In the bunker 1
+es: En el búnker 1
+
+en: In the bunker 2
+es: En el búnker 2
+
+en: In the bunker 3
+es: En el búnker 3
+
+en: The last fight of the war
+es: El último combate de la guerra
+
+en: The submarines
+es: Los submarinos
+
+en: The way back
+es: El camino de vuelta
+
+en: The way back 1
+es: El camino de vuelta 1
+
+en: The way back 2
+es: El camino de vuelta 2
+
+en: The way back 3
+es: El camino de vuelta 3
+
+en: The way back 4
+es: El camino de vuelta 4
+
+en: The bank lobby 1
+es: El vestíbulo del banco 1
+
+en: The bank lobby 2
+es: El vestíbulo del banco 2
+
+en: The bank lobby 3
+es: El vestíbulo del banco 3
+
+en: The bank lobby 4
+es: El vestíbulo del banco 4
+
+en: The bank lobby: the button
+es: El vestíbulo del banco: el botón
+
+en: The bank lobby: the scene
+es: El vestíbulo del banco: la escena
+
+en: The ending
+es: El final
+
+## jukebox_count
+en: Not while a level loads.
+es: No mientras se carga un nivel.
+
+en: Not here: the Great Mighty Poo does the singing.
+es: Aquí no: canta el Great Mighty Poo.
+
+en: Not during a cutscene.
+es: No durante una escena.
+
+## jukebox_menu_ok
+en: All
+es: Todos
+
+en: Menus
+es: Menús
+
+## head
+en: Nothing plays
+es: No suena nada
+
+## jukebox_menu_page
+en: Paused
+es: En pausa
+
+en: Playing
+es: Sonando
+
+en: Current track display
+es: Mostrar la pista actual
+
+## match_awards.c
+en: Double kill
+es: Doble baja
+
+en: Triple kill
+es: Triple baja
+
+en: Multi kill
+es: Baja múltiple
+
+en: Killing spree
+es: Racha de bajas
+
+en: Unstoppable
+es: Imparable
+
+## say
+en: %s: %s
+es: %s: %s
+
+## style
+en: Most kills
+es: Más bajas
+
+en: Most deaths
+es: Más muertes
+
+en: Longest life
+es: Vida más larga
+
+en: Best streak
+es: Mejor racha
+
 ## menu_layout_title
 en: Exit
 es: Salir
@@ -1373,6 +1906,76 @@ es: Granada de napalm
 
 en: Gas Grenade
 es: Granada de gas
+
+## mp_objectives.c
+en: Destroy the three blockades and stop Professor Von Kriplespac before time runs out
+es: Destruye los tres bloqueos y detén al profesor Von Kriplespac antes de que acabe el tiempo
+
+en: Defend the three blockades until time runs out
+es: Defiende los tres bloqueos hasta que se acabe el tiempo
+
+en: Steal the enemy's flag and bring it to your pickup point
+es: Roba la bandera enemiga y llévala a tu punto de recogida
+
+en: Capture all four power lines, then sacrifice a soldier in the Machine to overload it
+es: Captura las cuatro líneas eléctricas y sacrifica a un soldado en la Máquina para sobrecargarla
+
+en: Capture all four power lines, then sacrifice a soldier in the SHC's device to overload it
+es: Captura las cuatro líneas eléctricas y sacrifica a un soldado en el aparato de los AMA para sobrecargarlo
+
+en: Steal the enemy's map fragment and bring it to your uplink device
+es: Roba el fragmento de mapa enemigo y llévalo a tu dispositivo de carga
+
+en: Capture all three towers to drop the enemy's shield, then destroy the Tediz' excavation
+es: Captura las tres torres para desactivar el escudo enemigo y destruye la excavación de los Ositoz
+
+en: Capture all three towers to drop the enemy's shield, then destroy the SHC's Spawner
+es: Captura las tres torres para desactivar el escudo enemigo y destruye la nodriza de los AMA
+
+en: Destroy or hack the gates, then destroy the Panther King's heart before time runs out
+es: Destruye o piratea las puertas y destruye el corazón del Rey Pantera antes de que acabe el tiempo
+
+en: Defend the gates and the Panther King's tomb until time runs out
+es: Defiende las puertas y la tumba del Rey Pantera hasta que se acabe el tiempo
+
+en: Carry the Energy Sphere into the enemy's base
+es: Lleva la Esfera de energía a la base enemiga
+
+en: Place your flag in all four towers
+es: Coloca tu bandera en las cuatro torres
+
+en: Be the first to get %d kills
+es: Sé el primero en conseguir %d bajas
+
+en: Get the most kills before time runs out
+es: Consigue más bajas que nadie antes de que acabe el tiempo
+
+en: Get a kill with every weapon to win
+es: Consigue una baja con cada arma para ganar
+
+en: Infect every survivor before time runs out
+es: Infecta a todos los supervivientes antes de que acabe el tiempo
+
+en: Survive until time runs out
+es: Sobrevive hasta que se acabe el tiempo
+
+en: You are the Juggernaut: kill the Weaklings, first to %d points wins
+es: Eres el Juggernaut: mata a los Debiluchos, gana el primero en llegar a %d puntos
+
+en: You are the Juggernaut: kill the Weaklings, most points wins
+es: Eres el Juggernaut: mata a los Debiluchos, gana quien tenga más puntos
+
+en: Kill the Juggernaut to take their place, first to %d points wins
+es: Mata al Juggernaut para ocupar su lugar, gana el primero en llegar a %d puntos
+
+en: Kill the Juggernaut to take their place, most points wins
+es: Mata al Juggernaut para ocupar su lugar, gana quien tenga más puntos
+
+en: Be the first team to get %d kills
+es: Sed el primer equipo en conseguir %d bajas
+
+en: Get more kills than the enemy team before time runs out
+es: Conseguid más bajas que el equipo enemigo antes de que acabe el tiempo
 
 ## mp_profile_menu.c
 en: Change Profile
@@ -1460,9 +2063,6 @@ es: Depuración
 en: Host
 es: Anfitrión
 
-en: All
-es: Todos
-
 en: Kill Limit
 es: Límite de bajas
 
@@ -1501,6 +2101,132 @@ es: Modo streamer
 
 en: Hide Server Name
 es: Ocultar nombre
+
+en: Big Heads
+es: Cabezas grandes
+
+en: Low Gravity
+es: Gravedad baja
+
+en: Vampire
+es: Vampiro
+
+en: Infection
+es: Infección
+
+en: Infected at Start
+es: Infectados al inicio
+
+en: One player
+es: Un jugador
+
+en: One in four
+es: Uno de cada cuatro
+
+en: One in three
+es: Uno de cada tres
+
+en: Half
+es: La mitad
+
+en: Points to Win
+es: Puntos para ganar
+
+en: Weapon Set
+es: Selección de armas
+
+en: Snipers
+es: Francotiradores
+
+en: Melee
+es: Cuerpo a cuerpo
+
+en: Explosives
+es: Explosivos
+
+en: Pistols
+es: Pistolas
+
+en: Automatics
+es: Automáticas
+
+en: Map Vote
+es: Votar mapa
+
+en: Vote Skip
+es: Votar saltar mapa
+
+en: Vote Kick
+es: Votar expulsión
+
+en: The players voted you out
+es: Los jugadores han votado tu expulsión
+
+en: Presets
+es: Preajustes
+
+en: Save Current Settings
+es: Guardar los ajustes
+
+en: Delete a Preset
+es: Borrar un preajuste
+
+en: Loaded
+es: Cargado
+
+en: Saved
+es: Guardado
+
+en: Delete? Press again
+es: ¿Borrar? Pulsa otra vez
+
+en: Replace? Press again
+es: ¿Sustituir? Pulsa otra vez
+
+en: 16 presets at most
+es: 16 preajustes como máximo
+
+en: Could not be saved
+es: No se pudo guardar
+
+en: Instant Infection
+es: Infección instantánea
+
+en: Friendly Fire
+es: Fuego amigo
+
+en: Mutators
+es: Mutadores
+
+en: Capture the Flag
+es: Captura la bandera
+
+en: One Flag
+es: Una bandera
+
+en: Front Line
+es: Línea del frente
+
+en: Three Towers
+es: Tres torres
+
+en: Attack and Defend
+es: Ataque y defensa
+
+en: Tower Hold
+es: Dominio de torres
+
+en: Quit to Lobby
+es: Volver a la sala
+
+en: Quit to Menu
+es: Salir al menú
+
+en: Quit to Lobby?
+es: ¿Volver a la sala?
+
+en: The match ends for everyone
+es: La partida termina para todos
 
 ## draw_closed_warning
 en: Your router did not open the port by itself: if friends can't join, forward UDP %u or use Tailscale
@@ -1813,11 +2539,20 @@ es: Qué tan nítidas son las sombras de los personajes. Original es la sombra s
 en: How soft the characters' shadow edges are. 0 % is as sharp as the Shadows setting draws them; 100 % is softest. No effect at Original
 es: Qué tan suaves son los bordes de las sombras de los personajes. 0 % es tan nítido como lo dibuja el ajuste Sombras; 100 % es lo más suave. Sin efecto en Original
 
+en: How dark the shadows baked into the levels are (under trees, along walls). 100 % is the original; higher is darker, lower is lighter
+es: Lo oscuras que son las sombras integradas en los niveles (bajo los árboles, junto a los muros). 100 % es el original; más alto es más oscuro, más bajo es más claro
+
 en: How dark ambient occlusion makes creases and corners. Higher is darker
 es: Cuánto oscurece la oclusión ambiental las grietas y esquinas. Más alto, más oscuro
 
 en: How far round a corner ambient occlusion reaches, in world units (Conker is about 90 tall). Higher darkens a wider area
 es: Hasta dónde llega la oclusión ambiental alrededor de una esquina, en unidades del mundo (Conker mide unos 90). Más alto oscurece una zona más amplia
+
+en: With Clear or Ultra Clear: the moving net of light the waves throw on the ground of ponds and pools, half as strong indoors. 0 % is off (the original)
+es: Con Clara o Ultra clara: la red de luz en movimiento que las olas proyectan en el fondo de estanques y piscinas, la mitad de fuerte en interiores. 0 % es desactivadas (el original)
+
+en: A thin line of light round characters when the light comes from behind them, in the colour of that light. 0 % is off (the original)
+es: Una fina línea de luz alrededor de los personajes cuando la luz viene de detrás, del color de esa luz. 0 % es desactivada (el original)
 
 en: The picture's brightness curve. 1.00 is the original; higher lifts the dark and middle tones, lower darkens them
 es: La curva de brillo de la imagen. 1,00 es el original; más alto aclara los tonos oscuros y medios, más bajo los oscurece
@@ -1833,6 +2568,12 @@ es: Más sube los negros hacia el gris (más detalle en las sombras); menos los 
 
 en: How much the camera shakes for explosions, hits, stomps and the like. 100 % is the original; 0 % is still
 es: Cuánto tiembla la cámara con explosiones, golpes, pisotones y similares. 100 % es el original; 0 % es quieta
+
+en: Fine moving noise over the picture, as on film. 0 % is off. The HUD gets it too
+es: Un ruido fino y en movimiento sobre la imagen, como en una película. 0 % es desactivado. El HUD también lo tiene
+
+en: Red and blue edges towards the corners of the picture, as through an old lens. 0 % is off
+es: Bordes rojos y azules hacia las esquinas de la imagen, como a través de un objetivo antiguo. 0 % es desactivado
 
 en: The game's own glow: halos round lamps, glowing text and the soft haze in some levels. 100 % is the original; 0 % is off
 es: El brillo propio del juego: halos alrededor de las lámparas, textos brillantes y la neblina suave de algunos niveles. 100 % es el original; 0 % es apagado
@@ -2052,6 +2793,9 @@ es: Pantalla de pausa
 en: On a picture wider than 4:3: Widescreen fills the screen (with HUD Shape Correct its pictures and words keep their own shape); 4:3 keeps its original shape, with black bars at the sides
 es: En una imagen más ancha que 4:3: Pantalla ancha llena la pantalla (con la forma del HUD en Correcto, sus imágenes y palabras mantienen su propia forma); 4:3 mantiene su forma original, con barras negras a los lados
 
+en: Multiplayer: the colour of the timer, health, weapons and radar, in place of the game's blue
+es: Multijugador: el color del reloj, la salud, las armas y el radar, en lugar del azul del juego
+
 en: Kill list size
 es: Tamaño de la lista de bajas
 
@@ -2069,6 +2813,12 @@ es: Ocultar HUD en multijugador
 
 en: Multiplayer: the timer, scores, health, weapon, radar, kill list and the names over players hidden in a match. The crosshair has its own
 es: Multijugador: el reloj, las puntuaciones, la salud, el arma, el radar, la lista de bajas y los nombres sobre los jugadores se ocultan en una partida. El punto de mira tiene su propio ajuste
+
+en: Score line
+es: Línea de puntuación
+
+en: Free for All and Gun Game: your place and kills (or weapon) in a small line at the bottom right, and a word when you take or lose the lead
+es: Todos contra todos y Juego de armas: tu puesto y tus bajas (o tu arma) en una pequeña línea abajo a la derecha, y un aviso cuando te pones en cabeza o la pierdes
 
 en: Hide Crosshair
 es: Ocultar punto de mira
@@ -2145,8 +2895,8 @@ es: Idioma del menú
 en: The language of this port's own menus: F2, F3, photo mode and the F1 line (the game's own menus follow Text language)
 es: El idioma de los menús propios de este port: F2, F3, modo foto y la línea de F1 (los menús del juego siguen el idioma del texto)
 
-en: No Japanese font found on this PC: shown in English
-es: No hay fuente japonesa en este PC: se muestra en inglés
+en: No Japanese font found on this PC: shown in English. Installing one (for example Noto Sans CJK) gives you Japanese menus
+es:     No se encontró ninguna fuente japonesa en este PC: se muestra en inglés. Instala una (por ejemplo, Noto Sans CJK) para tener los menús en japonés
 
 en: No Japanese font found in Windows: shown in English
 es: No hay fuente japonesa en Windows: se muestra en inglés
@@ -2375,6 +3125,12 @@ es: Sombras de mundo suaves
 en: The shadows baked into the levels (fences, plants, buildings) read smoothly instead of as blocky steps. Off = as the original
 es: Las sombras integradas en los niveles (vallas, plantas, edificios) se ven suaves en vez de a escalones. Desactivado = como el original
 
+en: World shadow depth
+es: Profundidad de las sombras del mundo
+
+en: Back to the original (100 %)
+es: Volver al original (100 %)
+
 en: Ambient occlusion
 es: Oclusión ambiental (AO)
 
@@ -2395,6 +3151,12 @@ es: Iluminación de personajes por píxel
 
 en: Light and shadow on characters worked out per pixel: no light edges crawling along tails and arms; soft edges on the shadows characters cast on each other. Off = as the original
 es: Luz y sombra de los personajes calculadas por píxel: sin bordes de luz que se deslizan por colas y brazos; bordes suaves en las sombras que los personajes proyectan unos sobre otros. Desactivado = como el original
+
+en: Rim light
+es: Luz de contorno
+
+en: Back to the default (30 %)
+es: Volver al valor predeterminado (30 %)
 
 en: Brightness & colour
 es: Luminosidad y color
@@ -2438,11 +3200,14 @@ es: Efectos de pantalla
 en: Glow (the game's own)
 es: Brillo (el propio del juego)
 
-en: Back to the original (100 %)
-es: Volver al original (100 %)
-
 en: Screen shake
 es: Temblor de pantalla
+
+en: Film grain
+es: Grano de película
+
+en: Colour fringing
+es: Bordes de color
 
 en: Fog
 es: Niebla
@@ -2497,6 +3262,18 @@ es: Ondas
 
 en: With Clear or Ultra Clear: rings spread on the water round Conker and other characters as they swim, wade or jump in, and where drops land
 es: Con Clara o Ultra clara: se forman ondas en el agua alrededor de Conker y de otros personajes cuando nadan, vadean o saltan al agua, y donde caen gotas
+
+en: Light ripples
+es: Ondas de luz
+
+en: Back to the default (40 %)
+es: Volver al valor predeterminado (40 %)
+
+en: Wet fur
+es: Pelaje mojado
+
+en: Characters who swam come out of the water darker and shiny, and dry in about 8 seconds. The shine needs Per-pixel character lighting. Off = as the original
+es: Los personajes que han nadado salen del agua más oscuros y brillantes y se secan en unos 8 segundos. El brillo necesita Iluminación de personajes por píxel. Desactivado = como el original
 
 en: Screen drops
 es: Gotas en pantalla
@@ -2559,8 +3336,8 @@ en: CRT strength
 es: Intensidad CRT
 
 ## voice_mutes
-en: Mute a player (until you close the game):
-es: Silenciar a un jugador (hasta que cierres el juego):
+en: Mute a player, voice and text (until you close the game):
+es: Silenciar a un jugador, voz y texto (hasta que cierres el juego):
 
 ## sound_tab
 en: xemu (default)
@@ -2740,6 +3517,15 @@ es: Mostrar quién habla
 en: The names of the players you hear, above the radar
 es: Los nombres de los jugadores que oyes, encima del radar
 
+en: Text chat
+es: Chat de texto
+
+en: Text chat in online games
+es: Chat de texto en partidas en línea
+
+en: Write to the others in System Link and online games: the Text Chat key (Controls, Multiplayer) opens the box, in a match Enter does too. Off: no messages are shown
+es: Escribe a los demás en partidas de System Link y en línea: la tecla Chat de texto (Controles, Multijugador) abre el cuadro, y en una partida también Intro. Desactivado: no se muestra ningún mensaje
+
 ## fixes_tab
 en: Camera
 es: Cámara
@@ -2853,8 +3639,8 @@ es: Paquetes de texturas
 en: Packs are folders of textures in the textures\\packs folder next to conker.exe. Ticked packs are on; the top one wins where two packs change the same texture. Changes apply at once
 es: Los paquetes son carpetas de texturas en la carpeta textures\\packs junto a conker.exe. Los paquetes marcados están activados; el de arriba gana cuando dos paquetes cambian la misma textura. Los cambios se aplican al instante
 
-en: To move a pack, drag it, or hold A (Space) and press up or down
-es: Para mover un paquete, arrástralo, o mantén A (Espacio) y pulsa arriba o abajo
+en: To move a pack, drag it, or hold {A} (Space) and press up or down
+es: Para mover un paquete, arrástralo, o mantén {A} (Espacio) y pulsa arriba o abajo
 
 en: The textures folder is off (RECOMP_TEX_REPLACE): no packs
 es: La carpeta de texturas está desactivada (RECOMP_TEX_REPLACE): no hay paquetes
@@ -2896,9 +3682,6 @@ es: Diseño del menú
 en: Original: the game's main menu. Updated: Game 1 becomes Exit, Game 2 the Boss Rush (once a save has reached the end of the story) and Game 3 Play, a list of all your saves
 es: Original: el menú principal del juego. Actualizado: Partida 1 pasa a ser Salir, Partida 2 los Jefes (cuando una partida haya llegado al final de la historia) y Partida 3 Jugar, una lista de todas tus partidas
 
-en: Melee
-es: Cuerpo a cuerpo
-
 en: Quick Swing
 es: Golpe rápido
 
@@ -2917,11 +3700,29 @@ es: Golpe en el salto
 en: The bat or frying pan swings during a jump too (attack with it out; with Free Swing on, its button takes it out, swings and puts it away in the air). The jump keeps its arc
 es: El bate o la sartén golpean también durante un salto (ataca con el arma fuera; con Golpe libre activado, su botón la saca, golpea y la guarda en el aire). El salto mantiene su arco
 
+en: Tail Spin With a Weapon
+es: Giro de cola con un arma
+
+en: With the bat or frying pan out, a second jump press in the air starts the tail spin as without a weapon
+es: Con el bate o la sartén en la mano, una segunda pulsación de Saltar en el aire inicia el giro de cola, como sin arma
+
 en: Fast Weapon Draw
 es: Desenfundado rápido
 
 en: Every weapon comes out and goes away 2.5 times as fast (the bat is in hand in about half a second instead of over a second)
 es: Todas las armas salen y se guardan 2,5 veces más rápido (el bate está en la mano en medio segundo aprox. en vez de más de un segundo)
+
+en: Challenge
+es: Desafío
+
+en: In the story an enemy's hit costs twice the chocolate. Falls and drowning stay as they are. Changes at once
+es: En la historia, el golpe de un enemigo cuesta el doble de chocolate. Las caídas y el ahogamiento siguen igual. Se aplica al momento
+
+en: No Chocolate
+es: Sin chocolate
+
+en: No chocolate anywhere in the story. A death still brings Conker back at full health. Changes at once
+es: No hay chocolate en ningún sitio de la historia. Tras una muerte, Conker vuelve igualmente con toda la salud. Se aplica al momento
 
 en: All of it at once: Weapon Frying Pan with Update Cutscene, and Milk Fix, No Key Goblings, No Slingshot Crosshair and Free Swing on. Untick to put them back to the original
 es: Todo a la vez: Arma Sartén con Adaptar escena, y Arreglo de la leche, Sin Goblings de la llave, Sin mira del tirachinas y Golpe libre activados. Desmárcalo para volver al original
@@ -3028,8 +3829,8 @@ es: Teclado y ratón (F3)
 en: Back to the game
 es: Volver al juego
 
-en: (F2, Esc, B or Start)
-es: (F2, Esc, B o Start)
+en: (F2, Esc, {B} or {Start})
+es: (F2, Esc, {B} o {Start})
 
 en: Report Bug...
 es: Informar de error...
@@ -3063,9 +3864,6 @@ es: Ya hay 3 teclas: pulsa una para quitarla primero
 
 en: No key
 es: Sin tecla
-
-en: Cancel
-es: Cancelar
 
 ## ask_reset
 en: Reset controls
@@ -3186,8 +3984,8 @@ es: Gira el controlador: el punto te sigue
 en: Set a chord
 es: Asignar un atajo
 
-en: Hold one button and press the other: Back or RB with another button, a D-pad direction with A, B, X, Y, LB, Start, RB or Back, or both sticks clicked. B alone, Esc or Cancel: no change.
-es: Mantén un botón y pulsa el otro: Atrás o RB con otro botón, una dirección de la cruceta con A, B, X, Y, LB, Start, RB o Atrás, o ambos sticks pulsados. B sola, Esc o Cancelar: sin cambios.
+en: Hold one button and press the other: {Back} or {RB} with another button, a D-pad direction with {A}, {B}, {X}, {Y}, {LB}, {Start}, {RB} or {Back}, or both sticks clicked. {B} alone, Esc or Cancel: no change.
+es: Mantén un botón y pulsa el otro: Atrás o {RB} con otro botón, una dirección de la cruceta con {A}, {B}, {X}, {Y}, {LB}, {Start}, {RB} o Atrás, o ambos sticks pulsados. {B} sola, Esc o Cancelar: sin cambios.
 
 en: No chord
 es: Sin atajo
@@ -3267,9 +4065,6 @@ es: Tecla de zoom
 en: Fixed keys, the same in every menu: the main menu, the multiplayer menus and pause menu. Esc goes back on the main menu and the multiplayer menus, and closes the multiplayer pause menu.
 es: Teclas fijas, iguales en todos los menús: el menú principal, los menús multijugador y el de pausa. Esc vuelve en el menú principal y los menús multijugador, y cierra el menú de pausa multijugador.
 
-en: Menus
-es: Menús
-
 en: Single player pause screen
 es: Pantalla de pausa de un jugador
 
@@ -3319,10 +4114,13 @@ es: En uso ahora: las teclas de un jugador, el murciélago volando.
 en: In use now: the photo mode keys.
 es: En uso ahora: las teclas del modo foto.
 
-en: (F3, Esc, B or Start)
-es: (F3, Esc, B o Start)
+en: (F3, Esc, {B} or {Start})
+es: (F3, Esc, {B} o {Start})
 
 ## write_png
+en: Photo saved, smaller than set (not enough video memory): %s
+es: Foto guardada, más pequeña de lo elegido (falta memoria de vídeo): %s
+
 en: Photo saved: %s
 es: Foto guardada: %s
 
@@ -3336,6 +4134,26 @@ es: No hay diálogo de carpetas en este escritorio (hace falta zenity o un porta
 ## take_shot
 en: The photo could not be taken (%s)
 es: No se pudo hacer la foto (%s)
+
+## big_say_busy
+en: Taking the photo...
+es: Haciendo la foto...
+
+## photo_size_row
+en: Photo size
+es: Tamaño de la foto
+
+en: Above 1x the frame is drawn again that much bigger, for the photo only: sharper, but it takes a moment and makes a big file
+es: Por encima de 1x la imagen se vuelve a dibujar esas veces más grande, solo para la foto: más nítida, pero tarda un momento y el archivo es grande
+
+en: %.1fx is the most here: the graphics card's largest texture size
+es: %.1fx es lo máximo aquí: el mayor tamaño de textura de la tarjeta gráfica
+
+en: %.1fx is the most here: the video memory
+es: %.1fx es lo máximo aquí: la memoria de vídeo
+
+en: %.1fx is the most here
+es: %.1fx es lo máximo aquí
 
 ## build_photo_picture
 en: CRT
@@ -3353,11 +4171,67 @@ es: Imagen
 en: Only in photo mode: your own settings stay as they are.
 es: Solo en modo foto: tus propios ajustes se quedan como están.
 
+en: Black & White
+es: Blanco y negro
+
+en: Sepia
+es: Sepia
+
+en: Warm
+es: Cálido
+
+en: Cool
+es: Frío
+
+en: Faded
+es: Descolorido
+
+en: High Contrast
+es: Alto contraste
+
+en: Colour look
+es: Estilo de color
+
+en: Look strength
+es: Intensidad del estilo
+
 en: Save photo settings
 es: Guardar ajustes de foto
 
 en: Photo mode starts with these from now on, also after a restart. Off: it starts from your settings.
 es: El modo foto empieza con estos a partir de ahora, también tras reiniciar. Desactivado: empieza con tus ajustes.
+
+## build_photo_outfit
+en: The world moves on by one frame when an accessory goes on or off.
+es: El mundo avanza un fotograma cuando se pone o se quita un accesorio.
+
+en: He wears the Vault suit. The Outfits menu changes it.
+es: Lleva el traje de la cámara. Se cambia en el menú Atuendos.
+
+en: Only with Conker in the story.
+es: Solo con Conker en la historia.
+
+en: Loading...
+es: Cargando...
+
+## build_photo_pose
+en: His own
+es: La suya
+
+en: Pose
+es: Pose
+
+en: What he held is put away while he poses. His own pose comes back when you leave photo mode.
+es: Lo que llevaba en la mano se guarda mientras posa. Recupera su postura al salir del modo foto.
+
+en: Moment
+es: Momento
+
+en: Hold the animation at this moment
+es: Detener la animación en este momento
+
+en: Play the animation, also while the world is held
+es: Reproducir la animación, también con el mundo detenido
 
 ## build_photo
 en: Change Photo Directory
@@ -3408,6 +4282,15 @@ es: Profundidad de campo
 en: Depth of field (blur away from the focus)
 es: Profundidad de campo (desenfoque lejos del foco)
 
+en: Tilt-shift (looks like a small model)
+es: Tilt-shift (parece una maqueta)
+
+en: Sharp band (0 % = top)
+es: Franja nítida (0 % = arriba)
+
+en: Band width
+es: Ancho de la franja
+
 en: Focus distance
 es: Distancia de enfoque
 
@@ -3423,8 +4306,8 @@ es: Intensidad del desenfoque
 en: F3 > Photo mode changes the keys.
 es: F3 > Modo foto cambia las teclas.
 
-en: Start, Tab, B or Esc closes the panel.
-es: Start, Tab, B o Esc cierra el panel.
+en: {Start}, Tab, {B} or Esc closes the panel.
+es: {Start}, Tab, {B} o Esc cierra el panel.
 
 ## build_report
 en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Linux distribution and desktop, graphics card, processor, memory). Your Linux user name is left out.
@@ -3510,17 +4393,14 @@ es: Terminando los últimos shaders...
 en: Shaders compiled: %u    Time: %u:%02u
 es: Shaders compilados: %u    Tiempo: %u:%02u
 
-en: The game runs every level and chapter behind this screen with the sound off, so their shaders are ready before you play. The game closes by itself when it is done. Esc or B on a controller stops it; what is compiled so far is kept, and the next run continues from there.
-es: El juego recorre cada nivel y capítulo tras esta pantalla con el sonido apagado, para que sus shaders estén listos antes de jugar. El juego se cierra solo al terminar. Esc o B en un controlador lo detiene; lo compilado hasta ahora se conserva y la próxima vez continúa desde ahí.
+en: The game runs every level and chapter behind this screen with the sound off, so their shaders are ready before you play. The game closes by itself when it is done. Esc or {B} on a controller stops it; what is compiled so far is kept, and the next run continues from there.
+es: El juego recorre cada nivel y capítulo tras esta pantalla con el sonido apagado, para que sus shaders estén listos antes de jugar. El juego se cierra solo al terminar. Esc o {B} en un controlador lo detiene; lo compilado hasta ahora se conserva y la próxima vez continúa desde ahí.
 
 ## overlay_draw
 en: Starting a quick match...
 es: Iniciando una partida rápida...
 
 ## pad_binds_parse
-en: Context action
-es: Acción contextual
-
 en: Zoom (Unlocked Camera: reset)
 es: Zoom (Cámara libre: restablecer)
 
@@ -3536,6 +4416,73 @@ es: Agacharse (alternar)
 en: Aim weapon (toggle)
 es: Apuntar arma (alternar)
 
+## photo_pose_list.c
+en: Standing
+es: De pie
+
+en: Looking around
+es: Mirar alrededor
+
+en: Scratching
+es: Rascarse
+
+en: Reading
+es: Leer
+
+en: Juggling
+es: Malabares
+
+en: Sitting
+es: Sentado
+
+en: Sneaking
+es: De puntillas
+
+en: Walking
+es: Caminar
+
+en: Running
+es: Correr
+
+en: Jumping
+es: Saltar
+
+en: Tail spin
+es: Giro de cola
+
+en: Hanging
+es: Colgado
+
+en: Waving
+es: Saludar con la mano
+
+en: Shrugging
+es: Encogerse de hombros
+
+en: Pointing
+es: Señalar
+
+en: Thinking
+es: Pensar
+
+en: Cowering
+es: Encogido
+
+en: Dancing 1
+es: Bailar 1
+
+en: Dancing 2
+es: Bailar 2
+
+en: Dancing 3
+es: Bailar 3
+
+en: Hungover
+es: Con resaca
+
+en: The One's stance
+es: Pose de The One
+
 ## rows_read
 en: New Game
 es: Nueva partida
@@ -3543,6 +4490,19 @@ es: Nueva partida
 ## delete_ask
 en: Do you want to\ndelete %s?
 es: ¿Quieres\nborrar %s?
+
+## pad_set
+en: Cross
+es: Cruz
+
+en: Circle
+es: Círculo
+
+en: Square
+es: Cuadrado
+
+en: Triangle
+es: Triángulo
 
 ## quick_options.c
 en: Aim Sensitivity
@@ -3554,12 +4514,59 @@ es: Tamaño de la lista de bajas
 en: Name Tag Size
 es: Tamaño de los nombres de jugadores
 
+en: Vote to Skip This Map
+es: Votar para saltar mapa
+
+en: Vote to Kick
+es: Votar para expulsar
+
 en: All Options
 es: Todas las opciones
 
 ## qp_words
 en: Do you want to\nclose the game?
 es: ¿Quieres cerrar\nel juego?
+
+## line_text
+en: Goal %d of %d
+es: Objetivo %d de %d
+
+en: Attack:
+es: Ataque:
+
+en: Defend:
+es: Defensa:
+
+en: Attack
+es: Ataque
+
+en: Defend
+es: Defensa
+
+en: Survivors left: %d
+es: Supervivientes: %d
+
+en: Juggernaut: %s
+es: Juggernaut: %s
+
+en: Pos:
+es: Puesto:
+
+en: Points:
+es: Puntos:
+
+en: Weapon:
+es: Arma:
+
+en: Kills:
+es: Bajas:
+
+## score_line_draw
+en: You have the lead
+es: Vas en cabeza
+
+en: You lost the lead
+es: Ya no vas en cabeza
 
 ## name_page
 en: The name needs a letter or a digit
@@ -3601,9 +4608,6 @@ es: Ocultar otras versiones
 
 en: Filters
 es: Filtros
-
-en: Change
-es: Cambiar
 
 ## list_page
 en: That game is no longer listed
@@ -3672,6 +4676,10 @@ es: Actualizar
 en: Sort
 es: Ordenar
 
+## preset_page
+en: Preset Name
+es: Nombre del preajuste
+
 ## settings.c
 en: How the game is shown: windowed (a window), borderless (default; a\nwindow without a frame covering the monitor: instant Alt+Tab) or\nfullscreen (exclusive full screen: the game takes the monitor at its\nown resolution and refresh rate; Alt+Tab takes a moment). F11 or\nAlt+Enter switches between it and a window in the game. Applies at\nonce.
 es: Cómo se muestra el juego: windowed (una ventana), borderless (predeterminado; una ventana sin marco que cubre el monitor: Alt+Tab instantáneo) o fullscreen (pantalla completa exclusiva: el juego toma el monitor con su propia resolución y frecuencia; Alt+Tab tarda un momento). F11 o Alt+Intro cambia entre este modo y una ventana dentro del juego. Se aplica al momento.
@@ -3706,6 +4714,9 @@ es: VSync: on (predeterminado; sin tearing, cada fotograma espera al refresco de
 en: Field of view: how much of the world the camera shows, in degrees\nfrom the top of the picture to the bottom, 40 to 75: 50 = the\noriginal (default), higher = wider. Weapon views and their zoom\nwiden with it and keep their zoom; story cutscenes keep their own\nview. Applies at once.
 es: Campo de visión: cuánto del mundo muestra la cámara, en grados de arriba abajo de la imagen, de 40 a 75: 50 = el original (predeterminado), más alto = más amplio. Las vistas de armas y su zoom se amplían con él y conservan su zoom; las escenas de la historia conservan su propia vista. Se aplica al momento.
 
+en: The multiplayer HUD's colour: six hex digits, red green blue\n(66ccff = the game's own blue, the default).
+es: Color del HUD multijugador: seis cifras hexadecimales, rojo verde azul\n(66ccff = el azul del juego, el valor por defecto).
+
 en: Multiplayer kill list size in percent: 0 = off, 50 to 150 (100 = the\ngame's size, the default).
 es: Tamaño de la lista de bajas en multijugador, en porcentaje: 0 = desactivada, de 50 a 150 (100 = el tamaño del juego, predeterminado).
 
@@ -3714,6 +4725,9 @@ es: Tamaño de los nombres e iconos sobre los demás jugadores en multijugador, 
 
 en: Multiplayer: the HUD hidden in a match (timer, scores, health, weapon,\nradar, kill list, the names over players): 1 = hidden, 0 = shown\n(default). The crosshair has its own. Applies at once.
 es: Multijugador: el HUD oculto en una partida (reloj, puntuaciones, salud, arma,\nradar, lista de bajas, nombres sobre los jugadores): 1 = oculto, 0 = visible\n(por defecto). El punto de mira tiene su propio ajuste. Se aplica al momento.
+
+en: Free for All and Gun Game: your place and kills (or weapon) in a small\nline at the bottom right, and a word when you take or lose the lead:\n1 = shown (default), 0 = not. Applies at once.
+es: Todos contra todos y Juego de armas: tu puesto y tus bajas (o tu arma) en una pequeña\nlínea abajo a la derecha, y un aviso cuando te pones en cabeza o la pierdes:\n1 = se muestra (por defecto), 0 = no. Se aplica al momento.
 
 en: Multiplayer: the crosshair hidden in a match (a scope keeps its view):\n1 = hidden, 0 = shown (default). Applies at once.
 es: Multijugador: el punto de mira oculto en una partida (un visor conserva su vista):\n1 = oculto, 0 = visible (por defecto). Se aplica al momento.
@@ -3766,11 +4780,17 @@ es: Nitidez de las sombras de los personajes: original (la imagen de 128 x 128 d
 en: How soft the characters' shadow edges are, 0 to 100 percent: 0 =\nas sharp as shadow_resolution draws them, 50 = soft (default),\n100 = softest. The same softness at every size; no effect at\noriginal. Applies at once.
 es: Suavidad de los bordes de las sombras de los personajes, de 0 a 100 %: 0 = tan nítidos como los dibuja shadow_resolution, 50 = suave (predeterminado), 100 = lo más suave. La misma suavidad a cualquier tamaño; sin efecto en original. Se aplica al momento.
 
+en: How dark the shadows baked into the levels are, 0 to 200 percent:\n100 = the original (default), lower = lighter, higher = darker.\nLamp light and sunny ground stay as they are. Applies at once.
+es: Lo oscuras que son las sombras integradas en los niveles, de 0 a 200 %:\n100 = el original (por defecto), más bajo = más claras, más alto = más oscuras.\nLa luz de las lámparas y el suelo al sol no cambian. Se aplica al momento.
+
 en: How dark ambient_occlusion makes creases and corners, 0 to 100\npercent (default 50).
 es: Cuánto oscurece ambient_occlusion los pliegues y las esquinas, de 0 a 100 % (50 por defecto).
 
 en: How far round a corner ambient_occlusion reaches, 10 to 100 world\nunits (default 50; Conker is about 90 tall).
 es: Hasta dónde llega ambient_occlusion alrededor de una esquina, de 10 a 100 unidades del mundo (50 por defecto; Conker mide unas 90).
+
+en: Rim light: a thin line of light round a character when the light\ncomes from behind, 0 to 100 percent: 30 = default, 0 = off (the\noriginal). Needs per_pixel_lighting. Applies at once.
+es: Luz de contorno: una fina línea de luz alrededor de un personaje cuando la luz\nviene de detrás, de 0 a 100 %: 30 = por defecto, 0 = desactivada (el\noriginal). Necesita per_pixel_lighting. Se aplica al momento.
 
 en: Sharpening (AMD FidelityFX CAS), 0 to 100 percent: 0 = off,\n100 = strongest (default).
 es: Nitidez (AMD FidelityFX CAS), de 0 a 100 %: 0 = desactivada, 100 = la más fuerte (predeterminado).
@@ -3790,6 +4810,12 @@ es: Intensidad del ajuste crt, de 0 a 100 % (50 por defecto).
 en: How much the camera shakes for explosions, hits, stomps and the\nlike, 0 to 100 percent: 100 = original (default), 0 = still.
 es: Cuánto tiembla la cámara con explosiones, golpes, pisotones y\nsimilares, de 0 a 100 por ciento: 100 = original (predeterminado), 0 = quieta.
 
+en: Film grain over the picture, 0 to 100 percent: 0 = none (default).\nThe HUD gets it too, our own menus don't.
+es: Grano de película sobre la imagen, de 0 a 100 por ciento: 0 = ninguno\n(por defecto). El HUD también lo tiene, nuestros menús no.
+
+en: Red and blue edges towards the corners, as through an old lens, 0\nto 100 percent: 0 = none (default).
+es: Bordes rojos y azules hacia las esquinas, como a través de un objetivo\nantiguo, de 0 a 100 por ciento: 0 = ninguno (por defecto).
+
 en: The game's own glow (halos round lamps, glowing text, the soft\nhaze in some levels), 0 to 100 percent: 100 = original (default),\n0 = off.
 es: El brillo propio del juego (halos alrededor de las lámparas, texto que brilla, la neblina suave de algunos niveles), de 0 a 100 %: 100 = original (predeterminado), 0 = desactivado.
 
@@ -3804,6 +4830,12 @@ es: Con HDR: lo máximo que pueden alcanzar las luces, en nits; 0 = lo que\nel m
 
 en: With HDR on: how far the brightest parts of the 3D picture are\npushed above white towards the peak, 0 to 100 percent: 0 = as in SDR,\nat the paper white; 50 = default.
 es: Con HDR: cuánto se empujan las partes más brillantes de la imagen 3D\npor encima del blanco hacia el máximo, de 0 a 100 por ciento: 0 = como\nen SDR, en el blanco de referencia; 50 = predeterminado.
+
+en: With clear water: light ripples, the moving net of light on the\nground of ponds and pools, 0 to 100 percent: 40 = default, 0 = off\n(the original). Indoor pools get half. Applies at once.
+es: Con agua clara: ondas de luz, la red de luz que se mueve en el fondo de\nestanques y piscinas, de 0 a 100 %: 40 = predeterminado, 0 = desactivadas\n(el original). En interiores, la mitad. Se aplica al momento.
+
+en: Wet fur: characters who swam come out of the water darker and\nshiny and dry in about 8 seconds: 1 = on (default), 0 = off (the\noriginal). The shine needs per_pixel_lighting. Applies at once.
+es: Pelaje mojado: los personajes que han nadado salen del agua más oscuros y\nbrillantes y se secan en unos 8 segundos: 1 = activado (predeterminado),\n0 = desactivado (el original). El brillo necesita per_pixel_lighting. Se aplica al momento.
 
 en: Depth of field in cutscenes (the background or foreground out of\nfocus): updated (default; the game's own, drawn smooth at any\nresolution), cinematic (stronger, like a film camera, with soft\nround highlights), original (the game's own as it was: blocky at\nhigh resolutions) or off.
 es: Profundidad de campo en las escenas (el fondo o el primer plano desenfocado): updated (predeterminado; la del juego, dibujada suave a cualquier resolución), cinematic (más fuerte, como una cámara de cine, con brillos redondos y suaves), original (la del juego tal cual: pixelada a altas resoluciones) u off.
@@ -3862,14 +4894,11 @@ es: Sensibilidad del ratón arriba y abajo, de 10 a 400 % (100 por defecto).
 en: 1 = moving the mouse forward looks down (default 0).
 es: 1 = mover el ratón hacia delante mira hacia abajo (0 por defecto).
 
-en: classic = the controller's layout (the weapon key takes the weapon\nout and puts it away, and is the context action); modern = hold\nstory_aim to take the weapon out, Attack fires only while aiming,\nstory_context is the context action only.
-es: classic = la distribución del controlador (la tecla de arma saca y guarda el arma, y es la acción contextual); modern = mantén story_aim para sacar el arma, Atacar solo dispara al apuntar, story_context es solo la acción contextual.
+en: classic = the controller's layout (the weapon key takes the weapon\nout and puts it away, and is the context action); modern = hold\nstory_aim to take the weapon out, Attack fires while it is out;\nstory_weapon takes it out and puts it away on a press there too, and\nstory_context is the context action and does the same with the level's\nown gun.
+es: classic = la distribución del mando (la tecla del arma la saca y la\nguarda, y es la acción contextual); modern = mantén story_aim para sacar\nel arma, Atacar dispara mientras está fuera; story_weapon también la saca\ny la guarda ahí con una pulsación, y story_context es la acción\ncontextual y hace lo mismo con el arma propia del nivel.
 
 en: The controller's Crouch: hold (default: crouched while held) or toggle\n(a press crouches, the next stands; lets go when a weapon comes out in\nClassic). story_aim_mode: Modern's Aim on the controller, hold (default)\nor toggle (a press aims, the next stops).
 es: Agacharse con el mando: hold (predeterminado: agachado mientras se mantiene) o\ntoggle (una pulsación agacha, la siguiente levanta; se suelta al sacar un arma en\nClásico). story_aim_mode: apuntar en Moderno con el mando, hold (predeterminado)\no toggle (una pulsación apunta, la siguiente deja de apuntar).
-
-en: Modern only: how a slingshot pad's slingshot aims. hold (default;\naimed while story_aim is held, as the other weapons) or toggle\n(story_context turns it on and off, as Classic's weapon key).
-es: Solo Moderno: cómo apunta el tirachinas de una plataforma de tirachinas. hold (predeterminado; apunta mientras se mantiene story_aim, como las otras armas) o toggle (story_context lo activa y desactiva, como la tecla de arma de Clásico).
 
 en: Keys and mouse in multiplayer (the game's Emily layout); F3 changes them.\nMouse sensitivity left and right, 10 to 400 percent (default 100).
 es: Teclas y ratón en multijugador (la distribución Emily del juego); F3 los cambia. Sensibilidad del ratón izquierda y derecha, de 10 a 400 % (100 por defecto).
@@ -3924,9 +4953,6 @@ en: The same pads in 256 colours: a smaller download, with slightly rougher shad
 es: Las mismas plataformas en 256 colores: una descarga más pequeña, con sombreado algo más tosco. %d MB.
 
 ## page_pads_get
-en: Try again
-es: Reintentar
-
 en: The download\ndidn't work.
 es: La descarga\nno funcionó.
 
@@ -3946,6 +4972,173 @@ es: ¡Vamos!
 
 en: All sorted! Your game\nis set up and ready.
 es: ¡Todo listo! Tu juego\nestá configurado y preparado.
+
+## spawn.c
+en: Stays where it is put.
+es: Se queda donde lo pones.
+
+en: Wanders about.
+es: Da vueltas por ahí.
+
+en: Goes off by itself.
+es: Se va por su cuenta.
+
+en: Fights Conker.
+es: Lucha contra Conker.
+
+en: Queen Bee
+es: Abeja reina
+
+en: Beetle
+es: Escarabajo
+
+en: Scarecrow
+es: Espantapájaros
+
+en: Grub
+es: Larva
+
+en: Bee
+es: Abeja
+
+en: Wasp
+es: Avispa
+
+en: Terminator Haystack
+es: Pajar Terminator
+
+en: Alien
+es: Alien
+
+en: Cow
+es: Vaca
+
+en: Tediz soldier
+es: Soldado Tediz
+
+en: Squirrel soldier
+es: Soldado ardilla
+
+en: Tediz surgeon
+es: Cirujano Tediz
+
+en: Zombie
+es: Zombi
+
+en: Evil doll
+es: Muñeca malvada
+
+en: Caveman
+es: Cavernícola
+
+en: Raptor chick
+es: Cría de raptor
+
+en: Gobling
+es: Gobling
+
+en: Fire imp
+es: Diablillo de fuego
+
+en: Weasel guard
+es: Guardia comadreja
+
+en: Rock monster
+es: Monstruo de roca
+
+en: Villager
+es: Aldeano
+
+## here_update
+en: Story only.
+es: Solo en la historia.
+
+en: Only in a level of the story.
+es: Solo en un nivel de la historia.
+
+en: Ready after the next load.
+es: Listo tras la próxima carga.
+
+en: Not while a cutscene plays.
+es: No durante una cinemática.
+
+## wrap
+en: (Team)
+es: (Equipo)
+
+en: You
+es: Tú
+
+## keys
+en: Slow down
+es: Más despacio
+
+## text_chat_box
+en: Team:
+es: Equipo:
+
+en: All:
+es: Todos:
+
+en: Enter: send   Esc: close
+es: Intro: enviar   Esc: cerrar
+
+en: Enter: send   Tab: All / Team   Esc: close
+es: Intro: enviar   Tab: Todos / Equipo   Esc: cerrar
+
+## style
+en: Another vote is running
+es: Ya hay otra votación en curso
+
+en: You can ask for one vote a minute
+es: Puedes pedir una votación por minuto
+
+en: Votes start 30 seconds into the match
+es: Las votaciones empiezan a los 30 segundos de partida
+
+en: Not enough players for a vote
+es: No hay jugadores suficientes para votar
+
+en: There was just a vote on that player
+es: Ya se ha votado hace poco sobre ese jugador
+
+en: No answer from the host
+es: El anfitrión no responde
+
+en: That vote is not possible now
+es: Esa votación no es posible ahora
+
+## line_words
+en: The players vote on putting you out: %d of %d
+es: Los jugadores votan tu expulsión: %d de %d
+
+en: Skip this map? %d of %d
+es: ¿Saltar este mapa? %d de %d
+
+en: Kick %s? %d of %d
+es: ¿Expulsar a %s? %d de %d
+
+en: Not enough votes
+es: No hay votos suficientes
+
+en: The players skipped this map
+es: Los jugadores han saltado este mapa
+
+en: %s was voted out
+es: %s ha sido expulsado por votación
+
+## panel_draw
+en: Vote for the next map
+es: Vota el próximo mapa
+
+en: Waiting for the host
+es: Esperando al anfitrión
+
+en: Next map
+es: Próximo mapa
+
+en: Same map again
+es: Repetir el mismo mapa
 
 ## weapon_select.c
 en: Baseball Bat
@@ -4259,6 +5452,9 @@ es: Configúralo manteniendo el atajo en un controlador
 en: On a controller, hold two buttons together for:
 es: En un controlador, mantén dos botones a la vez para:
 
+en: Hold one button and press the other: Back or RB with another button, a D-pad direction with A, B, X, Y, LB, Start, RB or Back, or both sticks clicked. B alone, Esc or Cancel: no change.
+es: Mantén un botón y pulsa el otro: Atrás o RB con otro botón, una dirección de la cruceta con A, B, X, Y, LB, Start, RB o Atrás, o ambos sticks pulsados. B sola, Esc o Cancelar: sin cambios.
+
 en: On a controller, press the button for:
 es: En un controlador, pulsa el botón para:
 
@@ -4277,9 +5473,6 @@ es: Subir
 
 en: Open
 es: Abrir
-
-en: Select
-es: Seleccionar
 
 en: Import the game files first: Import Files, then pick your disc image.
 es: Importa primero los archivos del juego: «Importar archivos» y luego elige tu imagen de disco.
@@ -5276,6 +6469,153 @@ es: La imagen de disco termina antes de tiempo; puede que esté dañada o incomp
 
 
 ## no longer in the code (kept for their translations)
+en: Blow up the barricades and get your soldiers off the beach
+es: Vuela las barricadas y saca a tus soldados de la playa
+
+en: Hold the beach: don't let the SHC through
+es: Defiende la playa: no dejes pasar a los SHC
+
+en: Steal the enemy flag and bring it back to your base
+es: Roba la bandera enemiga y llévala a tu base
+
+en: Capture the castle's areas and hold them
+es: Captura las zonas del castillo y mantenlas
+
+en: Steal the enemy's plans and bring them back to your base
+es: Roba los planos enemigos y llévalos a tu base
+
+en: Capture the towers, then destroy the enemy's core
+es: Captura las torres y destruye el núcleo enemigo
+
+en: Break through the gates and destroy the frozen Panther King
+es: Atraviesa las puertas y destruye al Rey Pantera congelado
+
+en: Defend the gates and the frozen Panther King
+es: Defiende las puertas y al Rey Pantera congelado
+
+en: Take the flag from the middle and carry it to the goal
+es: Coge la bandera del centro y llévala a la meta
+
+en: Take the flag and hold it in a tower
+es: Coge la bandera y mantenla en una torre
+
+en: Get more kills than everyone else
+es: Consigue más bajas que los demás
+
+en: Get a kill with every weapon
+es: Consigue una baja con cada arma
+
+en: Infect every survivor
+es: Infecta a todos los supervivientes
+
+en: Survive until the time runs out
+es: Sobrevive hasta que se acabe el tiempo
+
+en: You are the Juggernaut: stay alive and kill the Weaklings
+es: Eres el Juggernaut: sigue vivo y mata a los Debiluchos
+
+en: Kill the Juggernaut to take their place
+es: Mata al Juggernaut para ocupar su lugar
+
+en: Get more kills than the other team
+es: Conseguid más bajas que el otro equipo
+
+en: Rim light: a thin line of light round a character when the light\ncomes from behind, 0 to 100 percent: 0 = off (default, the\noriginal). Needs per_pixel_lighting. Applies at once.
+es: Luz de contorno: una fina línea de luz alrededor de un personaje cuando la luz\nviene de detrás, de 0 a 100 %: 0 = desactivada (por defecto, el\noriginal). Necesita per_pixel_lighting. Se aplica al momento.
+
+en: One Life
+es: Una sola vida
+
+en: A death puts Conker back at the start of the chapter, with the health, cash and progress he had when it began. Your save's lives stay as they are. Turned on in the middle of a chapter that you continued from a save, the start is where you continued. A copy of the save is made first. Changes at once
+es: Una muerte devuelve a Conker al principio del capítulo, con la salud, el dinero y el progreso que tenía entonces. Las vidas de tu partida siguen igual. Si lo activas en mitad de un capítulo que continuaste desde una partida guardada, el principio es donde continuaste. Antes se hace una copia de la partida. Se aplica al momento
+
+en: Opens once a save has reached this part of the story, or once you hear it there.
+es: Se desbloquea cuando una partida llega a esta parte de la historia o cuando la oyes allí.
+
+en: Plays once the Great Mighty Poo's cave has been visited since the game started.
+es: Suena después de visitar la cueva del Great Mighty Poo desde que se inició el juego.
+
+en: Can't play in this level.
+es: No puede sonar en este nivel.
+
+en: Now playing: %s
+es: Suena: %s
+
+en: The music goes on after you leave this page, until the level changes.
+es: La música sigue al salir de esta página, hasta que cambie el nivel.
+
+en: What he holds stays in his hands, and his fingers keep their shape. His own pose comes back when you leave photo mode.
+es: Lo que sujeta sigue en sus manos y sus dedos conservan su forma. Recupera su propia pose al salir del modo foto.
+
+en: No vehicles for the Juggernaut
+es: Sin vehículos para el Juggernaut
+
+en: Slingshot Aim
+es: Apuntar con tirachinas
+
+en: On a slingshot pad. One setting for the keyboard and the controller (when Modern).
+es: En una plataforma de tirachinas. Un solo ajuste para el teclado y el controlador (en Moderno).
+
+en: Context action
+es: Acción contextual
+
+en: %d point, first to %d
+es: %d punto, meta: %d
+
+en: %d points, first to %d
+es: %d puntos, meta: %d
+
+en: %d point
+es: %d punto
+
+en: %d points
+es: %d puntos
+
+en: Weapon %d of %d
+es: Arma %d de %d
+
+en: %d kill, first to %d
+es: %d baja, objetivo: %d
+
+en: %d kills, first to %d
+es: %d bajas, objetivo: %d
+
+en: %d kill
+es: %d baja
+
+en: %d kills
+es: %d bajas
+
+en: Modern only: how a slingshot pad's slingshot aims. hold (default;\naimed while story_aim is held, as the other weapons) or toggle\n(story_context turns it on and off, as Classic's weapon key).
+es: Solo Moderno: cómo apunta el tirachinas de una plataforma de tirachinas. hold (predeterminado; apunta mientras se mantiene story_aim, como las otras armas) o toggle (story_context lo activa y desactiva, como la tecla de arma de Clásico).
+
+en: To your team:
+es: A tu equipo:
+
+en: To everyone:
+es: A todos:
+
+en: Enter: send   Tab: write to everyone   Esc: close
+es: Intro: enviar   Tab: escribir a todos   Esc: cerrar
+
+en: Enter: send   Tab: write to your team   Esc: close
+es: Intro: enviar   Tab: escribir a tu equipo   Esc: cerrar
+
+en: Lying down
+es: Tumbado
+
+en: Saluting
+es: Saludo militar
+
+en: Mute a player (until you close the game):
+es: Silenciar a un jugador (hasta que cierres el juego):
+
+en: No Japanese font found on this PC: shown in English
+es: No hay fuente japonesa en este PC: se muestra en inglés
+
+en: classic = the controller's layout (the weapon key takes the weapon\nout and puts it away, and is the context action); modern = hold\nstory_aim to take the weapon out, Attack fires only while aiming,\nstory_context is the context action only.
+es: classic = la distribución del controlador (la tecla de arma saca y guarda el arma, y es la acción contextual); modern = mantén story_aim para sacar el arma, Atacar solo dispara al apuntar, story_context es solo la acción contextual.
+
 en: The context pads can now show the key or button you set for the context action, in place of the B the game paints on them. They are an extra download. Do you want them?
 es: Las plataformas contextuales ahora pueden mostrar la tecla o el botón que elegiste para la acción contextual, en lugar de la B que el juego pinta en ellas. Son una descarga adicional. ¿Las quieres?
 
@@ -5503,9 +6843,6 @@ es: Un informe de un problema: una imagen de este momento, tu descripción y los
 
 en: Closes the game. It asks first.
 es: Cierra el juego. Antes pregunta.
-
-en: Default
-es: Predeterminado
 
 en: The One wears his own goggles.
 es: The One lleva sus propias gafas.

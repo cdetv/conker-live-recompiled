@@ -75,8 +75,8 @@ static bool left_out(int cat, const char *key)
     static const char *const out[] = { "hide_hud", "air_meter", "pause_screen", "speedrun_timer",
                                        "speedrun_cutscenes", "livesplit",
                                        "cutscenes_43", "cutscene_blur", "poo_fix", "cutscene_volume",
-                                       "pause_silence", "pause_on_focus_loss", "mp_killfeed_scale", "mp_tag_scale", "mp_hide_hud",
-                                       "mp_hide_crosshair", "mp_full_anim",
+                                       "pause_silence", "pause_on_focus_loss", "mp_hud_colour", "mp_killfeed_scale", "mp_tag_scale", "mp_hide_hud",
+                                       "score_line", "mp_hide_crosshair", "mp_full_anim",
                                        "mp_detail", "mp_name_filter", "host_takeover", "streamer_mode",
                                        "streamer_hide_name" };
     if (!key || cat == MPO_CAT_MULTIPLAYER)
@@ -92,7 +92,7 @@ static bool row_shown(int cat, const OptRow &r)
 {
     if (!r.key || !*r.key || left_out(cat, r.key))
         return false;
-    if (r.kind != OPT_CHECK && r.kind != OPT_CHOICE && r.kind != OPT_SLIDER)
+    if (r.kind != OPT_CHECK && r.kind != OPT_CHOICE && r.kind != OPT_SLIDER && r.kind != OPT_COLOUR)
         return false;
     if (r.parent && *r.parent) {
         const char *pv = settings_get(r.parent);
@@ -132,6 +132,8 @@ static void fill_row(MpoRow &m, const OptRow &r)
     copy_str(m.label, sizeof m.label, r.label);     /* English: the game side translates (its language) */
     m.greyed = r.greyed;
     const char *v = settings_get(r.key);
+    if (r.kind == OPT_COLOUR)           /* to-do 545: a button; its splotch is the overlay's (menu_mouse.cpp) */
+        return;
     if (r.kind == OPT_CHECK) {
         m.count = 2;
         m.cur = v && *v && strcmp(v, "0") ? 1 : 0;
@@ -231,7 +233,7 @@ static void build(int cat, int sub)
                 else if (row_shown(cat, rows[i]))
                     fill_row(pg.row[pg.n++], rows[i]);
     } else if (cat == MPO_CAT_MULTIPLAYER) {
-        for (const char *k : { "mp_killfeed_scale", "mp_tag_scale", "mp_name_filter", "mp_hide_hud", "mp_hide_crosshair",
+        for (const char *k : { "mp_hud_colour", "mp_killfeed_scale", "mp_tag_scale", "mp_name_filter", "mp_hide_hud", "score_line", "mp_hide_crosshair",
                                "mp_full_anim", "mp_detail", "host_takeover", "streamer_mode", "streamer_hide_name" })
             for (int i = 0; i < n; i++)
                 if (rows[i].key && !strcmp(rows[i].key, k) && pg.n < MPO_ROWS && row_shown(cat, rows[i])) {

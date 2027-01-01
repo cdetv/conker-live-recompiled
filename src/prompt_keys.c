@@ -59,7 +59,6 @@ static const char *const k_r[] = { "D75F0DD10C3D18A2_R_BUTT.png", "813384DE4A84E
 static const char *const k_stick[] = { "27602D00CABA401F_joystick100.png", "99901ADC5F61CF4B_joystick101.png",
                                        "DA78C95B250DABA5_joystick102.png", "4564E86A6E18C201_joystick103.png",
                                        "B5B90EEB85F79143_joystick104.png", "B8CF123B7F1A9724_joystick105.png", NULL };
-static const char *const k_black[] = { "501B9FEE8F9C380A_BLACK_BUTT.png", NULL };
 static const char *const k_hud_l[] = { "190993FBE8B23D29_trigger.png", "094E4D6C21EABB58_trigger.png",
                                        "D959B940422DA879_trigger.png", "9C9384C2BA8BC6FE_trigger.png", NULL };
 static const char *const k_b_mp[] = { "5B8E543B6EEA4E09_B_MP.png", NULL };
@@ -359,6 +358,166 @@ static const char *means_key(int means)
     return NULL;
 }
 
+/* ---- the words round a key's picture (to-do 292 step 4) --------------------------------------------------------
+ * The lines say "pull the ... trigger" and "the right (stick)"; with a key or the mouse in the picture's place the user
+ * wants "press", "hold" and no stick (their wording, 2026-12-25: "Claude's suggestions stand, but for the frying pan",
+ * whose line is theirs: "Hold [Mouse 2] to equip. Then, once equipped, press [Mouse 1] to swipe."). A few words are
+ * swapped as the text is looked up, by its key; a rule whose words aren't in the text (another language, a changed
+ * text) does nothing. Only the words: the voice says the original. {J} below = the game's {TXT_JOYSTICK}. The other
+ * five languages' words are ours (in UTF-8 as octal escapes: MSVC reads this file in the PC's code page). RECOMP_PROMPT_WORDS=0 = as found. */
+#define SCHEME_ANY     0
+#define SCHEME_MODERN  1                /* the pan is out only while Aim is held; Classic's key does put it away */
+typedef struct { const char *key; int scheme; const char *find, *put; } Reword;
+static const Reword k_reword[] = {
+    { "cutscene_W1_TRAINING_7_1", SCHEME_ANY, "pull the {L} trigger", "press {L}" },
+    { "cutscene_W1_TRAINING_7_1", SCHEME_ANY, "sur la{PMARKER}g\303\242chette {L}", "sur{PMARKER}{L}" },
+    { "cutscene_W1_TRAINING_7_1", SCHEME_ANY, "zieh einfach den Schalter {L}", "dr\303\274ck einfach {L}" },
+    { "cutscene_W1_TRAINING_7_1", SCHEME_ANY, "il grilletto {L}", "{L}" },
+    { "cutscene_W1_TRAINING_7_1", SCHEME_ANY, "el disparador {L}", "{L}" },
+    { "cutscene_W1_TRAINING_7_1", SCHEME_ANY, "\343\202\222\345\274\225\343\201\217", "\343\202\222\346\212\274\343\201\231" },
+
+    { "remember_helicopter_jump", SCHEME_ANY, "Pull {R}", "Hold {R}" },
+    { "remember_helicopter_jump", SCHEME_ANY, "Appuyer sur {R}", "Maintenir {R}" },
+    { "remember_helicopter_jump", SCHEME_ANY, "{R} ziehen", "{R} gedr\303\274ckt halten" },
+    { "remember_helicopter_jump", SCHEME_ANY, "Premi {R}", "Tieni premuto {R}" },
+    { "remember_helicopter_jump", SCHEME_ANY, "Presiona {R}", "Mant\303\251n {R}" },
+    { "remember_helicopter_jump", SCHEME_ANY, "\343\202\222\345\274\225\343\201\204\343\201\246", "\343\202\222\346\212\274\343\201\227\343\201\244\343\201\245\343\201\221\343\201\246" },
+
+    { "remember_frying_pan", SCHEME_MODERN, "Press {B}", "Hold {B}" },
+    { "remember_frying_pan", SCHEME_MODERN, " and put away", "" },
+    { "remember_frying_pan", SCHEME_ANY, "pull {R}", "press {R}" },
+    { "remember_frying_pan", SCHEME_MODERN, "Appuie sur {B}", "Maintiens {B}" },
+    { "remember_frying_pan", SCHEME_MODERN, " et ranger ton barda", "" },
+    { "remember_frying_pan", SCHEME_MODERN, "{B} dr\303\274cken", "{B} gedr\303\274ckt halten" },
+    { "remember_frying_pan", SCHEME_MODERN, " oder wegzustecken", "" },
+    { "remember_frying_pan", SCHEME_ANY, "{R} ziehen", "{R} dr\303\274cken" },
+    { "remember_frying_pan", SCHEME_MODERN, "Premi {B}", "Tieni premuto {B}" },
+    { "remember_frying_pan", SCHEME_MODERN, "Presiona {B}", "Mant\303\251n {B}" },
+    { "remember_frying_pan", SCHEME_MODERN, " y prepararte", "" },
+    { "remember_frying_pan", SCHEME_MODERN, "\343\202\222\346\212\274\343\201\227\343\201\246...", "\343\202\222\346\212\274\343\201\227\343\201\244\343\201\245\343\201\221\343\201\246..." },
+
+    { "manual_instructions", SCHEME_ANY, "pull {L}", "hold {L}" },
+    { "manual_instructions", SCHEME_ANY, "appuie sur {L} et sur {B}", "maintiens {L} et appuie sur {B}" },
+    { "manual_instructions", SCHEME_ANY, "{L} ziehen", "{L} halten" },
+    { "manual_instructions", SCHEME_ANY, "premi il grilletto {L} e contemporaneamente",
+      "tieni premuto {L} e premi contemporaneamente" },
+    { "manual_instructions", SCHEME_ANY, "tira de {L}", "mant\303\251n {L}" },
+    { "manual_instructions", SCHEME_ANY, "\343\202\222\345\274\225\343\201\204\343\201\246", "\343\202\222\346\212\274\343\201\227\343\201\252\343\201\214\343\202\211" },
+    /* the slingshot's sentence, in both of the manual's texts */
+    { "manual_", SCHEME_ANY, "the right {J}", "the {J}" },
+    { "manual_", SCHEME_ANY, "le {J} droit", "la {J}" },
+    { "manual_", SCHEME_ANY, "dem rechten {J}", "der {J}" },
+    { "manual_", SCHEME_ANY, "la {J} destra", "il {J}" },
+    { "manual_", SCHEME_ANY, "el {J} derecho", "el {J}" },
+    { "manual_", SCHEME_ANY, "el derecho {J}", "el {J}" },
+    { "manual_", SCHEME_ANY, "\345\217\263\343\201\256\343\200\200{J}", "{J}" },
+
+    { "remember_vitamins", SCHEME_ANY, "the left {J}", "{J}" },
+    { "remember_vitamins", SCHEME_ANY, "the right {J}", "the {J}" },
+    { "remember_vitamins", SCHEME_ANY, "le {J} gauche", "{J}" },
+    { "remember_vitamins", SCHEME_ANY, "le {J} droit", "la {J}" },
+    { "remember_vitamins", SCHEME_ANY, "dem linken {J}", "{J}" },
+    { "remember_vitamins", SCHEME_ANY, "dem rechten {J}", "der {J}" },
+    { "remember_vitamins", SCHEME_ANY, "tieni premuta la {J} sinistra", "usa {J}" },
+    { "remember_vitamins", SCHEME_ANY, "la {J} destra", "il {J}" },
+    { "remember_vitamins", SCHEME_ANY, "el {J} izquierdo", "{J}" },
+    { "remember_vitamins", SCHEME_ANY, "el {J} derecho", "el {J}" },
+    { "remember_vitamins", SCHEME_ANY, "\345\267\246\343\201\256\343\200\200{J}", "{J}" },
+    { "remember_vitamins", SCHEME_ANY, "\345\217\263\343\201\256\343\200\200{J}", "{J}" },
+};
+#define WORDS_CHARS 1200                /* the longest line has about 520 */
+
+/* UTF-8 to wide, {J} written out; the length, 0 = too long. */
+static int words_wide(const char *s, uint16_t *out, int max)
+{
+    static const char joy[] = "{TXT_JOYSTICK}";
+    int n = 0, i;
+
+    while (*s && n + (int)sizeof joy < max) {
+        const unsigned char c = (unsigned char)*s;
+        if (!strncmp(s, "{J}", 3)) {
+            for (i = 0; joy[i]; i++)
+                out[n++] = (uint8_t)joy[i];
+            s += 3;
+        } else if (c < 0x80) {
+            out[n++] = c;
+            s++;
+        } else if (c < 0xE0) {
+            out[n++] = (uint16_t)((c & 0x1Fu) << 6 | ((unsigned char)s[1] & 0x3Fu));
+            s += 2;
+        } else {
+            out[n++] = (uint16_t)((c & 0x0Fu) << 12 | ((unsigned char)s[1] & 0x3Fu) << 6 | ((unsigned char)s[2] & 0x3Fu));
+            s += 3;
+        }
+    }
+    out[n] = 0;
+    return *s ? 0 : n;
+}
+
+static int key_starts(uint32_t w, const char *s)
+{
+    for (; *s; s++, w += 2)
+        if (MEM16(w) != (uint8_t)*s)
+            return 0;
+    return 1;
+}
+
+extern uint32_t mp_prompt_key_guest_alloc(uint32_t bytes);
+
+uint32_t prompt_keys_reword(uint32_t wkey, uint32_t text)
+{
+    static uint32_t bufs[2];            /* guest: a cutscene's line, a reminder's */
+    static uint16_t t[WORDS_CHARS + 64];
+    static int on = -1;
+    uint16_t find[80], put[80];
+    int i, k, n, nf, np, changed = 0, rem;
+
+    if (on < 0) {
+        const char *e = getenv("RECOMP_PROMPT_WORDS");
+        on = !(e && *e == '0');
+    }
+    if (!on || wkey < 0x00010000u || wkey >= 0x84000000u || text < 0x00010000u || text >= 0x84000000u)
+        return 0;
+    /* asked at every text lookup: only these lines go on */
+    if (MEM16(wkey) != 'c' && MEM16(wkey) != 'r' && MEM16(wkey) != 'm')
+        return 0;
+    if (!key_starts(wkey, "remember_") && !key_starts(wkey, "manual_") && !wkey_is(wkey, "cutscene_W1_TRAINING_7_1"))
+        return 0;
+    prompt_set_now();
+    if (!prompt_keys_pictures())
+        return 0;
+    for (n = 0; n < WORDS_CHARS && MEM16(text + 2u * (uint32_t)n); n++)
+        t[n] = MEM16(text + 2u * (uint32_t)n);
+    if (n >= WORDS_CHARS)
+        return 0;
+    t[n] = 0;
+    for (k = 0; k < (int)(sizeof k_reword / sizeof k_reword[0]); k++) {
+        const Reword *r = &k_reword[k];
+        if (!key_starts(wkey, r->key) || (r->scheme == SCHEME_MODERN && !controls_modern(NULL, NULL, NULL)))
+            continue;
+        nf = words_wide(r->find, find, 80);
+        np = words_wide(r->put, put, 80);
+        for (i = 0; nf && i + nf <= n; i++)
+            if (!memcmp(t + i, find, (size_t)nf * 2u))
+                break;
+        if (!nf || i + nf > n || n - nf + np > WORDS_CHARS)
+            continue;
+        memmove(t + i + np, t + i + nf, (size_t)(n - i - nf + 1) * 2u);
+        memcpy(t + i, put, (size_t)np * 2u);
+        n += np - nf;
+        changed++;
+    }
+    if (!changed)
+        return 0;
+    rem = MEM16(wkey) != 'c';
+    if (!bufs[rem] && !(bufs[rem] = mp_prompt_key_guest_alloc(2u * WORDS_CHARS + 8u)))
+        return 0;
+    for (i = 0; i <= n; i++)
+        MEM16(bufs[rem] + 2u * (uint32_t)i) = t[i];
+    fprintf(stderr, "[PROMPTS] %d of a line's words changed for the keys\n", changed);
+    return bufs[rem];
+}
+
 /* A multiplayer loading tip is up: from its text (prompt_keys_text) until the load it belongs to is over. */
 
 static int tip_up(void)
@@ -481,7 +640,6 @@ int prompt_keys_now(PromptKey *out, int max)
     }
     if (MEM8(MP_FLAG)) {
         put(out, max, &n, k_hud_l, keep(prompt_keys_row(CONTROLS_MP, "mp_weapon_mode")));
-        put(out, max, &n, k_black, keep(prompt_keys_row(CONTROLS_MP, "mp_vote")));
         /* the weapon panel's X (abilities, U16) and Y (weapons, U17): prompt_set.c lays these on the panels */
         put(out, max, &n, k_panel_x, keep(prompt_keys_row(CONTROLS_MP, "mp_ability")));
         put(out, max, &n, k_panel_y, keep(prompt_keys_row(CONTROLS_MP, "mp_weapon")));

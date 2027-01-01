@@ -38,6 +38,7 @@ int  voice_mark(int *heard);
 typedef struct { char name[VOICE_NAME]; int id, talking, muted; } VoicePerson;
 int  voice_people(VoicePerson *out, int max);
 int  voice_mute(int id, int on);        /* only here, by the name, until the game is closed; 0 = no such player */
+int  voice_name_muted(const char *raw); /* the name as the game has it (Latin-1); any thread (to-do 428: his text too) */
 
 /* The pause's or the results' board (mp_board_draw 0x0022AD60, after it) covers the HUD's place: the letter and the
  * names go under it. */

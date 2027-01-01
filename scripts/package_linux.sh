@@ -26,7 +26,7 @@
 # The shape of the Windows zip: conker (RUNPATH $ORIGIN/lib: no wrapper script needed, a Steam shortcut can point
 # at it), conker-launcher, lib/ with libSDL3.so.0, libxemu_apu.so (LGPL: a replaceable .so, as xemu_apu.dll), and
 # with the GPU renderer libdxvk_d3d11.so.0, libdxvk_dxgi.so.0, libvkd3d-shader.so.1 (unmodified upstream builds);
-# run_native.sh; lang/; textures/ (our title logo, the cheat words); README.txt (release/README_LINUX.txt with the
+# run_native.sh; lang/; maps/ (mp.berri, the official multiplayer maps); textures/ (our title logo, the cheat words); README.txt (release/README_LINUX.txt with the
 # Windows README.txt's game sections), LICENSE.txt, THIRD_PARTY_NOTICES.txt (make_notices.py --linux),
 # DEBUG_MODE.txt, TEXTURE_PACKS.txt; licenses/ (SDL3's, vkd3d's own files); SHA256SUMS. userdata/ and game/ are
 # made by the game and the launcher. The launcher's updater (launcher/Services/Updater.cs) takes this tarball:
@@ -95,7 +95,7 @@ fi
 
 # ── the game and its libraries ──
 rm -rf "$P" "$STAGE/$NAME.tar.gz"
-mkdir -p "$P/lib" "$P/lang" "$P/textures" "$P/licenses"
+mkdir -p "$P/lib" "$P/lang" "$P/maps" "$P/textures" "$P/licenses"
 cp "$BUILD/conker" "$P/conker"
 strip --strip-unneeded "$P/conker" 2>/dev/null || true
 # The release RUNPATH is $ORIGIN/lib alone. The build's own binary also names the build box's folders (CMake adds the
@@ -122,6 +122,11 @@ tr -d '\r' < "$REPO/scripts/run_native.sh" > "$P/run_native.sh"
 chmod 755 "$P/conker" "$P/run_native.sh"
 [ -n "$LPUB" ] && chmod 755 "$P/conker-launcher"
 for f in "$REPO"/lang/*.txt; do tr -d '\r' < "$f" > "$P/lang/$(basename "$f")"; done
+
+# The official multiplayer maps (to-do 444), as the Windows zip has them: the build's package, checked against maps/.
+[ -f "$BUILD/maps/mp.berri" ] || die "no $BUILD/maps/mp.berri (the build target mp_berri)"
+python3 "$REPO/scripts/check_mp_berri.py" "$BUILD/maps/mp.berri" || die "$BUILD/maps/mp.berri is not this checkout's maps"
+cp "$BUILD/maps/mp.berri" "$P/maps/mp.berri"
 
 # The title logo and the cheat words, as the Windows zip has them.
 n=0

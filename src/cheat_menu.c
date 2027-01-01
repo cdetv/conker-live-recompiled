@@ -35,12 +35,18 @@
 #include "cheats.h"
 #include "cheat_menu.h"
 #include "game_page.h"
+#include "spawn_menu.h"
 #include "ui_text.h"
 
 static volatile LONG s_fresh;           /* opened: the first frame sets up */
 static GpList s_list;
 static GpKeyboard s_kb;
 static int s_keys;                      /* the Enter Cheat keyboard is up */
+static int s_spawning;                  /* the Spawn page is up (to-do 61) */
+static volatile LONG s_open_spawn;      /* opened straight at it */
+static GpList s_slist;
+static char s_snote[96];                /* what the last pick did, in place of the description until the cursor moves */
+static int s_snote_at;
 static int s_goto = -1;                 /* the next frame's cursor: this cheat's row (a right code) */
 static int s_all;                       /* the master code: Enter Cheat's line says so until the cursor moves */
 
@@ -133,6 +139,96 @@ static int keyboard_frame(void)
     return 1;
 }
 
+/* The Spawn page (to-do 61, spawn.c; the plan's step 4): the characters this level holds, A puts one in front of Conker (the
+ * page stays, for several), then Clear and how many at once (the user 2026-12-25: "Add a debug setting so users can change
+ * this if they want"), and greyed what other levels have. A pick is only asked for here; the game puts it in at its next
+ * step: from the pause screen, once the pause ends. Overlay thread. */
+enum { SROW_CLEAR = 1, SROW_MAX, SROW_CHAR = 100 };
+
+static void spawn_open(void)
+{
+    s_spawning = 1;
+    s_snote[0] = 0;
+    gp_list_open(&s_slist);
+    s_slist.max_rows = LIST_ROWS;
+    fprintf(stderr, "[SPAWN] the page is up\n");
+}
+
+static int spawn_frame(void)
+{
+    const char *no = spawn_why_not();
+    const int used = spawn_used(), room = spawn_room();
+    char clear[64], most[8];
+    GpRow r;
+    GpEvent e;
+
+    if (no) {                           /* the level went away under it */
+        s_spawning = 0;
+        s_goto = CHEAT_SPAWN;
+        return 1;
+    }
+    column();
+    gp_list_begin(&s_slist, gp_tr(N_("Spawn")), NULL, 0);
+    for (int here = 1; here >= 0; here--) {
+        for (int i = 0; i < spawn_count(); i++) {
+            if (!spawn_listed(i) || spawn_here(i) != here)
+                continue;
+            memset(&r, 0, sizeof r);
+            r.kind = GP_ROW_ACTION;
+            r.label = gp_tr(spawn_name(i));
+            r.desc = s_snote[0] ? s_snote : gp_tr(here ? spawn_what(i) : N_("Not in this level."));
+            r.greyed = !here;
+            r.id = SROW_CHAR + i;
+            gp_list_row(&s_slist, &r);
+        }
+        if (!here)
+            break;
+        memset(&r, 0, sizeof r);
+        r.kind = GP_ROW_ACTION;
+        snprintf(clear, sizeof clear, gp_tr(N_("Clear spawned (%d)")), used);
+        r.label = clear;
+        r.desc = s_snote[0] ? s_snote : gp_tr(N_("Takes away every character you spawned."));
+        r.greyed = !used;
+        r.id = SROW_CLEAR;
+        gp_list_row(&s_slist, &r);
+        memset(&r, 0, sizeof r);
+        r.kind = GP_ROW_CHOICE;
+        r.label = gp_tr(N_("At once"));
+        snprintf(most, sizeof most, "%d", spawn_max());
+        r.value = most;
+        r.desc = gp_tr(N_("How many can be in the level together. From the next load."));
+        r.id = SROW_MAX;
+        gp_list_row(&s_slist, &r);
+    }
+    backdrop(s_slist.bottom - (PROMPT_GAP + 40.0f) * COL_SCALE);
+    gp_prompts_y(s_slist.bottom / COL_SCALE - PROMPT_GAP);
+    s_slist.desc_centre = 1;
+    e = gp_list_end(&s_slist);
+    if (s_slist.cursor != s_snote_at)
+        s_snote[0] = 0;
+
+    if (e.kind == GP_EV_BACK) {
+        s_spawning = 0;
+        s_goto = CHEAT_SPAWN;           /* back on its row */
+        fprintf(stderr, "[SPAWN] the page: back\n");
+    } else if (e.id == SROW_MAX && (e.kind == GP_EV_LEFT || e.kind == GP_EV_RIGHT || e.kind == GP_EV_CHOOSE)) {
+        spawn_set_max(spawn_max() + (e.kind == GP_EV_LEFT ? -1 : 1));
+    } else if (e.id == SROW_CLEAR && e.kind == GP_EV_CHOOSE && used) {
+        spawn_ask_clear();
+    } else if (e.id >= SROW_CHAR && e.kind == GP_EV_CHOOSE && spawn_here(e.id - SROW_CHAR)) {
+        /* (a click on a greyed action row comes as a choice too) */
+        s_snote_at = s_slist.cursor;
+        if (used >= room) {
+            snprintf(s_snote, sizeof s_snote, "%s", gp_tr(N_("No room: clear first.")));
+            gp_sound(GP_CUE_CANT);
+        } else {
+            s_snote[0] = 0;
+            spawn_ask(e.id - SROW_CHAR, NULL);
+        }
+    }
+    return 1;
+}
+
 static int page(void *user, unsigned w, unsigned h)
 {
     GpRow r;
@@ -148,12 +244,17 @@ static int page(void *user, unsigned w, unsigned h)
         s_keys = 0;
         s_goto = -1;
         s_all = 0;
+        s_spawning = 0;
         fprintf(stderr, "[CHEATS] menu up (the game-style page)\n");
+        if (InterlockedExchange(&s_open_spawn, 0) && cheat_unlocked(CHEAT_SPAWN) && !spawn_why_not())
+            spawn_open();
     }
     if (!cheats_menu_ok())
         return 0;                       /* a reset under it (the Debug menu) */
     if (s_keys)
         return keyboard_frame();
+    if (s_spawning)
+        return spawn_frame();
 
     column();
     gp_list_begin(&s_list, gp_tr(N_("Cheats")), NULL, 0);
@@ -175,6 +276,12 @@ static int page(void *user, unsigned w, unsigned h)
         r.desc = gp_tr(cheat_help(i));
         r.on = cheat_is_set(i);
         r.id = ROW_CHEAT + i;
+        if (i == CHEAT_SPAWN) {         /* to-do 61: opens its page */
+            r.kind = GP_ROW_ACTION;
+            r.greyed = spawn_why_not() != NULL;
+            if (r.greyed)
+                r.desc = gp_tr(spawn_why_not());
+        }
         if (i == s_goto)
             at = n;                     /* Enter Cheat is row 0 */
         gp_list_row(&s_list, &r);
@@ -210,6 +317,11 @@ static int page(void *user, unsigned w, unsigned h)
         fprintf(stderr, "[CHEATS] menu: Enter Cheat\n");
         return 1;
     }
+    if (e.id == ROW_CHEAT + CHEAT_SPAWN) {
+        if (e.kind == GP_EV_CHOOSE && !spawn_why_not())
+            spawn_open();
+        return 1;
+    }
     if (e.id >= ROW_CHEAT && e.id < ROW_CHEAT + CHEAT_COUNT
         && (e.kind == GP_EV_LEFT || e.kind == GP_EV_RIGHT || e.kind == GP_EV_CHOOSE)) {
         const int i = e.id - ROW_CHEAT;
@@ -238,6 +350,15 @@ int cheat_menu_open(const char *from)
     }
     fprintf(stderr, "[CHEATS] menu opened from %s\n", from ? from : "?");
     return 1;
+}
+
+int cheat_menu_open_spawn(const char *from)
+{
+    InterlockedExchange(&s_open_spawn, 1);
+    if (cheat_menu_open(from))
+        return 1;
+    InterlockedExchange(&s_open_spawn, 0);
+    return 0;
 }
 
 int cheat_menu_open_over(const char *from)

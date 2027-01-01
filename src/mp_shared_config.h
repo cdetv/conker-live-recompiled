@@ -9,6 +9,11 @@ int mpcfg_on(void);                     /* RECOMP_MP_SHARED_CONFIG=0 = per map (
 
 /* Hooks (recomp_manual.c wrappers): */
 /* mp_map_record_find 0x00352A50 found rec (map's own, in profile prof): bring every map's record in step */
+/* To-do 512 (presets, online_menus.c): map's 26-byte block of Configure rows as the profile holds it now (0 = no such
+ * record); written: the bytes in mask, for every map while the shared settings are on, else this map's alone. A class the
+ * map lacks: read and written in the shared block only. Game thread. */
+int mpcfg_block_read(uint32_t prof, int map, uint8_t out[26]);
+int mpcfg_block_write(uint32_t prof, int map, const uint8_t in[26], uint32_t mask);
 void mpcfg_record_seen(uint32_t prof, int32_t map, uint32_t rec, uint32_t caller);
 /* dumbots_setup_load 0x0023B4B0 / dumbots_setup_save 0x0023B5D0: the key to use (the shared entry's map) */
 uint32_t mpcfg_bots_key(int32_t map);

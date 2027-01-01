@@ -79,6 +79,9 @@
 
 #include "recomp_types.h"
 #include "photo_mode.h"
+#include "photo_pose.h"
+#include "photo_pose_list.h"
+#include "first_person.h"
 #include "controls.h"
 #include "settings.h"
 #include "chords.h"
@@ -128,6 +131,9 @@ extern void sub_002C5070(void);
  * focus distance; a lens's, so twice that far away and up to 2.5 times
  * nearer (dof_d3d11.c's cinematic style). */
 #define DOF_MOST    10.0f
+/* Tilt-shift at 100 % (to-do 516): the blur radius (guest pixels) at the picture's far edges; more than the lens's, whose
+ * blur goes on growing beyond DOF_MOST. */
+#define TILT_MOST   20.0f
 /* Focus with Conker not in view. */
 #define DOF_FOCUS   200.0f
 
@@ -316,6 +322,14 @@ void photo_set_cut_blur(int v)
     InterlockedExchange(&s_cut_blur, v);
 }
 
+/* One frame on, as the frame step's key (to-do 517: an accessory put on a frozen Conker is placed by the world's
+ * update). Game thread, before photo_frame_begin; nothing under the pause key's freeze. */
+void photo_ask_step(void)
+{
+    if (s_frozen && !s_pause)
+        s_step_asked = 1;
+}
+
 void photo_ask_reset(void)
 {
     InterlockedExchange(&s_ask_reset, 1);
@@ -347,6 +361,17 @@ int photo_dof(float *focus, float *blur, float *cn, float *cf)
         return 0;
     *focus = s_opt.focus;
     *blur = s_opt.blur * 0.01f * DOF_MOST;
+    return 1;
+}
+
+/* Tilt-shift needs no planes: the blur goes by the place in the picture. Game thread, as photo_dof. */
+int photo_tilt(float *at, float *band, float *blur)
+{
+    if (!s_frozen || !s_have_base || !s_opt.tilt || s_opt.blur <= 0.0f)
+        return 0;
+    *at = s_opt.tilt_at * 0.01f;
+    *band = s_opt.tilt_band * 0.01f;
+    *blur = s_opt.blur * 0.01f * TILT_MOST;
     return 1;
 }
 
@@ -507,6 +532,9 @@ static void enter(void)
     s_have_base = 0;
     s_opt.hud = s_opt.hide_conker = 0;
     s_opt.dof = 0;
+    s_opt.tilt = 0;                 /* off every time, as the depth of field */
+    s_opt.tilt_at = 55.0f;
+    s_opt.tilt_band = 15.0f;
     s_opt.focus = 0.0f;             /* set with the camera, take_base */
     s_opt.speed = (float)atof(settings_get("photo_speed"));
     s_opt.blur = (float)atof(settings_get("photo_blur"));
@@ -534,7 +562,7 @@ static void enter_pause(void)
 {
     InterlockedExchange(&s_pause, 1);
     s_have_base = 0;
-    s_opt.hud = s_opt.hide_conker = s_opt.dof = 0;
+    s_opt.hud = s_opt.hide_conker = s_opt.dof = s_opt.tilt = 0;
     InterlockedExchange(&s_cut_blur, -1);
     s_step_asked = s_stepping = s_step_held = 0;
     InterlockedExchange(&s_resumed, 0);
@@ -547,6 +575,7 @@ static void enter_pause(void)
 static void leave(void)
 {
     int was_pause = (int)s_pause;
+    photo_pose_leave();                 /* to-do 515: his own pose again */
     InterlockedExchange(&s_frozen, 0);
     InterlockedExchange(&s_freecam, 0);
     InterlockedExchange(&s_fc_game, 0);
@@ -822,7 +851,8 @@ void photo_frame_begin(void)
     WORD pressed;
     unsigned fired;
     int want, file = debug_poll();
-    int menu = overlay_menu_open();
+    /* To-do 514: a big photo takes a few frames; the camera and the world hold still for them, as under a menu. */
+    int menu = overlay_menu_open() || overlay_photo_busy();
     unsigned age;
 
     if (s_settle && !held(PHOTO_LEAVE))
@@ -1075,6 +1105,11 @@ static void take_base(uint32_t cam)
     s_base_pos[2] = w[14];
     s_base_yaw = atan2f(-w[8], -w[10]);
     s_base_pitch = asinf(-w[9] / len);
+    if (first_person_last_view()) {     /* to-do 244: from behind him, not from inside his head */
+        for (int i = 0; i < 3; i++)
+            s_base_pos[i] += 260.0f * w[8 + i] / len;
+        s_base_pos[1] += 40.0f;
+    }
     memcpy(s_pos, s_base_pos, sizeof(s_pos));
     s_yaw = s_base_yaw;
     s_pitch = s_base_pitch;
@@ -1202,6 +1237,10 @@ void photo_render_begin(void)
             && MEM32(c + 0x3C4u) && !MEM32(c + 0x3C8u) && MEM32(c + 0x3CCu)
             && !MEM32(c + 0x3D8u))
             guest_call(sub_002C5070, c, g_ecx, g_esi);
+    }
+    if (!s_freecam) {                   /* to-do 515 */
+        photo_pose_list_frame();
+        photo_pose_frame();
     }
 }
 

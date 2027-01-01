@@ -11,7 +11,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 option(CAFF_ASAN "Build with AddressSanitizer (catches reads past a buffer)" OFF)
 
-add_executable(caff_test caff_test.c ../../src/caff.c ../../src/caff_inventory.c)
+add_executable(caff_test caff_test.c ../../src/caff.c ../../src/caff_inventory.c ../../src/caff_slim.c)
 target_include_directories(caff_test PRIVATE ../../src)
 target_compile_definitions(caff_test PRIVATE _CRT_SECURE_NO_WARNINGS)
 if(MSVC)

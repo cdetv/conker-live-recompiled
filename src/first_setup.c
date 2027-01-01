@@ -1521,6 +1521,10 @@ int first_setup_backdrop_drop(uint32_t slot, uint32_t rec)
     if (s_bd != BD_RUNNING || slot != 0 || !va_ok(rec))
         return 0;
     cat = MEM8(rec);
+    /* To-do 549 (the user 2026-12-27: no music on the main menu after the setup): the scene's "Audio Effect 7" sets the game's
+     * audio variable 15, the front end's music volume, to 0. Nothing set it back, so the menu's tune began at -76 dB. */
+    if (cat == 0x05 && MEM16(rec + 2u) == 0x4Au && MEM8(rec + 5u) == 7u)
+        return 1;
     return cat == 0x07 || cat == 0x0E || cat == 0x0F || cat == 0x10 || cat == 0x12
         || cat == 0x0B || cat == 0x13;
 }

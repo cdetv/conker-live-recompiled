@@ -16,6 +16,10 @@
  *   caff_test inventory <unpacked dir> <out.json>  src/caff_inventory.c on a
  *       folder of unpacked packages (no guest); compare with caff.py
  *       inventory's file: caff.py invcompare <a.json> <b.json>
+ *   caff_test slim <unpacked dir> <out dir> <package rel path> [<prefix>...]
+ *       that package slimmed (src/caff_slim.c; the custom map's own list when no
+ *       prefix is given) to <out dir>\<rel path>, opened again; the file must be
+ *       the same as scripts/berri_pkg_trim.py's with the same --drop words
  *
  * The JSON is the same shape scripts/caff.py writes (caff.py raw / dump),
  * so the two readers are compared with: caff.py compare <a.json> <b.json>.
@@ -28,6 +32,7 @@
 #include <string.h>
 
 #include "caff.h"
+#include "caff_slim.h"
 
 static const char *err_name(int rc)
 {
@@ -263,6 +268,18 @@ static void try_open(const uint8_t *d, size_t n)
                 free(b);
             }
         }
+        {
+            static const char *const drop[] = { "aid\\anim\\", "aid\\level\\", NULL };
+            uint8_t *b;
+            size_t nb;
+            CaffPkg *l;
+
+            if (!caff_write_slim(k, drop, &b, &nb)) {
+                if (!caff_open_mem(b, nb, NULL, &l))
+                    caff_close(l);
+                free(b);
+            }
+        }
         (void)sum;
     }
     caff_close(k);
@@ -457,9 +474,51 @@ next:
     caff_close(k);
 }
 
+/* A package slimmed and opened again: 0 = fine. */
+static int slim_pkg(const char *root, const char *out_root, const char *rel, const char *const *drop)
+{
+    char path[MAX_PATH * 2], out[MAX_PATH * 2], level[64];
+    const char *lv = strstr(rel, "Level\\");
+    CaffPkg *k = NULL, *l = NULL;
+    CaffInfo a, b;
+    uint8_t *buf = NULL;
+    size_t n = 0;
+    int rc, i;
+
+    if (!*drop) {
+        sprintf_s(level, sizeof level, "%s", lv ? lv : "");
+        for (i = 6; level[0] && level[i]; i++)
+            if (level[i] == '\\')
+                level[i--] = 0;
+        if (!(drop = caff_slim_list(level))) {
+            fprintf(stderr, "slim: no list for %s\n", rel);
+            return 1;
+        }
+    }
+    sprintf_s(path, sizeof path, "%s\\%s", root, rel);
+    sprintf_s(out, sizeof out, "%s\\%s", out_root, rel);
+    if ((rc = caff_open(path, NULL, &k)) || (rc = caff_write_slim(k, drop, &buf, &n))
+        || (rc = caff_open_mem(buf, n, rel, &l)) || (rc = caff_make_parent_dirs(out))
+        || (rc = caff_write_file(out, buf, n))) {
+        fprintf(stderr, "slim: %s: %s\n", rel, caff_strerror(rc));
+    } else {
+        caff_info(k, &a);
+        caff_info(l, &b);
+        printf("slim: %s: %d of %d resources, %u of %u files, .data %u -> %u, .gpu %u -> %u\n", rel,
+               caff_dir_count(l), caff_dir_count(k), b.files, a.files, a.size[0], b.size[0], a.size[1], b.size[1]);
+    }
+    free(buf);
+    caff_close(l);
+    caff_close(k);
+    return rc != 0;
+}
+
 int main(int argc, char **argv)
 {
     Walk w;
+
+    if (argc >= 5 && !strcmp(argv[1], "slim"))
+        return slim_pkg(argv[2], argv[3], argv[4], (const char *const *)argv + 5);
 
     if (argc >= 5 && !strcmp(argv[1], "loose")) {
         int a;
@@ -493,7 +552,8 @@ int main(int argc, char **argv)
     }
     if (argc < 4 || (strcmp(argv[1], "raw") && strcmp(argv[1], "dump"))) {
         fprintf(stderr, "usage: caff_test raw|dump|inventory <dir> <out.json> | fuzz <dir> [rounds]\n"
-                        "       caff_test loose <unpacked dir> <out dir | -> <package>...\n");
+                        "       caff_test loose <unpacked dir> <out dir | -> <package>...\n"
+                        "       caff_test slim <unpacked dir> <out dir> <package> [<prefix>...]\n");
         return 2;
     }
     memset(&w, 0, sizeof w);

@@ -178,6 +178,62 @@ int name_filter_censor(const char *in, char *out, size_t outn)
     return 1;
 }
 
+/* To-do 428: a line of text chat. name_filter_censor drops what stands between letters, right for a name and wrong for a
+ * sentence (harmless words side by side make a bad one) and looks at NF_MAX letters: so word by word, and letters that
+ * stand alone ("b a d") joined to one word. */
+int name_filter_censor_text(const char *in, char *out, size_t outn)
+{
+    char part[NF_MAX + 1], cen[NF_MAX + 1];
+    int at[NF_MAX], n, i, j, k, r = 0, hit = 0;
+    if (!in || !out || !outn)
+        return 0;
+    snprintf(out, outn, "%s", in);
+    n = (int)strlen(out);
+    for (i = 0; i < n; i = j) {
+        if (in[i] == ' ') {
+            j = i + 1;
+            continue;
+        }
+        for (j = i; j < n && in[j] != ' '; j++)
+            ;
+        for (k = i; ; k += NF_MAX / 2) {        /* a longer word in halves that overlap */
+            const int len = j - k < NF_MAX ? j - k : NF_MAX;
+            int c;
+            memcpy(part, in + k, (size_t)len);
+            part[len] = 0;
+            if (name_filter_censor(part, cen, sizeof cen)) {
+                hit = 1;
+                for (c = 0; c < len; c++)
+                    if (cen[c] == '*')
+                        out[k + c] = '*';
+            }
+            if (k + len >= j)
+                break;
+        }
+    }
+    for (i = 0; i <= n; i++) {
+        const int alone = i < n && in[i] != ' ' && (!i || in[i - 1] == ' ') && (i + 1 >= n || in[i + 1] == ' ');
+        if (i < n && in[i] == ' ')
+            continue;
+        if (alone && r < NF_MAX) {
+            part[r] = (char)tolower((unsigned char)in[i]);
+            at[r++] = i;
+            continue;
+        }
+        if (r >= 3) {
+            part[r] = 0;
+            if (name_filter_censor(part, cen, sizeof cen)) {
+                hit = 1;
+                for (k = 0; k < r; k++)
+                    if (cen[k] == '*')
+                        out[at[k]] = '*';
+            }
+        }
+        r = 0;
+    }
+    return hit;
+}
+
 /* ---- the game's player names ---------------------------------------------------------------------------------- */
 
 #define MACHINES    0x00864EC8u         /* the remote machines, 0xA50 each */

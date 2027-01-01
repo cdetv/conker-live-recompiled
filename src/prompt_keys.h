@@ -37,6 +37,10 @@ void prompt_keys_cutscene(uint32_t key);
  * one line), and is the line that is up from now on. */
 void prompt_keys_text(uint32_t ret, uint32_t text);
 
+/* A dialogue line's words round its pictures, while key pictures show (to-do 292: "pull the ... trigger" is a key's
+ * "press ..."): the text looked up by this wide key -> the text to show in its place, 0 = the game's. */
+uint32_t prompt_keys_reword(uint32_t wkey, uint32_t text);
+
 /* A reminder bubble that ends in a Yes / No question is up, and E / Q answer
  * it (the game's thread). */
 int prompt_keys_question_up(void);

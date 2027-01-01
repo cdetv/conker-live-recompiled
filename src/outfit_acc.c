@@ -61,6 +61,7 @@
 
 #include "recomp_types.h"
 #include "outfit.h"
+#include "photo_mode.h"
 #include "settings.h"
 #include "ui_text.h"
 
@@ -777,10 +778,15 @@ void outfit_acc_frame(uint32_t c)
     /* Ours on where one is drawn and the game has none. */
     for (int a = 0; a < ACC_COUNT; a++) {
         const int need = s_show[a] && !s_game[a];
+        const uint32_t was = s_ours[a];
         if (need && !s_ours[a])
             put_on(c, a, level);
         else if (!need && s_ours[a])
             take_off(a, s_game[a] ? "the game's own is on" : want[a] ? "steps aside for a story piece" : "not chosen now");
+        /* In photo mode the world stands still and nothing places the piece: his ears gone, no hat, his eyes showing
+         * through the back of his head (seen 2026-12-25). One frame on by itself (to-do 517). */
+        if (s_ours[a] != was && photo_active())
+            photo_ask_step();
     }
 
     /* The smoke while a cigar is drawn (decision 18). */

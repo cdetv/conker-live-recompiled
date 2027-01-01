@@ -30,6 +30,26 @@ project(conker_lr_recomp VERSION ${CONKER_VERSION_NUM} LANGUAGES C CXX)
 # SDL get it too.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# To-do 488, the compiler speed test: link-time code generation for a test build folder
+# (build-ltcg). OFF = main's build as it is. /GL makes every Release compile (our C, the
+# generated C, the toolkit, SDL, ImGui) write the compiler's in-between form, and the
+# whole code generation moves into one link with /LTCG, which can then inline across
+# files. /fp is not touched: it stays MSVC's /fp:precise (cross-play with the Linux build
+# needs the same floating point). Before any target, so every one gets it.
+option(CONKER_LTCG "MSVC /GL + /LTCG (to-do 488 test builds)" OFF)
+# Profile-guided optimisation on top of CONKER_LTCG: GEN = an instrumented conker.exe
+# (play it to write .pgc files), USE = relink laid out by them; empty = plain LTCG.
+set(CONKER_PGO "" CACHE STRING "With CONKER_LTCG: empty, GEN or USE (to-do 488)")
+if(MSVC AND CONKER_LTCG)
+    add_compile_options($<$<CONFIG:Release>:/GL>)
+    # /CGTHREADS:8: the link's code generation on 8 threads (default 4).
+    add_link_options($<$<CONFIG:Release>:/LTCG> $<$<CONFIG:Release>:/CGTHREADS:8>)
+    # lib.exe needs /LTCG too for static libraries made of /GL objects.
+    string(APPEND CMAKE_STATIC_LINKER_FLAGS_RELEASE " /LTCG")
+elseif(CONKER_PGO)
+    message(FATAL_ERROR "CONKER_PGO needs CONKER_LTCG=ON")
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 # C++ only for the F2 menu (src/overlay.cpp) and Dear ImGui.
@@ -131,6 +151,7 @@ file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "src/recomp/gen/*.c")
 # Core game sources
 set(GAME_SOURCES
     src/main.c
+    src/disk_full.c
     src/recomp_manual.c
     src/sample_profiler.c
     src/settings.c
@@ -143,6 +164,9 @@ set(GAME_SOURCES
     src/edit_save.c
     src/controls.c
     src/photo_mode.c
+    src/photo_pose.c
+    src/photo_pose_list.c
+    src/photo_pose_props.c
     src/motion_blur.c
     src/water.c
     src/decensor.c
@@ -153,18 +177,32 @@ set(GAME_SOURCES
     src/shadows.c
     src/lightmaps.c
     src/char_lighting.c
+    src/view_eye.c
+    src/first_person.c
+    src/wet_look.c
     src/precompile.c
     src/padfeed.c
     src/bug_report.c
     src/bug_report_win.c
     src/touch_filter.c
     src/debug_tools.c
+    src/id_tool.c
+    src/id_tool_draw.cpp
     src/addons.c
     src/swing.c
     src/cutscene_edits.c
     src/milk_glass.c
     src/dev_logs.c
     src/speedrun.c
+    src/berri_asset.c
+    src/map_files.c
+    src/map_picture.c
+    src/custom_maps.c
+    src/custom_maps_nav.c
+    src/map_pieces.c
+    src/map_list.c
+    src/foot_print.c
+    src/nav_grid.c
     src/audio_fx.c
     src/speaker_test.c
     src/room_reverb.c
@@ -174,6 +212,10 @@ set(GAME_SOURCES
     src/caff_tool.c
     src/caff_redirect.c
     src/caff_cache.c
+    src/caff_slim.c
+    src/asset_cut.c
+    src/asset_pieces.c
+    src/map_look.c
     src/caff_inventory.c
     src/caff_guard.c
     src/net_xnet.c
@@ -181,14 +223,29 @@ set(GAME_SOURCES
     src/net_watch.c
     src/follow_cam.c
     src/game_modes.c
+    src/infection.c
+    src/attack.c
+    src/dive.c
+    src/swim_bots.c
+    src/story_kits.c
+    src/map_doors.c
+    src/ladders.c
+    src/juggernaut.c
     src/open_fields.c
     src/spawn_tour.c
     src/winner_screen.c
+    src/tab_board.c
+    src/mp_objectives.c
+    src/hud_colour.c
+    src/hud_colour_menu.cpp
     src/mp_keys.c
     src/online_menus.c
     src/lobby_client.c
     src/net_ping.c
     src/voice_chat.c
+    src/text_chat.c
+    src/votes.c
+    src/lockstep.c
     src/auto_balance.c
     src/online_dumbots.c
     src/net_bots.c
@@ -198,6 +255,7 @@ set(GAME_SOURCES
     src/name_filter.c
     src/mp_prompt_key.c
     src/mp_shared_config.c
+    src/mp_presets.c
     src/tree_check.c
     src/texkit.c
     src/texkit_pixels.c
@@ -229,6 +287,8 @@ set(GAME_SOURCES
     src/server_browser.cpp
     src/setup_pages.c
     src/boss_rush.c
+    src/challenge.c
+    src/one_life.c
     src/outfit.c
     src/pad3d.c
     src/prompt_set.c
@@ -239,14 +299,23 @@ set(GAME_SOURCES
     src/pads_download.c
     src/context_pad.c
     src/outfit_menu.c
+    src/jukebox.c
+    src/jukebox_menu.cpp
+    src/juke_play.c
     src/outfit_cam.c
     src/outfit_acc.c
     src/mp_detail.c
     src/outfit_suit.c
     src/cheat_menu.c
+    src/spawn.c
     src/weapon_select.c
     src/weapon_models.c
     src/weapon_wheel.cpp
+    src/score_line.cpp
+    src/text_chat_draw.cpp
+    src/match_awards.c
+    src/match_awards_draw.cpp
+    src/votes_draw.cpp
     src/grenade_picker.cpp
     src/wireframe.cpp
     # Add game-specific sources here, e.g.:
@@ -273,10 +342,11 @@ if(NOT WIN32)
         src/gpu_check.c src/compat/data_dir_posix.c)
     # The 0.9.0 menus' C++ files (the game-style page kit, the setup's
     # backdrop, Advanced, Play) draw with it too.
-    set(CONKER_UI_CXX src/overlay.cpp src/menu_mouse.cpp src/ui_text.cpp
+    set(CONKER_UI_CXX src/overlay.cpp src/id_tool_draw.cpp src/menu_mouse.cpp src/ui_text.cpp
         src/game_page.cpp src/setup_backdrop.cpp src/advanced_menu.cpp
         src/controls_menu.cpp src/quick_options_page.cpp src/mp_options_rows.cpp src/play_page.cpp
-        src/online_overlay.cpp src/weapon_wheel.cpp src/grenade_picker.cpp src/wireframe.cpp)
+        src/online_overlay.cpp src/weapon_wheel.cpp src/score_line.cpp src/match_awards_draw.cpp
+        src/grenade_picker.cpp src/text_chat_draw.cpp src/votes_draw.cpp src/wireframe.cpp)
     if(XBOXRECOMP_DXVK)
         list(APPEND GAME_SOURCES src/compat/winui_posix.cpp)
         set_source_files_properties(${CONKER_UI_CXX} src/compat/winui_posix.cpp PROPERTIES
@@ -445,6 +515,25 @@ if(CONKER_GAME_DIR)
         VERBATIM)
 endif()
 
+# The official multiplayer maps (to-do 444): maps\mp.berri next to the .exe, made of maps/*.berrimp (cmake/make_mp_berri.cmake).
+file(GLOB MAP_FILES CONFIGURE_DEPENDS "maps/*.berrimp")
+# The list of them in a file of its own: with a map taken away nothing is newer than the package, and it would keep the map.
+string(REPLACE ";" "\n" MAP_FILES_TEXT "${MAP_FILES}")
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/mp_berri_files.txt CONTENT "${MAP_FILES_TEXT}\n")
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/VERSION MAPS_VERSION LIMIT_COUNT 1)
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/mp.berri
+    COMMAND ${CMAKE_COMMAND} -DMAPS=${CMAKE_CURRENT_SOURCE_DIR}/maps -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mp.berri
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/mp_berri -DVERSION=${MAPS_VERSION} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/make_mp_berri.cmake
+    DEPENDS ${MAP_FILES} cmake/make_mp_berri.cmake VERSION ${CMAKE_CURRENT_BINARY_DIR}/mp_berri_files.txt
+    VERBATIM)
+add_custom_target(mp_berri ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${PROJECT_NAME}>/maps
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_BINARY_DIR}/mp.berri
+            $<TARGET_FILE_DIR:${PROJECT_NAME}>/maps/mp.berri
+    DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/mp.berri
+    VERBATIM)
+add_dependencies(mp_berri ${PROJECT_NAME})
+
 # The menus' translations (to-do 229): lang\ next to the .exe, copied on
 # every build, also when only a translation changed (our own text,
 # shipped in the release; SPEC 10.1).
@@ -502,6 +591,16 @@ if(MSVC)
     # /DEBUG turns off /OPT:REF,ICF by default; they are put back so the code
     # is the same as without symbols.
     target_link_options(${PROJECT_NAME} PRIVATE /DEBUG /OPT:REF /OPT:ICF)
+    # To-do 488's PGO, conker.exe only (one .pgd per image; xemu_apu.dll keeps plain LTCG).
+    if(CONKER_LTCG AND CONKER_PGO STREQUAL "GEN")
+        target_link_options(${PROJECT_NAME} PRIVATE
+            $<$<CONFIG:Release>:/GENPROFILE:PGD=${CMAKE_BINARY_DIR}/pgo/conker.pgd>)
+    elseif(CONKER_LTCG AND CONKER_PGO STREQUAL "USE")
+        target_link_options(${PROJECT_NAME} PRIVATE
+            $<$<CONFIG:Release>:/USEPROFILE:PGD=${CMAKE_BINARY_DIR}/pgo/conker.pgd>)
+    elseif(CONKER_PGO)
+        message(FATAL_ERROR "CONKER_PGO is '${CONKER_PGO}': empty, GEN or USE")
+    endif()
     set_source_files_properties(${GAME_SOURCES} PROPERTIES
         COMPILE_OPTIONS "/Zi;/FS")
     foreach(_lib xbox_kernel xbox_d3d8 xbox_dsound xbox_input xbox_usb

@@ -36,6 +36,8 @@
 #include "controls.h"
 #include "xbox_kbm.h"
 #include "mp_keys.h"
+#include "photo_mode.h"      /* overlay_menu_open */
+#include "tab_board.h"
 #include "game_modes.h"        /* gm_gg */
 #include "ui_text.h"           /* N_ (to-do 416: the grenade kinds' names) */
 
@@ -371,7 +373,7 @@ static long s_pr_down, s_pr_tap_until, s_pr_next, s_pr_wait, s_pr_give, s_pr_pre
 
 static int prone_ok(const Me *m)
 {
-    return m->ready && m->n == 4 && slot_id(m->inv, m->cur) == ID_SNIPER;
+    return m->ready && m->n == 4 && slot_id(m->inv, m->cur) == ID_SNIPER && !MEM8(m->chr + 0x1B5u);    /* (in water crouch dives: dive.c) */
 }
 
 static int stick_pushed(const Me *m)
@@ -938,7 +940,7 @@ static void grenade_back(const Me *m, long now, const char *why)
 static void grenade_frame(const Me *m, int held, int was, int lr, long now)
 {
     if (held && !was && s_g == G_IDLE) {
-        unsigned id = m->n ? s_grenade[m->n] : 0;
+        unsigned id = m->n ? gm_set_now() ? gm_set_weapon(2) : s_grenade[m->n] : 0;    /* to-do 438 */
         int s = m->ready ? slot_of(m->inv, id) : -1;
         if (s < 0 || !MEM8(slot_at(m->inv, s))) {
             MPLOG("[MPKEYS] t=%ld G: %s\n", now, !m->ready ? "not now (no weapon set)"
@@ -1106,6 +1108,10 @@ static void weapon_key(const Me *m, int k, long now)
      * at the last stage). */
     if (gm_gg() && k < 2 && m->inv)
         id = k == 0 ? slot_id(m->inv, 0) : ID_DAGGER;
+    else if (m->inv && gm_mode_weapon(m->chr, 0) != 0xFFFFu)    /* to-do 439: the mode's own weapons, in their order */
+        id = gm_mode_weapon(m->chr, k);
+    else if (k < 3 && gm_set_now() && m->inv)   /* to-do 438: a weapon set's own two weapons and grenade, any class */
+        id = gm_set_weapon(k);
     if (!m->ready) {
         MPLOG("[MPKEYS] t=%ld key %d: not now (%s)\n", now, k + 1,
               !m->n ? "no class" : "no weapon set / a wheel / a vehicle / busy");
@@ -1178,12 +1184,14 @@ void mp_keys_poll(int set)
         s_pr = PR_IDLE;
         InterlockedExchange(&s_pad_take, 0);
         InterlockedExchange(&s_notches, 0);
+        tab_board_hold(0);
         return;
     }
     on_was = 1;
     kb0 = controls_keyboard_port() == 0;
     for (k = 0; k < CONTROLS_MPK_COUNT; k++)
         held[k] = key_held(k);
+    tab_board_hold(held[CONTROLS_MPK_SCORES] && !overlay_menu_open());      /* to-do 544 */
     me_read(&m);
     if (m.n == 6 && m.inv) {            /* the Sneeker's tool in hand: key 4 brings it back */
         unsigned id = slot_id(m.inv, m.cur);

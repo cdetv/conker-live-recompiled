@@ -28,6 +28,16 @@ int mp_prompt_key_menu_on(void);
  * keys show, a guest copy of that text with the "*" turned into the menus' A key ("Press E to Continue"), else 0. */
 uint32_t mp_prompt_key_results_text(uint32_t text);
 
+/* To-do 292, O1: "Press A to Exit" (split screen's end) and "press START to continue" (the reconnect box) name the
+ * keyboard's keys, Esc and Enter. The text lookup 0x003F9CB0's wrapper gives the key asked for (wide) and the game's
+ * text: the text to show in its place, 0 = the game's. */
+uint32_t mp_prompt_key_press_text(uint32_t wkey, uint32_t text);
+/* The button Esc / Enter press on this port while such a line is up: 'A', 'S' (Start), 0 none. */
+int mp_prompt_key_press_button(int port);
+
+/* A button's own key on the multiplayer screen that is up ("R" for X in the Team Generator ...), NULL = none. */
+const char *mp_prompt_key_screen_key(const char *button);
+
 #ifdef __cplusplus
 }
 #endif

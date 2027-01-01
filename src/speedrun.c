@@ -193,6 +193,15 @@ void speedrun_skip(void)
     InterlockedExchange(&s_skip, 1);
 }
 
+/* One Life (to-do 508): the progress is about to be an earlier one. The part it lands in is no part done: as a
+ * game loaded from the menu (speedrun_frame). */
+void speedrun_went_back(void)
+{
+    lock();
+    s_menu_seen = 1;
+    unlock();
+}
+
 /* Time cutscenes (F2, under Speedrun Timer; user 2026-11-09): 1 = cutscenes
  * count (default), 0 = the timer stops while one plays. */
 static volatile LONG s_cutscenes = -1;

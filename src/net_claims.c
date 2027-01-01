@@ -301,6 +301,15 @@ static int check_hitmsg(uint32_t m, const Sender *s, char *why, size_t n)
         fprintf(stderr, "[CLAIM] HitMsg from %04X%s: kind %u, shooter %04X/%u, victim %04X/%u, mode %u\n", s->uid,
                 s->host ? " (host)" : "", kind, shooter, MEM8(m + 0x3Eu), MEM16(m + 0x40u), MEM8(m + 0x42u),
                 MEM32(m + 0x44u));
+    /* A vehicle that blows up (left in its bay for 8.2 s, say) blows up on every PC, and a PC that hasn't got its driver tells of what its own copy of the blast
+     * (0x0038C7B0: kinds 21, 22, 92) hit: the wreck, a thing of the level, the driver himself, always with the driver as the shooter. A real copy sends that, so it
+     * is no strike: three vehicles within 30 s and an honest joiner was put out of the match (2026-12-30, A Bridge Too Narrow; to-do 564). It is still dropped: the
+     * driver's own PC tells what his blast did. Only these kinds: any other such hit is forged (netclaim hit). */
+    if (MEM8(m + 0x3Eu) != 1u && shooter != s->uid && !fake_id(shooter) && (kind == 21u || kind == 22u || kind == 92u)
+        && (MEM8(m + 0x42u) == 1u || shooter == MEM16(m + 0x40u))) {
+        snprintf(why, n, "a vehicle's blast (kind %u) of machine %04X's player told by machine %04X", kind, shooter, s->uid);
+        return 1;
+    }
     if (MEM8(m + 0x3Eu) != 1u && shooter != s->uid && !fake_id(shooter)) {
         snprintf(why, n, "a hit by machine %04X's player sent by machine %04X", shooter, s->uid);
         return 2;

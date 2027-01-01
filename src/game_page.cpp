@@ -53,6 +53,7 @@ extern "C" {                    /* a plain C header without its own guard */
 #include "texkit.h"
 }
 #include "ui_text.h"
+#include "prompt_set.h"
 
 extern "C" const char *conker_GameDir(void);     /* main.c */
 extern "C" void conker_PlayCueQueued(int cue);   /* recomp_manual.c */
@@ -141,6 +142,7 @@ extern "C" void game_page_close(void)
 #define GP_UNIT       (0.1f / 70.0f)
 #define GP_EYE        70.0f             /* the page's distance, page units x 10 */
 #define GP_TEXT_DIV   30.0f             /* s = size x style[+0x28] / 30 */
+#define GP_MP_WIDE    1.33f             /* the multiplayer boards' and HUD's letters, times the pages' width */
 #define GP_DRIFT      5.4f
 #define GP_HALO_A1    0.34f             /* the halo's near spots: strength, margin (text units) */
 #define GP_HALO_M1    5.0f
@@ -359,7 +361,7 @@ extern "C" const char *gp_lang(void)
 extern "C" const char *gp_tr(const char *en)
 {
     const char *c = gp_lang();
-    return *c ? ui_text_in(c, en) : en;
+    return prompt_words(*c ? ui_text_in(c, en) : en, 0);
 }
 
 static bool lang_ja(void)
@@ -900,12 +902,12 @@ static bool win_glyph(const GameFont *ref, int win, float s, uint32_t c, float p
 
 /* Lay out one line (no line breaks) with the pen at (pen_x, pen_y): page
  * units, y up, the pen at the line's top as the game's (0x003D30C0). */
-static void layout(Run *run, int which, float size, const char *utf8, float pen_x, float pen_y)
+static void layout(Run *run, int which, float size, float wide, const char *utf8, float pen_x, float pen_y)
 {
     int ch[3], win;
     const int nch = chain_of(which, ch, &win);
     const KitFont *k0 = font(ch[0]);
-    const float s = size / GP_TEXT_DIV, sx = s * s_f.tx;
+    const float s = size / GP_TEXT_DIV, tx = s_f.tx * (wide > 0.0f ? wide : 1.0f), sx = s * tx;
     const float x_start = pen_x;
     uint32_t c;
 
@@ -929,7 +931,7 @@ static void layout(Run *run, int which, float size, const char *utf8, float pen_
             const GameFontGlyph &q = k->f->glyphs[gi];
             /* a later font's letters at the first font's line height */
             const float si = i ? s * (float)k0->f->line_height / (float)k->f->line_height : s;
-            const float six = si * s_f.tx;
+            const float six = si * tx;
             placed = true;
             adv = (float)q.advance * six;
             if (!q.drawable)
@@ -960,7 +962,7 @@ static void layout(Run *run, int which, float size, const char *utf8, float pen_
 extern "C" float gp_text_width(const char *utf8, const GpText *t)
 {
     Run r;
-    layout(&r, t->font, t->size, utf8 ? utf8 : "", 0.0f, 0.0f);
+    layout(&r, t->font, t->size, t->wide, utf8 ? utf8 : "", 0.0f, 0.0f);
     return r.width;
 }
 
@@ -1204,11 +1206,11 @@ static void run_box(const Run &run, ImVec2 *mn, ImVec2 *mx)
 static void place(Run *r, const GpText *t, float x, float y, const char *utf8)
 {
     const float o = STY_PEN * t->size / GP_TEXT_DIV;
-    layout(r, t->font, t->size, utf8, 0.0f, 0.0f);
+    layout(r, t->font, t->size, t->wide, utf8, 0.0f, 0.0f);
     const float w = r->width;
     const float px = t->align == GP_ALIGN_CENTRE ? x - 0.5f * w - 0.5f * o
                    : t->align == GP_ALIGN_RIGHT ? x - w : x - o;
-    layout(r, t->font, t->size, utf8, px, y + o);
+    layout(r, t->font, t->size, t->wide, utf8, px, y + o);
 }
 
 extern "C" float gp_text(float x, float y, const char *utf8, const GpText *t)
@@ -1221,6 +1223,31 @@ extern "C" float gp_text(float x, float y, const char *utf8, const GpText *t)
     draw_run(r, t);
     s_f.persp = 1.0f;
     return r.width;
+}
+
+extern "C" GpText gp_mp_style(float size, int look, float a, int align)
+{
+    GpText t = {};
+    t.font = GP_FONT_TEXT;
+    t.size = size;
+    t.wide = look == GP_MP_TITLE ? 1.25f * GP_MP_WIDE : GP_MP_WIDE;
+    t.r = 1.0f;
+    t.g = look == GP_MP_TITLE ? 175.0f / 255.0f : 1.0f;
+    t.b = look == GP_MP_TITLE ? 0.0f : 1.0f;
+    t.a = a;
+    t.shadow = 0.9f;
+    t.align = align;
+    return t;
+}
+
+extern "C" float gp_mp_text(float x, float mid, const char *utf8, const GpText *t)
+{
+    const float o = STY_PEN * t->size / GP_TEXT_DIV;    /* place() moves the pen by it */
+    if (t->align == GP_ALIGN_LEFT)
+        x += o;
+    else if (t->align == GP_ALIGN_CENTRE)
+        x += 0.5f * o;
+    return gp_text(x, mid + 0.055f * t->size, utf8, t);
 }
 
 /* Words wrapped to `width` page units (Latin at spaces; Japanese between any

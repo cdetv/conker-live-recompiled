@@ -637,6 +637,16 @@ int voice_mute(int id, int on)
     return done;
 }
 
+/* To-do 428: is the player with this name muted (his text goes with his voice; the user 2026-12-25)? */
+int voice_name_muted(const char *raw)
+{
+    int r;
+    AcquireSRWLockExclusive(&s_lock);
+    r = raw && *raw && mute_at(raw) >= 0;
+    ReleaseSRWLockExclusive(&s_lock);
+    return r;
+}
+
 static volatile LONG s_board_at;        /* mp_board_draw's last time */
 
 void voice_board_drawn(void)
@@ -665,10 +675,12 @@ void voice_frame(void)
     static DWORD said_at;
     int i, online;
     LONG mark = 0;
-    if (!voice_on())
-        return;
-    s_log = env_int("RECOMP_VOICE_LOG", 0);
     online = MEM32(GAME_TYPE) == 2u && (MEM32(SESSION) == 2u || MEM32(SESSION) == 3u);
+    if (!voice_on()) {
+        people_frame(online);           /* to-do 428: the players and the mutes are text chat's too */
+        return;
+    }
+    s_log = env_int("RECOMP_VOICE_LOG", 0);
     devices(online);
     people_frame(online);
     if (!online) {

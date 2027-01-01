@@ -147,9 +147,17 @@ static int hosting(void)
     return MEM32(GAME_TYPE) == 2u && MEM8(HOST_FLAG) && auto_balance_chosen();
 }
 
+/* A mode of ours is picked: without teams, or (Infection) with sides of its own making. */
 static int no_teams_picked(void)
 {
-    return gm_chosen() == GM_FFA || gm_chosen() == GM_GG;
+    return gm_chosen() > GM_TDM;
+}
+
+/* To-do 439: Infection is the next (or this) match. Even Teams is on in it whatever Auto Balance says: that hides Change Team and
+ * the joiners' team page, and lets own_class_side give a player moved over a class of his new side. */
+static int infection_next(void)
+{
+    return gm_mode_next(GM_INF, -1);
 }
 
 void auto_balance_apply(void)
@@ -157,7 +165,8 @@ void auto_balance_apply(void)
     uint8_t want;
     if (MEM32(GAME_TYPE) == 2u ? !MEM8(HOST_FLAG) && MEM32(SESSION) != 0u : MEM32(GAME_TYPE) != 1u || !MEM8(DUMBOTS))
         return;                         /* a joiner: the host's; the campaign: its own */
-    want = MEM32(GAME_TYPE) == 2u && auto_balance_chosen() && !no_teams_picked();
+    /* Infection in solo Dumbots too: an infected player must not change back */
+    want = (MEM32(GAME_TYPE) == 2u && auto_balance_chosen() && !no_teams_picked()) || infection_next();
     if (MEM8(EVEN_TEAMS) != want)
         MEM8(EVEN_TEAMS) = want;
 }
@@ -180,6 +189,12 @@ int auto_balance_lobby_note(void)
 int auto_balance_plan(const int humans[2], int want[2], const int setup[2])
 {
     int moved = 0;
+    if (infection_next()) {             /* to-do 439: every bot starts as SHC */
+        moved = want[1];
+        want[0] += want[1];
+        want[1] = 0;
+        return moved != 0;
+    }
     if (!auto_balance_chosen() || no_teams_picked() || abs(setup[0] - setup[1]) >= 2)
         return 0;                       /* off, or uneven by hand */
     for (;;) {
@@ -350,8 +365,10 @@ static void own_class_side(void)
             g_push(0);
             sub_0028EAD0();             /* the model on his lobby page is the new class's */
             g_restore(&r);
-            InterlockedExchange(&s_note_team, team);
-            InterlockedExchange(&s_note_at, (LONG)(GetTickCount() ? GetTickCount() : 1u));
+            if (!infection_next()) {    /* (its words are Auto Balance's) */
+                InterlockedExchange(&s_note_team, team);
+                InterlockedExchange(&s_note_at, (LONG)(GetTickCount() ? GetTickCount() : 1u));
+            }
         }
         fprintf(stderr, "[BALANCE] this machine's player %u is on the %s now: class %d -> %d\n", j,
                 team ? "Tediz" : "SHC", cls, to);
@@ -418,12 +435,105 @@ static int waits(int slot)
     return st == 2u || st == 0xDu;
 }
 
+/* ---- Infection's side changes (to-do 439) --------------------------------------------------------------------- */
+
+int auto_balance_waits(int slot)
+{
+    return waits(slot);
+}
+
+int auto_balance_last_joined(void)
+{
+    Human h[32];
+    const int n = humans_list(h, 32);
+    int i, last = -1;
+    for (i = 0; i < n; i++)
+        if (h[i].order > last)
+            last = h[i].order;
+    return last;
+}
+
+void auto_balance_late_joiner(int order)
+{
+    Human h[32];
+    const int n = MEM32(GAME_TYPE) == 2u ? humans_list(h, 32) : 0;
+    int i;
+    for (i = 0; i < n; i++)
+        if (h[i].order > order && h[i].local < 0 && h[i].team == 0) {
+            move_human(&h[i], 1);       /* (without a slot yet: his entry alone, his first spawn is there) */
+            return;
+        }
+}
+
+int auto_balance_move(int slot, int side)
+{
+    Human h[32];
+    const int n = humans_list(h, 32);
+    int i;
+    if (slot < 0 || slot > 15)
+        return 0;
+    for (i = 0; i < n; i++)
+        if (h[i].slot == slot) {
+            const uint8_t host = MEM8(HOST_FLAG);
+            if (h[i].team == side)
+                return 1;
+            if (MEM32(GAME_TYPE) == 1u)
+                MEM8(HOST_FLAG) = 1;    /* the pause's Change Team asks a host by message otherwise (Dumbots has it set) */
+            move_human(&h[i], 1);
+            if (MEM32(GAME_TYPE) == 1u)
+                MEM8(HOST_FLAG) = host;
+            s_msg_at = 0;               /* Auto Balance's words are not this mode's */
+            return 1;
+        }
+    if (MEM8(SLOT_KIND + (uint32_t)slot) != 0xFDu)
+        return 0;
+    if ((int)(MEM32(SLOT_TEAM + 4u * (uint32_t)slot) & 1u) == side)
+        return 1;
+    return net_bots_change_side(slot, other_class(MEM8(SLOT_CLASS + (uint32_t)slot)));
+}
+
+void auto_balance_all_shc(void)
+{
+    Human h[32];
+    int n, i, s, moved = 0;
+    for (s = 0; s < 16; s++) {          /* this machine's players, and solo Dumbots' bots (the online plan is all SHC already) */
+        const uint8_t kind = MEM8(SLOT_KIND + (uint32_t)s), cls = MEM8(SLOT_CLASS + (uint32_t)s);
+        if ((kind > 1u && kind != 0xFDu) || !(MEM32(SLOT_TEAM + 4u * (uint32_t)s) & 1u))
+            continue;
+        MEM32(SLOT_TEAM + 4u * (uint32_t)s) = 0;
+        if (cls < MEM32(CLASS_COUNT) && MEM32(CLASSES + 0x40u * (uint32_t)cls + 8u) != 0u)
+            MEM8(SLOT_CLASS + (uint32_t)s) = (uint8_t)other_class(cls);
+        moved++;
+    }
+    for (s = 0; s < 2; s++) {           /* what this machine keeps of its players: the side, the class of the slot */
+        const int slot = (int8_t)MEM8(LOCAL_IDX + (uint32_t)s);
+        if (slot < 0 || slot > 15 || MEM8(SLOT_KIND + (uint32_t)slot) != (uint8_t)s)
+            continue;
+        MEM32(LOCAL_TEAM + 4u * (uint32_t)s) = 0;
+        if (MEM8(LOCAL_CLASS + (uint32_t)s) != MEM8(SLOT_CLASS + (uint32_t)slot)) {
+            MEM8(LOCAL_CLASS + (uint32_t)s) = MEM8(SLOT_CLASS + (uint32_t)slot);
+            MEM8(CLASS_NEW) |= (uint8_t)(1u << s);
+        }
+    }
+    if (MEM32(GAME_TYPE) == 2u) {       /* the joiners: most were moved in the lobby (auto_balance_lobby_frame) */
+        n = humans_list(h, 32);
+        for (i = 0; i < n; i++)
+            if (h[i].local < 0 && h[i].team == 1) {
+                move_human(&h[i], 0);
+                moved++;
+            }
+        MEM8(LIST_DUE) = 1;
+    }
+    fprintf(stderr, "[INFECT] everyone starts as SHC (%d moved over)\n", moved);
+    fflush(stderr);
+}
+
 static void host_frame(void)
 {
     Human h[32];
     int n, i, s, total[2] = { 0, 0 }, bots[2] = { 0, 0 }, big, newest = -1;
     const DWORD now = GetTickCount();
-    if (!hosting() || MEM32(SESSION) != 3u || MEM8(ENDING) || gm_no_teams()) {
+    if (!hosting() || MEM32(SESSION) != 3u || MEM8(ENDING) || gm_ours()) {
         s_uneven_at = 0;
         return;
     }
@@ -473,6 +583,19 @@ void auto_balance_lobby_frame(void)
     const DWORD now = GetTickCount();
     if (MEM32(SESSION) == 2u)
         own_class_side();
+    if (MEM32(GAME_TYPE) == 2u && MEM8(HOST_FLAG) && MEM32(SESSION) == 2u && infection_next()) {
+        /* To-do 439: a joiner on the Tediz side goes to the SHC here, so his own machine has time to give him an SHC class
+         * before the match. The host's own players: auto_balance_all_shc, at the match's start. */
+        auto_balance_apply();
+        n = humans_list(h, 32);
+        for (i = 0; i < n; i++)
+            if (h[i].local < 0 && h[i].team == 1 && now - s_lobby_at > 500u) {
+                s_lobby_at = now;
+                move_human(&h[i], 0);
+                break;
+            }
+        return;
+    }
     if (!hosting() || MEM32(SESSION) != 2u || no_teams_picked()) {
         s_lobby_at = 0;
         return;
@@ -525,7 +648,7 @@ void auto_balance_frame(void)
     for (j = 0; j < 2; j++) {
         const int t = MEM8(LOCAL_MASK) >> j & 1u ? (int)(MEM32(LOCAL_TEAM + 4u * (uint32_t)j) & 1u) : -1;
         if (!MEM8(HOST_FLAG) && MEM8(EVEN_TEAMS) && t >= 0 && s_team_was[j] >= 0 && t != s_team_was[j]
-            && others == others_was && !gm_no_teams()) {
+            && others == others_was && !gm_ours()) {
             fprintf(stderr, "[BALANCE] the host moved this machine's player %d to the %s\n", j, t ? "Tediz" : "SHC");
             fflush(stderr);
             message(t);

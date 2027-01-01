@@ -26,7 +26,7 @@
  *     (+0x15), else the first map's that was, else Beach Dead's.
  *  2. Dumbots loads and saves every map's setup under map 0's key. After a load the working copy is fitted to
  *     the map: kinds it lacks become Grunts, bots past its most are dropped (the game's own removal, 0x0023B320:
- *     the longer team's last). A save on a map that needed fitting puts the shared teams back when they were not
+ *     the longer team's last); a custom map's most is its own "players" line. A save on a map that needed fitting puts the shared teams back when they were not
  *     changed there (another setting was), and always keeps the shared entry's most.
  *
  * RECOMP_MP_SHARED_CONFIG=0 = per map (original); RECOMP_MPCFG_LOG=1 = [MPCFG] lines for what changed. */
@@ -37,6 +37,7 @@
 
 #include "recomp_types.h"
 #include "mp_shared_config.h"
+#include "custom_maps.h"                /* to-do 444 */
 
 #define BLK        0x1A                 /* the Configure rows' block */
 #define REC_SIZE   0x2Eu
@@ -73,6 +74,7 @@ static int map_count(void)
     return n < 0 ? 0 : n > MAPS_MAX ? MAPS_MAX : (int)n;
 }
 
+/* To-do 444: a custom map (an index past the game's eight) has its rules' map's settings and bots: that index. */
 static uint32_t map_record(int i)
 {
     return MEM32(0x00776F28u + 0x28u * (uint32_t)i);
@@ -270,6 +272,7 @@ static void mpcfg_spread(uint32_t prof)
 
 void mpcfg_record_seen(uint32_t prof, int32_t map, uint32_t rec, uint32_t caller)
 {
+    map = cmap_map_donor(map);
     if (!mpcfg_on() || !prof || map < 0 || map >= map_count() || rec != rec_of(prof, map))
         return;
     if (prof != s_prof) {
@@ -287,10 +290,49 @@ void mpcfg_record_seen(uint32_t prof, int32_t map, uint32_t rec, uint32_t caller
     (void)caller;
 }
 
+int mpcfg_block_read(uint32_t prof, int map, uint8_t out[26])
+{
+    uint32_t rec;
+    map = cmap_map_donor(map);          /* a custom map's settings: presets could not be saved or loaded there (2026-12-31) */
+    rec = prof && map >= 0 && map < map_count() ? rec_of(prof, map) : 0u;
+    if (!rec)
+        return 0;
+    mpcfg_record_seen(prof, map, rec, 0u);
+    blk_read(rec, out);
+    for (int b = 1; b < BLK; b++)
+        if (mpcfg_on() && prof == s_prof && !byte_shared(map, b))
+            out[b] = s_blk[b];          /* a class this map lacks: the other maps' choice */
+    return 1;
+}
+
+int mpcfg_block_write(uint32_t prof, int map, const uint8_t in[26], uint32_t mask)
+{
+    uint32_t rec;
+    map = cmap_map_donor(map);
+    rec = prof && map >= 0 && map < map_count() ? rec_of(prof, map) : 0u;
+    if (!rec)
+        return 0;
+    mpcfg_record_seen(prof, map, rec, 0u);      /* what the rows changed until now is taken first */
+    for (int b = 1; b < BLK; b++) {
+        if (!(mask >> b & 1u))
+            continue;
+        if (mpcfg_on() && prof == s_prof)
+            s_blk[b] = in[b];
+        if (byte_shared(map, b))
+            MEM8(rec + (uint32_t)b) = in[b];
+    }
+    if (mpcfg_on() && prof == s_prof) {
+        mpcfg_spread(prof);
+        blk_read(rec, s_snap);          /* ours, not a row's change */
+    }
+    return 1;
+}
+
 /* ---- 2. Dumbots' bot setups ---- */
 
 uint32_t mpcfg_bots_key(int32_t map)
 {
+    map = cmap_map_donor(map);
     return mpcfg_on() && map >= 0 && map < map_count() ? 0u : (uint32_t)map;
 }
 
@@ -325,10 +367,13 @@ static void team_copy(uint32_t p, uint32_t out[2][KINDS_MAX], int n[2])
 
 void mpcfg_bots_loaded(int32_t map)
 {
-    static int32_t s_load_map = -2;     /* the map list reloads every frame: log a map's fitting once */
+    static int32_t s_load_map = -2, s_load_own;     /* the map list reloads every frame: log a map's fitting once */
+    const int own = cmap_map_players(map);          /* a custom map's own "Most players", bots too (until 2026-12-30 its rules' map's: always 15 bots) */
+    map = cmap_map_donor(map);
     const uint32_t p = BOTS_WORK;
-    const int first = map != s_load_map;
+    const int first = map != s_load_map || own != s_load_own;
     s_load_map = map;
+    s_load_own = own;
     s_fit_map = -1;
     if (!mpcfg_on() || !MEM32(0x00776BE0u) || map < 0 || map >= map_count())
         return;
@@ -339,7 +384,7 @@ void mpcfg_bots_loaded(int32_t map)
     s_fit_most = MEM32(p + 0x29Cu);
 
     int swapped = 0, cut = 0, n[2] = {s_fit_n[0], s_fit_n[1]};
-    const int most = map_most(map) - 1;
+    const int most = (own ? own : map_most(map)) - 1;
     int stand_in = 2;                   /* a Grunt (every map has them), else the first kind the map has */
     for (int k = 1; k <= 6 && !map_has_kind(map, stand_in); k++)
         if (map_has_kind(map, k))
@@ -389,6 +434,7 @@ static uint32_t bots_entry(uint32_t ctx, uint32_t key)
 
 void mpcfg_bots_save_begin(int32_t map)
 {
+    map = cmap_map_donor(map);
     uint32_t now[2][KINDS_MAX];
     int n[2];
     s_save_entry = 0;
@@ -403,6 +449,7 @@ void mpcfg_bots_save_begin(int32_t map)
 
 void mpcfg_bots_save_end(int32_t map)
 {
+    map = cmap_map_donor(map);
     const uint32_t entry = s_save_entry;
     int put_back = 0;
     s_save_entry = 0;

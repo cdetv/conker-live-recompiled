@@ -24,6 +24,8 @@
 #include "mp_prompt_key.h"
 #include "controls.h"
 #include "prompt_set.h"
+#include "game_page.h"
+#include "xbox_kbm.h"
 
 /* A second player on this PC (split screen): its bit in the signed-in mask or the game's own flag (as net_bots.c).
  * Not the slot bytes 0x00862CCB/C: a one-player match started from the menus' quick paths leaves the second at 0, not
@@ -69,6 +71,12 @@ static uint32_t gcall(void (*fn)(void), uint32_t ecx, const uint32_t *args, int 
     g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
     g_esi = r_esi; g_edi = r_edi; g_ebp = r_ebp; g_esp = r_esp;
     return out;
+}
+
+/* A block of the game's heap, kept for good (0 = none left). */
+uint32_t mp_prompt_key_guest_alloc(uint32_t bytes)
+{
+    return gcall(sub_0024EDF0, 0, &bytes, 1);
 }
 
 /* The multiplayer "Interact" row's first key as the menus name it ("E"), or NULL. */
@@ -206,6 +214,36 @@ static void menu_measure(float *w, float *h)
     *h = MEMF(s_menu_buf + 68u);
 }
 
+/* To-do 292, U6 / U10 (the user 2026-12-21: "sounds good"): on two screens a button has a key of its own besides the
+ * menus' usual one: R is Delete (X) in the Team Generator; on System Link's game list C is X (the game's Create, our
+ * Enter Code there) and R is Refresh (Y). Tab, B and O keep working. Not with Ctrl (Ctrl+C copies a code there) and
+ * not under a page of ours, which reads its own keys. NULL = no key of its own. */
+#define MENU_STATE   0x00849B84u
+#define ST_JOIN      0x10u              /* the game list with no session, else the lobby */
+#define ST_TEAM_GEN  0x1Bu
+#define SESSION      0x00863D08u
+
+const char *mp_prompt_key_screen_key(const char *button)
+{
+    const uint32_t st = MEM32(MENU_STATE);
+
+    if ((st != ST_TEAM_GEN && st != ST_JOIN) || controls_mode() != CONTROLS_MENU || game_page_up()
+        || xbox_KbmHeld(VK_CONTROL))
+        return NULL;
+    if (st == ST_TEAM_GEN)
+        return *button == 'X' ? "R" : NULL;
+    if (MEM32(SESSION))
+        return NULL;
+    return *button == 'X' ? "C" : *button == 'Y' ? "R" : NULL;
+}
+
+/* The key a prompt of the multiplayer menus names for this button. */
+static const char *menu_key(const char *button)
+{
+    const char *k = mp_prompt_key_screen_key(button);
+    return k ? k : controls_menu_button_key(button);
+}
+
 int mp_prompt_key_menu_on(void)
 {
     return prompt_keys_on() && keys_now() && !(MEM8(LOCAL_MASK) & (MEM8(LOCAL_MASK) - 1u))
@@ -233,7 +271,7 @@ static float text_width(uint32_t text)
 uint32_t mp_prompt_key_menu_hint_words(int button, uint32_t text, float *dx)
 {
     static const char *const buttons[4] = { "A", "B", "X", "Y" };
-    const char *key = button >= 1 && button <= 4 ? controls_menu_button_key(buttons[button - 1]) : NULL;
+    const char *key = button >= 1 && button <= 4 ? menu_key(buttons[button - 1]) : NULL;
     uint32_t args[1], i, n, o;
     float nw, wold, wnew, wsp;
     if (!key || !*key || !mp_prompt_key_menu_on())
@@ -281,7 +319,7 @@ int mp_prompt_key_menu_picture(int button, int hint, int own)
     uint32_t args[3], i, alpha;
     if (button < 1 || button > 4 || !mp_prompt_key_menu_on())
         return 0;
-    key = controls_menu_button_key(buttons[button - 1]);
+    key = menu_key(buttons[button - 1]);
     if (!key || !*key)
         return 0;
     snprintf(name, sizeof name, "%s", key);
@@ -399,4 +437,116 @@ uint32_t mp_prompt_key_results_text(uint32_t text)
         fprintf(stderr, "[CONTROLS] the results board's footer shows the key %s (to-do 422)\n", key);
     }
     return s_res_buf;
+}
+
+/* ---- to-do 292, O1: "Press A to Exit" and "press START to continue" ------------------------------------------------
+ * The user's answers of 2026-12-21: A = Esc at the end of a split-screen match, Start = Enter in the reconnect box.
+ * Both texts have the button in words, in the game's six languages. The split-screen end (0x001F77C0) looks its line up
+ * every frame it is up: SPLIT_PressA while neither has pressed, then SPLIT_P1PressA / SPLIT_P2PressA for the one left
+ * ([0x008756AC] = who pressed). The reconnect box (0x001FC080) looks PT_POPUP_PLEASE_RECONNECT up once when it opens;
+ * [0x008498B8] = it is up. Only the button's word is swapped, so none of the game's sentences are here; a line
+ * without that word stays as it is. RECOMP_PROMPT_KEYS=0 = as found. */
+#define PRESS_CHARS  200u
+#define RECONNECT_UP 0x008498B8u        /* u8 */
+
+static uint32_t s_press_buf[2];         /* guest: the exit line, the reconnect text (PRESS_CHARS wide) */
+static volatile ULONGLONG s_exit_at;    /* the exit line was last asked for then */
+static volatile LONG s_exit_port = -1;  /* whose it is: 0 / 1, 2 = both */
+
+static int wkey_starts(uint32_t w, const char *s, int whole)
+{
+    if (w < 0x00010000u || w >= 0x84000000u)
+        return 0;
+    for (; *s; s++, w += 2)
+        if (MEM16(w) != (uint8_t)*s)
+            return 0;
+    return !whole || !MEM16(w);
+}
+
+static int ascii_word(uint16_t c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+}
+
+/* The last whole word `word` of the text -> `key`; Japanese calls it a key, not a button. 0 = no such word. */
+static uint32_t press_swap(int slot, uint32_t text, const char *word, const char *key)
+{
+    static const uint16_t button[3] = { 0x30DCu, 0x30BFu, 0x30F3u }, keyw[2] = { 0x30ADu, 0x30FCu };
+    const uint32_t n = (uint32_t)strlen(word);
+    uint32_t args[1], i, k, o, at = 0xFFFFFFFFu, buf;
+
+    if (text < 0x00010000u || text >= 0x84000000u)
+        return 0;
+    for (i = 0; MEM16(text + 2u * i) && i < PRESS_CHARS; i++) {
+        for (k = 0; k < n && MEM16(text + 2u * (i + k)) == (uint8_t)word[k]; k++)
+            ;
+        if (k == n && !(i && ascii_word(MEM16(text + 2u * (i - 1u)))) && !ascii_word(MEM16(text + 2u * (i + n))))
+            at = i;
+    }
+    if (at == 0xFFFFFFFFu || i >= PRESS_CHARS - 16u)
+        return 0;
+    if (!s_press_buf[slot]) {
+        args[0] = 2u * PRESS_CHARS + 8u;
+        if (!(s_press_buf[slot] = gcall(sub_0024EDF0, 0, args, 1)))
+            return 0;
+    }
+    buf = s_press_buf[slot];
+    for (i = 0, o = 0; MEM16(text + 2u * i) && o + 1u < PRESS_CHARS;) {
+        if (i == at) {
+            for (k = 0; key[k] && o + 1u < PRESS_CHARS; k++)
+                MEM16(buf + 2u * o++) = (uint8_t)key[k];
+            i += n;
+            for (k = 0; k < 2 && MEM16(text + 2u * i) == ' '; k++)
+                i++, MEM16(buf + 2u * o++) = ' ';
+            if (MEM16(text + 2u * i) == button[0] && MEM16(text + 2u * (i + 1u)) == button[1]
+                && MEM16(text + 2u * (i + 2u)) == button[2]) {
+                MEM16(buf + 2u * o++) = keyw[0];
+                MEM16(buf + 2u * o++) = keyw[1];
+                i += 3;
+            }
+            continue;
+        }
+        MEM16(buf + 2u * o++) = MEM16(text + 2u * i++);
+    }
+    MEM16(buf + 2u * o) = 0;
+    return buf;
+}
+
+/* The keyboard is this port's (either's for 2), and its prompts are what shows. */
+static int press_keys(int port)
+{
+    const int kb = controls_keyboard_port(), pick = prompt_set_pick();
+
+    if (!prompt_keys_on() || pick > 0 || !(port == 2 ? kb == 0 || kb == 1 : kb == port))
+        return 0;
+    return !pick || controls_player_kbm(kb);
+}
+
+uint32_t mp_prompt_key_press_text(uint32_t wkey, uint32_t text)
+{
+    int port;
+
+    if (wkey_starts(wkey, "SPLIT_P", 0)) {
+        port = wkey_starts(wkey, "SPLIT_PressA", 1) ? 2 : wkey_starts(wkey, "SPLIT_P1PressA", 1) ? 0
+             : wkey_starts(wkey, "SPLIT_P2PressA", 1) ? 1 : -1;
+        if (port < 0)
+            return 0;
+        InterlockedExchange(&s_exit_port, port);
+        s_exit_at = GetTickCount64();
+        return press_keys(port) ? press_swap(0, text, "A", "Esc") : 0;
+    }
+    if (wkey_starts(wkey, "PT_POPUP_PLEASE_RECONNECT", 1) || wkey_starts(wkey, "PT_PRESS_START_TO_CONTINUE", 0))
+        return press_keys(controls_keyboard_port()) ? press_swap(1, text, "START", "Enter") : 0;
+    return 0;
+}
+
+int mp_prompt_key_press_button(int port)
+{
+    const ULONGLONG at = s_exit_at;
+
+    if (!prompt_keys_on() || port != controls_keyboard_port())
+        return 0;
+    if (MEM8(RECONNECT_UP))
+        return 'S';
+    return at && GetTickCount64() - at < 300u && (s_exit_port == 2 || s_exit_port == port) ? 'A' : 0;
 }

@@ -72,12 +72,16 @@
 #include "imgui_internal.h"     /* ShadeVertsLinearColorGradientKeepAlpha */
 
 #include "menu_mouse.h"
+#include "game_page.h"
+#include "hud_colour.h"
+#include "mp_options_menu.h"
 #include "menu_page.h"
 #include "controls.h"
 #include "settings.h"
 #include "ui_text.h"
 #include "xbox_kbm.h"
 #include "legacy_cp.h"          /* WM_CHAR's code page (to-do 262) */
+#include "map_list.h"
 
 extern "C" {
 int conker_MenuBoards(float *turn);
@@ -1570,7 +1574,7 @@ static int cyl_row_at(float x, float y)
     int best = -1;
     for (int i = 0; i < s_cy.n; i++) {
         const MenuCylRow &r = s_cy.row[i];
-        if (!r.ok)
+        if (!r.ok || (r.grey && s_cy.input == 2))  /* the match pause's grey rows can't be pressed: no hand, no click */
             continue;
         float cy = (r.y0 + r.y1) * 0.5f, h = fmaxf(half, (r.y1 - r.y0) * 0.5f);
         float d = fabsf(ty - cy);
@@ -1580,6 +1584,17 @@ static int cyl_row_at(float x, float y)
         }
     }
     return best;
+}
+
+/* The map list's heading, "Original >" / "< Berri" (map_list.c), under (x, y): its letters and a little round them. */
+static bool s_cy_head;          /* the pointer is on it */
+static bool cyl_head_at(float x, float y)
+{
+    float u, v;
+    if (!s_cy_ok || !s_cy.head_dir || !s_cy.still || !cyl_uv(x, y, &u, &v))
+        return false;
+    const float tx = u * 256.0f - 128.0f, ty = v * 256.0f - 128.0f;
+    return tx >= s_cy.head[0] - 10.0f && tx <= s_cy.head[2] + 10.0f && ty >= s_cy.head[1] - 6.0f && ty <= s_cy.head[3] + 6.0f;
 }
 
 /* One row's spacing on the screen near the pointer, px (for drags). */
@@ -1888,6 +1903,13 @@ static void cyl_down(float x, float y)
         cls_down(x, y);
         return;
     }
+    if (cyl_head_at(x, y)) {            /* the heading: the game's own right / left */
+        fprintf(stderr, "[MOUSE] map list: the heading, %s\n", s_cy.head_dir > 0 ? "right" : "left");
+        conker_MenuCylGo(-1, s_cy.head_dir > 0 ? MENU_CYL_RIGHT : MENU_CYL_LEFT);
+        s_cy_down = -1;
+        s_cy_drag = 2;
+        return;
+    }
     s_cya_press = s_cy.still ? cyl_arrow_at(s_cya_row, x, y) : 0;
     if (s_cya_press) {                  /* ◄ / ►: the picker's left / right */
         conker_MenuCylGo(s_cya_row, s_cya_press == 1 ? MENU_CYL_LEFT : MENU_CYL_RIGHT);
@@ -1948,6 +1970,7 @@ static void cyl_up(float x, float y)
 static void cyl_frame(float dt, ULONGLONG idle)
 {
     cls_frame(dt, idle);
+    s_cy_head = false;
     if (!s_cy_ok) {
         if (s_cy_held >= 0 || s_cy_down >= 0)
             cyl_reset();
@@ -1967,7 +1990,8 @@ static void cyl_frame(float dt, ULONGLONG idle)
         cyl_hold(-1);                   /* keys or the controller: the game's own list */
     if (!s_cy.scrolls || s_cy.grid)
         cyl_hold(-1);
-    s_cy_over = s_shown && s_cy_drag != 1 && s_cy.still && !s_cy.grid ? cyl_row_at(s_px, s_py) : -1;
+    s_cy_head = s_shown && s_cy_drag != 1 && cyl_head_at(s_px, s_py);
+    s_cy_over = s_shown && !s_cy_head && s_cy_drag != 1 && s_cy.still && !s_cy.grid ? cyl_row_at(s_px, s_py) : -1;
     /* Hover: the selection follows the pointer (a scrolling list held still). */
     /* The picker's ◄ ►: on the picker row under the pointer, else the
      * selected one (kept while pressed). */
@@ -2515,9 +2539,10 @@ int menu_mouse_frame(unsigned w, unsigned h, int blocked)
     int over = s_shown && s_boards ? arrow_at(s_px, s_py) : 0;
     s_over_board = s_shown && s_boards && !over && !s_dragged ? board_at(s_px, s_py) : -1;
     bool page_over = (s_page_ok && (s_pa_over || s_pg_over >= 0 || s_pg_over_pr >= 0 || s_bk_over))
-                     || (s_cy_ok && (s_cy_over >= 0 || s_cya_over)) || s_pl_over >= 0
+                     || (s_cy_ok && (s_cy_over >= 0 || s_cya_over || s_cy_head)) || s_pl_over >= 0
                      || (cls_mode() && s_cl_over && !s_cl_drag)
                      || (s_nk_ok && s_nk_over >= 0);
+    conker_MapListHeadLit(s_on && s_cy_ok && s_cy_head);
     /* The prompt under the pointer: its words glow (the game side eases it). */
     conker_MenuGlow(s_on && s_shown && s_page_ok && s_pg_over_pr >= 0 && !s_pg_dragged
                     ? s_page.prompt[s_pg_over_pr].text
@@ -2736,6 +2761,42 @@ static void draw_back(ImDrawList *dl)
     if (lean)
         for (int i = vs; i < v1; i++)
             dl->VtxBuffer[i].pos.x -= (dl->VtxBuffer[i].pos.y - c.y) * 0.15f;
+}
+
+/* To-do 545 (the user 2026-12-28: "To the right of the menu option, it has a small splotch/scribble of the current
+ * color"): on the multiplayer Options' own list, right of the HUD Colour row's letters, on the glass as they are. With
+ * or without the mouse. */
+int menu_mouse_splotch_up(void)
+{
+    return mp_options_menu_colour_row() >= 0 && !game_page_up();
+}
+
+void menu_mouse_splotch_draw(unsigned w, unsigned h)
+{
+    static MenuCylSnap cy;
+    const int i = mp_options_menu_colour_row();
+    float rgb[3];
+    if (i < 0 || !conker_MenuCylSnap(&cy) || !cy.grid_ok || i >= cy.n || i >= MENU_CYL_ROWS || !cy.row[i].ok)
+        return;
+    const MenuCylRow &r = cy.row[i];
+    const auto at = [&](float tx, float ty) {
+        const float fu = (tx + 128.0f) / 256.0f * (float)MENU_CYL_COLS, fv = (ty + 128.0f) / 256.0f * (float)MENU_CYL_VSTEPS;
+        const int iu = fu < 0.0f ? 0 : fu >= MENU_CYL_COLS ? MENU_CYL_COLS - 1 : (int)fu;
+        const int iv = fv < 0.0f ? 0 : fv >= MENU_CYL_VSTEPS ? MENU_CYL_VSTEPS - 1 : (int)fv;
+        const float s = fu - (float)iu, t = fv - (float)iv;
+        const float *a = cy.pt[iv][iu], *b = cy.pt[iv][iu + 1], *c = cy.pt[iv + 1][iu + 1], *d = cy.pt[iv + 1][iu];
+        const float nx = (1 - s) * (1 - t) * a[0] + s * (1 - t) * b[0] + s * t * c[0] + (1 - s) * t * d[0];
+        const float ny = (1 - s) * (1 - t) * a[1] + s * (1 - t) * b[1] + s * t * c[1] + (1 - s) * t * d[1];
+        return ImVec2((nx + 1.0f) * 0.5f * (float)w, (1.0f - ny) * 0.5f * (float)h);
+    };
+    const float hh = 0.5f * (r.y1 - r.y0), ym = 0.5f * (r.y0 + r.y1), x = r.x1 + 6.0f + 1.1f * hh;
+    if (ym < -124.0f || ym > 124.0f || hh <= 0.0f)
+        return;
+    const ImVec2 p = at(x, ym), q = at(x, ym + hh);
+    const int off = i > cy.centre ? i - cy.centre : cy.centre - i;
+    hud_colour_now(rgb);
+    hud_colour_splotch(ImGui::GetBackgroundDrawList(), p.x, p.y, 1.05f * (q.y - p.y), rgb,
+                       off == 0 ? 1.0f : off == 1 ? 0.4f : off == 2 ? 0.25f : 0.15f);
 }
 
 void menu_mouse_draw(unsigned w, unsigned h)

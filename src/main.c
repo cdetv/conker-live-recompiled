@@ -211,6 +211,7 @@ static int s_own_log;
 
 /* settings.ini in the save folder (src/settings.c), and the F2 menu that
  * edits it (src/overlay.cpp). */
+#include "disk_full.h"
 #include "settings.h"
 #include "voice_pitch.h"
 #include "decensor.h"
@@ -244,9 +245,13 @@ static int cache_feature_on(const char *feature)
         || !strcmp(feature, "sharp") || !strcmp(feature, "bat")
         || !strcmp(feature, "outfit")        /* to-do 59: any outfit in any level */
         || !strcmp(feature, "ctrlpic")       /* to-do 356: the Advanced menu's controller picture */
+        || !strcmp(feature, "hudpic")        /* to-do 545: the HUD Colour screen's preview */
+        || !strcmp(feature, "n64intro")      /* to-do 128: the N64 intro's missing pieces */
         || !strcmp(feature, "winner")        /* to-do 463: the results screen's winner as in class select */
+        || !strcmp(feature, "maps")          /* to-do 444: the custom multiplayer map's packages */
         || !strcmp(feature, "weapon")        /* to-do 192: the Weapon Selector's kits */
-        || !strcmp(feature, "hangover"))     /* to-do 502: the Hangover cheat's walk */
+        || !strcmp(feature, "hangover")      /* to-do 502: the Hangover cheat's walk */
+        || !strcmp(feature, "pose"))         /* to-do 515: photo mode's poses from other levels */
         return 1;
     if (!strcmp(feature, "voice"))
         return cheat_unlocked_saved(CHEAT_MOUSE) || cheat_unlocked_saved(CHEAT_BEAR)
@@ -1961,6 +1966,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         extern void xbox_path_init(const char *game_dir, const char *save_dir);
         xbox_path_init(s_game_dir, s_save_dir);
     }
+    disk_full_init(s_save_dir);     /* to-do 560: a message instead of a load without end */
     /* The decensor patch's redirect (src/decensor.c), before any open. */
     decensor_init(s_save_dir);
     voice_pitch_init(s_save_dir);   /* to-dos 212, 216: Conker the Mouse / Bear */

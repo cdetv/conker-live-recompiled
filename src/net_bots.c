@@ -45,7 +45,9 @@
 
 #include "recomp_types.h"
 #include "net_bots.h"
+#include "custom_maps.h"
 #include "auto_balance.h"               /* to-do 434: the host's plan with even teams */
+#include "game_modes.h"                 /* to-do 439: Infection's start */
 #include "net_xnet.h"
 #include "online_dumbots.h"
 
@@ -361,7 +363,7 @@ static int plan_bots(PlanBot *out, int at_start, char *why, size_t whyn)
         s_setup_intel = -1;
     }
     for (s = local; s < 16 && nb < n; s++) {
-        int t = team[0] <= team[1] ? 0 : 1;
+        int t = team[0] <= team[1] || gm_mode_next(GM_INF, -1) ? 0 : 1;     /* to-do 439: all SHC at the start */
         PlanBot *b = &out[nb++];
         b->slot = (uint8_t)s;
         b->team = (uint8_t)t;
@@ -2720,22 +2722,37 @@ static int iter_next_bots(uint32_t it, uint32_t from);
  * For those two lookups only, the bots are listed after the game's players, each with an entry of ours as the
  * online host's bots have, named as the HUD names them (0x003462E0: the Dumbots names by slot, bot_name).
  * from = the return address into 0x00257E40, from2 = 0x00257E40's own (the line builder's two calls).
+ * The boards (the pause menu's score list and the results: mp_board_build_team_lists 0x00227F00) walk the same list, so a
+ * match started that way showed no bot there either (the Berri Editor's Test, the user 2026-12-20): listed for them too, and
+ * also with the Dumbots flag set but no bot in the setup (its count [0x0086298D] = 0), as the editor's Test leaves it.
+ * And for the team head-count 0x002278E0: with every bot missing one team counted empty, and then the game records no kill
+ * at all (mp_kill_event 0x00242A80; the score list said 0 for everybody, seen 2026-12-21).
+ * And for the lines about one player killing the same one again and again ("Player really HATES *", "* is at the mercy of Player!!",
+ * "Player is victimizing *": 0x0027A4A0's two lookups), which said "*" for every bot (docs/berri-exe.md 7k, session B).
+ * The names' table is made by the game when somebody first needs a name (0x00234090): in a match's first seconds it isn't there, and every
+ * bot's row on the board was nameless. We ask for it.
  * RECOMP_LOCAL_BOT_NAMES=0: as before (test). */
+extern void sub_00234090(void);     /* the 16 names, made once: [0x00875800] */
 #define DUMBOTS_FLAG  0x00862998u   /* u8: a Dumbots setup in use (the working copy's +0x2A0) */
+#define DUMBOTS_COUNT 0x0086298Du   /* s8: the bots in it (+0x295) */
 
 int net_bots_local_iter_next(uint32_t it, uint32_t from, uint32_t from2)
 {
     uint32_t k, m, chars = MEM32(CHARS);
+    const int line = from >= 0x00257E40u && from < 0x00257EA2u && (from2 == 0x002605DDu || from2 == 0x0026066Fu || from2 == 0x0027A4CCu || from2 == 0x0027A52Du);
+    const int board = from >= 0x002278E0u && from < 0x002281A0u;    /* the head-count and the boards */
     static int s_names = -1;
     if (s_names < 0) {
         const char *e = getenv("RECOMP_LOCAL_BOT_NAMES");
         s_names = !(e && *e == '0');
     }
-    if (!s_names || MEM32(GAME_TYPE) != 1u || MEM8(DUMBOTS_FLAG) || !chars || !valid_ptr(it)
-        || from < 0x00257E40u || from >= 0x00257EA2u || (from2 != 0x002605DDu && from2 != 0x0026066Fu))
+    if (!s_names || MEM32(GAME_TYPE) != 1u || (MEM8(DUMBOTS_FLAG) && MEM8(DUMBOTS_COUNT)) || !chars || !valid_ptr(it)
+        || (!line && !board))
         return 0;
     if (!(m = guest_mem()))
         return 0;
+    if (!valid_ptr(MEM32(BOT_NAMES)))
+        call0(sub_00234090);
     for (k = MEM32(it + 0x13Cu); k < 16u; k++) {
         uint32_t fe;
         char name[17];
@@ -2744,6 +2761,10 @@ int net_bots_local_iter_next(uint32_t it, uint32_t from, uint32_t from2)
         fe = FAKE_AT(m, k);
         memset((void *)XBOX_PTR(fe), 0, ENTRY_SIZE);
         bot_name((int)k, name);
+        MEM32(fe + 4u) = MEM32(SLOT_TEAM + 4u * k) & 1u;    /* the boards' list it goes into */
+        MEM32(fe + 0x758u) = 0x01010101u;
+        MEM32(fe + 0x75Cu) = 3;
+        MEM8(fe + 0x76Cu) = MEM8(SLOT_CLASS + k);
         memcpy((void *)XBOX_PTR(fe + 0x794u), name, 17);
         MEM8(fe + 0x7BCu) = 1;          /* player 0's name is set (0x00299D60) */
         MEM32(fe + 0xA3Cu) = k;         /* player 0's slot (the handle's [0], 0x00021EA0) */
@@ -3398,15 +3419,15 @@ static void ai_side(int slot, int to)
         MEM8(st + 0x8F54u + 0x2D98u * (uint32_t)t + 0x2D84u) = 1;
 }
 
-int net_bots_flip_side(int slot, int cls)
+static int change_to(int slot, int cls, int to, int solo, int living, const char *why)
 {
     const uint32_t ctl = char_ctl(slot), lives = 0x008761F8u + 0x24u * (uint32_t)slot;
     char name[17];
     uint8_t had;
-    int to;
-    if (!s_level || !ctl || MEM8(SLOT_KIND + (uint32_t)slot) != 0xFDu || MEM32(ctl + 0x204u) != 2u)
+    const int from = (int)(MEM32(SLOT_TEAM + 4u * (uint32_t)slot) & 1u);
+    if ((!s_level && !solo) || !ctl || MEM8(SLOT_KIND + (uint32_t)slot) != 0xFDu
+        || (MEM32(ctl + 0x204u) != 2u && !(living && MEM32(ctl + 0x204u) == 0u)))
         return 0;
-    to = !(MEM32(SLOT_TEAM + 4u * (uint32_t)slot) & 1u);
     had = MEM8(lives);
     MEM32(SLOT_TEAM + 4u * (uint32_t)slot) = (uint32_t)to;
     MEM8(SLOT_CLASS + (uint32_t)slot) = (uint8_t)cls;
@@ -3422,14 +3443,71 @@ int net_bots_flip_side(int slot, int cls)
         g_esi = esi; g_edi = edi; g_ebp = ebp; g_esp = esp;
     }
     MEM8(lives) = had;
-    ai_side(slot, to);
-    host_bot_entry(slot);               /* its entry follows (the player list, the boards) */
-    host_send_roster(1);
+    if (to != from)
+        ai_side(slot, to);
+    if (!solo) {
+        host_bot_entry(slot);           /* its entry follows (the player list, the boards) */
+        host_send_roster(1);
+    }
     bot_name(slot, name);
-    fprintf(stderr, "[OBOTS] host: bot in slot %d (%s) changes to the %s (class %d, lives %d): Auto Balance\n", slot,
-            name, to ? "Tediz" : "SHC", cls, (int)(int8_t)had);
+    fprintf(stderr, "[OBOTS] host: bot in slot %d (%s) changes to the %s (class %d, lives %d): %s\n", slot,
+            name, to ? "Tediz" : "SHC", cls, (int)(int8_t)had, why);
     fflush(stderr);
     return 1;
+}
+
+static int change_side(int slot, int cls, int solo, int living, const char *why)
+{
+    return change_to(slot, cls, !(MEM32(SLOT_TEAM + 4u * (uint32_t)slot) & 1u), solo, living, why);
+}
+
+/* A custom map's class limits (cmap_class_limit): the game's own count leaves the bots out, so a person gets a class bots have filled. One
+ * of those bots then takes another class at its next death. Now and then, in a local game or on the host. */
+void net_bots_classes_frame(void)
+{
+    static ULONGLONG at;
+    const ULONGLONG now = GetTickCount64();
+    int n[2][8] = { { 0 } }, s, k;
+    const int solo = MEM32(GAME_TYPE) == 1u;
+    if (now - at < 500u || (!solo && (!s_level || MEM32(GAME_TYPE) != 2u || !MEM8(HOST_FLAG))))
+        return;
+    at = now;
+    for (k = 1; k < 7 && cmap_class_limit((uint32_t)k) >= 16; k++)
+        ;
+    if (k == 7 || !gm_teams_next())
+        return;
+    for (s = 0; s < 16; s++)
+        if (MEM8(SLOT_KIND + (uint32_t)s) != 0xFFu && MEM8(SLOT_CLASS + (uint32_t)s) < MEM32(CLASS_COUNT))
+            n[MEM32(SLOT_TEAM + 4u * (uint32_t)s) & 1u][MEM32(CLASSES + 0x40u * MEM8(SLOT_CLASS + (uint32_t)s) + 0x14u) & 7u]++;
+    for (s = 0; s < 16; s++) {
+        const uint32_t c = MEM8(SLOT_CLASS + (uint32_t)s), side = MEM32(SLOT_TEAM + 4u * (uint32_t)s) & 1u;
+        uint32_t t, kind, best = 0xFFu;
+        if (MEM8(SLOT_KIND + (uint32_t)s) != 0xFDu || c >= MEM32(CLASS_COUNT))
+            continue;
+        kind = MEM32(CLASSES + 0x40u * c + 0x14u) & 7u;
+        if (n[side][kind] <= cmap_class_limit(kind))
+            continue;
+        for (t = 0; t < MEM32(CLASS_COUNT) && t < 64u; t++) {
+            const uint32_t r = CLASSES + 0x40u * t, kk = MEM32(r + 0x14u) & 7u;
+            if (MEM32(r + 0x18u) == MEM32(CLASSES + 0x40u * c + 0x18u) && (MEM32(r + 8u) != 0) == (side != 0) && n[side][kk] < cmap_class_limit(kk)
+                && (best == 0xFFu || n[side][kk] < n[side][MEM32(CLASSES + 0x40u * best + 0x14u) & 7u]))
+                best = t;
+        }
+        if (best != 0xFFu && change_to(s, (int)best, (int)side, solo, 0, "class limit")) {
+            n[side][kind]--;
+            n[side][MEM32(CLASSES + 0x40u * best + 0x14u) & 7u]++;
+        }
+    }
+}
+
+int net_bots_flip_side(int slot, int cls)
+{
+    return change_side(slot, cls, 0, 0, "Auto Balance");
+}
+
+int net_bots_change_side(int slot, int cls)
+{
+    return change_side(slot, cls, MEM32(GAME_TYPE) == 1u, 1, "infected");
 }
 
 /* A client: the host's record gives a joined stand-in another side or class than its slot here has. */

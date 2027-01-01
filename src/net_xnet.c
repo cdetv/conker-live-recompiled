@@ -95,6 +95,7 @@
 #include <string.h>
 
 #include "recomp_types.h"
+#include "custom_maps.h"                /* to-do 444 */
 #include "settings.h"
 #include "net_xnet.h"
 #include "net_router.h"
@@ -103,7 +104,10 @@
 #include "aim_assist.h"         /* to-do 378: the host's Allow Aim Assist (KIND_RULES) */
 #include "net_rules.h"          /* to-do 404 / 405: Allow MP Unlocks and Debug in KIND_RULES' flags */
 #include "game_modes.h"         /* to-do 427: the game mode in KIND_RULES */
+#include "match_awards.h"       /* to-do 510: KIND_AWARDS */
 #include "net_proof.h"          /* to-do 382: the tags */
+#include "text_chat.h"          /* to-do 428: TEXT_CHAT_PORT */
+#include "votes.h"              /* to-do 430: KIND_VOTE */
 
 #ifndef SIO_UDP_CONNRESET
 #define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
@@ -155,7 +159,11 @@
                                            room key (u32 LE); extra = a nonce */
 #define KIND_PONG       13              /* ... the host's answer, no payload; extra = that nonce. Neither makes a
                                            peer of anyone; an older copy drops both kinds */
-#define KIND_LAST       KIND_PONG
+#define KIND_VOTE       14              /* to-do 430: votes, both ways, only between the host and a player of its game
+                                           (votes.c has the layout) */
+#define KIND_AWARDS     15              /* to-do 510: the host's match awards, every RULES_MS for 15 s after the
+                                           match's end (match_awards.c); 14 is the votes' (to-do 430) */
+#define KIND_LAST       KIND_AWARDS
 #define REFUSE_OUT      6               /* a refusal's reason (to-do 385): this copy, or another from its address,
                                            was put out of the host's game for the session */
 #define KEEP_SAYS_WILL  4u              /* to-do 536, in a keepalive's extra: a joiner tells its host whether its Take
@@ -227,6 +235,7 @@ typedef struct {
     uint64_t by_in, by_out;
     /* MP-4 */
     int      hello_ok;                  /* its hello passed the version check */
+    uint32_t pw_gen;                    /* ... and the host's password of that number (s_pw_gen) */
     int      answered;                  /* it answered ours: it hears us */
     int      vouched;                   /* in the host's table (the host checked it) */
     int      refused;
@@ -239,7 +248,7 @@ typedef struct {
     int      host_tell;                 /* ... this copy stopped hosting: how often that is still said to it */
     int      will;                      /* to-do 536: it said its Take Over as Host is on */
     uint64_t host_told_at;              /* ... when this copy last said whether it hosts (host_tell_tick) */
-    uint8_t  said_order;                /* to-do 380: "not the host" logged, a bit per kind (kind - 5) */
+    uint16_t said_order;                /* to-do 380: "not the host" logged, a bit per kind (kind - 5) */
     uint32_t nonce;                     /* of our last hello */
     uint64_t hello_at;                  /* our last hello */
     uint64_t punch_until;               /* hellos to every candidate until then */
@@ -321,6 +330,7 @@ static int s_router_on;                 /* MP-5: net_router asked for our port (
  * key and the password, 32 bits, in the hello's spare bytes 2-3 and 14-15), and only a host with a password
  * checks it (reason 4 when it differs or is missing). */
 static char s_host_pw[64], s_join_pw[64];
+static uint32_t s_pw_gen;               /* counts the host's passwords (pw_owed) */
 static uint32_t s_test_outside;         /* RECOMP_NET_TEST_OUTSIDE=<IPv4> (tests): the room code's address
                                            without the router step (loopback copies get a code) */
 static uint32_t s_host_pin;             /* to-do 380: the host before the game's machine table names it */
@@ -373,6 +383,7 @@ typedef struct {
     uint8_t  reason;                    /* the drop order's reason: 1 ignored the ask to leave (385), 2 impossible
                                            claims (389) */
     uint64_t refused_at;                /* ... and when (at most one refusal a second) */
+    uint64_t until;                     /* to-do 430: voted out: only until then (0 = for the session) */
 } OutEntry;
 static OutEntry s_out[OUT_SLOTS];
 static int s_nout;
@@ -1080,8 +1091,8 @@ static void lan_rebind(void)
             s_nbcast == 1 ? "" : "s");
 }
 
-/* The ports another copy on this PC may have: 3074-3081 and the 8 from
- * system_link_port. */
+/* The ports another copy, here or on another PC of the network, may have:
+ * 3074-3081 and the 8 from system_link_port. */
 static int scan_port(int k, uint16_t *port)
 {
     const char *e = getenv("RECOMP_NET_PORT");
@@ -1430,7 +1441,8 @@ static const char *kind_name(int kind)
 {
     static const char *const names[] = { "game datagram", "search", "relay request", "hello", "answer",
                                          "peer table", "refusal", "keepalive", "bots record", "leave order",
-                                         "rules", "drop order", "ping", "ping's answer" };
+                                         "rules", "drop order", "ping", "ping's answer", "vote",
+                                         "match awards" };
     return kind >= 0 && kind <= KIND_LAST ? names[kind] : "datagram";
 }
 
@@ -1718,6 +1730,17 @@ static int lan_to(const Peer *p, const struct sockaddr_in *to)
 static uint32_t hello_key(const uint8_t *h)
 {
     return (uint32_t)h[4] | (uint32_t)h[5] << 8 | (uint32_t)h[6] << 16 | (uint32_t)h[7] << 24;
+}
+
+/* A player this copy knows from an earlier game passed no password, or another one: with hello_ok kept, a wrong one typed for
+ * the game hosted now was never looked at, and he was in (to-do 444's step 5, 2026-12-31; on every map since 1.1.0). 1 = ask
+ * again. Not who is in this lobby or match already: a password set there is for those who come after (and nobody between the
+ * two, GAME_SESSION neither 2 nor 3: game_machine knows nobody then). */
+static int pw_owed(const Peer *p)
+{
+    const uint32_t st = MEM32(GAME_SESSION);
+    return s_hosting && s_host_pw[0] && p->pw_gen != s_pw_gen && (p->hello_ok || p->vouched) && (st == 2u || st == 3u)
+           && !game_machine(p->id);
 }
 
 /* To-do 367: the password check a hello carries (0 = none). */
@@ -2026,11 +2049,30 @@ static void put_out(uint32_t id, int reason, const char *why)
         refuse(p, i, &p->route, REFUSE_OUT, "put out by the host for this session (to-do 385)");
     out_add(id, ip, 1);
     s_out[out_find_id(id)].reason = (uint8_t)reason;
+    s_out[out_find_id(id)].until = 0;   /* (also one voted out before that ignored the ask to leave: to-do 430) */
     if (i >= 0)
         out_peer(i);
     s_table_due = 1;
     fprintf(stderr, "[NET] t=%.1f peer #%d %s: put out for this session, its id%s refused, the other players told to "
             "drop it (to-do %s)\n", run_s(), i, why, ip ? " and its address" : "", reason == 2 ? "389" : "385");
+}
+
+/* To-do 430: a player voted out (entry k, for a time) knocks: refused under our shared key, or a copy that has it drops the
+ * refusal and waits for nothing; at most once a second. */
+static void out_turn_away(int k, uint32_t id, const struct sockaddr_in *from, int kind)
+{
+    const int i = find_peer(id);
+    const uint64_t t = now_ms();
+    if (i < 0) {
+        out_refuse_new(k, id, from, kind);
+        return;
+    }
+    s_drop_out++;
+    if ((kind != KIND_BCAST && kind != KIND_HELLO && kind != KIND_ANSWER)
+        || (s_out[k].refused_at && t - s_out[k].refused_at < 1000u))
+        return;
+    s_out[k].refused_at = t;
+    refuse(&s_peers[i], i, from, REFUSE_OUT, "voted out a while ago (to-do 430)");
 }
 
 static int watch_find(uint32_t id)
@@ -2152,8 +2194,24 @@ static int is_reply(uint16_t dport, const uint8_t *data, int len)
     return dport == 1001 && len == REPLY_LEN && data[0] == 38;
 }
 
+static uint32_t game_machine_entry(uint32_t id);
+
 static void deliver(int pi, uint16_t sport, uint16_t dport, const uint8_t *data, int len)
 {
+    if (dport == TEXT_CHAT_PORT) {      /* to-do 428: text chat, straight or through the relay; never the game's. Only from
+                                           a player in this lobby or match: a key alone, anyone who says hello has */
+        const uint32_t e = game_machine(s_peers[pi].id) ? game_machine_entry(s_peers[pi].id) : 0u;
+        if (e) {
+            s_peers[pi].pk_in++;
+            s_peers[pi].tot_in++;
+            s_peers[pi].by_in += (uint64_t)len;
+            s_pk_in++;
+            s_by_in += (uint64_t)len;
+            text_chat_on_datagram(s_peers[pi].id, e, data, len);
+        } else
+            s_drop_bad++;
+        return;
+    }
     if (s_find_check && is_reply(dport, data, len)) {
         s_rep_odd++;
         return;
@@ -2836,6 +2894,8 @@ static void on_hello(int pi, const uint8_t *h, int n, const struct sockaddr_in *
     if (!p->hello_ok && peer_line_ok())
         fprintf(stderr, "[NET] t=%.1f peer #%d: hello, same version\n", run_s(), pi);
     p->hello_ok = 1;
+    if (s_hosting)
+        p->pw_gen = s_pw_gen;
     p->refused = 0;
     p->says_host = h[1] & 1u;
     memcpy(&p->lan_ip, h + 8, 4);
@@ -2874,6 +2934,8 @@ static void on_answer(int pi, const uint8_t *h, int n, const struct sockaddr_in 
     if (!p->answered)
         fprintf(stderr, "[NET] t=%.1f peer #%d: answered our hello\n", run_s(), pi);
     p->hello_ok = p->answered = 1;
+    if (s_hosting)
+        p->pw_gen = s_pw_gen;
     p->says_host = h[1] & 1u;
     memcpy(&p->lan_ip, h + 8, 4);
     memcpy(&p->lan_port, h + 12, 2);
@@ -3776,7 +3838,8 @@ static uint32_t host_id(const char **how)
 static const char *order_name(int kind)
 {
     return kind == KIND_TABLE ? "peer table" : kind == KIND_BOTS ? "bots"
-           : kind == KIND_LEAVE ? "leave" : kind == KIND_RULES ? "rules" : kind == KIND_DROP ? "drop" : "order";
+           : kind == KIND_LEAVE ? "leave" : kind == KIND_RULES ? "rules" : kind == KIND_DROP ? "drop"
+           : kind == KIND_AWARDS ? "match awards" : kind == KIND_VOTE ? "vote" : "order";
 }
 
 /* 1 = peer pi is the host, so its order of this kind is taken. Else dropped; counted and logged once per
@@ -3787,7 +3850,7 @@ static int host_order_ok(int pi, int kind)
     Peer *p = &s_peers[pi];
     const char *how = "";
     uint32_t h;
-    uint8_t bit = (uint8_t)(1u << (kind - KIND_TABLE));
+    uint16_t bit = (uint16_t)(1u << (kind - KIND_TABLE));
     if (s_any_host)
         return 1;
     if (!p->key_src)
@@ -3803,7 +3866,7 @@ static int host_order_ok(int pi, int kind)
     if (!h)
         return 0;                       /* no host known yet: the host's own rules before the join */
     s_drop_order++;
-    if (!(p->said_order & bit)) {       /* (kinds 5-11: bits 0-6) */
+    if (!(p->said_order & bit)) {       /* (kinds 5-20: 16 bits) */
         p->said_order |= bit;
         if (!peer_line_ok())            /* to-do 383: recycled slots of made-up senders said it again and again */
             ;
@@ -3825,6 +3888,21 @@ static void out_tick(void)
     int k, i;
     if (!s_nout)
         return;
+    for (k = 0; k < s_nout;) {          /* to-do 430: voted out, and the time is over: he may come back */
+        if (!s_out[k].until || now_ms() < s_out[k].until) {
+            k++;
+            continue;
+        }
+        if ((i = find_peer(s_out[k].id)) >= 0) {
+            s_peers[i].refused = 0;
+            s_peers[i].hello_ok = 0;
+            s_peers[i].hello_at = 0;
+        }
+        fprintf(stderr, "[NET] t=%.1f a player voted out may come back (to-do 430)\n", run_s());
+        s_nout--;
+        memmove(&s_out[k], &s_out[k + 1], sizeof s_out[0] * (size_t)(s_nout - k));
+        memset(&s_out[s_nout], 0, sizeof s_out[0]);
+    }
     st = MEM32(GAME_SESSION);
     if (st == 2u || st == 3u || st == 4u)
         return;
@@ -3912,7 +3990,7 @@ static const char *reply_odd(const uint8_t *b, uint32_t id)
     if (n > 0 && n <= 100) {
         for (k = 0; k < n && MEM32(MAP_RECORDS + MAP_RECORD * (uint32_t)k) != level; k++)
             ;
-        if (k == n)
+        if (k == n && !cmap_map_known(level))      /* (to-do 444: a custom map this copy has too) */
             return "a level this game does not have";
     } else if (!said_levels++) {
         fprintf(stderr, "[NET] t=%.1f the game's level table holds %d: search replies' levels go unchecked\n", run_s(),
@@ -4124,11 +4202,18 @@ static void drain(void)
             continue;                   /* our own search back from the network */
         if (s_nout) {                   /* to-do 385: players put out for the session, and (the host) their address */
             int k;
-            if (out_find_id(id) >= 0) {
-                s_drop_out++;
-                continue;
+            if ((k = out_find_id(id)) >= 0) {
+                /* (to-do 430: one just voted out is still watched: his game data goes on to watch_game_data) */
+                if (!s_out[k].until || watch_find(id) < 0 || (kind != KIND_DATA && kind != KIND_RELAY)) {
+                    if (s_out[k].until)
+                        out_turn_away(k, id, &from, kind);
+                    else
+                        s_drop_out++;
+                    continue;
+                }
             }
-            if (s_hosting && (k = out_find_ip(from.sin_addr.s_addr)) >= 0 && !game_machine(id)) {
+            if (s_hosting && (k = out_find_ip(from.sin_addr.s_addr)) >= 0 && !game_machine(id)
+                && (watch_find(id) < 0 || (kind != KIND_DATA && kind != KIND_RELAY))) {
                 out_refuse_new(k, id, &from, kind);
                 continue;
             }
@@ -4284,6 +4369,29 @@ static void drain(void)
             } else
                 s_drop_bad++;
             continue;
+        case KIND_VOTE:                 /* to-do 430: to the host a player's ask or vote, from it how the vote stands */
+            if (s_hosting) {
+                if (proof && p->hello_ok && !p->refused && game_machine(id))
+                    votes_ask_heard(id, pay, plen);     /* the voter is the sender, never what the message says */
+                else
+                    s_drop_bad++;
+            } else if (!host_order_ok(pi, kind)) {
+                /* to-do 380: only the host's */
+            } else if (p->hello_ok && p->in_session && !p->refused)
+                votes_state_heard(id, pay, plen);
+            else
+                s_drop_bad++;
+            continue;
+        case KIND_AWARDS:               /* to-do 510: the host's match awards */
+            if (!host_order_ok(pi, kind)) {
+                /* to-do 380: only the host's */
+            }
+            else if (p->hello_ok && p->in_session && !p->refused) {
+                if (!s_hosting)
+                    match_awards_heard(pay, plen);
+            } else
+                s_drop_bad++;
+            continue;
         case KIND_BOTS:                 /* online bots: kept for the game thread's next frame */
             if (!host_order_ok(pi, kind)) {
                 /* to-do 380: only the host's */
@@ -4295,6 +4403,12 @@ static void drain(void)
             continue;
         default:
             break;
+        }
+        if ((kind == KIND_DATA || kind == KIND_BCAST) && pw_owed(p)) {
+            fprintf(stderr, "[NET] t=%.1f peer #%d: known from before the password: asked for it\n", run_s(), pi);
+            p->hello_ok = p->vouched = 0;
+            p->hello_at = 0;
+            p->pw_gen = s_pw_gen;       /* (asked once: from here its hello decides) */
         }
         /* (to-do 382: a keyed peer's search from another address, which anyone can send with its id, brings no
          * hello there) */
@@ -4376,9 +4490,16 @@ static void host_told(int pi, uint32_t extra)
 
 /* Every thunk call: punching rounds, relay decisions, keepalives, hello
  * retries, held data that waited too long. */
+static volatile LONG s_rules_now;       /* to-do 523: asked for by the game thread */
+
+void net_xnet_rules_now(void)
+{
+    InterlockedExchange(&s_rules_now, 1);
+}
+
 static void peer_tick(void)
 {
-    static uint64_t rules_at;
+    static uint64_t rules_at, awards_at;
     uint64_t t = now_ms();
     int i, k;
     if (s_udp == INVALID_SOCKET)
@@ -4388,19 +4509,32 @@ static void peer_tick(void)
     reply_tick(t);
     will_tick(t);                       /* to-do 536 */
     /* To-do 378: the host's own settings to every peer it has a hello with, every RULES_MS. */
-    if (s_hosting && t - rules_at >= RULES_MS) {
+    if (s_hosting && (t - rules_at >= RULES_MS || s_rules_now)) {
         uint8_t r[4 + GM_RULES_EXT_MAX] = { 1u, (uint8_t)((aim_assist_host_allows() ? 1u : 0u) | net_rules_flags()), 0u, 0u };
         int rn = 4;
         gm_rules_fill(&r[2], &r[3]);    /* to-do 427: the game mode and Free for All's Kill Limit (older copies read 2) */
         rn += gm_rules_fill_ext(&r[4], GM_RULES_EXT_MAX);    /* to-do 427: the match's state (showdown, winner, spawns; older
                                                    copies read 4) */
         rules_at = t;
+        InterlockedExchange(&s_rules_now, 0);
         backup_pick();                  /* to-do 536: the one named left, or stopped being Public */
         for (i = 0; i < MAX_PEERS; i++) {
             Peer *q = &s_peers[i];
             if (q->used && q->id != s_id && !q->refused && q->hello_ok && q->have_route)
                 send_raw(q, &q->route, 0, 0, KIND_RULES, 0, r, rn);
         }
+    }
+    /* To-do 510: the match's awards, for a while after its end (the session is in the lobby's state by then). */
+    if (s_hosting && t - awards_at >= RULES_MS) {
+        uint8_t a[MATCH_AWARDS_MSG];
+        const int an = match_awards_fill(a, sizeof a);
+        for (i = 0; an > 0 && i < MAX_PEERS; i++) {
+            Peer *q = &s_peers[i];
+            if (q->used && q->id != s_id && !q->refused && q->hello_ok && q->have_route)
+                send_raw(q, &q->route, 0, 0, KIND_AWARDS, 0, a, an);
+        }
+        if (an > 0)
+            awards_at = t;
     }
     for (i = 0; i < MAX_PEERS; i++) {
         Peer *q = &s_peers[i];
@@ -4590,7 +4724,9 @@ static int do_sendto(void)
     if (ina == 0xFFFFFFFFu) {
         /* The session search: every other copy on this PC by loopback, and
          * with LAN every network this PC is on by directed broadcast. A copy
-         * that gets both drops the second (kind 1 + sequence). */
+         * that gets both drops the second (kind 1 + sequence). Our own port
+         * too on the networks (to-do 561): the other PC's copy has the same
+         * one, 3074, as a rule; what comes back to us has our id (drain). */
         int k, b;
         uint16_t port;
         uint32_t seq = ++s_bseq;
@@ -4611,12 +4747,12 @@ static int do_sendto(void)
         }
         for (k = 0; !s_nofanout && scan_port(k, &port); k++) {
             struct sockaddr_in a = { 0 };
-            if (!port || port == s_port)
+            if (!port)
                 continue;
             a.sin_family = AF_INET;
             a.sin_port = htons(port);
             a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-            if (!noloop || !s_lan_bound)
+            if (port != s_port && (!noloop || !s_lan_bound))
                 send_raw(NULL, &a, ts->title_port, dport, KIND_BCAST, seq, data, len);
             for (b = 0; s_lan_bound && b < s_nbcast; b++) {
                 a.sin_addr.s_addr = s_bcast[b];
@@ -5180,6 +5316,8 @@ void net_xnet_join_clear(void)
 void net_xnet_host_password(const char *pw)
 {
     AcquireSRWLockExclusive(&s_lock);
+    if (pw && *pw && strcmp(pw, s_host_pw))
+        s_pw_gen++;                     /* a new one: who passed without it, or with another, is asked (pw_owed) */
     strncpy_s(s_host_pw, sizeof s_host_pw, pw ? pw : "", _TRUNCATE);
     ReleaseSRWLockExclusive(&s_lock);
 }
@@ -5606,6 +5744,78 @@ int net_xnet_send_bots(const uint8_t *data, int len)
     return n;
 }
 
+/* To-do 428 (text_chat.c): a chat datagram to one player, as the game's own data goes (do_sendto): straight, or through
+ * the relay (the host, the only way between a Public game's joiners). 1 = sent, 0 = no way to him at this moment (asked
+ * again later), -1 = never again: he is not in our lobby or match, or this copy was asked to leave it (a line after that
+ * is game data from a player put out: watch_game_data would refuse us for the session). Outside net_xnet_call. */
+int net_xnet_send_chat(uint32_t id, const uint8_t *data, int len)
+{
+    int i, ri = -1, r = 0;
+    Peer *q;
+    AcquireSRWLockExclusive(&s_lock);
+    i = id && id != s_id ? find_peer(id) : -1;
+    if (s_udp == INVALID_SOCKET || i < 0 || s_peers[i].refused || s_leave_reason || !game_machine(id)
+        || (s_nout && out_find_id(id) >= 0)) {
+        ReleaseSRWLockExclusive(&s_lock);
+        return -1;
+    }
+    q = &s_peers[i];
+    if (q->route_src != 3 && q->relay_id) {
+        ri = find_peer(q->relay_id);
+        if (ri >= 0 && (s_peers[ri].route_src != 3 || s_peers[ri].lost))
+            ri = -1;
+    }
+    if (ri >= 0) {
+        r = send_relay(&s_peers[ri], q, TEXT_CHAT_PORT, TEXT_CHAT_PORT, data, len) == 0;
+        s_peers[ri].last_sent = now_ms();
+        s_relay_out++;
+    } else if (q->have_route && q->key_src && (q->route_src != 1 || s_lanaddr))
+        r = send_raw(q, &q->route, TEXT_CHAT_PORT, TEXT_CHAT_PORT, KIND_DATA, 0, data, len) == 0;
+    if (r) {
+        q->last_sent = now_ms();
+        q->pk_out++;
+        q->tot_out++;
+        q->by_out += (uint64_t)len;
+        s_pk_out++;
+        s_by_out += (uint64_t)len;
+    }
+    ReleaseSRWLockExclusive(&s_lock);
+    return r;
+}
+
+/* To-do 430 (votes.c): a vote message to one player of our game (the host's) or to the host (a joiner's); 1 = sent. The
+ * game thread, outside net_xnet_call. */
+int net_xnet_send_vote(uint32_t id, const uint8_t *data, int len)
+{
+    int i, ok = 0;
+    AcquireSRWLockExclusive(&s_lock);
+    i = id && id != s_id ? find_peer(id) : -1;
+    if (i >= 0 && s_udp != INVALID_SOCKET && s_peers[i].have_route && s_peers[i].hello_ok && !s_peers[i].refused)
+        ok = send_raw(&s_peers[i], &s_peers[i].route, 0, 0, KIND_VOTE, 0, data, len) == 0;
+    ReleaseSRWLockExclusive(&s_lock);
+    return ok;
+}
+
+/* The host: a player voted out has been dropped (he was asked to leave before): his id and address are refused for ms.
+ * Watched as every player dropped (to-do 385): one whose copy ignored the ask is put out for the whole session instead. The
+ * other players are not told to drop him: he left, and they would go on refusing him when he may come back. */
+void net_xnet_put_out_for(uint32_t id, unsigned ms)
+{
+    int i, k;
+    net_xnet_leave_watch(id);
+    AcquireSRWLockExclusive(&s_lock);
+    if (s_hosting && id && id != s_id && out_find_id(id) < 0) {
+        i = find_peer(id);
+        out_add(id, i >= 0 && s_peers[i].route_src == 3 ? s_peers[i].route.sin_addr.s_addr : 0u, 0);
+        k = out_find_id(id);
+        s_out[k].reason = 4;
+        s_out[k].until = now_ms() + ms;
+        fprintf(stderr, "[NET] t=%.1f peer #%d voted out: its id%s refused for %u s (to-do 430)\n", run_s(), i,
+                s_out[k].ip ? " and its address" : "", ms / 1000u);
+    }
+    ReleaseSRWLockExclusive(&s_lock);
+}
+
 /* --debug tests of to-do 380 (the console's `netforge`): this copy sends one of the host's orders as
  * a modified copy would; a receiver takes it only from its host. what: leave (reason 1), rules (Allow
  * Aim Assist off), table (one made-up player at 127.0.0.1:9, the discard port: a receiver that takes
@@ -5645,6 +5855,25 @@ int net_xnet_forge(const char *what, const char *to)
         d[0] = 'B';                     /* records, count 0 */
         d[1] = 1;
         len = 4;
+    } else if (!_stricmp(what, "awards")) {
+        kind = KIND_AWARDS;             /* to-do 510: version 1, one award: most kills, the host's player, 999 */
+        d[0] = 1;
+        d[1] = 1;
+        d[3] = d[4] = 0xFF;
+        d[6] = 999 & 0xFF;
+        d[7] = 999 >> 8;
+        len = 8;
+    } else if (!_stricmp(what, "vote")) {
+        kind = KIND_VOTE;               /* to-do 430: "a vote to kick player 0 runs, 1 of 2, 20 s left" */
+        d[0] = 1;
+        d[1] = 3;
+        d[3] = 99;
+        d[8] = 1;
+        d[9] = 1;
+        d[10] = 2;
+        d[11] = 20;
+        d[15] = 0xFF;
+        len = VOTE_STATE_LEN;
     } else if (!_stricmp(what, "drop")) {
         kind = KIND_DROP;
         d[0] = 1;                       /* version 1, id 0x7E57AB1E, reason 1 */

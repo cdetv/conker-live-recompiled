@@ -37,6 +37,7 @@
 #include "quick_options.h"
 #include "quick_options_page.h"
 #include "ui_text.h"
+#include "votes.h"
 
 #define PAUSE_PLAYER  0x00776558u       /* u8: the local player who paused */
 #define PROFILES      0x00862CD0u       /* the local players' profile objects */
@@ -79,7 +80,10 @@
 
 static const char *const k_label[QO_ROWS] = {
     N_("Invert Aim"), N_("Aim Sensitivity"), N_("Aim Assist"), N_("Kill List Size"), N_("Name Tag Size"),
-    N_("Vibration"), N_("All Options"),
+    N_("Vibration"),
+    N_("Vote to Skip This Map"),        /* to-do 430: a button */
+    N_("Vote to Kick"),                 /* to-do 430: a player's name, left / right; A asks for the vote */
+    N_("All Options"),
 };
 static const int k_sizes[6] = { 0, 50, 75, 100, 125, 150 };
 
@@ -101,6 +105,30 @@ static DWORD s_held_since, s_held_next;
 static uint32_t s_held_dir;
 static DWORD s_page_seen_at;            /* All Options' page last seen up */
 static int s_all_owed;
+
+/* ---- the votes' rows (to-do 430) ---- */
+static VoteTarget s_target[15];         /* the players a vote could put out */
+static int s_ntarget, s_targeted;       /* ... and the one the row shows */
+
+static void votes_read(void)
+{
+    const uint32_t was = s_targeted < s_ntarget ? s_target[s_targeted].id : 0u;
+    int i;
+    s_ntarget = votes_can_ask(VOTE_KICK) ? votes_targets(s_target, 15) : 0;
+    s_targeted = 0;
+    for (i = 0; i < s_ntarget; i++)
+        if (s_target[i].id == was)
+            s_targeted = i;             /* the same player, though another left */
+}
+
+static int row_on(int i)
+{
+    if (i == QO_VSKIP)
+        return votes_can_ask(VOTE_SKIP);
+    if (i == QO_VKICK)
+        return s_ntarget > 0;
+    return 1;
+}
 
 int quick_options_on(void)
 {
@@ -309,12 +337,16 @@ static void act(uint32_t bits, uint32_t prof)
     int changed = 0;
     const int d = bits & PAD_LEFT ? -1 : bits & PAD_RIGHT ? 1 : 0;
     if (bits & PAD_UP) {
-        s_cursor = (s_cursor + QO_ROWS - 1) % QO_ROWS;
+        do
+            s_cursor = (s_cursor + QO_ROWS - 1) % QO_ROWS;
+        while (!row_on(s_cursor));
         sound(SND_MOVE);
         return;
     }
     if (bits & PAD_DOWN) {
-        s_cursor = (s_cursor + 1) % QO_ROWS;
+        do
+            s_cursor = (s_cursor + 1) % QO_ROWS;
+        while (!row_on(s_cursor));
         sound(SND_MOVE);
         return;
     }
@@ -353,6 +385,21 @@ static void act(uint32_t bits, uint32_t prof)
     case QO_TAGS:
         if (d)
             changed = step_picker(s_cursor, d);
+        break;
+    case QO_VSKIP:                      /* to-do 430 */
+        if (bits & PAD_A) {
+            votes_ask(VOTE_SKIP, 0);
+            sound(SND_CHOOSE);
+        }
+        break;
+    case QO_VKICK:                      /* to-do 430 */
+        if (s_ntarget && d && s_targeted + d >= 0 && s_targeted + d < s_ntarget) {
+            s_targeted += d;
+            changed = 1;
+        } else if (s_ntarget && (bits & PAD_A)) {
+            votes_ask(VOTE_KICK, s_target[s_targeted].id);      /* (how it goes: votes_draw.cpp's line) */
+            sound(SND_CHOOSE);
+        }
         break;
     case QO_ALL:
         if (bits & PAD_A) {
@@ -432,6 +479,8 @@ static void draw(uint32_t prof)
     }
     value_words();
     switch_words(prof);
+    put_wide(word_at(QO_ROWS + QO_VKICK), s_ntarget ? s_target[s_targeted].name : "", WORD_UNITS);
+    MEM8(b + OFF_VALUES + QO_VKICK) = (uint8_t)s_targeted;
     MEM8(b + OFF_VALUES + QO_INVERT) = (uint8_t)(prof && s_look == 0);
     MEM8(b + OFF_VALUES + QO_VIB) = (uint8_t)(prof && MEM8(prof + PROF_VIB) != 0);
     MEM8(b + OFF_VALUES + QO_ASSIST) = (uint8_t)aa;
@@ -441,9 +490,11 @@ static void draw(uint32_t prof)
     MEM32(vec + 8u) = MEM32(vec + 4u);  /* the vector emptied (its storage kept), then this frame's rows */
     for (i = 0; i < QO_ROWS; i++) {
         const uint32_t obj = b + OFF_OBJS + 0x20u * (uint32_t)i, val = b + OFF_VALUES + (uint32_t)i;
+        if (!row_on(i))
+            continue;
         if (MEM32(obj + 4u) < REFS)
             MEM32(obj + 4u) = REFS;
-        if (i == QO_ALL) {
+        if (i == QO_ALL || i == QO_VSKIP) {
             MEM32(obj) = VT_BUTTON;
             MEM32(obj + 8u) = CB_ALWAYS;    /* (never called: A is ours) */
             MEM8(obj + 0xCu) = 0;
@@ -451,7 +502,7 @@ static void draw(uint32_t prof)
             MEM32(obj) = VT_PICKER;
             MEM32(obj + 8u) = val;
             MEM8(obj + 0xCu) = 0;
-            MEM8(obj + 0xDu) = (uint8_t)((i == QO_AIM ? s_aim_count
+            MEM8(obj + 0xDu) = (uint8_t)((i == QO_VKICK ? s_ntarget : i == QO_AIM ? s_aim_count
                                           : i == QO_INVERT || i == QO_VIB || i == QO_ASSIST ? 2 : 6) - 1);
             MEM8(obj + 0xEu) = 1;
             MEM8(obj + 0xFu) = 0;
@@ -461,7 +512,7 @@ static void draw(uint32_t prof)
         MEM32(row) = obj;
         MEM32(row + 4u) = key_at((uint32_t)i);
         MEM32(row + 8u) = i == QO_ASSIST && host_off ? CB_NEVER : CB_ALWAYS;
-        MEM32(row + 0xCu) = i == QO_ALL ? 0xFu : 3u;
+        MEM32(row + 0xCu) = i == QO_ALL || i == QO_VSKIP ? 0xFu : 3u;
         regs_save(&r);
         g_esi = vec;
         g_ecx = row;
@@ -469,7 +520,9 @@ static void draw(uint32_t prof)
         sub_00244870();
         regs_restore(&r);
     }
-    MEM32(cur) = (uint32_t)s_cursor;
+    for (i = k = 0; i < s_cursor; i++)
+        k += row_on(i);                 /* the rows left out don't count */
+    MEM32(cur) = (uint32_t)k;
     for (k = 0; k < 2; k++) {           /* the engine's own steps on LT / RT: not here (the presses are ours) */
         const uint32_t pad = MEM32(0x008470FCu + 4u * (uint32_t)k);
         if (guest_ok(pad) && guest_ok(MEM32(pad + 8u))) {
@@ -517,6 +570,9 @@ int quick_options_pause_page(void)
                 MEM8(PAUSE_PLAYER), prof);
         fflush(stderr);
     }
+    votes_read();                       /* to-do 430 */
+    if (!row_on(s_cursor))
+        s_cursor = QO_ALL;              /* its row went (the player left, the match was decided) */
     if (prof && s_look >= 0)
         MEM8(prof + PROF_LOOK) = (uint8_t)s_look;   /* after the game's page wrote its own (the stick) */
     if (game_page_up()) {

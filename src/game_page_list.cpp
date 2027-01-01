@@ -17,6 +17,7 @@
  */
 #ifdef GAME_PAGE_INTERNAL
 
+#include "hud_colour.h"
 #include "options.h"
 
 extern "C" int overlay_pad_last(void);   /* overlay.cpp: the pad was pressed last */
@@ -241,7 +242,9 @@ static float keycap(const char *name, float x, float y, float a, bool draw)
                         (p1.y - p0.y) * 0.25f, 0, 1.5f);
         t.align = GP_ALIGN_CENTRE;
         t.size *= k;
-        gp_text(x * k, (y - 0.17f * t.size / k) * k, name, &t);    /* ConkerFont's capitals centred */
+        /* half the pen's offset back (place() takes it off a centred text): the name stood left in its box */
+        gp_text(x * k + 0.5f * STY_PEN * t.size / GP_TEXT_DIV, (y - 0.17f * t.size / k) * k, name, &t);     /* ConkerFont's
+                                                                                                             * capitals centred */
     }
     return bw;
 }
@@ -562,6 +565,8 @@ static float fit_size(const char *s, GpText *t, float maxw)
     return t->size;
 }
 
+static bool s_lflat;                    /* GpList.flat of the list drawn now */
+
 /* The row's look as the game lights a list's row (row_draw in game_page.cpp). */
 static GpText row_look(float size, float L, float a, bool greyed)
 {
@@ -569,7 +574,7 @@ static GpText row_look(float size, float L, float a, bool greyed)
                          a * (greyed ? 0.38f : 0.7f + 0.3f * cosf(s_f.clock * 7.0f) * L));
     for (int c = 0; c < 3; c++)
         (&t.r)[c] = STY_RGB[c] + (STY_LIT[c] - STY_RGB[c]) * (greyed ? 0.3f * L : L);
-    t.z = QP_ROW_Z + STY_MOVE[2] * L * 0.5f;    /* half the game's nearness: long lists */
+    t.z = QP_ROW_Z + (s_lflat ? 0.0f : STY_MOVE[2] * L * 0.5f);     /* half the game's nearness: long lists */
     t.halo = 0.8f - 0.25f * L;
     return t;
 }
@@ -740,8 +745,13 @@ static void draw_row(GpList *l, int i, float yc, float a, RowHit *hit)
         chevron(vx + cdx, yc, 1, 22.0f, v.r, v.g, v.b, chev_a);
         hit->value_cx = to_px(vx, yc).x;
     } else if (r.kind == GP_ROW_TEXT) {  /* to-dos 341 / 342: the value alone, as a choice's */
-        fit_size(rc.value.c_str(), &v, GL_VALUE_W + 2.0f * GL_CHEV_DX - 60.0f * s_lk);
-        gp_text(GL_VALUE_X, yc, rc.value.c_str(), &v);
+        if (r.swatch) {                 /* to-do 545: the colour itself */
+            const ImVec2 p = to_px(GL_VALUE_X, yc + 8.0f), q = to_px(GL_VALUE_X, yc + 8.0f - 0.5f * GL_ROW_PITCH);
+            hud_colour_splotch(s_f.dl, p.x, p.y, (q.y - p.y) * (1.0f + 0.12f * L), r.rgb, v.a * s_f.alpha);
+        } else {
+            fit_size(rc.value.c_str(), &v, GL_VALUE_W + 2.0f * GL_CHEV_DX - 60.0f * s_lk);
+            gp_text(GL_VALUE_X, yc, rc.value.c_str(), &v);
+        }
     } else if (r.kind == GP_ROW_TOGGLE) {
         /* "Off \ On" as the game's 'O' rows: the value bright, the rest at 0.3 */
         const char *w_off = rc.value_off.empty() ? s_word_off.c_str() : rc.value_off.c_str();
@@ -830,6 +840,7 @@ extern "C" GpEvent gp_list_end(GpList *l)
     GpEvent ev = {};
     ev.row = -1;
 
+    s_lflat = l->flat != 0;
     s_word_off = gp_tr("Off");
     s_word_on = gp_tr("On");
     list_squeeze();
@@ -1487,6 +1498,11 @@ extern "C" int gp_options(GpOptions *o, const GpOptSpec *spec)
             r.value = texts.back().c_str();
             break;
         }
+        case OPT_COLOUR:                /* to-do 545 */
+            r.kind = GP_ROW_TEXT;
+            r.swatch = 1;
+            hud_colour_now(r.rgb);
+            break;
         case OPT_PRESETS: {
             r.kind = GP_ROW_CHOICE;
             const int p = settings_preset_current();
@@ -1593,6 +1609,10 @@ extern "C" int gp_options(GpOptions *o, const GpOptSpec *spec)
         }
         break;
     }
+    case OPT_COLOUR:
+        if (ev.kind == GP_EV_CHOOSE && spec->open)
+            spec->open(c.key.c_str(), spec->user);
+        break;
     case OPT_PRESETS: {
         const int n = SETTINGS_PRESETS;
         const int cur = settings_preset_current();
@@ -1811,6 +1831,7 @@ extern "C" void gp_keyboard_fit(float half_width)
 
 extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
 {
+    s_lflat = false;
     ImGuiIO &io = ImGui::GetIO();
     const double now = ImGui::GetTime();
     if (k->opened_at < 0.0)
@@ -2016,9 +2037,12 @@ extern "C" int gp_keyboard(GpKeyboard *k, const char *title)
         const char *const w[] = { gp_tr(N_("Type")), gp_tr(N_("Delete")), gp_tr(N_("Done")) };
         gp_prompts(b, w, 3);
     } else {
-        static const int b[] = { GP_BTN_A, GP_BTN_B };
-        const char *const w[] = { gp_tr(N_("Done")), gp_tr(N_("Back")) };
-        gp_prompts(b, w, 2);
+        /* Backspace deletes (to-do 292, U31b: it wasn't shown) */
+        static const int b[] = { GP_BTN_X, GP_BTN_A, GP_BTN_B };
+        static const char *const names[] = { "Backspace", NULL, NULL };
+        const char *const w[] = { gp_tr(N_("Delete")), gp_tr(N_("Done")), gp_tr(N_("Back")) };
+        gp_prompts_keys(names, 3);
+        gp_prompts(b, w, 3);
     }
     return res;
 }
@@ -2033,6 +2057,38 @@ struct CachePic {
 };
 static std::vector<CachePic> s_cpics;
 
+/* A carved picture's pixels (RGBA); why = the reason there are none. */
+static bool cache_pic_pixels(const char *rel, std::vector<uint8_t> *out, uint32_t *w, uint32_t *h)
+{
+    char path[MAX_PATH * 2], why[200] = "";
+    CaffPkg *k = NULL;
+    TexkitPkg tp;
+    bool read = false;
+    memset(&tp, 0, sizeof tp);
+#ifdef _WIN32
+    snprintf(path, sizeof path, "%s\\assets\\%s", settings_save_dir(), rel);
+#else
+    snprintf(path, sizeof path, "%s/assets/%s", settings_save_dir(), rel);
+    for (char *p = path; *p; p++)
+        if (*p == '\\')
+            *p = '/';
+#endif
+    if (caff_open(path, NULL, &k) == CAFF_OK && texkit_read(k, rel, &tp, why, sizeof why) == CAFF_OK) {
+        read = true;
+        uint8_t *px = NULL;
+        *w = *h = 0;
+        if (tp.nimg > 0 && texkit_decode(&tp, 0, &px, w, h, why, sizeof why) == CAFF_OK && *w && *h)
+            out->assign(px, px + (size_t)*w * *h * 4);
+        free(px);
+    }
+    if (read)
+        texkit_free(&tp);
+    if (k)
+        caff_close(k);
+    fprintf(stderr, "[GPAGE] picture %s: %s\n", rel, !out->empty() ? "loaded" : why[0] ? why : "not carved");
+    return !out->empty();
+}
+
 static ID3D11ShaderResourceView *cache_pic(const char *rel)
 {
     for (size_t i = 0; i < s_cpics.size(); i++) {
@@ -2046,35 +2102,11 @@ static ID3D11ShaderResourceView *cache_pic(const char *rel)
         break;
     }
     CachePic c;
-    char path[MAX_PATH * 2], why[200] = "";
-    CaffPkg *k = NULL;
-    TexkitPkg tp;
-    bool read = false;
+    std::vector<uint8_t> px;
+    uint32_t w = 0, h = 0;
     c.rel = rel;
-    c.srv = NULL;
     c.dev = s_f.dev;
-    memset(&tp, 0, sizeof tp);
-#ifdef _WIN32
-    snprintf(path, sizeof path, "%s\\assets\\%s", settings_save_dir(), rel);
-#else
-    snprintf(path, sizeof path, "%s/assets/%s", settings_save_dir(), rel);
-    for (char *p = path; *p; p++)
-        if (*p == '\\')
-            *p = '/';
-#endif
-    if (caff_open(path, NULL, &k) == CAFF_OK && texkit_read(k, rel, &tp, why, sizeof why) == CAFF_OK) {
-        read = true;
-        uint8_t *px = NULL;
-        uint32_t w = 0, h = 0;
-        if (tp.nimg > 0 && texkit_decode(&tp, 0, &px, &w, &h, why, sizeof why) == CAFF_OK && w && h)
-            c.srv = rgba_mips_texture(px, w, h);
-        free(px);
-    }
-    if (read)
-        texkit_free(&tp);
-    if (k)
-        caff_close(k);
-    fprintf(stderr, "[GPAGE] picture %s: %s\n", rel, c.srv ? "loaded" : why[0] ? why : "not carved");
+    c.srv = cache_pic_pixels(rel, &px, &w, &h) ? rgba_mips_texture(px.data(), w, h) : NULL;
     s_cpics.push_back(c);
     return c.srv;
 }
@@ -2089,6 +2121,60 @@ extern "C" int gp_cache_picture(const char *rel, float x0, float y0, float x1, f
         return 0;
     s_f.dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)srv), to_px(x0, y0), to_px(x1, y1),
                      ImVec2(u0, v0), ImVec2(u1, v1), rgba(r, g, b, a * s_f.alpha));
+    return 1;
+}
+
+/* To-do 545: the same in the HUD's colour: the pixels kept, a texture made of them for the colour asked for. */
+struct TintPic {
+    std::string rel;
+    std::vector<uint8_t> px;
+    uint32_t w, h;
+    float to[3];
+    ID3D11ShaderResourceView *srv;
+    ID3D11Device *dev;
+};
+static std::vector<TintPic> s_tpics;
+
+extern "C" int gp_cache_picture_tint(const char *rel, float x0, float y0, float x1, float y1, float u0,
+                                     float v0, float u1, float v1, const float to[3], float a)
+{
+    if (!s_f.dl || !rel)
+        return 0;
+    TintPic *t = NULL;
+    for (TintPic &p : s_tpics)
+        if (p.rel == rel)
+            t = &p;
+    if (!t) {
+        TintPic n = {};
+        n.rel = rel;
+        cache_pic_pixels(rel, &n.px, &n.w, &n.h);
+        s_tpics.push_back(std::move(n));
+        t = &s_tpics.back();
+    }
+    if (t->px.empty())
+        return 0;
+    if (!t->srv || t->dev != s_f.dev || memcmp(t->to, to, sizeof t->to)) {
+        std::vector<uint8_t> q = t->px;
+        for (size_t i = 0; i + 3 < q.size(); i += 4) {
+            float c[3], o[3];
+            if (!q[i + 3])
+                continue;
+            for (int k = 0; k < 3; k++)
+                c[k] = (float)q[i + (size_t)k] / 255.0f;
+            hud_colour_map(c, to, o);
+            for (int k = 0; k < 3; k++)
+                q[i + (size_t)k] = (uint8_t)(o[k] * 255.0f + 0.5f);
+        }
+        if (t->srv)
+            t->srv->Release();
+        t->srv = rgba_mips_texture(q.data(), t->w, t->h);
+        t->dev = s_f.dev;
+        memcpy(t->to, to, sizeof t->to);
+    }
+    if (!t->srv)
+        return 0;
+    s_f.dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)t->srv), to_px(x0, y0), to_px(x1, y1),
+                     ImVec2(u0, v0), ImVec2(u1, v1), rgba(1.0f, 1.0f, 1.0f, a * s_f.alpha));
     return 1;
 }
 

@@ -20,6 +20,10 @@ const char *gpu_check_word(GpuCheck c);
 int gpu_check_cli(void);
 /* The window thread, once the GPU renderer did not start: the message box. */
 void gpu_check_on_fail(void);
+/* A box with two buttons over the running game, in a process of its own, from
+ * any thread but the window's: waits for the answer. 0 / 1 = the button, -1 =
+ * no box could be shown. */
+int gpu_check_ask(const char *text, const char *b0, const char *b1);
 /* `conker --message-box <title> <text> <button 0> [<button 1>]`: the box in
  * a process of its own; exit code = the button's number, 255 = no box. */
 int gpu_check_box_cli(int argc, char **argv);

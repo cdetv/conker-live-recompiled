@@ -19,10 +19,15 @@ void conker_SetPerPixel(int mode);
 int conker_GetPerPixel(void);
 
 /* A debug view by its number (g_lit_view_names: off, vertex, key, ambient,
- * blobs, term, face), at once. */
-extern const char *const g_lit_view_names[7];
+ * blobs, term, face, edge), at once. */
+#define LIT_VIEWS 8
+extern const char *const g_lit_view_names[LIT_VIEWS];
 void conker_SetLitView(int view);
 int conker_GetLitView(void);
+
+/* The rim light (to-do 529), 0-100 percent, 0 = off, at once. */
+void conker_SetRimLight(float pct);
+float conker_GetRimLight(void);
 
 /* The blob shadows' softness per pixel (ramp 0-255, knee 0-100 hundredths;
  * tuning, this run only). */

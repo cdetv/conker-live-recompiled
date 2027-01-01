@@ -26,6 +26,8 @@ void mp_options_menu_after(void);
 uint32_t mp_options_menu_text(uint32_t key);
 /* 1 while one of our pages of the game's rows is up: no triggers' pictures beside its values (the user 2026-12-06). */
 int mp_options_menu_plain_pickers(void);
+/* To-do 545, any thread: the row of the list shown now that is the HUD's colour, -1 none. */
+int mp_options_menu_colour_row(void);
 /* The picker's draw (sub_00233F80, ecx = the picker, the row's item): our pickers' values as words. */
 void mp_options_menu_picker_drawn(uint32_t self, uint32_t item);
 
@@ -36,7 +38,7 @@ void mp_options_menu_picker_drawn(uint32_t self, uint32_t item);
 enum { MPO_CAT_DISPLAY, MPO_CAT_GRAPHICS, MPO_CAT_SOUND, MPO_CAT_CONTROLS, MPO_CAT_MULTIPLAYER, MPO_CAT_COUNT };
 
 typedef struct {
-    int kind;                       /* OPT_CHECK, OPT_CHOICE, OPT_SLIDER (options.h) */
+    int kind;                       /* OPT_CHECK, OPT_CHOICE, OPT_SLIDER, OPT_COLOUR (options.h) */
     char key[48];
     char label[96];                 /* F2's English (the game side translates it in the game's language) */
     int count;                      /* CHOICE: values; SLIDER: positions (steps + 1) */

@@ -96,8 +96,8 @@ static const char *const s_mp_list[] = {
     "mp_crouch", "mp_prone", "mp_fire", "mp_zoom", "mp_reload", "mp_interact", "mp_weapon_mode",
     "mp_ability", "mp_ability_wheel",
     "", "mp_weapon1", "mp_weapon2", "mp_weapon3", "mp_weapon4", "mp_weapon5", "mp_grenade",
-    "", "mp_weapon", "mp_weapon_next", "mp_weapon_prev", "mp_vote",
-    "mp_voice_team", "mp_voice_world",
+    "", "mp_weapon", "mp_weapon_next", "mp_weapon_prev",
+    "mp_voice_team", "mp_voice_world", "mp_chat", "mp_scoreboard",
 };
 
 /* What some multiplayer rows do (the rest say their controller button). */
@@ -110,7 +110,7 @@ static const char *mp_row_desc(const char *key)
         return N_("The Long Ranger with the Widowmaker out lies down at once (kneels when "
                   "already lying).");
     if (!strcmp(key, "mp_interact"))
-        return N_("Terminals and the like (the controller's A, as Reload).");
+        return N_("Terminals and the like (the controller's {A}, as Reload).");
     if (!strcmp(key, "mp_ability"))
         return N_("A tap uses the class's ability. On the same key as Ability Wheel (Hold), "
                   "holding it opens the wheel.");
@@ -127,6 +127,11 @@ static const char *mp_row_desc(const char *key)
                   "lobby: with everyone.");
     if (!strcmp(key, "mp_voice_world"))
         return N_("Voice chat with everyone. In Free for All and Gun Game: with the players near you.");
+    if (!strcmp(key, "mp_chat"))
+        return N_("Opens the text chat box, in the lobby and in a match. In a match Enter opens it too.");
+    if (!strcmp(key, "mp_scoreboard"))
+        return N_("Held: the pause menu's scoreboard in the middle of the screen. The match goes on and every control "
+                  "keeps working.");
     return NULL;
 }
 
@@ -549,7 +554,7 @@ static void single_controller(void)
         r.act = A_PAD;
         r.idx = pa;
         r.value = button_name(saved_bind(pa, modern));
-        r.desc = with_flash(a->key, tr(N_("A: press its new button on slot 1's controller.")));
+        r.desc = with_flash(a->key, tr(N_("{A}: press its new button on slot 1's controller.")));
     }
     gap();
     reset_row(R_PAD, NULL);
@@ -1264,7 +1269,7 @@ static int box_frame(const char *title)
         }
         box_draw(title, tr(N_("Press a key or a mouse button for:")),
                  fmt1(tr(N_("Keys now: %s")), keys ? controls_keys_label(keys) : tr(N_("none"))),
-                 tr(N_("Esc or the controller's B: no change. Delete or the controller's Y: no key.")),
+                 tr(N_("Esc or the controller's {B}: no change. Delete or the controller's {Y}: no key.")),
                  m);
         if (got == -2 || pad_back) {
             gp_sound(GP_CUE_BACK);
@@ -1323,7 +1328,7 @@ static int box_frame(const char *title)
             snprintf(msg, sizeof msg, "%s", s_chord_note.c_str());
         box_draw(title, tr(N_("On slot 1's controller, hold two buttons together for:")),
                  fmt1(tr(N_("Chord now: %s")), tr(chords_fn_chord_label(fn))),
-                 tr(N_("Hold one button and press the other. B alone or Esc: no change. Delete: no "
+                 tr(N_("Hold one button and press the other. {B} alone or Esc: no change. Delete: no "
                     "chord.")), msg);
         bool done = false;
         if (got == -2 || esc) {

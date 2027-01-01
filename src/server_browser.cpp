@@ -25,6 +25,7 @@
 
 #include "imgui.h"
 
+#include "game_modes.h"             /* gm_set_name (to-do 438) */
 #include "game_page.h"
 #include "lobby_client.h"
 #include "net_ping.h"
@@ -491,6 +492,27 @@ static const char *mode_words(const char *mode)
         return gp_tr(N_("Objectives"));
     if (!strcmp(mode, "Free for All"))
         return gp_tr(N_("Free for All"));  /* to-do 427 */
+    if (!strcmp(mode, "Infection"))
+        return gp_tr(N_("Infection"));     /* to-do 439 */
+    if (!strcmp(mode, "Juggernaut"))
+        return gp_tr(N_("Juggernaut"));    /* to-do 523 */
+    if (!strcmp(mode, "Attack and Defend"))
+        return gp_tr(N_("Attack and Defend"));
+    /* To-do 438: "Free for All (Snipers)" on the server: "Snipers: Free for All" here. Drawn at once, one row at a time, on
+     * the overlay thread alone: one buffer does. */
+    const char *par = strstr(mode, " (");
+    for (int i = 1; par && i < GM_SETS; i++) {
+        const char *set = gm_set_name(i);
+        const size_t n = strlen(set);
+        if (!strncmp(par + 2, set, n) && !strcmp(par + 2 + n, ")")) {
+            static char both[128];
+            char base[40];
+            snprintf(base, sizeof base, "%.*s", (int)(par - mode), mode);
+            /* the set first: the column cuts a long text at its end ("Team Deathmatch (Au...", seen 2026-12-26) */
+            snprintf(both, sizeof both, "%s: %s", gp_tr(set), mode_words(base));
+            return both;
+        }
+    }
     return mode;
 }
 
@@ -1374,6 +1396,44 @@ static int pw_page(void *user, unsigned w, unsigned h)
     return k == GP_KEYS_BACK ? 0 : 1;
 }
 
+/* ---- Configure Game's preset name keyboard (to-do 512: Presets > Save Current Settings) ---------------------- */
+
+static GpKeyboard s_ps_keys;
+static volatile LONG s_ps_fresh;
+
+static int preset_page(void *user, unsigned w, unsigned h)
+{
+    (void)user;
+    (void)w;
+    (void)h;
+    if (InterlockedExchange(&s_ps_fresh, 0)) {
+        char now[32];
+        online_menus_preset_name(now, sizeof now);
+        gp_keyboard_open(&s_ps_keys, now, NAME_MAX);
+    }
+    veil();
+    gp_backdrop_rect(GP_LIST_BACK_W, GP_LIST_BACK_H, 1.0f);
+    const int k = keys_frame(&s_ps_keys, gp_tr(N_("Preset Name")));
+    if (k == GP_KEYS_DONE) {
+        if (online_menus_preset_typed(s_ps_keys.text))
+            return 0;
+        snprintf(s_ps_keys.note, sizeof s_ps_keys.note, "%s", gp_tr(N_("The name needs a letter or a digit")));
+        s_ps_keys.note_bad = 1;
+        gp_sound(GP_CUE_CANT);
+    }
+    return k == GP_KEYS_BACK ? 0 : 1;
+}
+
+extern "C" int server_browser_open_preset(void)
+{
+    InterlockedExchange(&s_ps_fresh, 1);
+    if (!game_page_open(preset_page, NULL, "preset name")) {
+        InterlockedExchange(&s_ps_fresh, 0);
+        return 0;
+    }
+    return 1;
+}
+
 /* ---- opening, the console ------------------------------------------------------------------------- */
 
 static int open_list(int on_join, int quick)
@@ -1430,7 +1490,7 @@ extern "C" int server_browser_open_password(void)
 
 extern "C" int server_browser_up(void)
 {
-    return game_page_is(list_page) || game_page_is(name_page) || game_page_is(pw_page);
+    return game_page_is(list_page) || game_page_is(name_page) || game_page_is(pw_page) || game_page_is(preset_page);
 }
 
 extern "C" int server_browser_type(const char *text)

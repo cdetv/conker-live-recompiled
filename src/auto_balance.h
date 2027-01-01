@@ -28,6 +28,16 @@ void auto_balance_match_start(void);
  * 1 = changed. */
 int  auto_balance_plan(const int humans[2], int want[2], const int setup[2]);
 
+/* Infection (to-do 439, infection.c), all on the game thread of the host or of a local game: everybody on the SHC side
+ * (gm_match_setup: the slots are dealt, no character is made yet); a player or bot to `side` as the same kind of class, a
+ * living one falls uncounted and comes back changed (1 = done or there already); he is dead and waits to respawn; the
+ * last player who has joined, by the game's own order; one who joined after `order` to the Tediz. */
+void auto_balance_all_shc(void);
+int  auto_balance_move(int slot, int side);
+int  auto_balance_waits(int slot);
+int  auto_balance_last_joined(void);
+void auto_balance_late_joiner(int order);
+
 /* The game thread: every frame of a match (task_mp_update), and of the multiplayer menus. */
 void auto_balance_frame(void);
 void auto_balance_lobby_frame(void);

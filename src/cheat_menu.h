@@ -15,6 +15,8 @@ int  cheat_menu_open(const char *from);
 /* Overlay thread: in place of a menu of ours that gives way to it (the Debug menu's
  * button) or of the page that is up (the Back + Start list's Cheats row). */
 int  cheat_menu_open_over(const char *from);
+/* The same, straight at its Spawn page (to-do 61; the console's `spawn menu`). */
+int  cheat_menu_open_spawn(const char *from);
 /* Any thread: it is the page up. */
 int  cheat_menu_up(void);
 /* Any thread: closes it if it is up. */

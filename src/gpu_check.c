@@ -334,6 +334,22 @@ static void *box_waiter(void *arg)
     return NULL;
 }
 
+int gpu_check_ask(const char *text, const char *b0, const char *b1)
+{
+    char wrapped[2400];
+    pid_t pid;
+    int st = 0;
+
+    wrap_text(text, wrapped, sizeof wrapped, 72);
+    xbox_FramebufferWindowModal(1);     /* as gpu_check_on_fail: the box needs the mouse */
+    pid = box_in_child("Conker: Live & Recompiled", wrapped, b0, b1);
+    while (pid > 0 && waitpid(pid, &st, 0) < 0)
+        if (errno != EINTR)
+            pid = -1;
+    xbox_FramebufferWindowModal(0);
+    return pid > 0 && WIFEXITED(st) && WEXITSTATUS(st) <= 1 ? WEXITSTATUS(st) : -1;
+}
+
 /* The GPU renderer did not start (the window thread, fb_present_sdl3.c):
  * say why, Continue on the CPU renderer or Quit. */
 void gpu_check_on_fail(void)

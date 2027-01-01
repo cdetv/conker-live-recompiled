@@ -14,7 +14,8 @@
        xemu_apu.dll (the xemu audio emulation, LGPL: SPEC 9.5), conker-launcher.exe (not
        the .pdb files dotnet publish drops next to it), the title
        logo and the cheat words (fire_imps.journal) in textures\, the menus' translations
-       (lang\*.txt, checked by scripts\check_lang.py first), LICENSE.txt,
+       (lang\*.txt, checked by scripts\check_lang.py first), the official multiplayer maps
+       (maps\mp.berri, checked by scripts\check_mp_berri.py), LICENSE.txt,
        THIRD_PARTY_NOTICES.txt, README.txt, DEBUG_MODE.txt (release\DEBUG_MODE.md),
        TEXTURE_PACKS.txt (release\TEXTURE_PACKS.md), add-to-steam.sh (release\, LF line
        endings checked).
@@ -37,18 +38,35 @@
     Report Bug takes it in (src/main.c crash_dump_marker; the friends' test zips, user 2026-12-04).
     Only with -Draft: a player's game never writes a dump (SPEC 9.2).
 
+.PARAMETER Plain
+    Ships the plain conker.exe. Without it a release ships the profile-guided one (to-do 488; the user 2026-12-29): after
+    the plain build, scripts\build_pgo.ps1 makes it in build-pgo\ (instrumented build, scripted training games on the left
+    monitor, optimised link: about 20-30 minutes more, nothing else should play a game meanwhile). Everything else in the
+    zip is the same.
+    With -SkipBuild it packages what build-pgo\Release holds, refused when the plain build is newer.
+    docs\research\compiler-test-488.md.
+
+.PARAMETER Pgo
+    The profile-guided conker.exe in a -Draft zip too (a draft ships the plain one, to be quick).
+
 .EXAMPLE
     pwsh scripts\package_release.ps1
+    pwsh scripts\package_release.ps1 -Plain
+    pwsh scripts\package_release.ps1 -Draft -Pgo
     pwsh scripts\package_release.ps1 -Draft -SkipBuild
     pwsh scripts\package_release.ps1 -Draft -CrashDumps
 #>
 param(
     [switch]$SkipBuild,
     [switch]$Draft,
-    [switch]$CrashDumps
+    [switch]$CrashDumps,
+    [switch]$Plain,
+    [switch]$Pgo
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Plain -and $Pgo) { throw '-Plain and -Pgo: one or the other' }
+$UsePgo = $Pgo -or -not ($Plain -or $Draft)     # a release: the profile-guided program; a draft: the plain one
 
 $Repo    = Split-Path -Parent $PSScriptRoot
 $Version = (Get-Content -LiteralPath (Join-Path $Repo 'VERSION') -TotalCount 1).Trim()
@@ -66,7 +84,9 @@ $PubDir  = Join-Path $OutDir 'publish'
 $Stage   = Join-Path $OutDir 'stage'
 $ZipName = "conker-live-recompiled-$Version.zip"
 $Zip     = Join-Path $OutDir $ZipName
-$GameExe = Join-Path $Repo 'build\Release\conker.exe'
+$PlainExe = Join-Path $Repo 'build\Release\conker.exe'
+$GameExe = if ($UsePgo) { Join-Path $Repo 'build-pgo\Release\conker.exe' } else { $PlainExe }
+Write-Host "conker.exe: $(if ($UsePgo) { 'the profile-guided build' } else { 'the plain build' })"
 $Logo    = Join-Path $Repo 'build\Release\textures\E761496A53AD4678_title_logo.png'
 
 # What the zip holds (published path -> source). Docs come from the repo root.
@@ -79,6 +99,8 @@ $Files = [ordered]@{
     # file stays out of git; only *.png in textures\ are read as textures. Named .journal, not .txt,
     # so it doesn't stand out (user 2026-11-11; the release notes' riddle: "help him find his journal").
     'textures\fire_imps.journal'                   = Join-Path $Repo '_work\research\cheat_words_release.txt'
+    # The official multiplayer maps (to-do 444): the build packs maps\*.berrimp into it (cmake\make_mp_berri.cmake).
+    'maps\mp.berri'                                = Join-Path $Repo 'build\Release\maps\mp.berri'
     'LICENSE.txt'                                  = Join-Path $Repo 'LICENSE.txt'
     'THIRD_PARTY_NOTICES.txt'                      = Join-Path $Repo 'THIRD_PARTY_NOTICES.txt'
     'README.txt'                                   = Join-Path $Repo 'README.txt'
@@ -171,6 +193,11 @@ if (-not $SkipBuild) {
         try { Invoke-Checked 'cmake --build' { cmd.exe /d /c $Cmd } } finally { Remove-Item -LiteralPath $Cmd }
     }
 
+    if ($UsePgo) {
+        Write-Host "Building the profile-guided conker.exe $Version (scripts\build_pgo.ps1, about 20-30 minutes)"
+        & (Join-Path $PSScriptRoot 'build_pgo.ps1')      # throws when a step fails
+    }
+
     Write-Host "Publishing conker-launcher.exe $Version"
     Remove-Item -LiteralPath $PubDir -Recurse -Force -ErrorAction SilentlyContinue
     Invoke-Checked 'dotnet publish' { dotnet publish (Join-Path $Repo 'launcher') -c Release -o $PubDir --nologo -v q }
@@ -185,6 +212,18 @@ foreach ($Entry in $Files.GetEnumerator()) {
         }
         throw "$($Entry.Key) is missing ($($Entry.Value))"
     }
+}
+
+# Only a finished profile-guided build ships: never the training one (3-4 times slower, needs a Visual Studio .dll),
+# and never one from before the last plain build (-SkipBuild with a build-pgo\ of older code, same VERSION).
+. (Join-Path $PSScriptRoot 'pogo_mark.ps1')
+$Mark = Get-PogoMark $GameExe
+if ($Mark -eq 'PGI' -or ($UsePgo -and $Mark -ne 'PGU')) {
+    throw "$GameExe is not a finished profile-guided build (mark '$Mark'): run scripts\build_pgo.ps1"
+}
+if ($UsePgo -and (Test-Path -LiteralPath $PlainExe) -and
+    (Get-Item -LiteralPath $GameExe).LastWriteTimeUtc -lt (Get-Item -LiteralPath $PlainExe).LastWriteTimeUtc) {
+    throw "$GameExe is older than the plain build: run scripts\build_pgo.ps1 (or drop -SkipBuild)"
 }
 
 # bash stops at the first line with a Windows line ending ($'\r': command not found).
@@ -204,6 +243,10 @@ $Missing = $LangReport | Select-String -Pattern '(\d+) missing' | Where-Object {
 if ($Missing -and -not $Draft) {
     throw 'lang\*.txt: menu texts without a translation (see "missing" above): fill them in every language first'
 }
+
+# The maps as they are in this checkout, never an older build's package.
+& $Py (Join-Path $Repo 'scripts\check_mp_berri.py') $Files['maps\mp.berri'] | ForEach-Object { Write-Host "  $_" }
+if ($LASTEXITCODE -ne 0) { throw "$($Files['maps\mp.berri']) is not this checkout's maps (see above)" }
 
 foreach ($Exe in 'conker.exe', 'conker-launcher.exe') {
     $Info = [Diagnostics.FileVersionInfo]::GetVersionInfo($Files[$Exe])

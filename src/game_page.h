@@ -75,6 +75,7 @@ typedef struct {
                                    moves with the depth as the game's) */
     float halo;                 /* 0..1: the screen glow round the letters */
     int   align;                /* GP_ALIGN_*: about x */
+    float wide;                 /* the letters' width, times the font's own; 0 = 1 */
 } GpText;
 
 /* One line at (x, y) as a text element of the game's page has it (y = a little
@@ -82,6 +83,12 @@ typedef struct {
  * up from there). Returns its width. */
 float gp_text(float x, float y, const char *utf8, const GpText *t);
 float gp_text_width(const char *utf8, const GpText *t);
+/* The game's own multiplayer lettering (to-dos 465, 510, 430): its boards and HUD print ConkerFont, wider than the
+ * story's bubbles, white or a player's colour, titles in amber (255, 175, 0) a quarter wider still (mp_board_draw
+ * 0x0022AD60). gp_mp_text draws it with the letters' middle at `mid` and its edge (or middle) at x exactly. */
+enum { GP_MP_WHITE = 0, GP_MP_TITLE = 1 };
+GpText gp_mp_style(float size, int look, float a, int align);
+float gp_mp_text(float x, float mid, const char *utf8, const GpText *t);
 /* Wrapped to `width` (Latin at spaces, Japanese between characters); returns the height. */
 float gp_text_wrapped(float x, float y, float width, const char *utf8, const GpText *t,
                       float line_gap);
@@ -218,6 +225,8 @@ typedef struct {
     int   wide;                 /* CHOICE: the value (and its left chevron) takes the room a
                                    short label leaves (to-do 59: Outfits' one row in its
                                    narrow column, "Vampire Hunter" and longer translations) */
+    int   swatch;               /* TEXT: 1 = a splotch of rgb in the value's place (to-do 545) */
+    float rgb[3];
 } GpRow;
 
 enum { GP_EV_NONE = 0, GP_EV_LEFT, GP_EV_RIGHT, GP_EV_CHOOSE, GP_EV_SET, GP_EV_BACK, GP_EV_TAB };
@@ -241,6 +250,7 @@ typedef struct {
     float  desc_h;              /* the room under the title for the description (84; 110 in a
                                    narrow column) */
     int    desc_centre;         /* 1: the description's lines centred */
+    int    flat;                /* 1: the lit row isn't drawn nearer (it slid towards the middle of the picture; the Jukebox's box) */
     float  rows_w;              /* gp_list_end: the widest action row's label, unlit, page units of
                                    the column (to-do 354: a box drawn to fit next frame) */
     float  bottom;              /* gp_list_end: the lowest shown row's lower edge this frame
@@ -342,6 +352,10 @@ void  gp_keyboard_fit(float half_width);
  * bottom (scan lines, a band). Inside a builder. */
 int   gp_cache_picture(const char *rel, float x0, float y0, float x1, float y1, float u0,
                        float v0, float u1, float v1, float r, float g, float b, float a);
+/* To-do 545: gp_cache_picture with the multiplayer HUD's blue shown as `to` (hud_colour_map); the picture is made
+ * again when `to` changes. */
+int   gp_cache_picture_tint(const char *rel, float x0, float y0, float x1, float y1, float u0,
+                            float v0, float u1, float v1, const float to[3], float a);
 void  gp_fill(float x0, float y0, float x1, float y1, float r, float g, float b, float a_top,
               float a_bottom);
 
@@ -374,6 +388,8 @@ typedef struct {
     /* To-do 320 (the setup's lists): an action row after the rows (English, N_; NULL =
      * none): A / Enter / a click on it makes gp_options return GP_EV_CHOOSE. */
     const char *done;
+    /* To-do 545: A on a colour's row (OPT_COLOUR): the caller shows its screen. NULL = the row does nothing. */
+    void (*open)(const char *key, void *user);
 } GpOptSpec;
 
 typedef struct {

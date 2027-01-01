@@ -110,6 +110,23 @@
  * rings. `water ripples ...` tunes it, `water view rings` shows the
  * level-space checker that must stay put on the world (the plan's VERIFY).
  * RECOMP_WATER_RINGLOG=1 logs every ring the game makes ([WATER] ring at).
+ *
+ * Light ripples (to-do 525; F2 "Light ripples" under "Water", 0-100 %,
+ * settings.ini [picture] water_light, RECOMP_WATER_LIGHT; user 2026-12-25:
+ * "Our own, smooth at every frame rate", indoor pools "half as strong", "On
+ * in High and Ultra"): the dancing net of light on the ground of a pond.
+ * With Clear / Ultra Clear the runtime lights the bed it shows through clear
+ * water (the copy mark's p19-p22; coloured fluids get none); with the camera
+ * under water, where the game's own look is kept and no copy is marked, a
+ * pass of its own lights the ground below the water line (host effect
+ * NV_HOST_FX_CAUSTICS = 20). It is sent right after the ambient occlusion
+ * at layer 8, not at layer 2 as the plan had it: after the solid scenery,
+ * before characters, bubbles, the shimmer dome and depth of field, which it
+ * would else have drawn its lines across. Both need the view's camera
+ * (view_eye.c). The game's 16 "caustic" pictures are not used: nothing in
+ * the game asks for them. No level says where its roof is, so the indoor
+ * ones are a list (s_indoor); the field counts as open sky though it is a
+ * cave by its data. The net runs on the game clock: photo mode holds it.
  */
 #include <windows.h>
 #include <math.h>
@@ -120,6 +137,8 @@
 
 #include "recomp_types.h"
 #include "dev_logs.h"
+#include "view_eye.h"
+#include "warp.h"
 #include "water.h"
 
 #define WATER_KIND_RULE     0u          /* NV_HOST_WATER_KIND_* (toolkit) */
@@ -258,6 +277,36 @@ static int s_last_under = -1;
 
 static uint32_t f2u(float f);
 
+/* Light ripples (to-do 525): the strength in percent (< 0: not read yet) and
+ * the values: ours, and the ones set for tuning (< 0: ours). First values,
+ * for the user's look. */
+static volatile float g_light = -1.0f;
+static volatile float g_lighttune[WATER_LIGHT_VALUES] = {
+    -1.0f, -1.0f, -1.0f, -1.0f
+};
+static const float s_light_own[WATER_LIGHT_VALUES] = {
+    240.0f, 100.0f, 700.0f, 50.0f
+};
+static const float s_light_lo[WATER_LIGHT_VALUES] = {
+    40.0f, 0.0f, 50.0f, 0.0f
+};
+static const float s_light_hi[WATER_LIGHT_VALUES] = {
+    2000.0f, 1000.0f, 10000.0f, 100.0f
+};
+/* Levels under a roof: half as strong (user 2026-12-25). By their names
+ * (room_reverb.c's rooms, and BladeBoardroom). Not the field: full strength,
+ * a question on the review page. */
+static const char *const s_indoor[] = {
+    "BrontoCavern", "UBend", "HauntedHouse", "Bank", "BarnInside",
+    "BoilerRoom", "ThroneRoom", "ThroneRoomExtended", "DogFishNursery",
+    "BeeCavern", "TrainingCave", "VolcanoInside", "RaptorNest",
+    "BrontoThroat", "RockSolid", "PooBoss", "PooCabin", "CogLand",
+    "InsideSafe", "FlameTunnel", "LiftTunnel", "TankTunnel", "Lab",
+    "WarBoss", "BladeBoardroom",
+};
+static uint32_t s_light_level = 0xFFFFFFFFu;    /* whose s_light_room is */
+static int s_light_room;                /* 0 a fluid, 1 open sky, 2 indoors */
+
 static long attach_ms(void)
 {
     return (long)(clock() * 1000 / CLOCKS_PER_SEC);
@@ -301,6 +350,11 @@ static const Fluid *fluid_of(uint32_t level)
         if (s_fluids[i].level == level)
             return &s_fluids[i];
     return &s_fluid_other;
+}
+
+int water_level_fluid(uint32_t level)
+{
+    return fluid_of(level) != &s_fluid_other;
 }
 
 /* Value i (WATER_FLUID_*) set for tuning; < 0 or out of range: the level's
@@ -389,6 +443,71 @@ static void mode_read(void)
         const char *e = getenv("RECOMP_WATER_FLOW");
         g_flow = !(e && *e == '0');
     }
+    if (g_light < 0.0f) {
+        const char *e = getenv("RECOMP_WATER_LIGHT");
+        float v = e && *e ? (float)atof(e) : 0.0f;
+        g_light = v > 0.0f ? (v < 100.0f ? v : 100.0f) : 0.0f;
+    }
+}
+
+static float light_value(int i)
+{
+    return g_lighttune[i] >= 0.0f ? g_lighttune[i] : s_light_own[i];
+}
+
+/* The share of the strength this level gets. Game thread. */
+static float light_share(uint32_t level)
+{
+    if (level != s_light_level) {
+        const char *n = conker_WarpLevelName((int)level);
+        size_t i;
+        s_light_level = level;
+        s_light_room = water_level_fluid(level) ? 0 : 1;
+        for (i = 0; n && s_light_room
+                    && i < sizeof s_indoor / sizeof s_indoor[0]; i++)
+            if (!strcmp(n, s_indoor[i]))
+                s_light_room = 2;
+        /* The poo is no water either. */
+        if (n && (!strcmp(n, "PooCabin") || !strcmp(n, "PooBoss")))
+            s_light_room = 0;
+    }
+    return s_light_room == 2 ? light_value(WATER_LIGHT_INDOOR) / 100.0f
+                             : (float)s_light_room;
+}
+
+/* The light ripples' strength here, 0..1; 0 with Water on Original. */
+static float light_now(void)
+{
+    mode_read();
+    if (g_mode < WATER_CLEAR || s_mask || !(g_light > 0.0f))
+        return 0.0f;
+    return g_light / 100.0f * light_share(MEM32(0x007FA1F8u));
+}
+
+void conker_SetWaterLight(float percent)
+{
+    mode_read();
+    g_light = percent > 0.0f ? (percent < 100.0f ? percent : 100.0f) : 0.0f;
+}
+
+float conker_GetWaterLight(void)
+{
+    mode_read();
+    return g_light;
+}
+
+void conker_SetWaterLightValue(int i, float v)
+{
+    if (i >= 0 && i < WATER_LIGHT_VALUES)
+        g_lighttune[i] = v >= s_light_lo[i] && v <= s_light_hi[i] ? v : -1.0f;
+}
+
+float conker_GetWaterLightValues(float out[WATER_LIGHT_VALUES])
+{
+    int i;
+    for (i = 0; i < WATER_LIGHT_VALUES; i++)
+        out[i] = light_value(i);
+    return light_share(MEM32(0x007FA1F8u));
 }
 
 /* The ripples' values in use: tuning first, else the mode's. */
@@ -457,7 +576,7 @@ void conker_SetWaterTuning(float depth, float shore, int view)
         g_depth = depth;
     if (shore >= 0.0f && shore <= 100.0f)
         g_shore = shore / 100.0f;
-    if (view >= 0 && view <= 4)
+    if (view >= 0 && view <= 5)
         g_view = view;
 }
 
@@ -696,54 +815,19 @@ static void water_bodies(void)
     }
 }
 
-/* The render camera's view matrix ([0x0084B868] +0x10, row vectors: view =
- * world x V + T) inverted into the rows from a camera-space point as
- * hostfx_view.h's (x right, y up, z the distance, from the projection's x /
- * y scale without signs) to world x (rx) and z (rz): the signs of m00, m11
- * and the projection's w column folded in. ry (may be NULL): world y's row
- * without the camera's own height, which for this orthonormal matrix is
- * the world's up in that camera space (step 6). 0 when the camera is not
- * there or the matrix cannot be inverted. */
+/* The render camera's rows from a camera-space point to world x (rx) and z
+ * (rz): view_eye.c. ry (may be NULL): world y's row without the camera's
+ * own height, which for this orthonormal matrix is the world's up in that
+ * camera space (step 6). 0 when there is no camera. */
 static int view_rows(float rx[4], float rz[4], float ry[3])
 {
-    const uint32_t cam = MEM32(0x0084B868u);
-    double m[3][3], t[3], inv[3][3], det, s[3];
-    int i, j;
+    float y[4];
 
-    if (!cam)
+    if (!view_eye_rows(rx, y, rz))
         return 0;
-    for (i = 0; i < 3; i++) {
-        for (j = 0; j < 3; j++)
-            m[i][j] = MEMF(cam + 0x10u + 16u * (uint32_t)i + 4u * (uint32_t)j);
-        t[i] = MEMF(cam + 0x40u + 4u * (uint32_t)i);
-    }
-    inv[0][0] = m[1][1] * m[2][2] - m[1][2] * m[2][1];
-    inv[0][1] = m[0][2] * m[2][1] - m[0][1] * m[2][2];
-    inv[0][2] = m[0][1] * m[1][2] - m[0][2] * m[1][1];
-    inv[1][0] = m[1][2] * m[2][0] - m[1][0] * m[2][2];
-    inv[1][1] = m[0][0] * m[2][2] - m[0][2] * m[2][0];
-    inv[1][2] = m[0][2] * m[1][0] - m[0][0] * m[1][2];
-    inv[2][0] = m[1][0] * m[2][1] - m[1][1] * m[2][0];
-    inv[2][1] = m[0][1] * m[2][0] - m[0][0] * m[2][1];
-    inv[2][2] = m[0][0] * m[1][1] - m[0][1] * m[1][0];
-    det = m[0][0] * inv[0][0] + m[0][1] * inv[1][0] + m[0][2] * inv[2][0];
-    if (!(fabs(det) > 1e-9))
-        return 0;
-    for (i = 0; i < 3; i++)
-        for (j = 0; j < 3; j++)
-            inv[i][j] /= det;
-    s[0] = MEMF(cam + 0x90u) < 0.0f ? -1.0 : 1.0;      /* m00 */
-    s[1] = MEMF(cam + 0xA4u) < 0.0f ? -1.0 : 1.0;      /* m11 */
-    s[2] = MEMF(cam + 0xBCu) < 0.0f ? -1.0 : 1.0;      /* w = z x P[2][3] */
-    for (i = 0; i < 3; i++) {
-        rx[i] = (float)(s[i] * inv[i][0]);
-        rz[i] = (float)(s[i] * inv[i][2]);
-        if (ry)
-            ry[i] = (float)(s[i] * inv[i][1]);
-    }
-    rx[3] = (float)-(t[0] * inv[0][0] + t[1] * inv[1][0] + t[2] * inv[2][0]);
-    rz[3] = (float)-(t[0] * inv[0][2] + t[1] * inv[1][2] + t[2] * inv[2][2]);
-    return rx[0] == rx[0] && rz[3] == rz[3];
+    if (ry)
+        memcpy(ry, y, 3 * sizeof y[0]);
+    return 1;
 }
 
 /* This view's sheet centre: the player its camera follows, else the
@@ -954,6 +1038,7 @@ void water_world_begin(uint32_t view)
     s_copies = 0;
     s_open = 0;
     s_pass_seen = 0;
+    view_eye_want(VIEW_EYE_CAUSTICS, light_now() > 0.0f);
     s_n.views++;
     if (dev_log(DLOG_WATER)) {
         if (level != s_last_level) {
@@ -1035,7 +1120,12 @@ int water_copy_mark(int gpu, uint32_t prm[WATER_COPY_PARAMS])
     prm[6] = MEM32(0x007F9F4Cu);                        /* game clock */
     prm[7] = f2u(depth_now());                          /* depth scale */
     prm[8] = f2u(g_shore);                              /* the least share */
-    prm[9] = g_view < 4 ? (uint32_t)g_view : 0u;       /* 4: the rings' */
+    prm[9] = g_view < 4 ? (uint32_t)g_view : 0u;       /* 4: the rings',
+                                                         * 5: the light's */
+    prm[19] = f2u(light_now());                         /* light ripples */
+    prm[20] = f2u(light_value(WATER_LIGHT_SIZE));
+    prm[21] = f2u(light_value(WATER_LIGHT_SPEED) / 100.0f);
+    prm[22] = g_view == 5 ? 1u : 0u;
     if (g_fluid && g_mode >= WATER_CLEAR) {
         float fv[WATER_FLUID_VALUES];
         fluid_now(level, fv);
@@ -1071,6 +1161,34 @@ int water_copy_mark(int gpu, uint32_t prm[WATER_COPY_PARAMS])
     }
     s_open = 1;
     s_n.marked++;
+    return 1;
+}
+
+int water_light_mark(int gpu, uint32_t prm[WATER_LIGHT_PARAMS])
+{
+    const float s = light_now();
+    uint32_t cams = MEM32(0x008470DCu), cam, chr;
+    float line = -10000.0f;
+
+    if (!s_in_world || !s_under || !gpu || !(s > 0.0f) || !cams
+        || s_view >= 4u)
+        return 0;
+    /* The water line of the character the view follows; without one (he is
+     * not over water) the camera's own (+0x15C, conker-notes). */
+    cam = cams + s_view * 0x770u;
+    chr = MEM32(cam + 0x3E0u);
+    if (chr)
+        line = MEMF(chr + 0x228u);
+    if (!(line > -9999.0f && line < 9999.0f) && MEM32(cam + 4u))
+        line = MEMF(MEM32(cam + 4u) + 0x15Cu);
+    if (!(line > -9999.0f && line < 9999.0f))
+        return 0;
+    prm[0] = MEM32(0x007F9F4Cu);                        /* game clock */
+    prm[1] = f2u(s);
+    prm[2] = f2u(light_value(WATER_LIGHT_SIZE));
+    prm[3] = f2u(light_value(WATER_LIGHT_SPEED) / 100.0f);
+    prm[4] = f2u(line);
+    prm[5] = f2u(light_value(WATER_LIGHT_REACH));
     return 1;
 }
 

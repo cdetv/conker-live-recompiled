@@ -49,6 +49,10 @@ const char *ui_text_code(void);
  * The pointer lasts to the end. Not thread safe: the game thread only. */
 const char *ui_text_in(const char *code, const char *en);
 
+/* The code of the menu language the settings ask for ("" English), also before the first
+ * ui_text_frame() and on any thread: for a message box, with ui_text_in(). */
+const char *ui_text_wanted(void);
+
 /* Whether a Japanese font was found (set by the overlay at start); without
  * one Japanese shows in English. */
 void ui_text_set_japanese_font(int found);

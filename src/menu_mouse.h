@@ -24,6 +24,9 @@ int menu_mouse_frame(unsigned w, unsigned h, int blocked);
 int menu_mouse_on(void);
 /* Inside the overlay's ImGui frame: the arrows. */
 void menu_mouse_draw(unsigned w, unsigned h);
+/* To-do 545: the splotch of the HUD's colour beside its row on the multiplayer Options' list (no mouse needed). */
+int  menu_mouse_splotch_up(void);
+void menu_mouse_splotch_draw(unsigned w, unsigned h);
 /* A controller button was pressed: the pointer hides until the mouse moves. */
 void menu_mouse_pad_used(void);
 /* The last press or move was a controller's (not a key, the mouse or a touch). */

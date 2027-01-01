@@ -15,8 +15,10 @@
 #include "settings.h"
 #include "ui_text.h"     /* N_: the names and help in the cheat menu's languages (to-do 355) */
 
-/* cheats_unlocked / cheats_on in settings.c take 24 bits (a float range). */
-_Static_assert(CHEAT_COUNT <= 24, "widen cheats_unlocked / cheats_on in settings.c");
+/* cheats_unlocked / cheats_on in settings.c take 24 bits (a float range), cheats_unlocked_hi / cheats_on_hi
+ * the 8 above them (to-do 61, the 25th cheat): a settings.ini from before keeps its cheats. */
+_Static_assert(CHEAT_COUNT <= 32, "the masks are 32 bits: widen them and their settings");
+#define CHEATS_ALL ((uint32_t)((1ull << CHEAT_COUNT) - 1ull))
 
 typedef struct {
     const char *name;
@@ -44,7 +46,7 @@ static const Cheat s_cheats[CHEAT_COUNT] = {
       "what was earned."), "mpunlocks", 0x6931E29F83B0DACAull },
     { N_("Glass Squirrel"), N_("One hit and Conker dies (a life lost, as any death). "
       "God mode wins when both are on."), "glass", 0x1FFDFA46D98A9796ull },
-    { N_("Bullet time"), N_("T (F3 > Shortcuts) or its controller chord (both sticks clicked "
+    { N_("Bullet time"), N_("{bullet_key} (F3 > Shortcuts) or its controller chord (both sticks clicked "
       "unless changed in F3 > Slots > Chords) switch slow motion on and off; the sound "
       "stays at normal speed."), "bullettime",
       0x538C0F4EB77B41A2ull },
@@ -63,13 +65,13 @@ static const Cheat s_cheats[CHEAT_COUNT] = {
       "goes off."), "mouse", 0xD8A32F55E6D41C39ull },
     { N_("Conker the Bear"), N_("Conker at twice his size, his voice lower. Conker the Mouse "
       "goes off."), "bear", 0x153534EA0CE8E196ull },
-    { N_("Vampire Rat"), N_("B (F3 > Shortcuts) or its controller chord (Back + Y unless changed in "
+    { N_("Vampire Rat"), N_("{bat_key} (F3 > Shortcuts) or its controller chord ({Back} + {Y} unless changed in "
       "F3 > Slots > Chords) turn Conker into the bat from Count Batula and back, in any "
       "level. Cutscenes turn him back for a while."),
       "batmode", 0x101C2EE6A9C47433ull },
     /* No code word yet (the user picks it and its sound after it works, 2026-12-07):
      * 0 is no word's hash, so only the menu (--debug) or the master code turn it on. (Picked 2026-12-08.) */
-    { N_("Weapon Selector"), N_("Hold D-pad left (Tab on the keyboard) for a wheel of the story's "
+    { N_("Weapon Selector"), N_("Hold D-pad left ({story_weapon_wheel} on the keyboard) for a wheel of the story's "
       "weapons; let go on one and Conker takes it out, in any level."),
       "weaponwheel", 0x6E8A4AD36AF64961ull },     /* the user's word, 2026-12-08 (to-do 192 stage 5) */
     /* To-do 504 (the user 2026-12-22: "Looks good, lets add it as a cheat"). The four words below: the user's,
@@ -86,6 +88,9 @@ static const Cheat s_cheats[CHEAT_COUNT] = {
     { N_("Hangover"), N_("Conker hungover in every level of the story: the game's own slow, swaying walk, and "
       "a hiccup with each jump. Jumping with the walk key held or with the left stick's click is only a small hop. Not "
       "while a weapon is out or a scene plays."), "hangover", 0x946004E41A3D7ED6ull },
+    /* To-do 61. No code word or sound yet (the user picks them when it goes public: 0 is no word's hash) and
+     * --debug only (cheat_unlocked). Not switched on or off: its row opens the spawn page (cheat_menu.c). */
+    { N_("Spawn"), N_("Puts a character in front of Conker. Story only; gone at the next load."), "spawn", 0 },
 };
 
 #define WORD_MASTER 0x8F33F9C767D23E0Dull
@@ -119,13 +124,19 @@ static volatile LONG s_imp;
 static void log_active(const char *why);
 static void poll_now(void);
 
+static uint32_t load_mask(const char *lo, const char *hi)
+{
+    return (((uint32_t)atol(settings_get(lo)) & 0xFFFFFFu)
+            | (((uint32_t)atol(settings_get(hi)) & 0xFFu) << 24)) & CHEATS_ALL;
+}
+
 static void load(void)
 {
     if (s_loaded)
         return;
     s_menu_ok = settings_get("cheat_menu")[0] == '1';
-    s_unlocked = atol(settings_get("cheats_unlocked")) & ((1 << CHEAT_COUNT) - 1);
-    s_on = atol(settings_get("cheats_on")) & ((1 << CHEAT_COUNT) - 1);
+    s_unlocked = (LONG)load_mask("cheats_unlocked", "cheats_unlocked_hi");
+    s_on = (LONG)load_mask("cheats_on", "cheats_on_hi");
     s_cash[0] = atol(settings_get("cheat_cash_1"));
     s_cash[1] = atol(settings_get("cheat_cash_2"));
     s_cash[2] = atol(settings_get("cheat_cash_3"));
@@ -166,6 +177,8 @@ int cheats_menu_ok(void)
 int cheat_unlocked(int id)
 {
     load();
+    if (id == CHEAT_SPAWN)              /* not public yet, the master code or not */
+        return settings_debug() != 0;
     return settings_debug() || (s_unlocked & CHEAT_BIT(id));
 }
 
@@ -213,6 +226,13 @@ static void save_mask(const char *key, LONG mask)
     settings_set(key, v);
 }
 
+/* A mask of cheats: the low 24 bits, then the rest. */
+static void save_cheats(const char *lo, const char *hi, uint32_t mask)
+{
+    save_mask(lo, (LONG)(mask & 0xFFFFFFu));
+    save_mask(hi, (LONG)(mask >> 24));
+}
+
 int cheats_menu_unlocked(void)
 {
     load();
@@ -241,8 +261,8 @@ void cheats_reset(void)
     InterlockedExchange(&s_dirty_unlocked, 0);
     InterlockedExchange(&s_on, 0);
     settings_set("cheat_menu", "0");
-    save_mask("cheats_unlocked", 0);
-    save_mask("cheats_on", 0);
+    save_cheats("cheats_unlocked", "cheats_unlocked_hi", 0);
+    save_cheats("cheats_on", "cheats_on_hi", 0);
     fprintf(stderr, "[CHEATS] reset (Debug menu): the cheat menu is locked, no cheat unlocked\n");
     log_active("reset");
 }
@@ -250,7 +270,7 @@ void cheats_reset(void)
 void cheat_set(int id, int on)
 {
     load();
-    if (id < 0 || id >= CHEAT_COUNT || !cheat_unlocked(id))
+    if (id < 0 || id >= CHEAT_COUNT || id == CHEAT_SPAWN || !cheat_unlocked(id))
         return;
     if (on && (id == CHEAT_MOUSE || id == CHEAT_BEAR))  /* one size at a time */
         InterlockedAnd(&s_on, ~(LONG)CHEAT_BIT(id == CHEAT_MOUSE ? CHEAT_BEAR : CHEAT_MOUSE));
@@ -260,7 +280,7 @@ void cheat_set(int id, int on)
         InterlockedOr(&s_on, (LONG)CHEAT_BIT(id));
     else
         InterlockedAnd(&s_on, ~(LONG)CHEAT_BIT(id));
-    save_mask("cheats_on", s_on);
+    save_cheats("cheats_on", "cheats_on_hi", (uint32_t)s_on);
     log_active(s_cheats[id].command);
 }
 
@@ -287,7 +307,7 @@ static void code_result(int found, const char *how)
         }
         fprintf(stderr, "[CHEATS] the cheat menu is unlocked (%s)\n", how);
     } else {
-        InterlockedOr(&s_unlocked, found == CHEAT_CODE_ALL ? (1 << CHEAT_COUNT) - 1
+        InterlockedOr(&s_unlocked, found == CHEAT_CODE_ALL ? (LONG)CHEATS_ALL
                                                            : (LONG)CHEAT_BIT(found));
         InterlockedExchange(&s_dirty_unlocked, 1);
         fprintf(stderr, "[CHEATS] code entered (%s): %s\n", how,
@@ -341,7 +361,7 @@ static void poll_now(void)
     if (s_dirty_menu && InterlockedExchange(&s_dirty_menu, 0))
         settings_set("cheat_menu", "1");
     if (s_dirty_unlocked && InterlockedExchange(&s_dirty_unlocked, 0))
-        save_mask("cheats_unlocked", s_unlocked);
+        save_cheats("cheats_unlocked", "cheats_unlocked_hi", (uint32_t)s_unlocked);
     if (s_dirty_cash && InterlockedExchange(&s_dirty_cash, 0)) {
         static const char *const keys[3] = {
             "cheat_cash_1", "cheat_cash_2", "cheat_cash_3"

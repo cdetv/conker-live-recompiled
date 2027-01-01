@@ -25,6 +25,7 @@
 
 #include "recomp_types.h"
 #include "winner_screen.h"
+#include "custom_maps.h"
 
 #define FE_STATE     0x00776574u        /* the front end's state: 0xE = the results */
 #define LEVEL_WANTED 0x007FA1F4u
@@ -167,11 +168,11 @@ static void as_select(int on)
 uint32_t winner_screen_model_wait(uint32_t res)
 {
     const DWORD t0 = GetTickCount();
-    if (!s_as_select || !ptr_ok(res))
+    if ((!s_as_select && !cmap_models_wait()) || !ptr_ok(res))
         return res;
     while (!(gcall(sub_0009A490, 0, 0, res, 0, 0, 0) & 0xFFu)) {
         if (GetTickCount() - t0 > 3000u) {
-            fprintf(stderr, "[WINNER] a gun's model didn't come in 3 s: left out\n");
+            fprintf(stderr, "[MODEL] a file of ours didn't come in 3 s: left out\n");
             return 0;                   /* the attachment isn't made */
         }
         gcall(sub_002A37B0, 0, 0, 0, 0, 0, 0);

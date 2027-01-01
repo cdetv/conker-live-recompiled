@@ -28,7 +28,8 @@ enum {
     OPT_GROUP,      /* a heading with a box that sets group_keys at once */
     OPT_NOTE,       /* a line of text */
     OPT_LINE,       /* a plain line */
-    OPT_PRESETS     /* the Quality preset buttons (settings_preset_*) */
+    OPT_PRESETS,    /* the Quality preset buttons (settings_preset_*) */
+    OPT_COLOUR      /* a colour (six hex digits), picked on a screen of its own (to-do 545) */
 };
 
 typedef struct OptRow {

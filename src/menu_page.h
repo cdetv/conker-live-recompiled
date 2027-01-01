@@ -107,6 +107,9 @@ typedef struct {
     uint32_t id;            /* the list's menu id ([0x006BD4BC]; the pause's lists share 0) */
     uint32_t sig;           /* its rows' texts hashed: another list, another sig */
     int still;              /* not sliding in or out */
+    int slides;             /* the map list, on its way sideways to the other one (map_list.c) */
+    int head_dir;           /* the map list's heading: a click is left (-1) or right (1); 0 none */
+    float head[4];          /* its letters, texture units: x0, y0, x1, y1 */
     int scrolls;            /* the scrolling kind: the chosen row kept in the bracket in the middle */
     int grid;               /* the three-across kind (the game's 0x1F panes) */
     int n, sel;             /* rows; the game's selection */

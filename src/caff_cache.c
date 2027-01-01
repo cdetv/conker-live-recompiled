@@ -16,6 +16,8 @@
  *                       fonts and button pictures cleaned up, <HASH>_<name>.png,
  *                       loaded as the lowest texture pack; the stamp's "sharp"
  *                       is SHARP_FORMAT when they were made
+ *   assets\pieces\      the pieces of other levels that custom maps bring (asset_pieces.c): made at the game's start or at
+ *                       a level's load, outside the stamp
  *   assets\stamp.json   what the cache was made from and what it holds
  *
  * Recipes say what to carve, one per line:
@@ -28,14 +30,18 @@
  *     of the package goes into assets\lipsync.bin (one file for all such
  *     recipes; outside aid\, so the game is never served it);
  *   "<feature> milk <package> <resource>": as "loose", then made a glass of
- *     milk (src/milk_glass.c) and written as MILK_GLASS_OUT (to-do 45).
+ *     milk (src/milk_glass.c) and written as MILK_GLASS_OUT (to-do 45);
+ *   "<feature> print <package> <resource> <name>": as "loose", a footprint, then given the colours of what <name> ends
+ *     in (src/foot_print.c): the honey and snot prints the disc lacks (to-do 444);
+ *   "<feature> slim <package> <name>": the whole package without what its drop list names (src/caff_slim.c) goes
+ *     to assets\<name>, for a custom multiplayer map's match (to-do 444).
  * Built in: the frying pan (feature "pan", to-do 44), the Pub Menu's peeing
  * (feature "pee", to-do 296: seven RockSolid / Singleplayer files), the Bat mode cheat's
  * bat (feature "bat", to-do 60: 32 HauntedHouse files with the aim's sight, to-do 317), the outfits' models
  * (feature "outfit", to-do 59: the soldier's, the hunter's and The One's, with textures), the Weapon Selector's
  * kits (feature "weapon", to-do 192: frying pan, slingshot, knives, shotgun, SMG), class select's poses and
  * guns for the results screen's winner (feature "winner", to-do 463), the Hangover cheat's drunk walk clips
- * (feature "hangover", to-do 502) and the lip timelines of
+ * (feature "hangover", to-do 502), photo mode's poses from other levels (feature "pose", to-do 515) and the lip timelines of
  * the 43 packages that hold them (feature "voice", to-do 216). Developer
  * switch RECOMP_CARVE_RECIPES=<file> adds
  * lines (feature "dev" there or not, they always count as wanted).
@@ -47,7 +53,8 @@
  * and every carved file with its size (those two too; and the recipes that
  * failed). The launcher's check also wants both at this format, so a cache
  * from before them is carved once more; the
- * game at start needs only its features' files. A carve deletes the stamp
+ * game at start needs only its features' files and "slim", the slimmed
+ * packages' drop lists, as they are now. A carve deletes the stamp
  * first and writes it last, so a carve stopped midway always reads as stale;
  * a carved file whose size isn't the stamp's is carved again.
  *
@@ -67,8 +74,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "asset_pieces.h"
+#include "map_look.h"
 #include "caff.h"
 #include "caff_cache.h"
+#include "caff_slim.h"
+#include "map_files.h"
+#include "foot_print.h"
 #include "host_path.h"
 #include "milk_glass.h"
 #include "sharp_gui.h"
@@ -91,6 +103,8 @@ typedef struct {
     int  dev;
     int  lips;                  /* kind "lips" (else "loose") */
     int  milk;                  /* kind "milk": "loose", then milk_glass_make, to MILK_GLASS_OUT */
+    int  print;                 /* kind "print": "loose" to out, then foot_print_make */
+    int  slim;                  /* kind "slim": the package itself, slimmed; resource = its name in the cache */
 } Recipe;
 
 /* Built into the exe; see the top of the file. The packages that hold lip
@@ -113,6 +127,9 @@ typedef struct {
 #define HANG(pkg, res) "hangover loose " pkg " aid\\" res "\n"
 #define HANGANIM(name) HANG("Level\\Frontend", "anim\\characters\\conker\\drunk\\" name "\\default.rba")
 #define WPN_SLING_A(dir, name) WPN_SLING(dir name "\\default.rba")
+/* Photo mode's poses that only some levels hold (to-do 515, src/photo_pose_list.c). */
+#define POSE(pkg, name) "pose loose " pkg " aid\\anim\\characters\\conker\\Single\\" name "\\default.rba\n"
+#define POSE_HAND(pkg, name) "pose loose " pkg " aid\\anim\\attach\\ConkerHands\\" name "\\default.rba\n"
 #define WPN_KNIFE(res) WPN("Level\\BarnArena", res)
 #define WPN_KNIFE_A(dir, name) WPN_KNIFE(dir name "\\default.rba")
 #define WPN_KNIFE_TEX(name) WPN_TEX("Level\\BarnArena", name)
@@ -153,6 +170,41 @@ static const char s_builtin[] =
     "aid\\recomp\\ctrl\\move.rba\n"
     "ctrlpic loose Level\\Mp_Frontend aid\\texture\\frontend\\caUpDownRotate\\default.rba "
     "aid\\recomp\\ctrl\\look.rba\n"
+    /* The custom multiplayer maps (to-do 444): the worlds' and the rules' packages small enough to load together are added
+     * by load_recipes, one for each story level a map file names. The Windmill's picture in the map list: the story's chapter picture nearest to it (the barrel on Windy's hill;
+     * no picture on the disc shows the windmill), at a name the game's picture panel can ask for. */
+    "maps loose Level\\Frontend aid\\texture\\frontend\\screenshots\\taskscreen11\\default.rba "
+    "aid\\texture\\frontend\\MPlevelpictures\\MPWindmill\\default.rba\n"
+    /* A custom map's ladders (ladders.c): Conker's own climbing, which no match loads. */
+    "maps loose Anims\\Conker aid\\anim\\characters\\conker\\Single\\climbsladder\\default.rba\n"
+    "maps loose Anims\\Conker aid\\anim\\characters\\conker\\Single\\ladderclimbdown\\default.rba\n"
+    "maps loose Anims\\Conker aid\\anim\\characters\\conker\\Single\\ladderstance\\default.rba\n"
+    "maps loose Anims\\Conker aid\\anim\\characters\\conker\\Single\\ledgeclimb\\default.rba\n"
+    "maps loose Anims\\Conker aid\\anim\\characters\\conker\\Single\\spin_jump\\default.rba\n"
+    /* ... and swimming ("drown <water> swim"). */
+    "maps loose Anims\\Conker aid\\anim\\characters\\conker\\Single\\conkswim\\default.rba\n"
+    "maps loose Anims\\Conker aid\\anim\\characters\\conker\\Single\\conkpaddle\\default.rba\n"
+    "maps loose Anims\\Conker aid\\anim\\characters\\conker\\Single\\tread_water\\default.rba\n"
+    "maps loose Anims\\Conker aid\\anim\\characters\\conker\\Single\\swimhelmet\\default.rba\n"
+    "maps loose Anims\\Conker aid\\anim\\characters\\conker\\Single\\jump_straight\\default.rba\n"
+    /* The HUD Colour screen's preview (to-do 545, hud_colour_menu.cpp): the match HUD's own pictures. */
+    "hudpic loose General\\Multiplayer aid\\texture\\userInterface\\RADAR\\default.rba "
+    "aid\\recomp\\hud\\radar.rba\n"
+    "hudpic loose General\\Multiplayer aid\\texture\\userInterface\\PULSE\\default.rba "
+    "aid\\recomp\\hud\\pulse.rba\n"
+    "hudpic loose General\\Multiplayer aid\\texture\\userInterface\\invSelectL\\default.rba "
+    "aid\\recomp\\hud\\panel_l.rba\n"
+    "hudpic loose General\\Multiplayer aid\\texture\\userInterface\\invSelectR\\default.rba "
+    "aid\\recomp\\hud\\panel_r.rba\n"
+    "hudpic loose General\\Multiplayer aid\\texture\\frontend\\healthMarker\\default.rba "
+    "aid\\recomp\\hud\\health.rba\n"
+    /* The N64 intro (FrontendTable, to-do 128): what its package lacks and another holds, all in
+     * EndArena's: the splinter's model and the chainsaw effects' four pictures. */
+    "n64intro loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_pier_splint_1\\default.rbm\n"
+    "n64intro loose Level\\EndArena aid\\texture\\globaleffects\\spark_ia\\default.rba\n"
+    "n64intro loose Level\\EndArena aid\\texture\\globaleffects\\dusty_inta\\default.rba\n"
+    "n64intro loose Level\\EndArena aid\\texture\\globaleffects\\NGLOW_1\\default.rba\n"
+    "n64intro loose Level\\EndArena aid\\texture\\globaleffects\\lensflares\\soft_spot_1\\default.rba\n"
     /* Extras' Milk Fix (to-do 45, src/milk_glass.c): the front end's whiskey
      * glass made a glass of milk, at the goblet's changed name. */
     "milk milk Level\\Frontend aid\\bfdmodel\\attach\\effects_models_whiskey_glass_filled\\default.rbm\n"
@@ -571,6 +623,24 @@ static const char s_builtin[] =
     WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\SideWalkL\\default.rba")
     WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\SideWalkR\\default.rba")
     WPN("Level\\EndArena", "anim\\characters\\conker\\EndArena\\WalkBack\\default.rba")
+    /* Photo mode's poses (to-do 515): one level each that has the clip. */
+    POSE("Level\\CogLand", "waves")
+    POSE("Level\\BankEntrance", "shrugs")
+    POSE("Level\\BankEntrance", "fingerpoint")
+    POSE("Level\\BarnArena", "headscratch")
+    POSE("Level\\BeachRunup", "conkstaycower")
+    POSE("Level\\RockSolid", "dance1")
+    POSE("Level\\RockSolid", "dance2")
+    POSE("Level\\RockSolid", "dance3")
+    POSE("Level\\EndArena", "hungoverstance")
+    POSE("Level\\Bank", "matrixstance2")
+    /* ... and the fingers of three of them. */
+    POSE_HAND("Level\\BarnArena", "RHEADSCRATCH")
+    POSE_HAND("Level\\BarnArena", "LHEADSCRATCH")
+    POSE_HAND("Level\\EndArena", "RHUNGOVER")
+    POSE_HAND("Level\\EndArena", "LHUNGOVER")
+    POSE_HAND("Level\\BankEntrance", "RFINGERPOINT")
+    POSE_HAND("Level\\BankEntrance", "LFINGERPOINT")
     /* The Hangover cheat (to-do 502): the drunk / hungover walk's clips, which only ~8 levels hold (the front
      * end has them all; the two DRUNKSTAND hands only the field). */
     HANGANIM("hangoverwalk") HANGANIM("hangoverwalkholdhead") HANGANIM("drunkwalk") HANGANIM("drunkwalk2")
@@ -697,6 +767,39 @@ static void delete_u(const char *path)
         host_delete_file(w);
 }
 
+#ifndef _WIN32
+#include <dirent.h>
+/* Linux tells "Level/windmill" from "Level/Windmill", a map's text (written on Windows) need not: each part of the path
+ * below the game's folder as the disc spells it. 1 = found, path changed in place. */
+static int as_on_disc(char *path, size_t fixed)
+{
+    char *p, *e;
+    for (p = path; *p; p++)
+        if (*p == '\\')
+            *p = '/';
+    for (p = path + fixed; *p == '/'; p = e) {
+        const size_t len = strcspn(++p, "/");
+        struct dirent *d;
+        DIR *dir;
+        int found = 0;
+        e = p + len;
+        p[-1] = 0;
+        dir = opendir(path);
+        p[-1] = '/';
+        while (dir && !found && (d = readdir(dir)) != NULL)
+            if (strlen(d->d_name) == len && !_strnicmp(d->d_name, p, len)) {
+                memcpy(p, d->d_name, len);
+                found = 1;
+            }
+        if (dir)
+            closedir(dir);
+        if (!found)
+            return 0;
+    }
+    return exists_u(path);
+}
+#endif
+
 int caff_resolve_package(const char *game, const char *name, char *out, size_t cap)
 {
     static const char *const forms[] = {
@@ -721,6 +824,10 @@ int caff_resolve_package(const char *game, const char *name, char *out, size_t c
         snprintf(out, cap, forms[i], game, n);
         if (exists_u(out))
             return 1;
+#ifndef _WIN32
+        if (as_on_disc(out, strlen(game)))
+            return 1;
+#endif
     }
     return 0;
 }
@@ -748,15 +855,18 @@ static int parse_recipes(const char *text, int dev, Recipe **list, int *n, int *
         memset(&r, 0, sizeof r);
         fields = sscanf(line, "%31s %15s %255s %255s %255s", r.feature, kind, r.package, r.resource,
                         r.out);
-        if (fields < 4 || (strcmp(kind, "loose") && strcmp(kind, "lips") && strcmp(kind, "milk"))
+        if (fields < 4 || (strcmp(kind, "loose") && strcmp(kind, "lips") && strcmp(kind, "milk") && (strcmp(kind, "print") || fields != 5)
+                           && (strcmp(kind, "slim") || !caff_slim_drops(r.package, r.resource, NULL)))
             || _strnicmp(r.resource, "aid\\", 4)
-            || (fields == 5 && (strcmp(kind, "loose") || _strnicmp(r.out, "aid\\", 4)))) {
+            || (fields == 5 && ((strcmp(kind, "loose") && strcmp(kind, "print")) || _strnicmp(r.out, "aid\\", 4)))) {
             fprintf(stderr, "[CAFF] recipe not understood, skipped: %s\n", line);
             continue;
         }
         r.dev = dev;
         r.lips = !strcmp(kind, "lips");
         r.milk = !strcmp(kind, "milk");
+        r.print = !strcmp(kind, "print");
+        r.slim = !strcmp(kind, "slim");
         if (*n == *cap) {
             int c = *cap ? *cap * 2 : 16;
             Recipe *nl = realloc(*list, (size_t)c * sizeof *nl);
@@ -776,6 +886,720 @@ static int feature_on(const Recipe *r, int (*on)(const char *))
     return r->dev || (on && on(r->feature));
 }
 
+/* What bursts, flies about and stays on the walls (bullet marks, chips, droplets, footprints), out of the levels that have it: a weapon or a character on
+ * another level draws these by name, and without the file it was a grey square or a light bulb (seen 2026-12-29). Only asked for where the level's own
+ * packages lack one. */
+static const char s_builtin3[] =
+    /* honey and snot underfoot: no multiplayer map has them, so only the story's boot was made (foot_print.c) */
+    "maps loose General\\Singleplayer aid\\texture\\globaleffects\\footprints\\footprint_boot_honey\\default.rba\n"
+    "maps print General\\Multiplayer aid\\texture\\globaleffects\\footprints\\footprint_mud\\default.rba aid\\texture\\globaleffects\\footprints\\footprint_honey\\default.rba\n"
+    "maps print General\\Multiplayer aid\\texture\\globaleffects\\footprints\\footprint_paw_mud\\default.rba aid\\texture\\globaleffects\\footprints\\footprint_paw_honey\\default.rba\n"
+    "maps loose General\\Singleplayer aid\\texture\\globaleffects\\footprints\\footprint_boot_snot\\default.rba\n"
+    "maps print General\\Multiplayer aid\\texture\\globaleffects\\footprints\\footprint_mud\\default.rba aid\\texture\\globaleffects\\footprints\\footprint_snot\\default.rba\n"
+    "maps print General\\Multiplayer aid\\texture\\globaleffects\\footprints\\footprint_paw_mud\\default.rba aid\\texture\\globaleffects\\footprints\\footprint_paw_snot\\default.rba\n"
+    /* the Mule 52 on a custom map (custom_maps.c mule_prepare): its engines' flames, tank and cockpit, and the dust under it */
+    "maps loose TimeZone\\Future aid\\texture\\shared_character\\JetNoise2\\default.rba aid\\texture\\shared_background\\JetNoise2\\default.rba\n"
+    "maps loose TimeZone\\Future aid\\texture\\shared_character\\JetGrad2\\default.rba aid\\texture\\shared_background\\JetGrad2\\default.rba\n"
+    "maps loose TimeZone\\Future aid\\texture\\shared_character\\Fueltank_1\\default.rba aid\\texture\\shared_background\\Fueltank_1\\default.rba\n"
+    "maps loose TimeZone\\Future aid\\texture\\shared_character\\Jetcopter_interiour\\default.rba aid\\texture\\shared_background\\Jetcopter_interiour\\default.rba\n"
+    "maps loose Characters\\MultiVehicles\\JetcopterWWII aid\\texture\\globaleffects\\vehicles\\jetcopter\\grounddustblue_1\\default.rba\n"
+    "maps loose Characters\\MultiVehicles\\JetcopterWWII aid\\texture\\globaleffects\\vehicles\\jetcopter\\grounddustwhite_1\\default.rba\n"
+    "maps loose Level\\Bank aid\\bfdmodel\\effects\\ballexplo\\default.rbm\n"
+    "maps loose Level\\Bank aid\\bfdmodel\\effects\\bullet\\Future\\uzi_automatic\\default.rbm\n"
+    "maps loose Level\\Bank aid\\bfdmodel\\effects\\bullet\\SinglePlayer\\single_player_uzi\\default.rbm\n"
+    "maps loose Level\\Bank aid\\bfdmodel\\effects\\effects_models_barn_inside_rubble_scale17\\default.rbm\n"
+    "maps loose Level\\Bank aid\\bfdmodel\\effects\\effects_models_laser_bomb_base1\\default.rbm\n"
+    "maps loose Level\\Bank aid\\bfdmodel\\effects\\effects_models_laser_bomb_topa1\\default.rbm\n"
+    "maps loose Level\\Bank aid\\bfdmodel\\effects\\effects_models_laser_bomb_topb1\\default.rbm\n"
+    "maps loose Level\\Bank aid\\bfdmodel\\effects\\effects_models_lava_rock\\default.rbm\n"
+    "maps loose Level\\Bank aid\\bfdmodel\\effects\\effects_models_pillarchunk1\\default.rbm\n"
+    "maps loose Level\\Bank aid\\bfdmodel\\effects\\effects_models_tank_shell_160200\\default.rbm\n"
+    "maps loose Level\\Bank aid\\bfdmodel\\effects\\gun_cart\\default.rbm\n"
+    "maps loose Level\\Bank aid\\bfdmodel\\effects\\rock_generic_bit_1\\default.rbm\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\Star_lightglow\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\bigflash1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\bulletholes\\bullet_hole_metal_1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\bulletholes\\bullet_hole_rockgrey_1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\burnt_1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\flash6\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\flash7\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\flash8\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\flash9\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\laser_beam_1_091099\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\matrix_circle_ripple\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\matrix_pillar_bullet_hole_2\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\perturbation\\pertubation_ring_ripple_1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\perturbation\\smoke_perturb_1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\perturbation\\snowdrop_1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\pillarsprite\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\pointSprites\\ember_green_1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\pointSprites\\snowdrop_1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\pointglow_star_inten\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\sights\\bigsight1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\sights\\fire_cone_horizontal_1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\sights\\fire_cone_vertical_1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\sights\\vertexSight\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\smallsight1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\tracer1\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\tracers\\tracer_green_1\\default.rba\n"
+    "maps loose Level\\BankEntrance aid\\bfdmodel\\effects\\effects_models_blue_shaded_rubble\\default.rbm\n"
+    "maps loose Level\\BankEntrance aid\\bfdmodel\\effects\\effects_models_poo_chunk_3\\default.rbm\n"
+    "maps loose Level\\BankEntrance aid\\bfdmodel\\effects\\effects_models_wood_splinter\\default.rbm\n"
+    "maps loose Level\\BankEntrance aid\\texture\\globaleffects\\OCTwater_drop_1\\default.rba\n"
+    "maps loose Level\\BankEntrance aid\\texture\\globaleffects\\OCTwater_drop_3\\default.rba\n"
+    "maps loose Level\\BankEntrance aid\\texture\\globaleffects\\ciggy\\default.rba\n"
+    "maps loose Level\\BankEntrance aid\\texture\\globaleffects\\pointSprites\\forest_dust_1\\default.rba\n"
+    "maps loose Level\\BankEntrance aid\\texture\\globaleffects\\pointSprites\\forest_dust_2\\default.rba\n"
+    "maps loose Level\\BankEntrance aid\\texture\\globaleffects\\rope_rgb\\default.rba\n"
+    "maps loose Level\\BankEntrance aid\\texture\\globaleffects\\star_1_1_rgba\\default.rba\n"
+    "maps loose Level\\BankEntrance aid\\texture\\globaleffects\\star_1_2_rgba\\default.rba\n"
+    "maps loose Level\\BankEntrance aid\\texture\\globaleffects\\star_1_3_rgba\\default.rba\n"
+    "maps loose Level\\BankEntrance aid\\texture\\globaleffects\\star_1_4_rgba\\default.rba\n"
+    "maps loose Level\\BankEntrance aid\\texture\\globaleffects\\water_decal_splat_2\\default.rba\n"
+    "maps loose Level\\BankEntrance aid\\texture\\globaleffects\\water_decal_splat_3\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\bfdmodel\\effects\\effects_models_barn_inside_rubble\\default.rbm\n"
+    "maps loose Level\\BarnArena aid\\bfdmodel\\effects\\effects_models_knife_throw\\default.rbm\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\Caustics#\\overlay1\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\Caustics#\\overlay2\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\OCTwater_blob_1\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\OCTwater_drip_1\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\OCTwater_drop_2\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\OCTwater_drop_4\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\barn_wall_crack\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\buba_rgba_32bit\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\bubble_pop\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\choco_particle\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\choco_splat_1\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\choco_splat_2\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\choco_splat_3\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\choco_stream_droplet\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_10\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_11\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_12\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_13\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_14\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_1\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_2\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_3\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_4\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_5\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_6\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_7\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_8\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_display_9\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\conker_grid_1\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\electric_ia\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explode_23\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315004\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315007\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315010\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315013\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315016\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315019\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315022\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315025\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315028\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315031\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315034\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315037\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315040\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315043\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315046\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315049\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315052\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315055\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315058\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315061\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315064\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315067\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315070\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315073\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315076\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315079\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315082\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315085\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315088\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315091\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315094\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\explosionSmoke\\RE315097\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_a_1\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_a_2\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_a_3\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_a_4\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_a_5\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_b_1\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_b_2\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_b_3\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_b_4\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_b_5\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_ring_0\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_ring_1\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_ring_2\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_ring_3\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\flame_ring_4\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\lava_drop\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\muc2_10\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\muc2_11\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\muc2_12\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\muc2_13\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\muc2_14\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\muc2_15\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\muc2_4\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\muc2_5\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\muc2_6\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\muc2_7\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\muc2_8\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\muc2_9\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\new_water_droplet\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\perturbation\\airbubble\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\perturbation\\airbubble_colour\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\perturbation\\straightwave\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\perturbation\\straightwave_colour\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\pipewater_colour\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\pipewater_perturb\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\plaster_flake\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\pointSprites\\explosion_star_1\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\pointSprites\\explosion_star_2\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\pointglow_circular_intensity_64x64\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\ripple051099_0\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\ripple051099_10\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\ripple051099_12\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\ripple051099_14\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\ripple051099_16\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\ripple051099_18\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\ripple051099_2\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\ripple051099_4\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\ripple051099_6\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\ripple051099_8\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\rock_chunk_1\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\sights\\bigsightCatapult\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\streak\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\terminator_hud_sine_wave\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\terminator_hud_sine_wave_highlight\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\terminator_hud_target\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\terminator_hud_target_2\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\water\\camerawash\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\water\\camerawash_colour\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\water\\wakewash\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\water_splash\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\water_wake_32x16IA111099\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\water_wobble_blob\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\wee_drip_1\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\wee_drip_2\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\wee_drip_3\\default.rba\n"
+    "maps loose Level\\BarnArena aid\\texture\\globaleffects\\wee_droplet\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\bfdmodel\\effects\\effects_models_barn_inside_floor_rubble\\default.rbm\n"
+    "maps loose Level\\BarnInside aid\\bfdmodel\\effects\\effects_models_eye\\default.rbm\n"
+    "maps loose Level\\BarnInside aid\\bfdmodel\\effects\\effects_models_straw\\default.rbm\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\bee_45_wing_up\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\bee_back_wing_up\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\bee_front_wing_up\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\bee_side_wing_up\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\bullet_hole_1\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\eye_decal_splat_1\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\eyeball_droplet\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flame_throw\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul10\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul11\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul12\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul13\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul14\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul15\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul16\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul1\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul2\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul3\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul4\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul5\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul6\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul7\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul8\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\flames\\firepaul\\firepaul9\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex10\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex11\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex12\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex13\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex14\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex15\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex16\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex1\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex2\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex3\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex4\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex5\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex6\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex7\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex8\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex9\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\grass\\barnInsideGrass1\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\grass\\barnInsideGrass2\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\lava_droplet\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\lensflares\\disk_1\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\lensflares\\fade_ring_1\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\lensflares\\lenticular_1\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\pointSprites\\ember_green_2\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\terminator_hud_big_response\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\terminator_hud_response_1\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\terminator_hud_response_2\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\terminator_hud_response_3\\default.rba\n"
+    "maps loose Level\\BarnOutside aid\\bfdmodel\\effects\\characters\\Clang\\ClangExplode\\default.rbm\n"
+    "maps loose Level\\BarnOutside aid\\bfdmodel\\effects\\characters\\EvilDoll\\EvilDoll_Explode\\default.rbm\n"
+    "maps loose Level\\BarnOutside aid\\bfdmodel\\effects\\effects_models_cheese_piece\\default.rbm\n"
+    "maps loose Level\\BarnOutside aid\\bfdmodel\\effects\\effects_models_life_hook\\default.rbm\n"
+    "maps loose Level\\BarnOutside aid\\texture\\globaleffects\\green_fart\\default.rba\n"
+    "maps loose Level\\BarnOutside aid\\texture\\globaleffects\\puss\\puss_decal_splat_1\\default.rba\n"
+    "maps loose Level\\BarnOutside aid\\texture\\globaleffects\\puss\\puss_decal_splat_2\\default.rba\n"
+    "maps loose Level\\BarnOutside aid\\texture\\globaleffects\\puss\\puss_decal_splat_3\\default.rba\n"
+    "maps loose Level\\BarnOutside aid\\texture\\globaleffects\\puss\\puss_particle_1\\default.rba\n"
+    "maps loose Level\\BarnOutside aid\\texture\\globaleffects\\puss_splash_0\\default.rba\n"
+    "maps loose Level\\BarnOutside aid\\texture\\globaleffects\\shit_drop\\default.rba\n"
+    "maps loose Level\\BarnOutside aid\\texture\\globaleffects\\spraydroplet\\default.rba\n"
+    "maps loose Level\\BarnOutside aid\\texture\\globaleffects\\wasp_drop\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\bfdmodel\\effects\\bullet\\SinglePlayer\\beach_run_up_active\\default.rbm\n"
+    "maps loose Level\\BeachRunup aid\\bfdmodel\\effects\\bullet\\SinglePlayer\\beach_run_up_ambient\\default.rbm\n"
+    "maps loose Level\\BeachRunup aid\\bfdmodel\\effects\\bullet\\SinglePlayer\\single_player_tediz\\default.rbm\n"
+    "maps loose Level\\BeachRunup aid\\bfdmodel\\effects\\characters\\Multi\\CombatTedizMultiDemolisher\\generic_bit\\default.rbm\n"
+    "maps loose Level\\BeachRunup aid\\bfdmodel\\effects\\characters\\Multi\\CombatTedizMultiDemolisher\\motor\\default.rbm\n"
+    "maps loose Level\\BeachRunup aid\\bfdmodel\\effects\\characters\\Multi\\CombatTedizMultiDemolisher\\pipe\\default.rbm\n"
+    "maps loose Level\\BeachRunup aid\\bfdmodel\\effects\\characters\\Multi\\CombatTedizMultiWWIIDemolisher\\generic_bit\\default.rbm\n"
+    "maps loose Level\\BeachRunup aid\\bfdmodel\\effects\\characters\\Multi\\CombatTedizMultiWWIIDemolisher\\head\\default.rbm\n"
+    "maps loose Level\\BeachRunup aid\\bfdmodel\\effects\\characters\\Multi\\CombatTedizMultiWWIIDemolisher\\motor\\default.rbm\n"
+    "maps loose Level\\BeachRunup aid\\bfdmodel\\effects\\characters\\Multi\\CombatTedizMultiWWIIDemolisher\\pipe\\default.rbm\n"
+    "maps loose Level\\BeachRunup aid\\bfdmodel\\effects\\effects_models_scoreboard_timer\\default.rbm\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\OCTripple\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\big_flash_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\big_flash_1_rot_45\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\big_flash_45degrees\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\brown_ale_stream_droplet\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\bullet_mud_bits\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\bullet_sand_hole\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\bulletholes\\bullet_hole_glass_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\bulletholes\\bullet_hole_honey_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\bulletholes\\bullet_hole_ice_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\bulletholes\\bullet_hole_mud_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\bulletholes\\bullet_hole_rockred_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\bulletholes\\bullet_hole_sand_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\bulletholes\\bullet_hole_sandshot_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\bulletholes\\bullet_hole_snow_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\bulletholes\\bullet_hole_wood_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\bulletholes\\knife_hole_wood_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\chunder_blob1_3\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\chunder_blob2_3\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\chunder_decal_splat_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\chunder_decal_splat_2\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\eyebig_blink_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\eyebig_blink_2\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\flame_c_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\flame_c_2\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\flame_c_3\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\flame_c_4\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\flame_c_5\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\generic_trail_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\glass_crack_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\glass_crack_2\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\glass_crack_3\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\glass_crack_4\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\glass_crack_5\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\glass_hole_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\glass_hole_2\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\mud\\mud_decal_splat_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\mud\\mud_decal_splat_2\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\mud\\mud_decal_splat_3\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\mud\\mud_droplet_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\mud\\mud_particle_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\mudfoot_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\perturbation\\bullet_glass_perturb2\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\perturbation\\bullet_glass_perturb\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\perturbation\\rain_pert_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\perturbation\\rain_pert_2\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\perturbation\\rain_pert_3\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\puke_dropletWRONGWAYUP\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\sand_footfall\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\shit_floor_decal_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\shit_floor_decal_2\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\sick\\sick_droplet_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\sick\\sick_flow_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\sick\\sick_groundpool_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\sick\\sick_particle_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\sights\\bigsight8\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\sights\\conkerUziSight\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\sights\\screen_blur_round_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\tracer2\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\tracer3\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\tracer_1\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\tracer_2\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\tracer_3\\default.rba\n"
+    "maps loose Level\\BeachRunup aid\\texture\\globaleffects\\tracers\\tracer_red_1\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\bfdmodel\\effects\\bullet\\SinglePlayer\\turret_mode_0\\default.rbm\n"
+    "maps loose Level\\BeeCavern aid\\bfdmodel\\effects\\characters\\Wasp\\WaspExplode\\default.rbm\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\beetlejuice\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\beetlejuice_drip\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\big_gun_barrel\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\big_gun_barrel_2\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\bullet_hole_2\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\bullet_hole_3\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\hive_innerlip_top_p1\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\hive_innerlip_top_p2\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\hive_innerlip_top_p3\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\hive_innerlip_top_p4\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\honey_1\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\honey_2\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\honey_3\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\honey_drop_1\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\honey_splash_0\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\honey_splash_1\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\honey_splash_2\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\honey_splash_3\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\honey_splash_4\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\icons\\MPcontrol_stick\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\icons\\MPno_entry\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\puss\\puss_hit_1\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\sight_horizon_1\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\sight_horizon_2\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\sights\\bigsight3\\default.rba\n"
+    "maps loose Level\\BeeCavern aid\\texture\\globaleffects\\target_corner\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\beer_blob\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\beer_floor_decal_1\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\beer_floor_decal_2\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\brown_ale\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\drop2_inta\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\outside_molehole_beach_footprint\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\shit_blob_1\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\shit_flow\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\smoke_ring_0\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\smoke_ring_1\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\smoke_ring_2\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\smoke_ring_3\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\smoke_ring_4\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\snot_droplet\\default.rba\n"
+    "maps loose Level\\BoilerRoom aid\\texture\\globaleffects\\wee_s_1\\default.rba\n"
+    "maps loose Level\\BrontoCavern aid\\bfdmodel\\effects\\bullet\\SinglePlayer\\catty_conker\\default.rbm\n"
+    "maps loose Level\\BrontoCavern aid\\bfdmodel\\effects\\effects_models_bronto_rock_bit_2\\default.rbm\n"
+    "maps loose Level\\BrontoCavern aid\\bfdmodel\\effects\\effects_models_bronto_rock_bit_3\\default.rbm\n"
+    "maps loose Level\\BrontoCavern aid\\bfdmodel\\effects\\effects_models_bronto_rock_bit_4\\default.rbm\n"
+    "maps loose Level\\BrontoCavern aid\\bfdmodel\\effects\\effects_models_bronto_rock_bit_5\\default.rbm\n"
+    "maps loose Level\\BrontoCavern aid\\bfdmodel\\effects\\effects_models_bronto_rock_bit_6\\default.rbm\n"
+    "maps loose Level\\BrontoCavern aid\\bfdmodel\\effects\\effects_models_fireball\\default.rbm\n"
+    "maps loose Level\\BrontoCavern aid\\bfdmodel\\effects\\effects_models_roll_chunk\\default.rbm\n"
+    "maps loose Level\\BrontoCavern aid\\bfdmodel\\effects\\effects_models_shaded_rubble\\default.rbm\n"
+    "maps loose Level\\BrontoCavern aid\\texture\\globaleffects\\cat_elast\\default.rba\n"
+    "maps loose Level\\BrontoCavern aid\\texture\\globaleffects\\conker\\default.rba\n"
+    "maps loose Level\\BrontoCavern aid\\texture\\globaleffects\\leaf_brown\\default.rba\n"
+    "maps loose Level\\BrontoCavern aid\\texture\\globaleffects\\leaf_green\\default.rba\n"
+    "maps loose Level\\BrontoCavern aid\\texture\\globaleffects\\prune_drip\\default.rba\n"
+    "maps loose Level\\BrontoCavern aid\\texture\\globaleffects\\prune_droplet\\default.rba\n"
+    "maps loose Level\\BrontoCavern aid\\texture\\globaleffects\\snotSplat\\default.rba\n"
+    "maps loose Level\\BrontoCavern aid\\texture\\globaleffects\\snot_particle_0_1\\default.rba\n"
+    "maps loose Level\\BrontoCavern aid\\texture\\globaleffects\\snot_particle_1_1\\default.rba\n"
+    "maps loose Level\\BrontoCavern aid\\texture\\globaleffects\\snot_splat_1\\default.rba\n"
+    "maps loose Level\\BrontoCavern aid\\texture\\globaleffects\\snot_splat_2\\default.rba\n"
+    "maps loose Level\\BrontoCavern aid\\texture\\globaleffects\\snot_splat_3\\default.rba\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_flesh\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_poo_chunk_1\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_poo_chunk_2\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_poo_chunk_4\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_poo_chunk_5\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_poo_chunk_6\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_poo_chunk_7\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\texture\\globaleffects\\divert\\default.rba\n"
+    "maps loose Level\\BullPaddock aid\\texture\\globaleffects\\grass\\bullPaddockGrass1\\default.rba\n"
+    "maps loose Level\\BullPaddock aid\\texture\\globaleffects\\grass\\bullPaddockGrass2\\default.rba\n"
+    "maps loose Level\\BullPaddock aid\\texture\\globaleffects\\grass\\bullPaddockGrass3\\default.rba\n"
+    "maps loose Level\\BullPaddock aid\\texture\\globaleffects\\perturbation\\poo_droplet_colour\\default.rba\n"
+    "maps loose Level\\BullPaddock aid\\texture\\globaleffects\\perturbation\\poo_droplet_perturbation\\default.rba\n"
+    "maps loose Level\\BullPaddock aid\\texture\\globaleffects\\poo-splat\\default.rba\n"
+    "maps loose Level\\BullPaddock aid\\texture\\globaleffects\\prune_flow\\default.rba\n"
+    "maps loose Level\\Canyon aid\\bfdmodel\\effects\\bullet\\WWII\\uzi_automatic\\default.rbm\n"
+    "maps loose Level\\Canyon aid\\bfdmodel\\effects\\bullet\\bullet_blue\\default.rbm\n"
+    "maps loose Level\\Canyon aid\\bfdmodel\\effects\\effects_models_skel_multi_chip\\default.rbm\n"
+    "maps loose Level\\Canyon aid\\texture\\globaleffects\\icons\\MP_Bullet_auto\\default.rba\n"
+    "maps loose Level\\Canyon aid\\texture\\globaleffects\\icons\\MP_spray_can\\default.rba\n"
+    "maps loose Level\\Canyon aid\\texture\\globaleffects\\sights\\conkerBzkaSight\\default.rba\n"
+    "maps loose Level\\Canyon aid\\texture\\globaleffects\\water_splash_0\\default.rba\n"
+    "maps loose Level\\Canyon aid\\texture\\globaleffects\\water_splash_1\\default.rba\n"
+    "maps loose Level\\Canyon aid\\texture\\globaleffects\\water_splash_2\\default.rba\n"
+    "maps loose Level\\Canyon aid\\texture\\globaleffects\\water_splash_3\\default.rba\n"
+    "maps loose Level\\Canyon aid\\texture\\globaleffects\\water_splash_4\\default.rba\n"
+    "maps loose Level\\CogLand aid\\texture\\globaleffects\\edrope2_rgb\\default.rba\n"
+    "maps loose Level\\CogLand aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB1\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\bfdmodel\\effects\\effects_models_ugga_rock_1\\default.rbm\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\confetti_1_011299\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\dino_fprint_1_091199\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\dinosmoke\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\footprints\\footprint_dino_red_sand\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\footprints\\footprint_uggaboss_sand\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\footprints\\ugga_ass_print\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\footprints\\ugga_bone_print\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\grass\\grass_dino_1\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\gutts_t_1_291199\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\path_N1_rgb\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\ugga_assprint_2_x00_y00_091199\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\ugga_assprint_2_x00_y01_091199\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\ugga_assprint_2_x01_y00_091199\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\ugga_assprint_2_x01_y01_091199\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\ugga_boneprint_1_091199\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\ugga_boneprint_2_091199\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\ugga_lfprint_1_091199\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\ugga_rfprint_1_091199\\default.rba\n"
+    "maps loose Level\\DogFish aid\\bfdmodel\\effects\\effects_models_cat_chunk_1\\default.rbm\n"
+    "maps loose Level\\DogFish aid\\bfdmodel\\effects\\effects_models_cat_chunk_2\\default.rbm\n"
+    "maps loose Level\\DogFish aid\\bfdmodel\\effects\\effects_models_cat_chunk_3\\default.rbm\n"
+    "maps loose Level\\DogFish aid\\bfdmodel\\effects\\effects_models_cat_chunk_4\\default.rbm\n"
+    "maps loose Level\\DogFish aid\\bfdmodel\\effects\\effects_models_cat_chunk_5\\default.rbm\n"
+    "maps loose Level\\DogFish aid\\bfdmodel\\effects\\effects_models_pier_splint_2\\default.rbm\n"
+    "maps loose Level\\DogFish aid\\texture\\globaleffects\\spray_droplet\\default.rba\n"
+    "maps loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_barrel_plank_1\\default.rbm\n"
+    "maps loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_cliff_chunk\\default.rbm\n"
+    "maps loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_cog\\default.rbm\n"
+    "maps loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_mine_leg\\default.rbm\n"
+    "maps loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_rusty_flake\\default.rbm\n"
+    "maps loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_spring\\default.rbm\n"
+    "maps loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_sub_chunk_1\\default.rbm\n"
+    "maps loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_sub_chunk_2\\default.rbm\n"
+    "maps loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_tankdoorbit1\\default.rbm\n"
+    "maps loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_tankdoorbit2\\default.rbm\n"
+    "maps loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_tankdoorbit3\\default.rbm\n"
+    "maps loose Level\\EndArena aid\\bfdmodel\\effects\\effects_models_tankdoorbit4\\default.rbm\n"
+    "maps loose Level\\EndArena aid\\texture\\globaleffects\\cursor_1_rgba\\default.rba\n"
+    "maps loose Level\\EndArena aid\\texture\\globaleffects\\cursor_2_rgba\\default.rba\n"
+    "maps loose Level\\EndArena aid\\texture\\globaleffects\\fe2_pause_dollar\\default.rba\n"
+    "maps loose Level\\EndArena aid\\texture\\globaleffects\\jetflare\\default.rba\n"
+    "maps loose Level\\EndArena aid\\texture\\globaleffects\\pickup_circle_ripple\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\bfdmodel\\effects\\bullet\\SinglePlayer\\uzi_automatic\\default.rbm\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB10\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB11\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB12\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB13\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB14\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB15\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB16\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB2\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB3\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB4\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB5\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB6\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB7\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB8\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\flames\\fireCombineB\\fireCombineB9\\default.rba\n"
+    "maps loose Level\\FlameTunnel aid\\texture\\globaleffects\\heat_haze_band_1\\default.rba\n"
+    "maps loose Level\\Harbour aid\\bfdmodel\\effects\\effects_models_can_debris_1\\default.rbm\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Caustics#\\bluewhite1\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Caustics#\\bluewhite2\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\chareffects_twinkle\\default.rba\n"
+    "maps loose Level\\HauntedHouse aid\\bfdmodel\\effects\\effects_models_batboss_chunk\\default.rbm\n"
+    "maps loose Level\\HauntedHouse aid\\bfdmodel\\effects\\effects_models_batboss_leg\\default.rbm\n"
+    "maps loose Level\\HauntedHouse aid\\bfdmodel\\effects\\effects_models_batboss_wing\\default.rbm\n"
+    "maps loose Level\\HauntedHouse aid\\texture\\globaleffects\\blood\\doll_blood_groundpool\\default.rba\n"
+    "maps loose Level\\HauntedHouse aid\\texture\\globaleffects\\blood_flow\\default.rba\n"
+    "maps loose Level\\HauntedHouse aid\\texture\\globaleffects\\grass\\artifact_4\\default.rba\n"
+    "maps loose Level\\HauntedHouse aid\\texture\\globaleffects\\grass\\artifact_5\\default.rba\n"
+    "maps loose Level\\HauntedHouse aid\\texture\\globaleffects\\grass\\horrorintro_grass_1\\default.rba\n"
+    "maps loose Level\\HauntedHouse aid\\texture\\globaleffects\\perturbation\\sonarripple\\default.rba\n"
+    "maps loose Level\\HauntedHouse aid\\texture\\globaleffects\\perturbation\\sonarripple_colour\\default.rba\n"
+    "maps loose Level\\HauntedHouse aid\\texture\\globaleffects\\sights\\batRing\\default.rba\n"
+    "maps loose Level\\HauntedHouse aid\\texture\\globaleffects\\zombie_groundpool\\default.rba\n"
+    "maps loose Level\\HorrorIntro aid\\bfdmodel\\effects\\effects_models_brown_leaf\\default.rbm\n"
+    "maps loose Level\\HorrorIntro aid\\bfdmodel\\effects\\effects_models_curled_leaf\\default.rbm\n"
+    "maps loose Level\\HorrorIntro aid\\bfdmodel\\effects\\effects_models_green_leaf\\default.rbm\n"
+    "maps loose Level\\HorrorIntro aid\\texture\\globaleffects\\GLOW_5\\default.rba\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\effects\\effects_models_scalpel_stuck\\default.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\effects\\effects_models_sq_mult_head_p_1\\default.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\effects\\effects_models_sq_mult_head_p_2\\default.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\effects\\effects_models_sq_mult_head_p_3\\default.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\effects\\effects_models_sq_mult_head_p_4\\default.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\effects\\effects_models_sq_multi_arm\\default.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\effects\\effects_models_sq_multi_head\\default.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\effects\\effects_models_sq_multi_helmet\\default.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\effects\\effects_models_sq_multi_leg\\default.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\effects\\effects_models_squirrel_chunk\\default.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\effects\\effects_models_syringe_stuck\\default.rbm\n"
+    "maps loose Level\\MachineGunNest aid\\bfdmodel\\effects\\effects_models_chunk1\\default.rbm\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\ember_1\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\icons\\checkbox_off\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\icons\\checkbox_on\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\icons\\host\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\icons\\pingGreen\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\icons\\pingRed\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\icons\\pingYellow\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\icons\\voice_muted\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\icons\\voice_off\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\icons\\voice_on\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\icons\\waiting\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\modeIcons\\Neutral_1\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\modeIcons\\Squirrel_1\\default.rba\n"
+    "maps loose Level\\Mp_Frontend aid\\texture\\globaleffects\\modeIcons\\Tediz_1\\default.rba\n"
+    "maps loose Level\\PooBoss aid\\texture\\globaleffects\\BogRoll_Bit\\default.rba\n"
+    "maps loose Level\\PooBoss aid\\texture\\globaleffects\\poo-splat-2\\default.rba\n"
+    "maps loose Level\\PooBoss aid\\texture\\globaleffects\\poo_stretch\\default.rba\n"
+    "maps loose Level\\PooBoss aid\\texture\\globaleffects\\poo_text_ball\\default.rba\n"
+    "maps loose Level\\PooBoss aid\\texture\\globaleffects\\shitmudfoot_1\\default.rba\n"
+    "maps loose Level\\PooBoss aid\\texture\\globaleffects\\sights\\conkerPooSight\\default.rba\n"
+    "maps loose Level\\TankFactory aid\\bfdmodel\\effects\\barn_arena_wallexplode_big_rubble\\default.rbm\n"
+    "maps loose Level\\TankFactory aid\\bfdmodel\\effects\\effects_models_small_ground_chunk1\\default.rbm\n"
+    "maps loose Level\\TankFactory aid\\bfdmodel\\effects\\effects_models_small_ground_chunk2\\default.rbm\n"
+    "maps loose Level\\TankFactory aid\\bfdmodel\\effects\\effects_models_tankbitsshard\\default.rbm\n"
+    "maps loose Level\\TankFactory aid\\texture\\globaleffects\\sight_2\\default.rba\n"
+    "maps loose Level\\TankFactory aid\\texture\\globaleffects\\sights\\conkerTankSight\\default.rba\n"
+    "maps loose Level\\ThroneRoom aid\\texture\\globaleffects\\rainy_1\\default.rba\n"
+    "maps loose Level\\ThroneRoom aid\\texture\\globaleffects\\waterdrop1\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\bullet\\Future\\double_pistols_burst\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\bullet\\Future\\double_pistols_standard\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\bullet\\Future\\fauster_beam\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\bullet\\Future\\midi_gun_standard\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\bullet\\Future\\sniper_rifle_dum_dum\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\bullet\\Future\\sniper_rifle_semi_auto\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\bullet\\Future\\sniper_rifle_silenced\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\bullet\\Future\\sniper_rifle_standard\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\bullet\\Future\\uzi_burst\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\bullet\\bullet_red\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\characters\\Multi\\CombatSquirrelMultiDemolisher\\brain\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\characters\\Multi\\CombatSquirrelMultiDemolisher\\generic_bit\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\characters\\Multi\\CombatSquirrelMultiDemolisher\\heart\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\effects_models_bazooka_shell\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\chemical_droplet\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\chemical_throw\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\cloud1\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\cloudsTurb\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\jet\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\perturbation\\leftwave\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\perturbation\\rightwave\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\perturbation\\ring_1\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\pointSprites\\dust\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\pointSprites\\plankton_dark\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\pointSprites\\plankton_light\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\pointSprites\\spark\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\pointSprites\\water_1\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\pointSprites\\water_2\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\puss\\puss_droplet_1\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\puss\\puss_pool_1\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\puss\\puss_sglob_1\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\puss\\puss_wobble_blob_1\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\shaders\\heat_map\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\shaders\\heat_map_background\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\sights\\bigsight10\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\sights\\bigsight2\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\sights\\bigsight4\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\sights\\bigsight5\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\sights\\bigsight6\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\sights\\bigsight7\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\sights\\bigsight9\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\tyre\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\tyre_dirt_1\\default.rba\n"
+    "maps loose Level\\TrainingCave aid\\bfdmodel\\effects\\characters\\SafetyClang\\SafetyClangExplode\\default.rbm\n"
+    "maps loose Level\\TrainingLevel aid\\texture\\globaleffects\\l_but_1\\default.rba\n"
+    "maps loose Level\\UBend aid\\bfdmodel\\effects\\effects_models_conk_head_p_1\\default.rbm\n"
+    "maps loose Level\\UBend aid\\bfdmodel\\effects\\effects_models_conk_head_p_2\\default.rbm\n"
+    "maps loose Level\\UBend aid\\bfdmodel\\effects\\effects_models_conk_head_p_3\\default.rbm\n"
+    "maps loose Level\\UBend aid\\bfdmodel\\effects\\effects_models_conk_head_p_4\\default.rbm\n"
+    "maps loose Level\\UBend aid\\bfdmodel\\effects\\effects_models_conker_chunk\\default.rbm\n"
+    "maps loose Level\\UBend aid\\bfdmodel\\effects\\effects_models_conker_eye\\default.rbm\n"
+    "maps loose Level\\VolcanoRace aid\\bfdmodel\\effects\\effects_models_conker_arm\\default.rbm\n"
+    "maps loose Level\\VolcanoRace aid\\bfdmodel\\effects\\effects_models_conker_leg\\default.rbm\n"
+    "maps loose Level\\VolcanoRace aid\\bfdmodel\\effects\\effects_models_fireballexplo\\default.rbm\n"
+    "maps loose Level\\VolcanoRace aid\\bfdmodel\\effects\\effects_models_ugga_arm_1\\default.rbm\n"
+    "maps loose Level\\VolcanoRace aid\\bfdmodel\\effects\\effects_models_ugga_board_b_1\\default.rbm\n"
+    "maps loose Level\\VolcanoRace aid\\bfdmodel\\effects\\effects_models_ugga_board_b_2\\default.rbm\n"
+    "maps loose Level\\VolcanoRace aid\\bfdmodel\\effects\\effects_models_ugga_board_b_3\\default.rbm\n"
+    "maps loose Level\\VolcanoRace aid\\bfdmodel\\effects\\effects_models_ugga_brat_head_1\\default.rbm\n"
+    "maps loose Level\\VolcanoRace aid\\bfdmodel\\effects\\effects_models_ugga_chunk_1\\default.rbm\n"
+    "maps loose Level\\VolcanoRace aid\\bfdmodel\\effects\\effects_models_ugga_leg_1\\default.rbm\n"
+    "maps loose Level\\VolcanoRace aid\\texture\\globaleffects\\characterLightmap\\topdownshadows\\default.rba\n"
+    "maps loose Level\\VolcanoRace aid\\texture\\globaleffects\\grass\\grass_1\\default.rba\n"
+    "maps loose Level\\WarBoss aid\\bfdmodel\\effects\\characters\\WarBoss\\LaserExplode\\default.rbm\n"
+    "maps loose Level\\WarBoss aid\\bfdmodel\\effects\\characters\\WarBoss\\MinigunExplode\\default.rbm\n"
+    "maps loose Level\\WarBoss aid\\bfdmodel\\effects\\characters\\WarBoss\\MissileExplode\\default.rbm\n"
+    "maps loose Level\\WarBoss aid\\bfdmodel\\effects\\effects_models_tankbitscab\\default.rbm\n"
+    "maps loose Level\\WarBoss aid\\bfdmodel\\effects\\effects_models_tankbitsgunbarreltop\\default.rbm\n"
+    "maps loose Level\\WarBoss aid\\bfdmodel\\effects\\effects_models_tankbitslid\\default.rbm\n"
+    "maps loose Level\\WarBoss aid\\bfdmodel\\effects\\effects_models_tankbitsroller\\default.rbm\n"
+    "maps loose Level\\WarBoss aid\\bfdmodel\\effects\\effects_models_tankbitstrack\\default.rbm\n"
+    "maps loose Level\\WarBoss aid\\texture\\globaleffects\\warlaserbeamnew\\default.rba\n"
+    "maps loose Level\\Windmill aid\\bfdmodel\\effects\\characters\\ArmouredClang\\ArmouredClangExplode\\default.rbm\n"
+    "maps loose Level\\Windmill aid\\bfdmodel\\effects\\effects_models_beetle_chunk\\default.rbm\n"
+    "maps loose Level\\Windmill aid\\bfdmodel\\effects\\effects_models_beetle_head\\default.rbm\n"
+    "maps loose Level\\Windmill aid\\bfdmodel\\effects\\effects_models_beetle_leg\\default.rbm\n"
+    "maps loose Level\\Windmill aid\\bfdmodel\\effects\\effects_models_beetle_wing\\default.rbm\n"
+    "maps loose Level\\Windmill aid\\bfdmodel\\effects\\effects_models_beetle_wingcase\\default.rbm\n"
+    "maps loose Level\\Windmill aid\\bfdmodel\\effects\\effects_models_warbossmissile\\default.rbm\n"
+    "maps loose Level\\Windmill aid\\texture\\globaleffects\\fluid\\caustics\\caustic_004\\default.rba\n"
+    "maps loose Level\\Windmill aid\\texture\\globaleffects\\gun_flash\\default.rba\n"
+    "maps loose Level\\Windmill aid\\texture\\globaleffects\\sights\\hive1st\\default.rba\n";
+
+/* More of the built-in ones: s_builtin's text is nearly as long as the compiler takes a string (65,535). For single-player maps on levels that
+ * haven't these (the user 2026-12-29: "A major goal of the editor as a whole it to be able to use every maps item across every map"): chocolate and
+ * its crumbs, the slingshot's manual page, the fire shot's flame (it was a white square). */
+static const char s_builtin2[] =
+    "maps slim Level\\MPCable aid\\recomp\\slim\\story_MPCable.rbm\n"
+    "maps slim Level\\MPBeach aid\\recomp\\slim\\story_MPBeach.rbm\n"
+    "maps slim Level\\MPFortress aid\\recomp\\slim\\story_MPFortress.rbm\n"
+    "maps slim Level\\MPArtifact aid\\recomp\\slim\\story_MPArtifact.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\attach\\effects_models_syringe\\default.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\attach\\effects_models_syringe_thrown\\default.rbm\n"
+    "maps loose Level\\ThroneRoomExtended aid\\bfdmodel\\effects\\bullet\\Future\\uzi_dum_dum\\default.rbm\n"
+    "maps loose Level\\BeachRunup aid\\bfdmodel\\effects\\characters\\CombatTediz\\head_bits\\default.rbm\n"
+    "maps loose Level\\HauntedHouseOutside aid\\bfdmodel\\effects\\characters\\SkeletonWorm\\SkeletonWormExplode\\default.rbm\n"
+    "maps loose Level\\Lab aid\\bfdmodel\\effects\\characters\\SurgeonTediz\\head_bits\\default.rbm\n"
+    "maps loose Level\\HauntedHouse aid\\bfdmodel\\effects\\effects_models_batboss_head\\default.rbm\n"
+    "maps loose Level\\BrontoCavern aid\\bfdmodel\\effects\\effects_models_bronto_rock_bit_1\\default.rbm\n"
+    "maps loose Level\\VolcanoRace aid\\bfdmodel\\effects\\effects_models_conker_head\\default.rbm\n"
+    "maps loose Level\\Canyon aid\\bfdmodel\\effects\\effects_models_crater_chunk_1\\default.rbm\n"
+    "maps loose Level\\Canyon aid\\bfdmodel\\effects\\effects_models_crater_chunk_2\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_dead_cow_chunk_1\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_dead_cow_chunk_2\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_dead_cow_chunk_3\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_dead_cow_chunk_4\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_dead_cow_chunk_5\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_dead_cow_fr_leg\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_dead_cow_head\\default.rbm\n"
+    "maps loose Level\\BullPaddock aid\\bfdmodel\\effects\\effects_models_dead_cow_rr_leg\\default.rbm\n"
+    "maps loose Level\\WarBoss aid\\bfdmodel\\effects\\effects_models_sub_scope\\default.rbm\n"
+    "maps loose General\\Multiplayer aid\\bfdmodel\\effects\\rock_generic_bit_1\\default.rbm\n"
+    "maps loose Level\\Canyon aid\\texture\\globaleffects\\canyon_plane\\default.rba\n"
+    "maps loose Level\\Canyon aid\\texture\\globaleffects\\canyon_planes\\default.rba\n"
+    "maps loose Level\\DinoArena aid\\texture\\globaleffects\\characterLightmap\\dinoAreaLightMap\\default.rba\n"
+    "maps loose Level\\DogFish aid\\texture\\globaleffects\\characterLightmap\\dogfishmap\\default.rba\n"
+    "maps loose Level\\Bank aid\\texture\\globaleffects\\explosion_flare_1\\default.rba\n"
+    "maps loose Level\\BarnInside aid\\texture\\globaleffects\\floorCrack\\crackFloorTex17\\default.rba\n"
+    "maps loose Level\\ThroneRoomExtended aid\\texture\\globaleffects\\perturbation\\fisheye\\default.rba\n"
+    "maps loose Level\\TankFactory aid\\texture\\globaleffects\\sights\\tank1st\\default.rba\n"
+    "maps loose Level\\BarnOutside aid\\bfdmodel\\objects\\shared\\chocolate\\default.rbm\n"
+    "maps loose Level\\BarnOutside aid\\particle\\character\\ChocoParticle\\default.bin\n"
+    "maps loose Level\\Windmill aid\\anim\\characters\\conker\\Single\\readsmanual\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315004\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315007\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315010\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315013\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315016\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315019\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315022\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315025\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315028\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315031\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315034\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315037\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315040\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315043\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315046\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315049\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315052\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315055\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315058\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315061\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315064\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315067\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315070\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315073\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315076\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315079\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315082\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315085\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315088\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315091\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315094\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\Explosion2\\RE315097\\default.rba\n"
+    "maps loose Level\\Harbour aid\\texture\\globaleffects\\tracers\\trail_alpha\\default.rba\n";
+
 static int load_recipes(Recipe **list)
 {
     int n = 0, cap = 0;
@@ -783,6 +1607,34 @@ static int load_recipes(Recipe **list)
 
     *list = NULL;
     parse_recipes(s_builtin, 0, list, &n, &cap);
+    parse_recipes(s_builtin2, 0, list, &n, &cap);
+    parse_recipes(s_builtin3, 0, list, &n, &cap);
+    {                                   /* the custom maps' worlds, slimmed, and their rules' map */
+        char w[32][32], line[256];
+        int i, m;
+        map_files_scan();
+        if ((m = map_files_worlds(w, 32)) > 0)
+            parse_recipes("maps slim Level\\MPFortress aid\\recomp\\slim\\MPFortress.rbm\n", 0, list, &n, &cap);
+        for (i = 0; i < m; i++) {
+            snprintf(line, sizeof line, "maps slim Level\\%s aid\\recomp\\slim\\%s.rbm\n", w[i], w[i]);
+            parse_recipes(line, 0, list, &n, &cap);
+            {                           /* One Flag, Tower Hold: the same world for the other rules */
+                const int of = map_files_rules(w[i]);
+                int j;
+                for (j = 0; j < 4; j++)
+                    if ((of >> j & 1) && _stricmp(w[i], "MPFortress") && _stricmp(w[i], caff_slim_as[j][1] + 6)) {
+                        snprintf(line, sizeof line, "maps slim Level\\%s aid\\recomp\\slim\\%s_%s.rbm\n", w[i], caff_slim_as[j][0], w[i]);
+                        parse_recipes(line, 0, list, &n, &cap);
+                    }
+            }
+        }
+        m = map_files_rules(NULL);
+        for (i = 0; i < 4; i++)
+            if (m >> i & 1) {
+                snprintf(line, sizeof line, "maps slim %s aid\\recomp\\slim\\rules_%s.rbm\n", caff_slim_as[i][1], caff_slim_as[i][1] + 6);
+                parse_recipes(line, 0, list, &n, &cap);
+            }
+    }
     if (dev && *dev) {
         uint8_t *text;
         size_t len;
@@ -816,10 +1668,38 @@ static uint64_t recipes_hash(const Recipe *r, int n)
             h = fnv(h, "lips", 5);
         if (r[i].milk)
             h = fnv(h, "milk", 5);
+        if (r[i].print)
+            h = fnv(h, "print", 6);
+        if (r[i].slim) {                /* a changed drop list = another file */
+            const char *const *d = caff_slim_drops(r[i].package, r[i].resource, NULL);
+            for (h = fnv(h, CAFF_SLIM_RULES, sizeof CAFF_SLIM_RULES); d && *d; d++)
+                h = fnv(h, *d, strlen(*d) + 1);
+        }
         if (r[i].out[0])
             h = fnv(h, r[i].out, strlen(r[i].out) + 1);
     }
     return h;
+}
+
+/* The drop lists of the slimmed packages alone, in any order; 0 = none among these. The game at start checks them: the
+ * files' names stay the same when a list changes. */
+static uint64_t slims_hash(const Recipe *r, int n)
+{
+    uint64_t all = 0;
+    int i;
+
+    for (i = 0; i < n; i++)
+        if (r[i].slim) {
+            const char *const *d = caff_slim_drops(r[i].package, r[i].resource, NULL);
+            uint64_t h = fnv(fnv(FNV_START, r[i].package, strlen(r[i].package) + 1), CAFF_SLIM_RULES,
+                             sizeof CAFF_SLIM_RULES);
+            if (strstr(r[i].resource, "\\rules_") || caff_slim_other(r[i].resource))
+                h = fnv(h, r[i].resource, strlen(r[i].resource) + 1);
+            for (; d && *d; d++)
+                h = fnv(h, *d, strlen(*d) + 1);
+            all += h;
+        }
+    return all;
 }
 
 /* ── The game's packages, from the folder listing ──────────────────────── */
@@ -859,6 +1739,7 @@ typedef struct {
     int      format, packages, inventory;
     int      sharp;             /* SHARP_FORMAT: the sharper text and buttons made */
     uint64_t sources, recipes;
+    uint64_t slim;              /* the slimmed packages' drop lists (slims_hash) */
     Out     *out;
     int      nout, cap;
 } Stamp;
@@ -945,6 +1826,10 @@ static int stamp_read(const char *save, Stamp *s)
             s->recipes = v;
             continue;
         }
+        if (sscanf(line, " \"slim\": \"%llx\"", &v) == 1) {
+            s->slim = v;
+            continue;
+        }
         if (strstr(line, "\"failed\": ["))
             failed = 1;
         else if ((q = strstr(line, "{\"path\": \"")) != NULL) {
@@ -987,9 +1872,10 @@ static int stamp_write(const char *save, const Stamp *s)
     p = buf;
 #define PUT(...) do { k = snprintf(p, left, __VA_ARGS__); p += k; left -= (size_t)k; } while (0)
     PUT("{\n \"format\": %d,\n \"packages\": %d,\n \"sources\": \"%016llX\",\n"
-        " \"recipes\": \"%016llX\",\n \"inventory\": %d,\n \"sharp\": %d,\n \"outputs\": [\n",
+        " \"recipes\": \"%016llX\",\n \"inventory\": %d,\n \"sharp\": %d,\n \"slim\": \"%016llX\",\n"
+        " \"outputs\": [\n",
         s->format, s->packages, (unsigned long long)s->sources,
-        (unsigned long long)s->recipes, s->inventory, s->sharp);
+        (unsigned long long)s->recipes, s->inventory, s->sharp, (unsigned long long)s->slim);
     for (i = 0; i < s->nout; i++) {
         if (s->out[i].failed) {
             nf++;
@@ -1038,7 +1924,7 @@ static int fresh(const char *game, const char *save, const Recipe *r, int n,
     if (s.format != CACHE_FORMAT || s.sources != h || s.packages != *packages
         || (whole_set && (s.recipes != recipes_hash(r, n) || s.inventory != INVENTORY_FORMAT
                           || !stamp_find(&s, INVENTORY_FILE) || !stamp_find(&s, NAMES_FILE)))
-        || (sharp && s.sharp != SHARP_FORMAT))
+        || (sharp && s.sharp != SHARP_FORMAT) || (slims_hash(r, n) && s.slim != slims_hash(r, n)))
         ok = 0;
     for (i = 0; ok && i < n; i++)
         if (!stamp_find(&s, recipe_out(&r[i])))
@@ -1514,6 +2400,64 @@ static void sharp_kept(const char *save, uint64_t sources_hash, int packages, St
         stamp_free(keep);
 }
 
+/* A level's slimmed package: a story level also without every name that the packages loaded beside it have
+ * (caff_slim.c). Those are opened once a run of carving. */
+static CaffPkg *s_beside[CAFF_SLIM_BESIDE], *s_other;   /* s_other: caff_slim_other's, for one world at a time */
+
+static int slim_write(const char *game, const CaffPkg *k, const char *package, const char *resource, uint8_t **buf, size_t *len)
+{
+    int i, n, rc, world;
+    const char *const other = caff_slim_other(resource);
+    const CaffPkg *with[CAFF_SLIM_BESIDE];
+    const char *const *base = caff_slim_drops(package, resource, &world);
+    const char **all;
+    char path[CAP];
+
+    if (!world)
+        return caff_write_slim(k, base, buf, len);
+    for (i = 0; i < CAFF_SLIM_BESIDE; i++)
+        if (!s_beside[i] && (!caff_resolve_package(game, caff_slim_beside[i], path, sizeof path)
+                             || caff_open(path, caff_guest_unpack, &s_beside[i]))) {
+            s_beside[i] = NULL;
+            fprintf(stderr, "[CAFF] %s can't be read: %s can't be slimmed\n", caff_slim_beside[i], package);
+            return CAFF_E_OPEN;
+        }
+    for (i = 0; i < CAFF_SLIM_BESIDE; i++)
+        with[i] = s_beside[i];
+    if (other) {
+        if (!caff_resolve_package(game, other, path, sizeof path) || caff_open(path, caff_guest_unpack, &s_other)) {
+            s_other = NULL;
+            fprintf(stderr, "[CAFF] %s can't be read: %s can't be slimmed for it\n", other, package);
+            return CAFF_E_OPEN;
+        }
+        for (i = 0; i < CAFF_SLIM_BESIDE; i++)
+            if (!_stricmp(caff_slim_beside[i], "Level\\MPFortress"))
+                with[i] = s_other;
+    }
+    if (!(all = caff_slim_shared(k, base, with, CAFF_SLIM_BESIDE)))
+        return CAFF_E_NOMEM;
+    for (n = 0; base[n]; n++)
+        ;
+    for (i = 0; all[i]; i++)
+        ;
+    rc = caff_write_slim(k, all, buf, len);
+    fprintf(stderr, "[CAFF] %s slimmed as a world: %d names left out on top of the story's folders, %zu bytes\n", package,
+            i - n, *len);
+    free(all);
+    caff_close(s_other);
+    s_other = NULL;
+    return rc;
+}
+
+static void slim_done(void)
+{
+    int i;
+    for (i = 0; i < CAFF_SLIM_BESIDE; i++) {
+        caff_close(s_beside[i]);
+        s_beside[i] = NULL;
+    }
+}
+
 int caff_cache_carve(const char *game, const char *save, int inventory, int sharp,
                      CaffCarveProgress progress, void *ctx)
 {
@@ -1534,6 +2478,7 @@ int caff_cache_carve(const char *game, const char *save, int inventory, int shar
     memset(&s, 0, sizeof s);
     s.format = CACHE_FORMAT;
     s.recipes = recipes_hash(r, n);
+    s.slim = slims_hash(r, n);
     if (!(s.packages = sources(game, &s.sources))) {
         fprintf(stderr, "[CAFF] no packages under %s\\dvddata\\aid\n", game);
         free(r);
@@ -1619,14 +2564,20 @@ int caff_cache_carve(const char *game, const char *save, int inventory, int shar
             if (prev && !prev->failed)
                 continue;
             snprintf(path, sizeof path, "%s\\assets\\%s", save, recipe_out(&r[j]));
-            if (rc || (d = caff_find(k, r[j].resource)) < 0
-                || caff_write_loose(k, d, &buf, &len)) {
+            if (rc || (r[j].slim ? slim_write(game, k, r[j].package, r[j].resource, &buf, &len) != CAFF_OK
+                                 : (d = caff_find(k, r[j].resource)) < 0
+                                   || caff_write_loose(k, d, &buf, &len))) {
                 fprintf(stderr, "[CAFF] %s: %s from %s failed\n", r[j].feature,
                         r[j].resource, r[j].package);
                 ok = 0;
             } else if (r[j].milk && !milk_glass_make(buf, len)) {
                 fprintf(stderr, "[CAFF] %s: %s from %s is not the glass the Milk Fix was made "
                         "for: no glass of milk\n", r[j].feature, r[j].resource, r[j].package);
+                free(buf);
+                ok = 0;
+            } else if (r[j].print && !foot_print_make(buf, len, r[j].out)) {
+                fprintf(stderr, "[CAFF] %s: %s from %s is not a footprint as expected: %s not made\n", r[j].feature,
+                        r[j].resource, r[j].package, r[j].out);
                 free(buf);
                 ok = 0;
             } else {
@@ -1650,6 +2601,8 @@ int caff_cache_carve(const char *game, const char *save, int inventory, int shar
         if (progress)
             progress(++done, all, r[i].package, ctx);
     }
+
+    slim_done();
 
     /* Every package's directory, after the recipes (it opens all of them),
      * the deferred lip recipes taking their tracks on the way, and every
@@ -1786,6 +2739,13 @@ int caff_cache_carve(const char *game, const char *save, int inventory, int shar
 
 /* ── At game start ─────────────────────────────────────────────────────── */
 
+/* What the custom maps bring from other levels: pieces, skies. */
+static void maps_start(const char *game, const char *save)
+{
+    asset_pieces_start(game, save);
+    map_look_start(game, save);
+}
+
 void caff_cache_start(const char *game, const char *save, int (*on)(const char *))
 {
     Recipe *r;
@@ -1795,6 +2755,7 @@ void caff_cache_start(const char *game, const char *save, int (*on)(const char *
         want += feature_on(&r[i], on);
     if (!want && !sharp) {          /* nothing on needs the cache: no wait */
         free(r);
+        maps_start(game, save);
         return;
     }
     /* Only the recipes of features that are on must be there. */
@@ -1803,6 +2764,7 @@ void caff_cache_start(const char *game, const char *save, int (*on)(const char *
             r[i--] = r[--n];
     if (fresh(game, save, r, n, 0, sharp, &packages) == CAFF_CACHE_OK) {
         free(r);
+        maps_start(game, save);
         return;
     }
     free(r);
@@ -1813,4 +2775,5 @@ void caff_cache_start(const char *game, const char *save, int (*on)(const char *
         caff_cache_carve(game, save, 0, make_sharp, NULL, NULL);
         caff_guest_end();
     }
+    maps_start(game, save);
 }

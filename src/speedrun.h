@@ -10,6 +10,7 @@ extern "C" {
 #endif
 
 void speedrun_game_start(int level);    /* game thread: a game starts (0x002A95B0) */
+void speedrun_went_back(void);          /* One Life (to-do 508) put the progress back: no split from it */
 void speedrun_skip(void);               /* a load just ended: its time is not counted */
 void speedrun_frame(void);              /* game thread, once a frame */
 void speedrun_set_cutscenes(int on);    /* F2 "Time cutscenes" */

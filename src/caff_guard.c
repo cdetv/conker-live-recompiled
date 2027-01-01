@@ -27,7 +27,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <windows.h>
+
 #include "recomp_types.h"
+#include "debug_tools.h"
 
 #define POOL_PTR       0x0084A188u      /* the graphics pool's header */
 #define POOL_FREE      0x34u            /* its free bytes */
@@ -43,6 +46,51 @@ uint32_t caff_pool_free(void)
     uint32_t pool = MEM32(POOL_PTR);
 
     return va_ok(pool) ? MEM32(pool + POOL_FREE) : 0;
+}
+
+/* The pool's blocks (0x003E7540, 0x003E7770; Ghidra 2026-12-25): +0x3C in use, +0x80 the most (400, u16), +0x7C their
+ * table, 0x1C bytes each (+4 the size, +0xC the next one's number, u16). The free ones are a chain from +0x84, 0xFFFF
+ * ends it: the allocator walks it, so the largest gap is the biggest size on it. */
+#define POOL_BLOCKS 0x3Cu
+#define POOL_TABLE  0x7Cu
+#define POOL_MOST   0x80u
+#define POOL_CHAIN  0x84u
+static PoolInfo s_info;
+static volatile long s_info_at;         /* 0 = none yet */
+
+void caff_pool_frame(void)
+{
+    static ULONGLONG next;
+    const ULONGLONG now = GetTickCount64();
+    const uint32_t pool = MEM32(POOL_PTR);
+    uint32_t table, most, i, n;
+    PoolInfo p;
+
+    if (now < next)
+        return;
+    next = now + 1000u;
+    if (!va_ok(pool) || !va_ok(table = MEM32(pool + POOL_TABLE))) {
+        s_info_at = 0;
+        return;
+    }
+    most = MEM16(pool + POOL_MOST);     /* 16 bits: the next field sits right behind it */
+    p.free_b = MEM32(pool + POOL_FREE);
+    p.blocks = MEM32(pool + POOL_BLOCKS);
+    p.most = most;
+    p.gap_b = 0;
+    if (most > 4096u)
+        most = 4096u;
+    for (i = MEM16(pool + POOL_CHAIN), n = 0; i < most && n < most; i = MEM16(table + 0x1Cu * i + 0xCu), n++)
+        if (MEM32(table + 0x1Cu * i + 4u) > p.gap_b)
+            p.gap_b = MEM32(table + 0x1Cu * i + 4u);
+    s_info = p;
+    s_info_at = 1;
+}
+
+int caff_pool_info(PoolInfo *out)
+{
+    *out = s_info;
+    return s_info_at != 0;
 }
 
 int caff_bundle_fits(const char *name, uint32_t gpu_bytes)

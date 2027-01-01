@@ -8,7 +8,7 @@
   A native PC version of <i>Conker: Live & Reloaded</i> (Xbox, 2005) for Windows and Linux,<br>
   made by recompiling the original game's code. Higher resolutions, up to 240 fps,<br>
   keyboard and mouse, button prompts for your controller, online multiplayer with<br>
-  new game modes, an unlocked camera, photo mode and more.<br>
+  new game modes and a new map, an unlocked camera, photo mode and more.<br>
   Also runs on the Steam Deck.
 </p>
 
@@ -236,10 +236,16 @@ sets up the match:
   **Max# Players** (2-16) says how many take part, and the empty places are
   filled with bots (choose them yourself on the **Dumbots** page).
 - **Map**: the **Gamemode** and the match's rules.
+- **Presets**: save the whole setup under a name and load it again later (up
+  to 16; never your password).
 
 The player list shows your **room code** at its top left: click **Copy** (or
 press LB or Ctrl+C) and send it to your friends. The pause menu has **Copy
 Room Code** too.
+
+**Changing the map or the rules in the middle of a match?** The host's pause
+menu has **Quit to Lobby**: the match ends for everyone, and after the results
+all players are back in the lobby together. **Quit to Menu** leaves the game.
 
 Everyone needs the same version of the game. The first time you host or join
 on Windows, Windows asks whether the game may use the network: choose
@@ -288,10 +294,19 @@ Display, off by default) shows room codes and server passwords as stars on
 screen, and with **Hide Server Name** the server's name too; Copy and Paste
 still use the real code.
 
-### Free for All and Gun Game
+### The Windmill
 
-Two new modes, in **X Configure Game** → **Map** → **Gamemode**, online and
-against bots:
+The first new map: the story's Windmill, rebuilt for 2 to 16 players, with
+water to swim and dive in (crouch to go down, jump to come up). In the map
+list press **right**, or click **Original >**, to get to it. It plays **Team
+Deathmatch**, **Free for All**, **Gun Game**, **Infection** and
+**Juggernaut**, online, over System Link and against bots. The original maps
+are unchanged.
+
+### New game modes
+
+Four new modes, in **X Configure Game** → **Map** → **Gamemode**, online and
+against bots, on every map:
 
 - **Free for All**: no teams, everyone against everyone. The first to the
   **Kill Limit** wins, or whoever has the most kills when the time is up; a
@@ -305,10 +320,57 @@ against bots:
   while alive, costs you one too. Key **1** takes out the current weapon and
   key **2** the Dagger. **Weapon Order** (Normal or Reverse) and **Abilities**
   (the Med Gun and the Hacker for every class) are yours to set.
+- **Infection**: everyone starts as the SHC. After ten seconds some players
+  turn into Tediz, with only the Dagger but 15 % faster, and every SHC who
+  dies joins them. The SHC win if anyone survives until the time runs out, the
+  Tediz if nobody does. **Infected at Start** (one player up to half of them)
+  and **Instant Infection** (their Dagger kills with one hit) are yours to
+  set. You can change class only in the first ten seconds.
+- **Juggernaut**: one player gets the Strayfur, the Bazooka, the Hogster and
+  the Dagger, and three times the health, which comes back slowly when nobody
+  hits them. Whoever kills the Juggernaut takes their place. A kill as the
+  Juggernaut is worth 1 point, killing the Juggernaut 2; the first to the
+  **Points to Win** wins. The other players are on the same side.
 
-In both you appear away from the other players, doors open for everybody, the
-force fields are down and the automatic turrets hold their fire. The results
-screen shows the winner.
+In all four, doors open for everybody, the force fields are down and the
+automatic turrets hold their fire. In Free for All and Gun Game you appear
+away from the other players, and the results screen shows the winner. Infection
+and Juggernaut have no vehicles and no mounted guns.
+
+### More rules for your matches
+
+All in **X Configure Game** → **Map**, online and against bots:
+
+- **Kill Limit** for Team Deathmatch (5 to 100): the first team to get that
+  many kills wins. The scoreboards show each team's kills.
+- **Weapon Set**, for Free for All and Team Deathmatch: everyone gets only
+  **Snipers**, **Melee**, **Explosives**, **Pistols** or **Automatics**,
+  whatever their class.
+- **Friendly Fire** (on, as in the original): off, teammates can't hurt each
+  other.
+- **Timer**: 5 to 60 minutes in steps of 5.
+- **Mutators**, in every mode, alone or together: **Big Heads**, **Low
+  Gravity** (higher jumps, no fall damage), **One Shot** (every enemy hit
+  kills) and **Vampire** (a kill gives you some health back).
+
+### Text chat
+
+In System Link and online games, press **U** to write to the others, in the
+lobby too; in a match **Enter** works as well. **Tab** switches between
+everyone and your team. Keyboard only. The lines show for ten seconds above
+the radar. Names and words go through the **Name filter**, and a mute covers a
+player's voice and text. **F2 → Sound → Text chat** turns it off. Messages
+can't be faked, but they aren't encrypted.
+
+### Votes
+
+The host can let the players decide (**X Configure Game** → **Server**, all
+three off by default): **Map Vote** picks the next map after a match, **Vote
+Skip** ends the one you are on as a draw, and **Vote Kick** puts a player out
+for 10 minutes (never the host). Ask for a skip or a kick in the pause menu's
+**Quick Options**. More than half of the players have to agree, at least two.
+Answer with **9** (yes) or **0** (no), or hold **LB** and press the D-pad left
+(yes) or right (no).
 
 ### Voice chat
 
@@ -336,6 +398,14 @@ off switch.
   **Allow MP Unlocks** (the Multiplayer unlocks cheat counts in System Link
   and online games only when the host allows it) and, for a host in debug
   mode, **Debug** (None, Host or All).
+- **Scoreboard**: hold **Tab** (Back on a controller) to see it while you
+  play. It shows the game mode and what you have to do, and so does the pause
+  menu's.
+- **Match awards**: most kills, best streak, longest life and most deaths on
+  the results screen, and **Double kill** to **Unstoppable** in the kill list.
+- **Score line** in Free for All, Gun Game and Juggernaut: your place and your
+  kills, weapon or points at the bottom right, and a word when you take or lose
+  the lead (F2 → Display → HUD).
 - **Auto Balance** (X Configure Game → Server, off by default): new players
   go to the smaller team, and teams that end up two or more apart are evened
   out when someone respawns, bots first.
@@ -348,8 +418,8 @@ off switch.
   fake games and fake players are kept out; the host checks the scores and
   kills each player's game reports.
 - **X Configure Game**: one set of settings for every map; **Gamemode**
-  (**Map**, the map's own game, **Team Deathmatch**, **Free for All** or **Gun
-  Game**); **Swap After Victory**; Max# Players can be changed again after the
+  (**Map**, the map's own game, **Team Deathmatch** or one of the [new
+  modes](#new-game-modes)); **Swap After Victory**; Max# Players can be changed again after the
   map pick.
 - **Who got you**: while you wait to respawn, a line at the bottom says who
   killed you, with a picture of the weapon.
@@ -371,6 +441,9 @@ off switch.
   buttons, and the **Mule 52** flies like the Steed: the mouse holds its nose
   up or down. The mouse works in every multiplayer menu, split screen's class
   select included.
+- **HUD Colour** (Options → Multiplayer, or F2 → Display → HUD): your own
+  colour for the multiplayer HUD in place of the game's blue, from ten presets
+  or a colour picker.
 - **Looks**: **Detailed multiplayer characters** (the finer models of the
   class select screen; F2 → Graphics, on by default), **Distant players:
   animate every frame** (the Xbox posed far players only every 2nd to 8th
@@ -397,8 +470,10 @@ off switch.
 | Display mode | — | Windowed (its size and place remembered), borderless or exclusive full screen at your monitor's refresh rate |
 | Texture filtering | Original | Original, or anisotropic up to 16x |
 | Character shadows | Original | Up to 16x sharper, with adjustable softness |
-| World shadows | Blocky edges | Smooth |
+| World shadows | Blocky edges | Smooth, also when a lamp swings; **World shadow depth** makes them lighter or darker |
 | Character lighting | Worked out at the model's corners: light edges crawl along tails and arms | **Per pixel**: smooth light and shade, and soft edges on the shadows characters cast on each other |
+| Rim light | — | A thin line of light round characters when the light is behind them, adjustable |
+| Wet fur | — | Characters who swam come out of the water darker and shiny, and dry in about 8 seconds |
 | Ambient occlusion | — | Creases and corners in the scenery shaded, adjustable |
 | Motion blur | — | Camera motion blur on quick turns, adjustable (off by default) |
 | HDR | — | **HDR10** where Windows HDR is on: the sun, lamps and glints brighter than white, the HUD and menus at your paper white |
@@ -408,13 +483,14 @@ off switch.
 | Character & foliage detail | Grass, fur and distant characters thin out or vanish | **Extended**: full detail at any distance (grass and flowers, characters, fur and ambient particles (experimental) can each be turned on or off), and distant characters keep their full model twice as far; **Original** as on the Xbox; **Low** for a weaker PC |
 | Cutscene blur (depth of field) | Original | Off, original, updated or cinematic |
 | Glow | Always on | Adjustable 0–100 % |
-| Water | Original | **Clear** or **Ultra Clear**: you see the bed through shallow water (deep water keeps its colour), and sewage, slime and prune juice get clearer too; rivers, lakes and the sea ripple along their current, and rings spread round anyone swimming, wading or splashing, and where drops land |
+| Water | Original | **Clear** or **Ultra Clear**: you see the bed through shallow water (deep water keeps its colour), and sewage, slime and prune juice get clearer too; rivers, lakes and the sea ripple along their current, and rings spread round anyone swimming, wading or splashing, and where drops land; **Light ripples** move on the ground under clear water |
 | Fog | Always on | Distance fog and the murky underwater fog can each be turned off for a clear view |
 | Haze | Always on | Can be turned off for a clear view (e.g. the green gas in some levels) |
 | Vignette | Always on | Can be turned off |
 | Screen drops | Always on | Water and blood drops on the screen can be turned off |
 | Screen shake | Always on | Adjustable 0–100 % |
 | Picture adjustments | — | Gamma, contrast, saturation, black level |
+| Film grain, colour fringing | — | Both adjustable (off by default) |
 | Colour-blind filter | — | For protanopia, deuteranopia or tritanopia, with adjustable strength |
 | Retro look | — | Scanlines or CRT effect, adjustable, or the **N64** look: its big pixels and fewer colours |
 | HUD | 4:3 | **Widescreen HUD**: the HUD and speech bubbles keep their correct 4:3 shape on a wide screen (or stretched, if you prefer), the side pieces at the screen's edges or nearer the middle; the pause screen fills a wide screen, or 4:3 with black bars |
@@ -692,6 +768,8 @@ your saves, so you can switch them on and off at any time. Single player only.
 - **Swing While Jumping**: the bat or frying pan swings in the air too, combo
   included, and the jump keeps its arc.
 - **Fast Weapon Draw**: every weapon comes out and goes away 2.5 times as fast.
+- **Tail Spin With a Weapon**: the tail spin also works with the bat or frying
+  pan out.
 
 **Unload Reloaded** undoes some of what *Live & Reloaded* changed. The
 checkbox beside its title turns on all of it at once (Weapon Frying Pan with
@@ -724,9 +802,12 @@ the game first starts.
 Press **F4** (or Back + RB) in gameplay or a cutscene to freeze the moment
 and fly a free camera: zoom, roll, hide the HUD and Conker, step frame by
 frame or let the world run at normal speed and freeze it again, adjust the
-depth of field, and take pictures (saved as PNG files). Its panel can also
+depth of field, and take pictures (saved as PNG files, up to four times the
+picture's size). Its panel can also
 change Character & foliage detail, haze, vignette, screen drops and CRT look for photo mode
-alone. **P** freezes the game the same way, without photo mode's controls.
+alone, and has colour looks (black and white, sepia and more), film grain, colour
+fringing and tilt-shift. Put Conker in one of up to 22 **poses** (dancing, juggling,
+reading...), stop it at any moment or let it play, and change his **outfit**. **P** freezes the game the same way, without photo mode's controls.
 
 <p align="center">
   <img src="images/photo-mode-menu.png" alt="The photo mode panel over a frozen scene"><br>
@@ -763,6 +844,10 @@ On a wide screen, cutscenes fill it like the rest of the game, or turn on
 - **Wide Speech Bubbles**: on a wide screen, up to 27 letters a line and up to
   6 lines shown at once, instead of 4-line windows that scroll (Auto, On or
   Off).
+- **Jukebox** (Advanced → **Jukebox**, or Back + Start): the story's music, to
+  play whenever you like, with previous, next, a seek bar and a loop. A tune
+  unlocks once one of your saves has reached its part of the story, or once you
+  hear it there. It plays on until the level changes.
 - **Skip Intro**: straight to the main menu, without the logo, the intro
   movie or the walk into the bar.
 - **Idle Demo** can be turned off.
@@ -795,7 +880,9 @@ Tick **Debug Mode** on the launcher's **Debug** tab (or start
 `conker.exe --debug`) for a Debug menu (F8) and a console (`~`): level warp,
 a cutscene viewer, noclip, freecam, wireframe, game speed, Edit Save (move a
 save to any chapter), a jukebox of the game's sounds and music, Rare's own
-debug pages, every cheat without its code, and console scripts for testing
+debug pages, every cheat without its code, a Spawn menu, the ID Tool (names
+what is in the middle of the picture, and its texture), two challenges (**Hard**
+and **No Chocolate**), and console scripts for testing
 (button presses, waits, screenshots, story flags). Everything it does is in
 [DEBUG_MODE.md](DEBUG_MODE.md). It's a testing tool: back up your saves
 first. In System Link and online games it counts as off unless the host
@@ -872,6 +959,8 @@ A few glitches the Xbox version has too are fixed:
 - A character no longer lies half inside the floor in a late cutscene.
 - The game keeps its normal speed when it slows down, instead of speeding up.
 - The pause screen's Quit? Yes / No works with the D-pad and arrow keys.
+- Underwater Shimmer stays at the top of the picture when the camera tilts.
+- The multiplayer radar shows how far away somebody is, not how high.
 - The hole in the fire imp's back at the main menu is closed, and the soldier
   who loses his arm in It's War is no longer see-through.
 - The main menu's headings follow the menu language: Game 1–3 kept the
@@ -976,6 +1065,8 @@ The controller's button pairs are the defaults: F3 > Slots > Chords changes them
 | F11 or Alt+Enter | | Full screen on/off |
 | F1 | | Frame rate counter (press again for frame times, a third time for what limits your frame rate) |
 | P | | Pause or resume (gameplay and cutscenes) |
+| Tab (hold) | Back (hold) | The scoreboard, in a multiplayer match |
+| U, or Enter in a match | | [Text chat](#text-chat) (online and System Link) |
 | Mouse wheel | D-pad up + right stick | Zoom the camera in or out ([Unlocked Camera](#camera)) |
 | V | Right stick click | Put the camera back behind Conker ([Unlocked Camera](#camera)) |
 | Esc (main menu) | B (main menu), Start ([Pub Crawl](#extras)) | Close the game (asks first) |
@@ -987,7 +1078,6 @@ Saves, settings, photos and logs are in the `userdata` folder next to `conker.ex
 
 Ideas for future updates, in no particular order. Plans can change.
 
-- Expanded button prompts
 - Achievements
 - Expanded multiplayer features
 

@@ -19,6 +19,10 @@
  * every 64 MB, so that range aliases the XBE image and the stack (the Berri
  * research saw 156 of 266 packages come out wrong there).
  *
+ * While the game runs that part of RAM is the game's. caff_guest_begin_running() takes host memory for a moment instead and puts
+ * it at a guest address nothing uses, above the RAM's mirrors (the game's code reaches it like any other), so a custom map's
+ * piece of another level can still be made at a level's load (src/asset_pieces.c).
+ *
  * The game decodes a section only when the packed flag is set and its stored
  * size is below its unpacked size (caff_decode_sections, checked 2026-11-18);
  * caff.c's rule (flag set and stored != unpacked, block chain checked) gives
@@ -31,6 +35,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <windows.h>
 
 #include "caff.h"
 #include "recomp_types.h"
@@ -44,6 +49,8 @@ void sub_00416170(void);
 #define GUARD_BYTE   0xA5u
 
 static int s_ready;
+static uint32_t s_src = GUEST_SRC, s_dst = GUEST_DST, s_end = GUEST_END;
+static void *s_own;                     /* the memory of caff_guest_begin_running */
 
 /* Is guest [from, to) all zero? */
 static int guest_zero(uint32_t from, uint32_t to)
@@ -66,6 +73,37 @@ int caff_guest_begin(void)
                 "packed packages can't be unpacked now\n", GUEST_SRC, GUEST_END);
         return CAFF_E_NEED_GUEST;
     }
+    s_src = GUEST_SRC;
+    s_dst = GUEST_DST;
+    s_end = GUEST_END;
+    s_ready = 1;
+    return CAFF_OK;
+}
+
+int caff_guest_begin_running(void)
+{
+    /* free in every run so far: 28 mirrors of 64 MB end at 0x74000000, the contiguous window is 0x80000000 to 0x84000000 */
+    static const uint32_t at[] = { 0x74000000u, 0x78000000u, 0x90000000u, 0xA0000000u, 0xB0000000u, 0xC0000000u };
+    const uint32_t size = GUEST_END - GUEST_SRC;
+    size_t i;
+
+    if (!g_xbox_mem_offset || s_ready)
+        return CAFF_E_NEED_GUEST;
+    for (i = 0; i < sizeof at / sizeof *at && !s_own; i++)
+        if ((s_own = VirtualAlloc((void *)XBOX_PTR(at[i]), size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)) != NULL) {
+            if (s_own != (void *)XBOX_PTR(at[i])) {
+                VirtualFree(s_own, 0, MEM_RELEASE);
+                s_own = NULL;
+                continue;
+            }
+            s_src = at[i];
+            s_dst = s_src + (GUEST_DST - GUEST_SRC);
+            s_end = s_src + size;
+        }
+    if (!s_own) {
+        fprintf(stderr, "[CAFF] no free guest addresses: packed packages can't be unpacked while the game runs\n");
+        return CAFF_E_NEED_GUEST;
+    }
     s_ready = 1;
     return CAFF_OK;
 }
@@ -74,7 +112,12 @@ void caff_guest_end(void)
 {
     if (!s_ready)
         return;
-    memset((void *)XBOX_PTR(GUEST_SRC), 0, GUEST_END - GUEST_SRC);
+    if (s_own) {
+        VirtualFree(s_own, 0, MEM_RELEASE);
+        s_own = NULL;
+    } else {
+        memset((void *)XBOX_PTR(GUEST_SRC), 0, GUEST_END - GUEST_SRC);
+    }
     s_ready = 0;
 }
 
@@ -85,11 +128,11 @@ int caff_guest_unpack(const uint8_t *src, size_t n_src, uint8_t *dst, size_t n_d
 
     if (!s_ready)
         return CAFF_E_NEED_GUEST;
-    if (n_src > GUEST_DST - GUEST_SRC || n_dst > GUEST_END - GUEST_DST - GUARD)
+    if (n_src > s_dst - s_src || n_dst > s_end - s_dst - GUARD)
         return CAFF_E_SECTION_TOO_BIG;
-    memcpy((void *)XBOX_PTR(GUEST_SRC), src, n_src);
-    memset((void *)XBOX_PTR(GUEST_DST), 0, n_dst);
-    memset((void *)XBOX_PTR(GUEST_DST + (uint32_t)n_dst), GUARD_BYTE, GUARD);
+    memcpy((void *)XBOX_PTR(s_src), src, n_src);
+    memset((void *)XBOX_PTR(s_dst), 0, n_dst);
+    memset((void *)XBOX_PTR(s_dst + (uint32_t)n_dst), GUARD_BYTE, GUARD);
 
     save[0] = g_eax; save[1] = g_ebx; save[2] = g_ecx; save[3] = g_edx;
     save[4] = g_esi; save[5] = g_edi; save[6] = g_esp;
@@ -99,8 +142,8 @@ int caff_guest_unpack(const uint8_t *src, size_t n_src, uint8_t *dst, size_t n_d
     MEM32(0x84BE2C) = 0x630A0u;              /* as 0x00063100 sets them */
     MEM32(0x84BE30) = 0x630C0u;
     MEM32(0x84BE38) = 1u;
-    g_ecx = GUEST_SRC;
-    g_edx = GUEST_DST;
+    g_ecx = s_src;
+    g_edx = s_dst;
     g_eax = (uint32_t)n_src;
     PUSH32(g_esp, 0u);                        /* return address, popped by ret */
     sub_00416170();
@@ -112,10 +155,10 @@ int caff_guest_unpack(const uint8_t *src, size_t n_src, uint8_t *dst, size_t n_d
 
     /* The blocks add up to n_dst (caff_header_read checked the chain): a
      * write past it means the decoder ran off on damaged data. */
-    guard = (const uint8_t *)XBOX_PTR(GUEST_DST + (uint32_t)n_dst);
+    guard = (const uint8_t *)XBOX_PTR(s_dst + (uint32_t)n_dst);
     for (i = 0; i < GUARD; i++)
         if (guard[i] != GUARD_BYTE)
             return CAFF_E_UNPACK;
-    memcpy(dst, (const void *)XBOX_PTR(GUEST_DST), n_dst);
+    memcpy(dst, (const void *)XBOX_PTR(s_dst), n_dst);
     return CAFF_OK;
 }

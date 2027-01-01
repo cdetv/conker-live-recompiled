@@ -11,7 +11,9 @@ extern "C" {
 #endif
 
 /* The rows, in the user's order and words (Aim Assist after Aim Sensitivity: to-do 378, the user 2026-12-06). */
-enum { QO_INVERT, QO_AIM, QO_ASSIST, QO_KILLS, QO_TAGS, QO_VIB, QO_ALL, QO_ROWS };
+enum { QO_INVERT, QO_AIM, QO_ASSIST, QO_KILLS, QO_TAGS, QO_VIB,
+       QO_VSKIP, QO_VKICK,              /* to-do 430: only in a game whose host allows it */
+       QO_ALL, QO_ROWS };
 
 /* The settings' rows as the overlay last read them. */
 typedef struct {

@@ -129,6 +129,9 @@ int controls_parse_keys(const char *value, ControlKeys *out);
 const char *controls_keys_name(ControlKeys k);
 const char *controls_keys_label(ControlKeys k);
 const char *controls_bind_label(int bind);
+/* The keys an F3 row has now, as the menus write them ("B", "Shift+E"; "none"), by its settings name in whichever set
+ * holds it; NULL = no such row. */
+const char *controls_row_label(const char *key);
 /* Row i of a set's whole table, single player's rows of both schemes (for
  * --dump-settings and resetting a set); NULL past the end. *scheme: 0 for
  * both schemes, else the one it belongs to (CONTROLS_CLASSIC, _MODERN). */
@@ -237,6 +240,8 @@ enum {
     CONTROLS_MPK_ABILITY,   /* to-do 356: the Abilities key, only while Ability Wheel (Hold)
                                has a key of its own (else 0: the profile's X does both) */
     CONTROLS_MPK_VOICE_TEAM, CONTROLS_MPK_VOICE_WORLD,  /* to-do 429 (voice_chat.c) */
+    CONTROLS_MPK_CHAT,      /* to-do 428 (text_chat.c) */
+    CONTROLS_MPK_SCORES,    /* to-do 544 (tab_board.c) */
     CONTROLS_MPK_COUNT
 };
 ControlKeys controls_mp_keys(int which);

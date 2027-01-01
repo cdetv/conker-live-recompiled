@@ -46,6 +46,11 @@ int online_menus_streamer_name(void);
 /* ... the code as shown then: each character a star, its dashes kept (in and out may be the same). */
 void online_menus_hide_code(const char *in, char *out, size_t n);
 int online_menus_pause_copy(void);
+/* To-do 576, its Quit to Lobby row (the host's, above Quit): its key while it shows (0 = no row); the cursor is on it (1 / 0,
+ * -1 only asks); the pause's presses (the question's Yes ends the match). */
+uint32_t online_menus_lobby_row(void);
+int online_menus_lobby_on(int on);
+void online_menus_pause_input(void);
 
 /* The lobby roster was drawn this frame (sub_00218F60_enter). */
 void online_menus_roster_drawn(void);
@@ -92,6 +97,7 @@ int online_menus_players_row_open(void);
 void online_menus_settings_loaded(void);
 int online_menus_lobby_before(void);
 void online_menus_lobby_after(int put_out);
+int online_menus_voted_out(unsigned ms);        /* to-do 430: out of a match by a vote, in the last ms */
 
 /* To-do 367, the server browser (server_browser.cpp, lobby_client.c). The Servers row's switch
  * (on since 1.1.0; RECOMP_SERVERS_ROW=0: off); the fixed-list builder's entry (sub_002401F0_enter: the
@@ -127,6 +133,11 @@ void online_menus_host_password(char *out, size_t n);
 /* To-do 367 round 3, Configure Game's Server part: the Server Name keyboard's Done (overlay thread; "" = none: the
  * list shows "Public Game") and the name in use (any thread). */
 void online_menus_name_typed(const char *name);
+/* To-do 512, Configure Game's Presets: the name keyboard's first text and its Done (overlay thread; 0 = no letter or digit
+ * in it); the console's save (1) / load (2) / delete (3) of a preset (any thread; 0 = the multiplayer menus aren't up). */
+void online_menus_preset_name(char *out, size_t n);
+int online_menus_preset_typed(const char *name);
+int online_menus_preset_ask(int what, const char *name);
 void online_menus_host_name(char *out, size_t n);
 /* The Configure list's row builder 0x00244870 (its wrapper in recomp_manual.c): online_menus_row_built first (rows
  * of ours before this one), then 1 = leave this game row out (it belongs to the other part of Configure Game). */

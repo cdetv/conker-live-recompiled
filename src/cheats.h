@@ -44,6 +44,7 @@ enum {
     CHEAT_HELIUM,           /* to-do 501: every line of dialogue higher */
     CHEAT_DEEP,             /* to-do 501: Nitrous, every line of dialogue lower */
     CHEAT_HANGOVER,         /* to-do 502: Conker hungover in every story level */
+    CHEAT_SPAWN,            /* to-do 61: the spawn menu (spawn.c): no on / off, its row opens a page; --debug only */
     CHEAT_COUNT
 };
 

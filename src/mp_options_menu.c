@@ -34,6 +34,7 @@
 #include "recomp_types.h"
 #include "advanced_menu.h"
 #include "game_page.h"
+#include "hud_colour.h"
 #include "mp_options_menu.h"
 #include "options.h"
 #include "ui_text.h"
@@ -41,6 +42,7 @@
 #define TEXT_TABLE    0x00849800u
 #define MP_STATE      0x00849B84u
 #define MENU_BITS     0x00776238u
+#define BIT_A         0x10u
 #define BIT_B         0x20u
 #define GAME_LANGUAGE 0x007FA1DCu
 #define MENU_FADE     0x00776220u       /* float: 1.0 while the menus run */
@@ -60,6 +62,7 @@
 #define CB_ALWAYS     0x001E32A0u
 #define VT_PICKER     0x005FA124u
 #define VT_CHECKBOX   0x005FA138u
+#define VT_BUTTON     0x005FA188u       /* the game's button row (+8 its A callback; online_menus.c) */
 #define REFS          0x10000000u
 #define EMPTY_TEXT    0x005F59F0u       /* L"" (the table lists' third argument) */
 #define TRIG_LT       0x4000u           /* a pad record's presses (+8 of [[0x008470FC + 4p] + 8]): LT, RT */
@@ -101,6 +104,14 @@ static MpoPage s_pg;                    /* the rows (a copy) */
 static uint8_t s_shown[MPO_ROWS];       /* each row's value as we last set or read it */
 static int s_pending[MPO_ROWS];         /* changed, not in a snapshot yet */
 static int s_lang = -1;                 /* the language the words were written in */
+static volatile LONG s_colour_row = -1; /* to-do 545: the HUD Colour row of the page drawn now ... */
+static volatile LONG s_colour_at;       /* ... and when (GetTickCount) */
+
+int mp_options_menu_colour_row(void)
+{
+    const LONG r = s_colour_row;
+    return r >= 0 && GetTickCount() - (DWORD)s_colour_at < 200u ? (int)r : -1;
+}
 
 static int on(void)
 {
@@ -431,7 +442,8 @@ static void page_rows_frame(void)
     const uint32_t b = s_block, vec = b + OFF_VEC, row = b + OFF_ROW, cur = b + OFF_CURSORS + 4u;
     MpoPage pg;
     Regs r;
-    int i, lang_changed = (int)MEM32(GAME_LANGUAGE) != s_lang;
+    int i, colour = -1, lang_changed = (int)MEM32(GAME_LANGUAGE) != s_lang;
+    uint32_t bits = MEM32(MENU_BITS);
     const int sub = has_subs(s_cat) ? s_sub : 0;
     const uint32_t up = has_subs(s_cat) ? ST_SUBS : ST_CATS;    /* where Back goes */
     mpo_want(s_cat, sub);
@@ -468,6 +480,13 @@ static void page_rows_frame(void)
                 MEM32(obj + 4u) = REFS;
             MEM32(obj + 8u) = val;
             MEM8(obj + 0xCu) = 0;
+        } else if (m->kind == OPT_COLOUR) {
+            MEM32(obj) = VT_BUTTON;
+            if (MEM32(obj + 4u) < REFS)
+                MEM32(obj + 4u) = REFS;
+            MEM32(obj + 8u) = CB_ALWAYS;        /* never called: A is taken below */
+            MEM8(obj + 0xCu) = 0;
+            colour = i;
         } else {
             MEM32(obj) = VT_PICKER;
             if (MEM32(obj + 4u) < REFS)
@@ -484,7 +503,7 @@ static void page_rows_frame(void)
         MEM32(row) = obj;
         MEM32(row + 4u) = key_at((uint32_t)(MPO_CAT_COUNT + i));
         MEM32(row + 8u) = m->greyed ? CB_NEVER : CB_ALWAYS;   /* F2 greys it now: the game greys it too */
-        MEM32(row + 0xCu) = 3u;
+        MEM32(row + 0xCu) = m->kind == OPT_COLOUR ? 0xFu : 3u;
         regs_save(&r);
         g_esi = vec;
         g_ecx = row;
@@ -494,6 +513,13 @@ static void page_rows_frame(void)
     }
     if ((int)MEM32(cur) >= s_pg.n)
         MEM32(cur) = 0;
+    InterlockedExchange(&s_colour_at, (LONG)GetTickCount());
+    InterlockedExchange(&s_colour_row, colour);
+    if (colour >= 0 && (int)MEM32(cur) == colour && (bits & BIT_A)) {
+        bits &= ~BIT_A;
+        if (!game_page_up())
+            hud_colour_menu_open(0, "the multiplayer Options");
+    }
     {
         /* The user (2026-12-06, after their look): "Can we remove the triggers from the Multiplayer options menu?
          * These settings should be changes wth left and right on the controller, not the triggers": the list's
@@ -512,7 +538,7 @@ static void page_rows_frame(void)
         }
         regs_save(&r);
         push(0x1Fu);
-        push(MEM32(MENU_BITS));
+        push(bits);
         push(cur);
         push(0);                        /* the map record (the rows' callbacks ignore it) */
         push(vec);
@@ -527,7 +553,7 @@ static void page_rows_frame(void)
         const MpoRow *m = &s_pg.row[i];
         const uint8_t v = MEM8(b + OFF_VALUES + (uint32_t)i);
         char out[32];
-        if (v == s_shown[i])
+        if (v == s_shown[i] || m->kind == OPT_COLOUR)
             continue;
         s_shown[i] = v;
         s_pending[i] = 1;

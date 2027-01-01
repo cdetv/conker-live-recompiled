@@ -64,6 +64,15 @@
  *      its kind 0x75 fixed in the code) is dropped and done with the picked
  *      kind (weapon_select_scene_give), so the draw at 2454 takes it out.
  *      Not for the frying pan (W-21): its hit plays the game's own scene.
+ * With Skippable Cutscenes on (to-do 482; whatever Update Cutscene and Weapon say):
+ *   E6 Conker's line about skipping (TrainingLevel 0x29, scene 7): "But you will have to have watched them at least
+ *      once." isn't true with the setting on (the user 2026-12-21: "skip part of this dialogue when conkers says "you
+ *      have to have watched the cutscene" if the user has cutscene skipping active"). It is pages 5-6 of his 6-page
+ *      subtitle line 1 (shown at 1715, page turns to 2118 and 2214, hidden at 2287) and the end of his voice (0x8A5,
+ *      started at 1705). The voice stops at 2123, the clock jumps from 2128 to 2287, where the line's own hide event
+ *      closes the bubble; nothing else runs in the stretch. The user's pick 2026-12-25: cut straight on, as Gregg's. In
+ *      French page 5 begins with the end of the sentence before (its trigger's picture): pages 4 and 5 are joined and
+ *      the text ends after that sentence (FR_JOIN).
  *
  * An early end: at the dispatcher's entry the clock goes to the scene's end
  * [0x0076F0E8 + slot] (last kept), the batch runs (last, end] as a catch-up
@@ -106,6 +115,7 @@
 #include "dev_logs.h"
 #include "cutscene_edits.h"
 #include "weapon_select.h"
+#include "settings.h"
 
 #define LEVEL        0x007FA1F8u
 #define WEAPON_KIND_PAN 0x76u           /* the frying pan's B kind (W-21) */
@@ -142,6 +152,7 @@ typedef struct {
     uint16_t code;
     uint8_t sub;
 } EvMatch;
+#define EV_ANY 0xFFFFu          /* an EvMatch's code: whatever the record's and its sub are */
 
 typedef struct {
     int time;
@@ -155,6 +166,8 @@ typedef struct {
     uint16_t line;
     int pages;                  /* the line's page count, as expected */
     int first, count;           /* the pages left out (0-based) */
+    int join;                   /* 1: the first of them begins with the end of the sentence before (a '.' within its
+                                 * first letters): that stays, on the page before */
 } PageCut;
 
 typedef struct {
@@ -183,6 +196,8 @@ typedef struct {
 
 /* weapon of a row picked by the Weapon Selector's hit, not by the Weapon setting (W-13). */
 #define CUT_PICKED (-1)
+/* ... by Skippable Cutscenes alone (to-do 482). */
+#define CUT_SKIPPABLE (-2)
 
 /* Rack scene line 2 ("A frying pan!"): its show and hide (cat 7 = text). */
 static const EvMatch s_e1_drop[] = {
@@ -222,7 +237,15 @@ static const VoiceKeep s_e2_keep[] = { { 0u, E2_CUT * 1470u }, { E2_TO * 1470u, 
 #define E4_TO    3542
 static const VoiceKeep s_e4_keep[] = {
     { 0u, (E4_CUT - E4_VOICE) * 1470u }, { (E4_TO - E4_VOICE) * 1470u, 1441524u } };
-static const PageCut s_e4_pages = { 2702, 6, 9, 6, 2 };
+static const PageCut s_e4_pages = { 2702, 6, 9, 6, 2, 0 };
+
+/* E6: the last sentence of the skipping line. */
+#define E6_STOP 2123            /* the voice (cut_hungover wave 4): "... wonderful cutscenes," pause 2019-2052, "just pull the Left */
+#define E6_CUT  2128            /* Trigger." pause 2117-2149, then the sentence that goes */
+#define E6_TO   2287
+static const PageCut s_e6_pages = { 1715, 1, 6, 4, 2, 1 };
+/* The page turn at 2118 comes before the jump: its page is gone. */
+static const EvMatch s_e6_drop[] = { { 2118, 0x07, EV_ANY, 0 } };
 
 static const Edit s_edits[] = {
     { "E1 weapon rack", 0x2Eu, 2u, ADDON_WEAPON_BAT, 0xC58u, 1110, 0, 0.0f,
@@ -236,6 +259,8 @@ static const Edit s_edits[] = {
     { "E4 Gregg's shotgun (pan)", 0x41u, 5u, ADDON_WEAPON_PAN, 0x831u, -1, 0, 0.0f,
       NULL, 0, NULL, 0, 0, "death2nd3", 1441524u, s_e4_keep, 2, -1, -1, E4_CUT, E4_TO,
       &s_e4_pages },
+    { "E6 skipping cutscenes", 0x29u, 7u, CUT_SKIPPABLE, 0x8A5u, E6_STOP, 0, 0.0f,
+      s_e6_drop, 1, NULL, 0, 0, NULL, 0, NULL, 0, -1, -1, E6_CUT, E6_TO, &s_e6_pages },
 };
 #define EDITS ((int)(sizeof(s_edits) / sizeof(s_edits[0])))
 
@@ -360,7 +385,12 @@ void cutedits_scene_start(uint32_t level, uint32_t scene, uint32_t slot, int nex
     }
     if (give)
         weapon = CUT_PICKED;
-    else {
+    else if (level == 0x29u && scene == 7u) {
+        const char *v = settings_get("skippable_cutscenes");
+        if (v && !strcmp(v, "0"))
+            return;                     /* the line is true then */
+        weapon = CUT_SKIPPABLE;
+    } else {
         if (!addons_update_cutscenes())
             return;
         weapon = addons_weapon();
@@ -500,8 +530,8 @@ int cutedits_drop(uint32_t slot, uint32_t rec, int time)
     }
     for (int i = 0; i < e->ndrop; i++) {
         const EvMatch *d = &e->drop[i];
-        if (d->time == time && cat == d->cat && MEM16(rec + 2) == d->code
-            && MEM8(rec + 4) == d->sub) {
+        if (d->time == time && cat == d->cat && (d->code == EV_ANY || (MEM16(rec + 2) == d->code
+            && MEM8(rec + 4) == d->sub))) {
             fprintf(stderr, "[CUTEDIT] %s: event dropped (tick %d, cat %02X code %u sub %u)\n",
                     e->name, time, d->cat, d->code, d->sub);
             return 1;
@@ -525,7 +555,7 @@ void cutedits_text(uint32_t text, uint32_t bubble)
 {
     const Edit *e = s_text_edit;
     const PageCut *c;
-    uint32_t box = bubble - 4u, lim, p, from = 0, to = 0;
+    uint32_t box = bubble - 4u, lim, p, from = 0, to = 0, stop = 0;
     int pages = 1, ok = 0;
 
     if (!e)
@@ -552,11 +582,26 @@ void cutedits_text(uint32_t text, uint32_t bubble)
     }
     while (p < lim && MEM16(p))         /* the whole line's end */
         p += 2;
+    if (!to && c->first + c->count == pages)
+        to = p;                         /* the pages left out are the last */
+    /* French: "... la / gachette (LT)." runs on into the first page left out. */
+    for (uint32_t q = from; c->join && from && q < to && q < from + 2u * 40u && !stop; q += 2)
+        if (MEM16(q) == TEXT_PMARK)
+            break;
+        else if (MEM16(q) == '.')
+            stop = q + 2;
+        else if (MEM16(q) == ' ' && MEM16(q + 2) >= 'A' && MEM16(q + 2) <= 'Z')
+            break;                      /* a sentence begins before any stop: the page is a new one */
     if (p >= lim || pages != c->pages || MEM8(bubble + 0x2009u) != c->pages || !from || !to) {
         fprintf(stderr, "[CUTEDIT] %s: subtitle line %u has %d pages (box says %u), not %d: "
                 "left as it is\n", e->name, c->line, pages, MEM8(bubble + 0x2009u), c->pages);
         return;
     }
+    if (stop) {
+        MEM16(from - 2) = ' ';          /* the page turn before it */
+        from = stop;
+    } else if (to == p && MEM16(from - 2) == TEXT_PMARK)
+        from -= 2;                      /* nothing after them: no empty last page */
     for (uint32_t q = to; q <= p; q += 2)       /* the rest and its end, down */
         MEM16(from + (q - to)) = MEM16(q);
     MEM8(bubble + 0x2009u) = (uint8_t)(c->pages - c->count);
@@ -626,6 +671,12 @@ static void jump_check(uint32_t slot)
         return;
     to = e->jump_to + (now - e->jump_at);
     L->jumped = 1;
+    if (e->stop_at >= 0 && !L->stopped) {
+        /* One long frame went over the stop and the jump: the stop is not looked at again after it. */
+        L->stopped = 1;
+        fprintf(stderr, "[CUTEDIT] %s: voice %s at the jump\n", e->name,
+                conker_voice_stop(e->voice) ? "stopped" : "not playing");
+    }
     L->start_was = MEM16(CUT_START);
     L->start_set = (uint16_t)e->jump_to;
     MEM16(CUT_START) = (uint16_t)e->jump_to;

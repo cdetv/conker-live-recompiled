@@ -2017,6 +2017,48 @@ static void fold_joints(uint32_t c, uint32_t slot, uint32_t mask, uint32_t pull,
     s_folded.bones = bones;
 }
 
+/* The ears bent round the drawn outfit's own points (the user 2026-12-31: one ear drawn out long in It's War, outfit
+ * Default, photo mode's Sitting). His bones are made for the level's own model, and It's War's helmeted one has its two
+ * ear joints elsewhere (45 140 17 against 15 169 3 in every other outfit's; the other 27 are the same): an ear of another
+ * outfit swung round that point, the further off the more it bends. Both points stand in the models' joint records (+0xC,
+ * as fold_joints reads them). An ear turns with the head but for its own bend round its point p, so with the point moved by
+ * d its matrix's move grows by d x (the head's rows - the ear's). Put back with the folded joints (unfold_joints).
+ * RECOMP_OUTFIT_EARS=0: as before. */
+#define J_HEAD  8
+#define J_EAR_1 14
+#define J_EAR_2 15
+
+static void fit_ears(uint32_t c, uint32_t slot, uint32_t our_skel)
+{
+    static int on = -1;
+    const uint32_t bones = MEM32(c + 0x3C8u), def = MEM32(c + 0x3C4u), skel = MEM32(c + 0x4ECu + slot * 4u);
+    const uint32_t his = va_ok(skel) ? MEM32(skel + 0x34u) : 0u, ours = va_ok(our_skel) ? MEM32(our_skel + 0x34u) : 0u;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_OUTFIT_EARS");
+        on = !e || *e != '0';
+    }
+    if (!on || !va_ok(bones) || !va_ok(def) || MEM16(def + 0x10u) != 29u || !va_ok(his) || !va_ok(ours) || his == ours)
+        return;
+    for (uint32_t j = J_EAR_1; j <= J_EAR_2; j++) {
+        const uint32_t m = bones + j * 64u, h = bones + J_HEAD * 64u;
+        float d[3];
+        int folded = 0;
+        for (int i = 0; i < s_folded.n; i++)
+            folded |= s_folded.joint[i] == j;
+        for (uint32_t k = 0; k < 3u; k++)
+            d[k] = MEMF(ours + j * 0x24u + 0xCu + k * 4u) - MEMF(his + j * 0x24u + 0xCu + k * 4u);
+        if (folded || s_folded.n >= 32 || !(d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > 0.25f))
+            continue;
+        for (uint32_t k = 0; k < 16u; k++)
+            s_folded.saved[s_folded.n][k] = MEMF(m + k * 4u);
+        s_folded.joint[s_folded.n++] = (uint8_t)j;
+        s_folded.bones = bones;
+        for (uint32_t k = 0; k < 3u; k++)
+            for (uint32_t r = 0; r < 3u; r++)
+                MEMF(m + 48u + k * 4u) += d[r] * (MEMF(h + r * 16u + k * 4u) - MEMF(m + r * 16u + k * 4u));
+    }
+}
+
 /* The waist pull's joints and factor for a run's kind (1 legs under another top, 2 the coats' tucked
  * fills; RECOMP_OUTFIT_WAIST=<mask hex>,<pull>,<tuck> or the console's `outfit waist` for research). */
 static uint32_t s_waist_m = J_WAIST;
@@ -2130,6 +2172,7 @@ int outfit_draw_begin(uint32_t index, int run)
         eyes_follow(c, bt);
         mask_parts(bt->copy, m, roles, 0);
         move_pieces(m);
+        fit_ears(c, slot, bt->skel);
         for (uint32_t s = 0; s < n; s++) {
             s_draw.inst[s] = MEM32(c + 0x4B0u + s * 4u);
             s_draw.copy[s] = MEM32(c + 0x4C4u + s * 4u);

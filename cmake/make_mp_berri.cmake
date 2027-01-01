@@ -1,0 +1,25 @@
+# maps\mp.berri beside the program (to-do 444): the official multiplayer maps, one package. Inside: every maps/*.berrimp as it is (a map as the
+# Berri Editor exports it: its text, its bots' routes, its picture) and berri.json (scripts/make_berri.py's form, kinds "maps").
+# A changed map = its .berrimp replaced, a new one = one more file; the release's build does the rest. src/map_files.c reads it. Run by the build:
+#   cmake -DMAPS=<repo>/maps -DOUT=<mp.berri> -DWORK=<a scratch folder> -DVERSION=<x.y.z> -P cmake/make_mp_berri.cmake
+file(GLOB maps "${MAPS}/*.berrimp")
+list(SORT maps)
+if(NOT maps)
+    message(FATAL_ERROR "no .berrimp in ${MAPS}")
+endif()
+file(REMOVE_RECURSE "${WORK}")
+file(MAKE_DIRECTORY "${WORK}")
+set(names "")
+foreach(m IN LISTS maps)
+    get_filename_component(n "${m}" NAME)
+    file(COPY_FILE "${m}" "${WORK}/${n}")
+    list(APPEND names "${n}")
+endforeach()
+list(LENGTH names count)
+file(WRITE "${WORK}/berri.json" "{\n \"format\": 1,\n \"name\": \"Official Maps\",\n \"version\": \"${VERSION}\",\n \"kinds\": \"maps\",\n \"files\": ${count}\n}\n")
+get_filename_component(dir "${OUT}" DIRECTORY)
+file(MAKE_DIRECTORY "${dir}")
+execute_process(COMMAND ${CMAKE_COMMAND} -E tar cf "${OUT}" --format=zip berri.json ${names} WORKING_DIRECTORY "${WORK}" RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "mp.berri: ${rc}")
+endif()

@@ -26,6 +26,8 @@
 #include <string.h>
 
 #include "caff_cache.h"
+#include "caff_slim.h"
+#include "custom_maps.h"
 #include "host_path.h"
 
 extern int (*g_xbox_path_redirect)(const char *xbox_path, HOST_CHAR *host_path, DWORD buf_size);
@@ -120,10 +122,163 @@ static const char *aid_rel(const char *p)
     return _strnicmp(p, "dvddata\\aid\\", 12) ? NULL : p + 12;
 }
 
+/* Where a file the cache serves is on the disk (rel below aid\): 1 = host filled in. */
+static int assets_path(const char *rel, HOST_CHAR *host, DWORD n)
+{
+    Asset key, *a;
+
+    if (!s_count)
+        return 0;
+    key.rel = (char *)rel;
+    a = bsearch(&key, s_assets, (size_t)s_count, sizeof *s_assets, cmp_asset);
+    if (!a || (a->on_disc && !s_replace) || host_strlen(a->host) >= n)
+        return 0;
+    host_strcpy(host, n, a->host);
+    return 1;
+}
+
+/* A custom multiplayer map (to-do 444): while its match loads, its world's and its rules' level packages are the slimmed
+ * copies (caff_slim.c); any other load gets the disc's whole package. */
+static int slim_redirect(const char *rel, HOST_CHAR *host, DWORD n)
+{
+    static const char dir[] = "zpackage\\Level\\";
+    char level[64], slim[128];
+    const char *e;
+
+    if (_strnicmp(rel, dir, sizeof dir - 1))
+        return 0;
+    rel += sizeof dir - 1;
+    e = strchr(rel, '\\');
+    if (!e || (size_t)(e - rel) >= sizeof level || _stricmp(e, "\\default.rbm"))
+        return 0;
+    memcpy(level, rel, (size_t)(e - rel));
+    level[e - rel] = 0;
+    const int as = cmap_match_package(level);    /* 1 the world, 2 the rules, 3 and 4 the world under One Flag's, Tower Hold's */
+    if (!as)
+        return 0;
+    if (as >= 3)
+        snprintf(slim, sizeof slim, CAFF_WORLD_PATH, caff_slim_as[as - 3][0], level);
+    else
+        snprintf(slim, sizeof slim, as == 2 && _stricmp(level, "MPFortress") ? CAFF_RULES_PATH : CAFF_SLIM_PATH, level);
+    if (!assets_path(slim, host, n))
+        return 0;
+    fprintf(stderr, "[CMAP] Level\\%s: the slimmed copy%s\n", level, as == 2 ? " (the rules)" : "");
+    return 1;
+}
+
+/* The custom maps' own pictures (map_picture.c) and skies (map_look.c): found while the game runs too (the map list looks for new files each time it
+ * opens), so they are a list of their own that only grows, each entry whole before it counts. */
+#define EXTRA_MAX 8192
+static struct { char rel[96]; HOST_CHAR host[MAX_PATH * 2]; } s_extra[EXTRA_MAX];
+static uint32_t s_extra_of[EXTRA_MAX];          /* 0: from now on; else the map it came for (caff_redirect_kit) */
+static uint32_t s_kit_now, s_kit_last;          /* the map that is on, 0 none; the last number given */
+static uint32_t s_kit_was;                      /* the one before it, while its level still runs (the next is asked for some frames before): 0 none */
+static uint32_t s_extra_key[EXTRA_MAX];         /* a number made of its name: the search runs at every file the game opens */
+static volatile LONG s_nextra;
+
+static uint32_t extra_key(const char *rel)
+{
+    uint32_t h = 0x811C9DC5u;
+    for (; *rel; rel++)
+        h = (h ^ (uint32_t)(*rel >= 'A' && *rel <= 'Z' ? *rel + 32 : (unsigned char)*rel)) * 0x01000193u;
+    return h;
+}
+static char s_game8[MAX_PATH * 3], s_save8[MAX_PATH * 3];
+
+static const HOST_CHAR *extra_of(const char *rel, uint32_t kit)
+{
+    LONG i, n = s_nextra;
+    const uint32_t k = n ? extra_key(rel) : 0;
+    for (i = 0; i < n; i++)
+        if (s_extra_key[i] == k && (!s_extra_of[i] || s_extra_of[i] == kit) && !_stricmp(s_extra[i].rel, rel))
+            return s_extra[i].host;
+    return NULL;
+}
+static const HOST_CHAR *extra_find(const char *rel)
+{
+    const HOST_CHAR *h = extra_of(rel, s_kit_now);
+    return h || !s_kit_was ? h : extra_of(rel, s_kit_was);
+}
+
+static int redirect(const char *xbox_path, HOST_CHAR *host, DWORD n);
+
+/* The game's and the save folder (UTF-8), NULL before caff_redirect_init. */
+const char *caff_redirect_dirs(const char **save_dir)
+{
+    *save_dir = s_save8[0] ? s_save8 : NULL;
+    return s_game8[0] ? s_game8 : NULL;
+}
+
+/* aid\<rel> comes from that file from now on; 1 = fine. On the game's thread. */
+static int extra_add(const char *rel, const char *host, uint32_t of)
+{
+    static LONG next;
+    LONG n = s_nextra, i;
+    if (strlen(rel) >= sizeof s_extra[0].rel)
+        return 0;
+    for (i = 0; n >= EXTRA_MAX && i < EXTRA_MAX; i++, next = (next + 1) % EXTRA_MAX)      /* full, after many maps in one run: the place of a file of a map that is over */
+        if (s_extra_of[next] && s_extra_of[next] != s_kit_now && s_extra_of[next] != s_kit_was)
+            n = next;
+    if (n >= EXTRA_MAX)
+        return 0;
+    if (n < s_nextra)
+        s_extra_of[n] = 0xFFFFFFFFu;    /* nobody's while it is written */
+    if (!host_from_narrow(CP_UTF8, 0, host, -1, s_extra[n].host, MAX_PATH * 2))
+        return 0;
+    strcpy(s_extra[n].rel, rel);
+    s_extra_key[n] = extra_key(rel);
+    s_extra_of[n] = of;
+    if (n == s_nextra)
+        InterlockedIncrement(&s_nextra);
+    return 1;
+}
+
+int caff_redirect_extra(const char *rel, const char *host)
+{
+    return extra_find(rel) != NULL || extra_add(rel, host, 0);
+}
+
+/* The same for as long as one map is played (story_kits.c: what its characters of other levels need). Afterwards, or in a match, the game must find missing
+ * what always was: it goes by that. The first that brings a name has it. */
+int caff_redirect_kit(const char *rel, const char *host)
+{
+    const LONG n = s_nextra;
+    const uint32_t k = extra_key(rel);
+    HOST_CHAR w[MAX_PATH * 2];
+    LONG i;
+    if (!s_kit_now)
+        return 0;
+    if (extra_of(rel, s_kit_now))
+        return 1;
+    if (host_from_narrow(CP_UTF8, 0, host, -1, w, MAX_PATH * 2))
+        for (i = 0; i < n; i++)         /* known from a map before */
+            if (s_extra_of[i] && s_extra_key[i] == k && !_stricmp(s_extra[i].rel, rel) && host_strlen(s_extra[i].host) == host_strlen(w)
+                && !memcmp(s_extra[i].host, w, host_strlen(w) * sizeof *w)) {
+                s_extra_of[i] = s_kit_now;
+                return 1;
+            }
+    return extra_add(rel, host, s_kit_now);
+}
+
+/* 1: a map begins, with nothing brought yet (what the level that still runs has of the last one stays until 2: that level is gone); 0: it is over. */
+void caff_redirect_kits(int on)
+{
+    s_kit_was = on == 1 ? s_kit_now : 0;
+    if (on != 2)
+        s_kit_now = on ? ++s_kit_last : 0;
+}
+
 static int redirect(const char *xbox_path, HOST_CHAR *host, DWORD n)
 {
     const char *rel = aid_rel(xbox_path);
+    const HOST_CHAR *ex = rel && s_nextra ? extra_find(rel) : NULL;
 
+    if (ex && host_strlen(ex) < n) {
+        host_strcpy(host, n, ex);
+        return 1;
+    }
+    if (rel && s_count && slim_redirect(rel, host, n))
+        return 1;
     if (rel && s_count) {
         Asset key, *a;
 
@@ -144,6 +299,8 @@ int caff_assets_has(const char *rel)
 {
     Asset key, *a;
 
+    if (s_nextra && extra_find(rel))
+        return 1;
     if (!s_count)
         return 0;
     key.rel = (char *)rel;
@@ -235,6 +392,10 @@ void caff_redirect_init(const char *game_dir, const char *save_dir)
 
     s_replace = flag_on("RECOMP_ASSETS_REPLACE");
     s_log_all = flag_on("RECOMP_CAFF_LOG");
+    snprintf(s_game8, sizeof s_game8, "%s", game_dir);
+    snprintf(s_save8, sizeof s_save8, "%s", save_dir);
+    s_prev = g_xbox_path_redirect;      /* in place with nothing carved too: the maps' pictures come later */
+    g_xbox_path_redirect = redirect;
     if (!host_from_narrow(CP_UTF8, 0, save_dir, -1, game, MAX_PATH))
         return;
     host_snprintf(root, MAX_PATH, HOST_T("%s\\assets\\aid"), game);
@@ -258,8 +419,6 @@ void caff_redirect_init(const char *game_dir, const char *save_dir)
             replaced++;
         }
     }
-    s_prev = g_xbox_path_redirect;
-    g_xbox_path_redirect = redirect;
     fprintf(stderr, "[CAFF] assets: %d files in %" HOST_PRIs, s_count, root);
     if (replaced)
         fprintf(stderr, "; %d of them the disc has too: %s", replaced,

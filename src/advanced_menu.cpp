@@ -38,6 +38,8 @@
 #include "advanced_menu.h"
 #include "controls_menu.h"
 #include "game_page.h"
+#include "hud_colour.h"
+#include "jukebox.h"
 #include "options.h"
 #include "settings.h"
 #include "ui_text.h"
@@ -45,16 +47,16 @@
 /* ── The categories (the user's words, docs/menus-1.0.0.md 1) ─────────── */
 
 enum { CAT_DISPLAY, CAT_GRAPHICS, CAT_SOUND, CAT_CONTROLS, CAT_MULTIPLAYER, CAT_FIXES,
-       CAT_EXTRAS, CAT_COUNT };
+       CAT_EXTRAS, CAT_JUKEBOX, CAT_COUNT };
 
 static const char *const s_cat_title[CAT_COUNT] = {
     N_("Display"), N_("Graphics"), N_("Sound"), N_("Controls"), N_("Multiplayer"), N_("Fixes"),
-    N_("Extras"),
+    N_("Extras"), N_("Jukebox"),        /* to-do 518: its own page, jukebox_menu.c */
 };
 
 /* To-do 370: F2's multiplayer rows (Display > HUD's two, Graphics' Distant players), in
  * the user's order; only on the Multiplayer page (the other tabs skip them). */
-#define MP_KEYS "mp_killfeed_scale|mp_tag_scale|mp_name_filter|mp_hide_hud|mp_hide_crosshair|mp_full_anim|mp_detail" \
+#define MP_KEYS "mp_hud_colour|mp_killfeed_scale|mp_tag_scale|mp_name_filter|mp_hide_hud|score_line|mp_hide_crosshair|mp_full_anim|mp_detail" \
                 "|host_takeover|streamer_mode|streamer_hide_name"
 
 /* To-dos 375 / 376: the multiplayer Options set (advanced_menu_open_mp): its categories, and
@@ -67,7 +69,7 @@ static int s_mp_set;
 
 static bool cat_shown(int c)
 {
-    return !s_mp_set || (c != CAT_FIXES && c != CAT_EXTRAS);
+    return !s_mp_set || (c != CAT_FIXES && c != CAT_EXTRAS && c != CAT_JUKEBOX);
 }
 
 /* A tab: its title (English, N_), F2's tab and the F2 headings it shows ('|'
@@ -83,7 +85,7 @@ static const TabDef s_display_tabs[] = {
 static const TabDef s_sound_tabs[] = { { N_("Sound"), "Sound", NULL } };
 static const TabDef s_fixes_tabs[] = { { N_("Fixes"), "Fixes", NULL } };
 static const TabDef s_extras_tabs[] = {
-    { N_("Extras"), "Extras", "Main menu|Melee|Weapon Selector" },  /* the last once its cheat is unlocked (F2 has it then) */
+    { N_("Extras"), "Extras", "Main menu|Melee|Challenge|Weapon Selector" },  /* the last once its cheat is unlocked (F2 has it then) */
     { N_("Unload Reloaded"), "Extras", "Unload Reloaded" },
 };
 /* Graphics: one tab per heading of F2's Graphics tab, read from F2 (cat_build). */
@@ -250,13 +252,15 @@ static void cats_describe(void)
             add("Main menu");
             add("Melee");
             add(s_extras_tabs[1].title);
+        } else if (c == CAT_JUKEBOX) {
+            add(N_("The story's music, to play whenever you like"));
         } else if (c == CAT_CONTROLS) {
             controls_menu_mp_only(s_mp_set);
             for (int i = 0; controls_menu_part(i); i++)
                 add(controls_menu_part(i));
         } else if (c == CAT_MULTIPLAYER) {
             /* F2's own names of its rows, in the page's order */
-            for (const char *k : { "mp_killfeed_scale", "mp_tag_scale", "mp_name_filter", "mp_full_anim", "mp_detail",
+            for (const char *k : { "mp_hud_colour", "mp_killfeed_scale", "mp_tag_scale", "mp_name_filter", "mp_full_anim", "mp_detail",
                                    "host_takeover", "streamer_mode" })
                 for (int i = 0; i < n; i++)
                     if (rows[i].key && !strcmp(rows[i].key, k)) {
@@ -292,6 +296,12 @@ static void cat_open(int c)
         fprintf(stderr, "[ADVANCED] %s opened\n", s_cat_title[c]);
         return;
     }
+    if (c == CAT_JUKEBOX) {             /* to-do 518: its own page */
+        jukebox_menu_start();
+        s_view = c;
+        fprintf(stderr, "[ADVANCED] %s opened\n", s_cat_title[c]);
+        return;
+    }
     if (s_opt_live)
         gp_options_close(&s_opt);
     gp_options_open(&s_opt);
@@ -312,6 +322,18 @@ static void opt_changed(const char *key, const char *value, void *user)
 
 static int s_only_cat = -1;             /* to-do 375: one category alone (its Back closes the menu) */
 
+static int s_hud_colour;                /* to-do 545: the HUD Colour screen over the Multiplayer page */
+
+static void opt_open(const char *key, void *user)
+{
+    (void)user;
+    if (!strcmp(key, HUD_COLOUR_KEY)) {
+        hud_colour_menu_start();
+        s_hud_colour = 1;
+        fprintf(stderr, "[ADVANCED] HUD Colour opened\n");
+    }
+}
+
 static int adv_page(void *user, unsigned w, unsigned h)
 {
     (void)user;
@@ -319,6 +341,7 @@ static int adv_page(void *user, unsigned w, unsigned h)
     (void)h;
     if (s_fresh) {
         s_fresh = 0;
+        s_hud_colour = 0;
         if (s_opt_live)
             gp_options_close(&s_opt);
         s_opt_live = 0;
@@ -331,6 +354,22 @@ static int adv_page(void *user, unsigned w, unsigned h)
     if (s_only_cat >= 0 && s_view < 0) {
         fprintf(stderr, "[ADVANCED] %s alone: closed\n", s_cat_title[s_only_cat]);
         return 0;                       /* backed out of the one category */
+    }
+    if (s_view == CAT_JUKEBOX) {        /* draws its own backdrop */
+        if (!jukebox_menu_page()) {
+            fprintf(stderr, "[ADVANCED] back from %s\n", s_cat_title[s_view]);
+            s_view = -1;
+            s_list.alpha = 0.0f;
+            cats_describe();
+        }
+        return 1;
+    }
+    if (s_hud_colour && s_view >= 0) {  /* draws its own backdrop */
+        if (!hud_colour_menu_page()) {
+            s_hud_colour = 0;
+            s_opt.list.alpha = 0.0f;
+        }
+        return 1;
     }
     gp_backdrop_rect(GP_LIST_BACK_W, GP_LIST_BACK_H, 1.0f);
 
@@ -371,6 +410,7 @@ static int adv_page(void *user, unsigned w, unsigned h)
     spec.tabs = s_tabs;
     spec.ntabs = s_ntabs;
     spec.changed = opt_changed;
+    spec.open = opt_open;
     if (gp_options(&s_opt, &spec) == GP_EV_BACK) {
         s_tab[s_view] = s_opt.list.tab;
         fprintf(stderr, "[ADVANCED] back from %s\n", s_cat_title[s_view]);

@@ -140,6 +140,7 @@
 #include "cheats.h"
 #include "debug_tools.h"
 #include "spawn_tour.h"
+#include "id_tool.h"                /* the ID Tool (to-do 173) */
 #include "wireframe.h"              /* to-do 58: the collision and trigger wireframe over the picture */
 #include "speedrun.h"
 #include "warp.h"
@@ -154,6 +155,7 @@
 #include "bug_report.h"
 #include "menu_mouse.h"
 #include "mp_options_menu.h"   /* to-do 375 (multiplayer branch) */
+#include "hud_colour.h"        /* to-do 545 */
 #include "quick_options_page.h"   /* to-do 376 (multiplayer branch) */
 #include "dev_logs.h"
 #include "gpu_busy.h"
@@ -162,6 +164,7 @@
 #include "motion_blur.h"            /* to-do 235 */
 #include "char_lighting.h"          /* to-do 51 */
 #include "water.h"                  /* to-do 55 */
+#include "wet_look.h"               /* to-do 526 */
 #include "addons.h"                 /* Extras (0.6.0's Recomp Addons) */
 #include "swing.h"                  /* Extras: the swing piece */
 #include "tex_packs.h"              /* Extras: Texture Packs (to-do 288) */
@@ -171,6 +174,10 @@
 #include "game_page.h"              /* the 1.0.0 menus' game-style pages (to-dos 320-322) */
 #include "online_menus.h"           /* the lobby's room code line (to-do 66, multiplayer branch) */
 #include "outfit.h"                 /* the Outfits menu (to-do 59) */
+#include "photo_pose.h"             /* photo mode's poses (to-do 515) */
+#include "photo_pose_list.h"
+#include "jukebox.h"                /* the Jukebox (to-do 518) */
+#include "game_modes.h"             /* the score line (to-do 465) */
 #include "mp_detail.h"              /* Detailed multiplayer characters (to-do 314) */
 #include "cheat_menu.h"             /* the cheat menu's page (to-do 355) */
 #include "first_setup.h"           /* the setup's camera drags (to-do 351) */
@@ -180,6 +187,9 @@
 #include "menu_layout.h"            /* the Debug menu's Boss Rush unlock (to-do 243) */
 #include "mp_keys.h"                /* to-do 368: the keys used last (mp_keys_kbm_seen) */
 #include "voice_chat.h"             /* to-do 429 */
+#include "text_chat.h"              /* to-do 428 */
+#include "votes.h"                  /* to-do 430 */
+#include "match_awards.h"           /* to-do 510 */
 
 extern "C" {
 void xbox_KbmSetActive(int on);
@@ -211,10 +221,21 @@ int xbox_SetSharpen(float percent);
 int xbox_SetAntiAlias(int mode);
 int xbox_SetRenderScale(int percent);
 int xbox_RenderScaleSize(unsigned *w, unsigned *h);
+/* To-do 514 (nv2a_draw_d3d11.c). */
+int xbox_RenderScaleSizeAt(int percent, unsigned *w, unsigned *h, int *limit);
+int xbox_RenderScaleFits(int percent);
+int xbox_GrabFrame(unsigned max_w, unsigned max_h,
+                   void (*fn)(void *user, const void *bgra, unsigned w, unsigned h, unsigned pitch, const char *why),
+                   void *user);
+void xbox_GrabCancel(void);
 int xbox_SetUpscaler(int mode);
 void xbox_PrepareUpscaler(void);
 int xbox_SetVsync(int mode);
 int xbox_SetCrt(int mode, float strength);
+int xbox_SetLook(int look, float strength);  /* to-do 516; 0-6, 0-100 */
+int xbox_SetGrain(float percent);
+void xbox_SetGrainFrame(unsigned frame);     /* the grain's pattern: the same number, the same grain */
+int xbox_SetFringe(float percent);
 int xbox_SetColourBlind(int mode, float strength);  /* to-do 494; strength 0-100, below 0: as it is */
 int xbox_SetHdr(int mode);
 int xbox_SetHdrLevels(float paper, float peak, float stretch);
@@ -237,6 +258,7 @@ void conker_SetShadowSoftness(float pct);
 void conker_SetFieldOfView(float deg);
 float conker_FovAcross(float deg);
 void conker_SetSmoothLightmaps(int on);
+void conker_SetWorldShadowDepth(float pct);   /* to-do 531 */
 void conker_SetFrameRate(int fps);
 int conker_TargetFps(void);
 void conker_SetDipFix(int on);
@@ -310,6 +332,8 @@ static volatile LONG s_place_dirty; /* the game window was moved or resized */
  * since to-dos 354 / 355 also the Back + Start list and the cheat menu. */
 enum { MENU_NONE, MENU_SETTINGS, MENU_CONTROLS, MENU_PHOTO, MENU_QUIT,
        MENU_REPORT, MENU_DEBUG, MENU_CONSOLE, MENU_GAME,
+       MENU_CHAT,               /* to-do 428: text chat's box: the keys are its own, the pad stays the game's (as
+                                   under the console; the user: "Not usable with controller") */
        MENU_KINDS };
 static volatile LONG s_want_open;   /* F2/F3 state; the executor follows it */
 /* The console's typing line has text: a key that types a letter or digit is
@@ -351,7 +375,7 @@ static bool asking_quit(void);         /* "Do you want to close the game?" is up
 
 static bool menu_typing(void)
 {
-    return console_typing() || (s_want_open == MENU_GAME && game_page_typing())
+    return console_typing() || s_want_open == MENU_CHAT || (s_want_open == MENU_GAME && game_page_typing())
            || (s_want_open == MENU_DEBUG && s_debug_typing);
 }
 
@@ -791,6 +815,62 @@ static int setup_cam_grab(HWND h, unsigned m, intptr_t l, intptr_t *result)
     return 1;
 }
 
+/* To-do 428, text chat's keys, on the window's thread: true = the message goes no further.
+ * - The key that opens the box (Text Chat's, U; Enter in a match) also makes a letter, and one more for as long as it is
+ *   held: neither is typed, and a held Enter does not send at once. (Linux gives no key with a letter, and may bring it a
+ *   moment after the key is up: the first one after the opening goes too, unless another key came.)
+ * - A key pressed in the box and still held when it closes (the Enter that sent, Esc) is not the game's until it is let
+ *   go: its repeats would open the box again, press Ready in the lobby, or open the pause.
+ * Keys held when the box opens (walking) are let go for the game by xbox_KbmSetActive, and go on if still held after. */
+static bool chat_keys(unsigned m, uintptr_t w, intptr_t l)
+{
+    static int held_vk, char_vk;        /* the opening key: while it is held; while its letters are to be taken */
+    static bool ate;
+    static DWORD opened_at;
+    static bool boxed[256];
+    const bool up = s_want_open == MENU_CHAT, repeat = (l & (1L << 30)) != 0;
+
+    if (m == WM_KILLFOCUS) {
+        held_vk = char_vk = 0;
+        memset(boxed, 0, sizeof boxed);
+        return false;
+    }
+    if (m == WM_CHAR || m == WM_DEADCHAR) {
+        if (!char_vk || (!held_vk && (ate || GetTickCount() - opened_at > 300u)))
+            return false;
+        ate = true;
+        return true;
+    }
+    if (w >= 256)
+        return false;
+    if (m == WM_KEYUP || m == WM_SYSKEYUP) {
+        boxed[w] = false;
+        if ((int)w == held_vk)
+            held_vk = 0;
+        return false;                   /* on to the game: a key held since before the box is let go there */
+    }
+    if (m != WM_KEYDOWN && m != WM_SYSKEYDOWN)
+        return false;
+    if (repeat && ((int)w == held_vk || (boxed[w] && !up)))
+        return true;
+    if (!repeat)
+        char_vk = 0;
+    if (up) {
+        boxed[w] = true;
+        if (w == VK_ESCAPE && !repeat)
+            text_chat_cancel();         /* the box closes in drain_events; what was written goes with it */
+        return false;
+    }
+    boxed[w] = false;
+    if (m != WM_KEYDOWN || repeat || (s_want_open && !console_free()) || photo_active() || !text_chat_key((int)w))
+        return false;
+    open_if_free(MENU_CHAT);
+    held_vk = char_vk = (int)w;
+    ate = false;
+    opened_at = GetTickCount();
+    return true;
+}
+
 static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
                        intptr_t *result)
 {
@@ -883,6 +963,20 @@ static int window_hook(void *hwnd, unsigned m, uintptr_t w, intptr_t l,
      * menu of ours has the keys. */
     if ((!s_want_open || console_free()) && menu_mouse_name_key((HWND)hwnd, m, w, l))
         return 1;
+    if (chat_keys(m, w, l))             /* to-do 428 */
+        return 1;
+    /* To-do 430: 7, 8, 9 and 0 answer a vote while one waits for it; not while something of ours has the keys (the chat box). */
+    if (m == WM_KEYDOWN && (!s_want_open || console_free()) && !photo_active()) {
+        static int voted_vk;
+        if (l & (1L << 30)) {
+            if ((int)w == voted_vk)
+                return 1;               /* its repeats */
+        } else {
+            voted_vk = votes_key_down((int)w) ? (int)w : 0;
+            if (voted_vk)
+                return 1;
+        }
+    }
     /* Either Ctrl held on the Options screen or the pause menu: the cheat codes
      * (cheats.c, SPEC 10.3), and the game gets none of it. */
     if ((m == WM_KEYDOWN || m == WM_KEYUP || m == WM_SYSKEYDOWN || m == WM_CHAR
@@ -1698,7 +1792,7 @@ static void open_menu(void)
     s_menu = (int)s_want_open;
     /* The console is keyboard only: the pad stays the game's, not even
      * stopped until its buttons are let go. */
-    if (s_menu != MENU_CONSOLE) {
+    if (s_menu != MENU_CONSOLE && s_menu != MENU_CHAT) {
         xbox_InputSetBlocked(1);
         s_pad_menu = true;
     }
@@ -1732,6 +1826,7 @@ static void open_menu(void)
             : s_menu == MENU_DEBUG ? " (Debug menu)"
             : s_menu == MENU_CONSOLE ? " (console)"
             : s_menu == MENU_GAME ? " (game page)"
+            : s_menu == MENU_CHAT ? " (text chat)"
             : s_menu == MENU_REPORT ? " (Report Bug)" : "");
     if (s_menu == MENU_REPORT)
         report_begin();
@@ -1886,6 +1981,13 @@ extern "C" void overlay_photo_panel(void)
 }
 
 static volatile LONG s_shot_want;   /* take a photo at the next present */
+static volatile LONG s_big_on;      /* to-do 514: a big photo's frame is being drawn (big_start .. big_end) */
+
+/* Any thread. The camera and the world hold still meanwhile (photo_mode.c), as under a menu. */
+extern "C" int overlay_photo_busy(void)
+{
+    return s_big_on != 0;
+}
 
 extern "C" void overlay_photo_shot(void)
 {
@@ -2086,6 +2188,10 @@ static void ar_window(double frame_ms, double gs, double es, double span,
     const char *why = "steady";
     char a[16], b[16], g[24];
 
+    if (s_big_on) {             /* to-do 514: the scale is the photo's, and this frame no measure */
+        s_ar_hot = s_ar_cool = 0;
+        return;
+    }
     if (!s_ar_cur)
         ar_start();
     cur = s_ar_cur;
@@ -2519,6 +2625,7 @@ static const char *menu_label(int menu)
     return menu == MENU_CONTROLS ? "controls" : menu == MENU_PHOTO ? "photo panel"
          : menu == MENU_QUIT ? "quit question" : menu == MENU_DEBUG ? "Debug"
          : menu == MENU_CONSOLE ? "console"
+         : menu == MENU_CHAT ? "text chat"
          : menu == MENU_GAME ? "game page" : menu == MENU_REPORT ? "Report Bug"
          : menu == MENU_SETTINGS ? "settings" : "none";
 }
@@ -3621,11 +3728,20 @@ static const struct { const char *key, *text; } s_descs[] = {
     { "shadow_softness",
       N_("How soft the characters' shadow edges are. 0 % is as sharp as the Shadows "
          "setting draws them; 100 % is softest. No effect at Original") },
+    { "world_shadow_depth",
+      N_("How dark the shadows baked into the levels are (under trees, along walls). "
+         "100 % is the original; higher is darker, lower is lighter") },
     { "ao_strength",
       N_("How dark ambient occlusion makes creases and corners. Higher is darker") },
     { "ao_radius",
       N_("How far round a corner ambient occlusion reaches, in world units (Conker is "
          "about 90 tall). Higher darkens a wider area") },
+    { "water_light",
+      N_("With Clear or Ultra Clear: the moving net of light the waves throw on the ground "
+         "of ponds and pools, half as strong indoors. 0 % is off (the original)") },
+    { "rim_light",
+      N_("A thin line of light round characters when the light comes from behind them, "
+         "in the colour of that light. 0 % is off (the original)") },
     { "gamma",
       N_("The picture's brightness curve. 1.00 is the original; higher lifts the dark "
          "and middle tones, lower darkens them") },
@@ -3641,6 +3757,10 @@ static const struct { const char *key, *text; } s_descs[] = {
     { "screen_shake",
       N_("How much the camera shakes for explosions, hits, stomps and the like. 100 % is the original; 0 % "
          "is still") },
+    { "film_grain",
+      N_("Fine moving noise over the picture, as on film. 0 % is off. The HUD gets it too") },
+    { "colour_fringing",
+      N_("Red and blue edges towards the corners of the picture, as through an old lens. 0 % is off") },
     { "glow",
       N_("The game's own glow: halos round lamps, glowing text and the soft haze in "
          "some levels. 100 % is the original; 0 % is off") },
@@ -3728,6 +3848,30 @@ static void checkbox(const char *label, const char *key, bool applies_now,
         options_apply(key);
     }
     option_note(key, applies_now);
+}
+
+/* To-do 545: a colour's row: its splotch, a click opens its screen (hud_colour_menu.cpp). Not in the launcher's
+ * dump: it has no such screen. */
+static void colour_row(const char *label, const char *key, const char *tip)
+{
+    if (OptRow *r = collect_item(OPT_COLOUR, label, key))
+        r->tip = row_keep(tip);
+    if (dumping() || s_collecting)
+        return;
+    float rgb[3];
+    const float h = ImGui::GetFrameHeight();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::PushID(key);
+    const bool open = ImGui::Button("##colour", ImVec2(h * 2.2f, h));
+    ImGui::PopID();
+    ImGui::SetItemTooltip("%s", T(tip));
+    hud_colour_now(rgb);
+    hud_colour_splotch(ImGui::GetWindowDrawList(), p.x + h * 1.1f, p.y + h * 0.5f, h * 0.42f, rgb, 1.0f);
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(T(label));
+    if (open)
+        hud_colour_menu_open(1, "F2");
 }
 
 /* render_resolution, just saved: to the runtime at once, unless the
@@ -3973,8 +4117,13 @@ static Slide s_slides[] = {
     { "black_level", 0.0f, false },               /* to-do 236 */
     { "screen_shake", 100.0f, false },            /* to-do 496 */
     { "colour_blind_strength", 100.0f, false },   /* to-do 494 */
+    { "film_grain", 0.0f, false },                /* to-do 516 */
+    { "colour_fringing", 0.0f, false },
+    { "world_shadow_depth", 100.0f, false },      /* to-do 531 */
     { "ao_strength", 50.0f, false },              /* to-do 52 */
     { "ao_radius", 50.0f, false },
+    { "rim_light", 30.0f, false },                /* to-do 529 */
+    { "water_light", 40.0f, false },              /* to-do 525 */
     { "motion_blur_strength", 50.0f, false },     /* to-do 235 */
     { "story_mouse_x", 100.0f, false },
     { "story_mouse_y", 100.0f, false },
@@ -4068,6 +4217,10 @@ static void apply_picture(void)
         conker_SetGlow(v[5]);
     if (!settings_env_override("colour_blind_strength"))
         xbox_SetColourBlind(-1, slide_value(slide_for("colour_blind_strength")));
+    if (!settings_env_override("film_grain"))
+        xbox_SetGrain(slide_value(slide_for("film_grain")));
+    if (!settings_env_override("colour_fringing"))
+        xbox_SetFringe(slide_value(slide_for("colour_fringing")));
     /* Below 0 is a value here, so the environment is asked directly. */
     if (!settings_env_override("black_level"))
         xbox_SetBlackLevel(slide_value(slide_for("black_level")));
@@ -4116,6 +4269,12 @@ static void apply_slider(const char *key, bool saved)
             conker_SetShadowSoftness(slide_value(slide_for(key)));
         return;
     }
+    /* To-do 531: live while it moves, from the next draw. */
+    if (!strcmp(key, "world_shadow_depth")) {
+        if (!settings_env_override(key))
+            conker_SetWorldShadowDepth(slide_value(slide_for(key)));
+        return;
+    }
     /* To-do 52: live while it moves, from the game's next frame. */
     if (!strcmp(key, "ao_strength") || !strcmp(key, "ao_radius")) {
         if (!settings_env_override(key)) {
@@ -4123,6 +4282,18 @@ static void apply_slider(const char *key, bool saved)
             conker_SetAo(-1, key[3] == 's' ? v : -1.0f,
                          key[3] == 'r' ? v : -1.0f);
         }
+        return;
+    }
+    /* To-do 525: live while it moves, from the game's next frame. */
+    if (!strcmp(key, "water_light")) {
+        if (!settings_env_override(key))
+            conker_SetWaterLight(slide_value(slide_for(key)));
+        return;
+    }
+    /* To-do 529: live while it moves, from the game's next frame. */
+    if (!strcmp(key, "rim_light")) {
+        if (!settings_env_override(key))
+            conker_SetRimLight(slide_value(slide_for(key)));
         return;
     }
     /* To-do 235: live while it moves, from the game's next frame. */
@@ -4326,6 +4497,8 @@ static void options_apply(const char *key)
         swing_set_camera_switch(on);
     else if (!strcmp(key, "air_swing"))
         swing_set_air(on);
+    else if (!strcmp(key, "spin_weapon"))
+        swing_set_spin(on);
     else if (!strcmp(key, "hold_to_skip"))
         conker_SetSkipHold(on);
     else if (!strcmp(key, "mp_full_anim"))
@@ -4350,6 +4523,8 @@ static void options_apply(const char *key)
         conker_SetUnderwaterOverlay(on);
     else if (!strcmp(key, "water_ripples"))
         conker_SetWaterRipples(on);
+    else if (!strcmp(key, "wet_fur"))
+        conker_SetWetFur(on);
     else if (!strcmp(key, "poo_fix"))
         conker_SetPooFix(on);
     else if (!strcmp(key, "stretch_fmv"))
@@ -5011,6 +5186,9 @@ static void display_tab(unsigned w, unsigned h, bool *close)
     static const char *const mp_size_values[] = { "0", "50", "75", "100", "125", "150" };
     static const char *const mp_size_names[] = { N_("Off"), "50 %", "75 %", "100 %",
                                                  "125 %", "150 %" };
+    /* To-do 545 (the user 2026-12-28): its own screen, in place of F2. */
+    colour_row(N_("HUD Colour"), "mp_hud_colour",
+               N_("Multiplayer: the colour of the timer, health, weapons and radar, in place of the game's blue"));
     choice(N_("Kill list size"), "mp_killfeed_scale", mp_size_values, mp_size_names,
            (int)(sizeof(mp_size_values) / sizeof(mp_size_values[0])), true,
            N_("Multiplayer: the list of who killed whom in the top left corner. "
@@ -5023,6 +5201,9 @@ static void display_tab(unsigned w, unsigned h, bool *close)
     checkbox(N_("Hide HUD in multiplayer"), "mp_hide_hud", true,
              N_("Multiplayer: the timer, scores, health, weapon, radar, kill list and the names over players hidden "
                 "in a match. The crosshair has its own"));
+    checkbox(N_("Score line"), "score_line", true,
+             N_("Free for All and Gun Game: your place and kills (or weapon) in a small line at the bottom right, and a "
+                "word when you take or lose the lead"));
     checkbox(N_("Hide Crosshair"), "mp_hide_crosshair", true,
              N_("Multiplayer: the crosshair hidden in a match; a scope keeps its view"));
     /* To-do 406 (the user 2026-12-08: "toggleable by players, on by default"). */
@@ -5083,7 +5264,8 @@ static void display_tab(unsigned w, unsigned h, bool *close)
     if (!ui_text_japanese_font() && !s_dump
         && !_stricmp(settings_get("ui_language"), "japanese"))
 #ifndef _WIN32
-        note(N_("    No Japanese font found on this PC: shown in English"));
+        note(N_("    No Japanese font found on this PC: shown in English. Installing one (for example Noto Sans CJK) "
+                "gives you Japanese menus"));
 #else
         note(N_("    No Japanese font found in Windows: shown in English"));
 #endif
@@ -5300,6 +5482,9 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
              N_("The shadows baked into the levels (fences, plants, buildings) "
                 "read smoothly instead of as blocky steps. Off = as the "
                 "original"));
+    /* To-do 531: works with Smooth world shadows off too, so never greyed. */
+    slider(N_("World shadow depth"), "world_shadow_depth", 0.0f, 200.0f, "100",
+           "%.0f %%", N_("Back to the original (100 %)"));
     /* To-do 52 (0.7.0): the sliders greyed out while it is off. */
     checkbox(N_("Ambient occlusion"), "ambient_occlusion", true,
              N_("Darkens creases and corners where light can't reach: under "
@@ -5322,6 +5507,14 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
                 "light edges crawling along tails and arms; soft edges on the "
                 "shadows characters cast on each other. Off = as the "
                 "original"));
+    /* To-do 529: drawn by the per-pixel lighting, so greyed without it. */
+    ImGui::Indent();
+    begin_needs("per_pixel_lighting",
+                !strcmp(settings_get("per_pixel_lighting"), "0"));
+    slider(N_("Rim light"), "rim_light", 0.0f, 100.0f, "30", "%.0f %%",
+           N_("Back to the default (30 %)"));
+    end_needs();
+    ImGui::Unindent();
 
     section(N_("Brightness & colour"));
     {
@@ -5355,6 +5548,11 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
     /* To-do 496 (approved 2026-12-21). */
     slider(N_("Screen shake"), "screen_shake", 0.0f, 100.0f, "100",
            "%.0f %%", N_("Back to the original (100 %)"));
+    /* To-do 516: off by default. */
+    slider(N_("Film grain"), "film_grain", 0.0f, 100.0f, "0",
+           "%.0f %%", N_("Back to the original (0 %)"));
+    slider(N_("Colour fringing"), "colour_fringing", 0.0f, 100.0f, "0",
+           "%.0f %%", N_("Back to the original (0 %)"));
     checkbox(N_("Fog"), "fog", true,
              N_("The distance fog that fades far scenery into the level's "
                 "colour. Off = far scenery as clear as near (the level's far "
@@ -5416,9 +5614,17 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
                  N_("With Clear or Ultra Clear: rings spread on the water round "
                     "Conker and other characters as they swim, wade or jump "
                     "in, and where drops land"));
+        /* To-do 525. */
+        slider(N_("Light ripples"), "water_light", 0.0f, 100.0f, "40",
+               "%.0f %%", N_("Back to the default (40 %)"));
         end_needs();
         ImGui::Unindent();
     }
+    /* To-do 526: with any water, also Original. */
+    checkbox(N_("Wet fur"), "wet_fur", true,
+             N_("Characters who swam come out of the water darker and shiny, "
+                "and dry in about 8 seconds. The shine needs Per-pixel "
+                "character lighting. Off = as the original"));
     checkbox(N_("Screen drops"), "screen_drops", true,
              N_("Water and blood drops on the screen and the streaks they "
                 "leave. Off = a clean screen"));
@@ -5486,7 +5692,7 @@ static void graphics_tab(unsigned w, unsigned h, bool *close)
     }
 }
 
-/* To-do 429: the other players in this lobby or match, a tick = muted here. Nothing for the launcher's list or the
+/* To-do 429 (428: his text goes too): the other players in this lobby or match, a tick = muted here. Nothing for the launcher's list or the
  * game-style pages: they come and go. */
 static void voice_mutes(void)
 {
@@ -5496,7 +5702,7 @@ static void voice_mutes(void)
     const int n = voice_people(all, 16);
     if (!n)
         return;
-    ImGui::TextUnformatted(T("Mute a player (until you close the game):"));
+    ImGui::TextUnformatted(T("Mute a player, voice and text (until you close the game):"));
     for (int i = 0; i < n; i++) {
         char label[96];
         bool on = all[i].muted != 0;
@@ -5700,8 +5906,14 @@ static void sound_tab(unsigned w, unsigned h, bool *close)
                N_("Back to full (100 %)"));
         slider(N_("Voices"), "voice_volume", 0.0f, 200.0f, "100", "%.0f %%", N_("Back to full (100 %)"));
         checkbox(N_("Show who is talking"), "voice_names", true, N_("The names of the players you hear, above the radar"));
-        voice_mutes();
     }
+    /* To-do 428 (the user 2026-12-25: an on / off switch, "Yes, on by default", next to voice chat). */
+    section(N_("Text chat"));
+    checkbox(N_("Text chat in online games"), "text_chat", true,
+             N_("Write to the others in System Link and online games: the Text Chat key (Controls, Multiplayer) opens the "
+                "box, in a match Enter does too. Off: no messages are shown"));
+    if (voice_on() || strcmp(settings_get("text_chat"), "0"))
+        voice_mutes();                  /* one mute for both */
 }
 
 /* Headings and order: to-do 299 (user 2026-11-29): Camera, Cutscenes, Main
@@ -5985,7 +6197,7 @@ static void packs_window(void)
     note(N_("Packs are folders of textures in the textures\\packs folder next to "
             "conker.exe. Ticked packs are on; the top one wins where two packs "
             "change the same texture. Changes apply at once"));
-    note(N_("To move a pack, drag it, or hold A (Space) and press up or down"));
+    note(N_("To move a pack, drag it, or hold {A} (Space) and press up or down"));
     ImGui::Spacing();
 
     int from = -1, dir = 0, toggle = -1;
@@ -6100,9 +6312,24 @@ static void addons_tab(unsigned w, unsigned h, bool *close)
              N_("The bat or frying pan swings during a jump too (attack with it out; "
                 "with Free Swing on, its button takes it out, swings and puts it away "
                 "in the air). The jump keeps its arc"));
+    checkbox(N_("Tail Spin With a Weapon"), "spin_weapon", true,
+             N_("With the bat or frying pan out, a second jump press in the air starts the tail spin as without a "
+                "weapon"));
     checkbox(N_("Fast Weapon Draw"), "fast_draw", true,
              N_("Every weapon comes out and goes away 2.5 times as fast (the bat is "
                 "in hand in about half a second instead of over a second)"));
+    /* The story challenge options (to-do 508; challenge.c): --debug only until the New Game "Modifiers" screen has them
+     * (the user 2026-12-28: "Hide hard and no chocolate from the f2 menu unless debug is on"). */
+    if (settings_debug()) {
+        section(N_("Challenge"));
+        checkbox(N_("Hard"), "challenge_hard", true,
+                 N_("In the story an enemy's hit costs twice the chocolate. Falls and drowning stay "
+                    "as they are. Changes at once"));
+        checkbox(N_("No Chocolate"), "challenge_no_chocolate", true,
+                 N_("No chocolate anywhere in the story. A death still brings Conker back at full "
+                    "health. Changes at once"));
+    }
+    /* One Life is held back (the user 2026-12-27; challenge.c ONE_LIFE_OUT): no row. */
     /* After Melee, with a checkbox that sets the whole set (user 2026-11-25:
      * the Frying Pan with Update Cutscene, Milk Fix, No Key Goblings, Free
      * Swing; select-all style: unticking puts them back). Greyed while the
@@ -6289,8 +6516,10 @@ static void preset_tip(int p, char *out, size_t n)
         { "smooth_world_shadows", N_("Smooth world shadows") },
         { "ambient_occlusion", N_("Ambient occlusion") },
         { "per_pixel_lighting", N_("Per-pixel character lighting") },
+        { "rim_light", N_("Rim light") },
         { "cutscene_blur", N_("Cutscene blur") },
         { "water", N_("Water") }, { "water_detail", N_("Water detail") },
+        { "water_ripples", N_("Ripples") }, { "water_light", N_("Light ripples") },
         { "texture_filter", N_("Texture filtering") },
         { "hrtf", N_("3D sound (HRTF)") },
         { "auto_resolution", N_("Automatic resolution") },
@@ -6311,6 +6540,8 @@ static void preset_tip(int p, char *out, size_t n)
             snprintf(val, sizeof(val), "%.3gx", atoi(v) / 100.0);
         else if (!strcmp(key, "frame_rate"))
             snprintf(val, sizeof(val), "%s fps", v);
+        else if (!strcmp(key, "water_light") || !strcmp(key, "rim_light"))
+            snprintf(val, sizeof(val), "%s %%", v);
         else
             snprintf(val, sizeof(val), "%s", v);
         int wrote = snprintf(out + len, n - len, "%s%s: %s", k ? "\n" : "",
@@ -6435,7 +6666,7 @@ static void build_menu(unsigned w, unsigned h, bool *close)
     if (ImGui::Button(TL("Back to the game")))
         *close = true;
     ImGui::SameLine();
-    note(N_("(F2, Esc, B or Start)"));
+    note(N_("(F2, Esc, {B} or {Start})"));
     if (ImGui::Button(TL("Report Bug...")))
         ask_report(REPORT_FROM_F2);
     {
@@ -6525,7 +6756,7 @@ static int s_pad_asking;                /* 1 the question is up, 2 Yes: the wind
 static int s_pad_rows, s_pad_quit_row;  /* this frame's rows; Close Game's index */
 static bool s_pad_to_quit;              /* back from the question: the cursor on Close Game */
 enum { PAD_SETTINGS = 1, PAD_CONTROLS, PAD_CTRL_OPTS, PAD_PHOTO, PAD_OUTFITS, PAD_DEBUG, PAD_CHEATS,
-       PAD_REPORT, PAD_QUIT, PAD_GAP };
+       PAD_REPORT, PAD_QUIT, PAD_GAP, PAD_JUKEBOX };
 
 static float s_pad_rows_bottom = -250.0f;   /* the last row's lower edge, column units (last frame's) */
 static float s_pad_rows_w;                  /* the widest row's letters, column units (last frame's) */
@@ -6641,6 +6872,8 @@ static int pad_list_page(void *user, unsigned w, unsigned h)
     if (outfit_menu_ok())
         pad_row(PAD_OUTFITS, gp_tr(N_("Outfits")));
     pad_row(PAD_PHOTO, gp_tr(N_("Photo Mode")));
+    if (jukebox_menu_ok())
+        pad_row(PAD_JUKEBOX, gp_tr(N_("Jukebox")));
     pad_row(PAD_SETTINGS, gp_tr(N_("Settings")));
     pad_row(PAD_CONTROLS, gp_tr(N_("Controls")));
     pad_row(PAD_CTRL_OPTS, gp_tr(N_("Controller Options")));
@@ -6694,6 +6927,9 @@ static int pad_list_page(void *user, unsigned w, unsigned h)
         if (outfit_menu_open_over("Back + Start"))
             fprintf(stderr, "[OVERLAY] Recomp Menu: outfits\n");
         break;
+    case PAD_JUKEBOX:
+        jukebox_menu_open_over("the Back + Start list");
+        break;
     case PAD_DEBUG:
         InterlockedExchange(&s_want_open, MENU_DEBUG);
         fprintf(stderr, "[OVERLAY] Recomp Menu: Debug menu\n");
@@ -6745,6 +6981,8 @@ static bool has_ci(const char *s, const char *part)
             return true;
     return false;
 }
+
+static void pool_line(void);
 
 static void build_debug(unsigned w, unsigned h, bool *close)
 {
@@ -7129,6 +7367,14 @@ static void build_debug(unsigned w, unsigned h, bool *close)
     }
 
     ImGui::SeparatorText("Options");
+    {
+        bool id = id_tool_get() != 0;   /* to-do 173; not saved, as the other tools */
+        if (ImGui::Checkbox("ID Tool", &id))
+            id_tool_set(id);
+        ImGui::SetItemTooltip("A cross in the middle of the picture and what is there: a character's number and energy, "
+                              "an object, the level, the texture's name. The console's id puts it in the log and on the clipboard");
+    }
+    pool_line();
     /* To-do 117: the pause key as before 0.2.3 (old_pause_on). */
     checkbox("Old P pause: holds the picture", "old_pause", true,
              "P stops the game at its next frame, everywhere; on resume it "
@@ -8829,9 +9075,9 @@ static void ask_chord(void)
     ImGui::TextUnformatted(T("On slot 1's controller, hold two buttons together for:"));
     ImGui::Text("    %s", T(chords_fn_label(fn)));
     ImGui::Text(T("Chord now: %s"), T(chords_fn_chord_label(fn)));
-    note(N_("Hold one button and press the other: Back or RB with another button, "
-            "a D-pad direction with A, B, X, Y, LB, Start, RB or Back, or both "
-            "sticks clicked. B alone, Esc or Cancel: no change."));
+    note(N_("Hold one button and press the other: {Back} or {RB} with another button, "
+            "a D-pad direction with {A}, {B}, {X}, {Y}, {LB}, {Start}, {RB} or {Back}, or both "
+            "sticks clicked. {B} alone, Esc or Cancel: no change."));
     if (s_chord_cap_got >= 0) {
         const int c = s_chord_cap_got;
         const int o = chords_taken_by(fn, c);
@@ -9439,7 +9685,7 @@ static void build_controls(unsigned w, unsigned h, bool *close)
     if (ImGui::Button(TL("Back to the game")))
         *close = true;
     ImGui::SameLine();
-    note(N_("(F3, Esc, B or Start)"));
+    note(N_("(F3, Esc, {B} or {Start})"));
     ask_key();
     ask_pad_bind();
     ask_reset();
@@ -9462,7 +9708,11 @@ struct Shot {
     wchar_t path[MAX_PATH];
     char name[MAX_PATH];
     long seq;                       /* a console shot's number (0 = a photo) */
+    char tag[16];                   /* a big photo's "_4x", before .png (to-do 514) */
+    bool big;                       /* s_big_writing is this one's */
+    bool less;                      /* smaller than asked: the memory */
 };
+static volatile LONG s_big_writing; /* a big photo's PNG is being written */
 
 static void dev_shot_result(long seq, int state, const char *msg);
 
@@ -9568,6 +9818,8 @@ static DWORD WINAPI write_shot(void *arg)
     HRESULT hr = write_png(s->path, s->bgr, s->w, s->h);
     char msg[160];
 
+    if (s->big)                     /* before its message: photo_shot_tick's "Taking" can't come after it */
+        InterlockedExchange(&s_big_writing, 0);
     if (s->seq) {
         if (SUCCEEDED(hr)) {
             snprintf(msg, sizeof(msg), "Shot saved: %s (%ux%u)", s->name, s->w, s->h);
@@ -9580,7 +9832,8 @@ static DWORD WINAPI write_shot(void *arg)
         }
         dev_shot_result(s->seq, SUCCEEDED(hr) ? 1 : -1, msg);
     } else if (SUCCEEDED(hr)) {
-        shot_message(N_("Photo saved: %s"), s->name);
+        shot_message(s->less ? N_("Photo saved, smaller than set (not enough video memory): %s")
+                             : N_("Photo saved: %s"), s->name);
         fprintf(stderr, "[PHOTO] saved %s (%ux%u)\n", s->name, s->w, s->h);
     } else {
         snprintf(msg, sizeof(msg), "0x%08lX", (unsigned long)hr);
@@ -9624,9 +9877,9 @@ static bool shot_path(Shot *s)
     strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H-%M-%S", &tm);
     for (int n = 1; n < 100; n++) {
         if (n == 1)
-            snprintf(s->name, sizeof(s->name), "conker_%s.png", stamp);
+            snprintf(s->name, sizeof(s->name), "conker_%s%s.png", stamp, s->tag);
         else
-            snprintf(s->name, sizeof(s->name), "conker_%s_%d.png", stamp, n);
+            snprintf(s->name, sizeof(s->name), "conker_%s_%d%s.png", stamp, n, s->tag);
         MultiByteToWideChar(CP_ACP, 0, s->name, -1, name, 64);
         if (swprintf(s->path, MAX_PATH, L"%ls\\%ls", dir, name) < 0)
             return false;
@@ -9895,7 +10148,7 @@ done:
 }
 
 static void take_shot(ID3D11Device *dev, ID3D11DeviceContext *ctx,
-                      ID3D11RenderTargetView *rtv)
+                      ID3D11RenderTargetView *rtv, bool less)
 {
     const char *why = NULL;
     unsigned w = 0, h = 0;
@@ -9906,6 +10159,7 @@ static void take_shot(ID3D11Device *dev, ID3D11DeviceContext *ctx,
         s->bgr = bgr;
         s->w = w;
         s->h = h;
+        s->less = less;
         if (!shot_path(s)) {
             why = "no free file name in Photos";
         } else {
@@ -9925,6 +10179,264 @@ static void take_shot(ID3D11Device *dev, ID3D11DeviceContext *ctx,
     if (why) {
         shot_message(N_("The photo could not be taken (%s)"), why);
         fprintf(stderr, "[PHOTO] no photo: %s\n", why);
+    }
+}
+
+/* Super-resolution photos (to-do 514, approved 2026-12-21: "photo mode's picture taken at 2-4x the window's size: the
+ * frozen frame drawn again at a higher render scale for the PNG only"). photo_size 2-4: big_start puts the render scale up
+ * and asks the toolkit for the frame drawn at it (xbox_GrabFrame), a few presents later big_got has its rows, puts the
+ * scale back (big_end) and gives them to the writer thread. The scale is back in every case: a grab that fails or
+ * never comes (big_got with a reason: the toolkit gives up after 60 presents, or at once without a swap chain),
+ * photo mode left or another level (photo_shot_tick), 30 s gone. It goes back to what F2 and Automatic resolution say at
+ * that moment, not to a remembered number, so a change made meanwhile holds. No picture at that size: once more a
+ * size smaller, then the ordinary photo, so one always comes out. All on the executor thread. */
+struct BigShot {
+    int factor;                     /* asked of the toolkit now */
+    unsigned bw, bh;                /* the picture's own size */
+    bool less;                      /* smaller than set */
+    bool retried;
+    bool plain;                     /* nothing big came: the ordinary photo at the next hook */
+    DWORD t0;
+};
+static BigShot s_big;
+
+struct PhotoSize {
+    unsigned w, h;
+    int pct;                        /* the render scale it needs, for xbox_SetRenderScale */
+    int limit;                      /* why it is smaller than asked: xbox_RenderScaleSizeAt's, 0 = it isn't */
+};
+
+static int photo_factor(void)
+{
+    const int f = atoi(settings_get("photo_size"));
+    return f < 1 ? 1 : f > 4 ? 4 : f;
+}
+
+/* A photo f times a bw x bh picture. A render scale already above that stays: the grab shrinks its frame. */
+static PhotoSize photo_size_at(int f, unsigned bw, unsigned bh)
+{
+    PhotoSize p;
+    const int top = ar_top();
+
+    p.pct = top > f * 100 ? top : f * 100;
+    if (p.pct > 1000)               /* the most xbox_SetRenderScale takes; it refuses more */
+        p.pct = 1000;
+    p.limit = 0;
+    p.w = bw * (unsigned)f;
+    p.h = bh * (unsigned)f;
+    if (f > 1) {
+        unsigned w = 0, h = 0;
+        int limit = 0;
+        xbox_RenderScaleSizeAt(p.pct, &w, &h, &limit);
+        if (w < p.w && h < p.h) {
+            p.w = w;
+            p.h = h;
+            p.limit = limit ? limit : 3;
+        }
+    }
+    return p;
+}
+
+/* The player's scale back, and Automatic resolution goes on (not on the windows with the stutter in them). */
+static void big_end(void)
+{
+    const int back = ar_on() && s_ar_cur ? s_ar_cur : ar_top();
+
+    if (!xbox_SetRenderScale(back))
+        xbox_SetRenderScale(100);
+    s_ar_skip = 2;
+    s_ar_hot = s_ar_cool = 0;
+    s_ar_check_from = 0;
+    s_ar_quiet_until = GetTickCount64() + 2000;
+    InterlockedExchange(&s_big_on, 0);
+}
+
+/* The rows to the writer thread; NULL, or why not. */
+static const char *big_write(const BYTE *bgra, unsigned w, unsigned h, unsigned pitch)
+{
+    const char *why = NULL;
+    BYTE *bgr = (BYTE *)malloc((size_t)w * h * 3);
+    Shot *s;
+
+    if (!bgr)
+        return "out of memory";
+    for (unsigned y = 0; y < h; y++) {
+        const BYTE *in = bgra + (size_t)y * pitch;
+        BYTE *out = bgr + (size_t)y * w * 3;
+        for (unsigned x = 0; x < w; x++, in += 4, out += 3) {
+            out[0] = in[0]; out[1] = in[1]; out[2] = in[2];
+        }
+    }
+    s = new Shot();
+    s->bgr = bgr;
+    s->w = w;
+    s->h = h;
+    s->less = s_big.less;
+    s->big = true;
+    snprintf(s->tag, sizeof(s->tag), "_%.2gx", (double)w / (s_big.bw ? s_big.bw : 1));
+    if (!shot_path(s)) {
+        why = "no free file name in Photos";
+    } else {
+        InterlockedExchange(&s_big_writing, 1);
+        HANDLE t = CreateThread(NULL, 0, write_shot, s, 0, NULL);
+        if (t) {
+            CloseHandle(t);
+            return NULL;                /* the thread's now */
+        }
+        InterlockedExchange(&s_big_writing, 0);
+        why = "no writer thread";
+    }
+    free(s->bgr);
+    delete s;
+    return why;
+}
+
+static bool big_ask(int f);
+
+/* xbox_GrabFrame's answer, inside a present, before its overlay. */
+static void big_got(void *user, const void *bgra, unsigned w, unsigned h, unsigned pitch, const char *why)
+{
+    (void)user;
+    if (bgra) {
+        why = big_write((const BYTE *)bgra, w, h, pitch);
+        if (!why) {
+            fprintf(stderr, "[PHOTO] %ux%u drawn in %lu ms\n", w, h, (unsigned long)(GetTickCount() - s_big.t0));
+            big_end();
+            return;
+        }
+    }
+    fprintf(stderr, "[PHOTO] no photo at %dx: %s\n", s_big.factor, why ? why : "?");
+    s_big.less = true;
+    if (!s_big.retried) {
+        const unsigned was = photo_size_at(s_big.factor, s_big.bw, s_big.bh).w;
+        s_big.retried = true;
+        for (int f = s_big.factor - 1; f >= 2; f--)
+            if (photo_size_at(f, s_big.bw, s_big.bh).w < was && big_ask(f))
+                return;
+    }
+    s_big.plain = true;
+    big_end();
+}
+
+static bool big_ask(int f)
+{
+    const PhotoSize p = photo_size_at(f, s_big.bw, s_big.bh);
+
+    s_big.factor = f;
+    if (!xbox_GrabFrame(p.w, p.h, big_got, NULL))
+        return false;
+    if (!xbox_SetRenderScale(p.pct)) {
+        xbox_GrabCancel();
+        return false;
+    }
+    fprintf(stderr, "[PHOTO] drawing it at %ux%u (%dx, render scale %d %%)\n", p.w, p.h, f, p.pct);
+    return true;
+}
+
+/* False: take the ordinary photo (s_big.less = because the memory is short). */
+static bool big_start(int f, unsigned bw, unsigned bh)
+{
+    const int asked = f;
+
+    s_big = BigShot();
+    s_big.bw = bw;
+    s_big.bh = bh;
+    while (f >= 2 && !xbox_RenderScaleFits(photo_size_at(f, bw, bh).pct))
+        f--;
+    s_big.less = f < asked;
+    if (s_big.less)
+        fprintf(stderr, "[PHOTO] not enough video memory free for %dx: %dx\n", asked, f);
+    if (f < 2 || photo_size_at(f, bw, bh).w <= bw + bw / 20)
+        return false;
+    s_big.t0 = GetTickCount();
+    InterlockedExchange(&s_big_on, 1);
+    if (big_ask(f))
+        return true;
+    big_end();
+    return false;
+}
+
+/* "Taking the photo..." while one is drawn or written; under the lock, so that the writer's "Photo saved" stays. */
+static void big_say_busy(void)
+{
+    EnterCriticalSection(&s_lock);
+    if (s_big_on || s_big_writing)
+        shot_message(N_("Taking the photo..."), "");
+    LeaveCriticalSection(&s_lock);
+}
+
+/* Each present: a photo asked for, a big one watched over. */
+static void photo_shot_tick(ID3D11Device *dev, ID3D11DeviceContext *ctx, ID3D11RenderTargetView *rtv,
+                            unsigned w, unsigned h)
+{
+    const bool want = s_shot_want && InterlockedExchange(&s_shot_want, 0);
+    const char *stop = NULL;
+    int f;
+
+    if (s_big_on) {
+        if (!photo_active())            /* left, or the world went to another level */
+            stop = "photo mode was left";
+        else if (GetTickCount() - s_big.t0 > 30000u)
+            stop = "it took too long";
+        if (stop) {
+            xbox_GrabCancel();
+            big_end();
+            shot_message(N_("The photo could not be taken (%s)"), stop);
+            fprintf(stderr, "[PHOTO] no photo: %s\n", stop);
+        }
+    }
+    if (s_big.plain) {
+        s_big.plain = false;
+        take_shot(dev, ctx, rtv, true);
+        return;
+    }
+    big_say_busy();
+    if (!want || s_big_on || s_big_writing)
+        return;                         /* one at a time: a press meanwhile is told so */
+    f = photo_factor();
+    if (f > 1 && photo_active()) {
+        if (!big_start(f, w, h))
+            take_shot(dev, ctx, rtv, s_big.less);
+        return;
+    }
+    take_shot(dev, ctx, rtv, false);
+}
+
+/* The panel's row: the sizes with what each gives here, and why one gives less. */
+static void photo_size_row(float right, unsigned bw, unsigned bh)
+{
+    const int cur = photo_factor();
+    PhotoSize p = photo_size_at(cur, bw, bh);
+    char line[200];
+
+    ImGui::TextUnformatted(T("Photo size"));
+    ImGui::SetNextItemWidth(right);
+    snprintf(line, sizeof(line), "%dx   %u x %u", cur, p.w, p.h);
+    if (ImGui::BeginCombo("##photo_size", line)) {
+        s_popup_open = true;
+        for (int f = 1; f <= 4; f++) {
+            const PhotoSize q = photo_size_at(f, bw, bh);
+            snprintf(line, sizeof(line), "%dx   %u x %u", f, q.w, q.h);
+            if (ImGui::Selectable(line, f == cur) && f != cur) {
+                char v[4];
+                snprintf(v, sizeof(v), "%d", f);
+                save("photo_size", v);
+            }
+            if (f == cur)
+                ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    } else {
+        ImGui::SetItemTooltip("%s", T("Above 1x the frame is drawn again that much bigger, for the photo only: sharper, "
+                                      "but it takes a moment and makes a big file"));
+    }
+    if (p.limit) {
+        snprintf(line, sizeof(line),
+                 p.limit == 1 ? T("%.1fx is the most here: the graphics card's largest texture size")
+                 : p.limit == 2 ? T("%.1fx is the most here: the video memory")
+                                : T("%.1fx is the most here"),
+                 (double)p.w / (bw ? bw : 1));
+        note(line);
     }
 }
 
@@ -10046,6 +10558,8 @@ struct PhotoPicture {
     bool grass, chars, fur, particles, haze, vignette, drops;
     float density, crt_strength;
     int crt;                        /* xbox_SetCrt's order: off, scanlines, crt */
+    int look;                       /* to-do 516: xbox_SetLook's order; no F2 row, off outside photo mode */
+    float look_strength, grain, fringe;
     int cut_blur;                   /* photo_cut_blur: -1 as F2 says */
 };
 static PhotoPicture s_pp;
@@ -10079,6 +10593,10 @@ static void pp_from_settings(PhotoPicture *p)
     p->drops = on_setting("screen_drops");
     p->crt = crt_setting();
     p->crt_strength = slide_value(slide_for("crt_strength"));
+    p->look = 0;
+    p->look_strength = 100.0f;
+    p->grain = slide_value(slide_for("film_grain"));
+    p->fringe = slide_value(slide_for("colour_fringing"));
     p->cut_blur = -1;
 }
 
@@ -10112,17 +10630,26 @@ static void pp_from_saved(PhotoPicture *p, const char *line)
     p->drops = pp_field(line, "drops", p->drops) != 0.0f;
     p->crt = (int)pp_field(line, "crt", (float)p->crt);
     p->crt_strength = pp_field(line, "strength", p->crt_strength);
+    /* Not "look_strength": pp_field finds a name anywhere in the line, and that one ends in the CRT's. */
+    p->look = (int)pp_field(line, "look", (float)p->look);
+    if (p->look < 0 || p->look > 6)
+        p->look = 0;
+    p->look_strength = pp_field(line, "lookamt", p->look_strength);
+    p->grain = pp_field(line, "grain", p->grain);
+    p->fringe = pp_field(line, "fringe", p->fringe);
     p->cut_blur = (int)pp_field(line, "blur", (float)p->cut_blur);
 }
 
 static void pp_save(const PhotoPicture *p)
 {
-    char line[160];
+    char line[250];                 /* a setting holds MAX_PATH */
 
     snprintf(line, sizeof(line), "detail=%d grass=%d chars=%d fur=%d particles=%d "
-             "density=%.0f haze=%d vignette=%d drops=%d crt=%d strength=%.0f blur=%d",
+             "density=%.0f haze=%d vignette=%d drops=%d crt=%d strength=%.0f blur=%d "
+             "look=%d lookamt=%.0f grain=%.0f fringe=%.0f",
              p->detail, p->grass, p->chars, p->fur, p->particles, p->density,
-             p->haze, p->vignette, p->drops, p->crt, p->crt_strength, p->cut_blur);
+             p->haze, p->vignette, p->drops, p->crt, p->crt_strength, p->cut_blur,
+             p->look, p->look_strength, p->grain, p->fringe);
     save("photo_picture", line);
 }
 
@@ -10149,6 +10676,11 @@ static void pp_apply(const PhotoPicture *p)
         conker_SetScreenDrops(p->drops);
     xbox_SetCrt(settings_env_override("crt") ? -1 : p->crt,
                 settings_env_override("crt_strength") ? -1.0f : p->crt_strength);
+    xbox_SetLook(p->look, p->look_strength);
+    if (!settings_env_override("film_grain"))
+        xbox_SetGrain(p->grain);
+    if (!settings_env_override("colour_fringing"))
+        xbox_SetFringe(p->fringe);
 }
 
 /* Each present: photo mode's picture in when it starts, F2's back when it
@@ -10158,7 +10690,11 @@ static void follow_photo_picture(void)
 {
     bool active = photo_active() != 0;
     bool f2 = s_open && s_menu == MENU_SETTINGS;
+    static unsigned grain_frame;
 
+    /* The film grain moves with the world and stands still with it (to-do 516). */
+    if (!photo_frozen() || photo_world_running())
+        xbox_SetGrainFrame(++grain_frame);
     if (active != s_pp_on) {
         PhotoPicture p;
         s_pp_on = active;
@@ -10233,6 +10769,34 @@ static void build_photo_picture(float right, float gap)
                                     100.0f, "%.0f %%", ImGuiSliderFlags_AlwaysClamp);
         done |= ImGui::IsItemDeactivatedAfterEdit();
     }
+    /* To-do 516; the looks are the user's pick of 2026-12-25 (all six), photo mode only. */
+    {
+        static const char *const look_names[7] = { N_("Off"), N_("Black & White"), N_("Sepia"), N_("Warm"),
+                                                   N_("Cool"), N_("Faded"), N_("High Contrast") };
+        const char *look_shown[7];
+        for (int i = 0; i < 7; i++)
+            look_shown[i] = T(look_names[i]);
+        ImGui::TextUnformatted(T("Colour look"));
+        ImGui::SetNextItemWidth(right);
+        changed |= ImGui::Combo("##pp_look", &s_pp.look, look_shown, 7);
+        if (s_pp.look) {
+            ImGui::TextUnformatted(T("Look strength"));
+            ImGui::SetNextItemWidth(right);
+            moved |= ImGui::SliderFloat("##pp_look_strength", &s_pp.look_strength, 0.0f,
+                                        100.0f, "%.0f %%", ImGuiSliderFlags_AlwaysClamp);
+            done |= ImGui::IsItemDeactivatedAfterEdit();
+        }
+        ImGui::TextUnformatted(T("Film grain"));
+        ImGui::SetNextItemWidth(right);
+        moved |= ImGui::SliderFloat("##pp_grain", &s_pp.grain, 0.0f, 100.0f,
+                                    "%.0f %%", ImGuiSliderFlags_AlwaysClamp);
+        done |= ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::TextUnformatted(T("Colour fringing"));
+        ImGui::SetNextItemWidth(right);
+        moved |= ImGui::SliderFloat("##pp_fringe", &s_pp.fringe, 0.0f, 100.0f,
+                                    "%.0f %%", ImGuiSliderFlags_AlwaysClamp);
+        done |= ImGui::IsItemDeactivatedAfterEdit();
+    }
     if (changed || moved)
         pp_apply(&s_pp);
     if (checkbox_wrap(TL("Save photo settings"), &keep)) {
@@ -10245,6 +10809,242 @@ static void build_photo_picture(float right, float gap)
     }
     ImGui::SetItemTooltip("%s", T("Photo mode starts with these from now on, also after "
                                   "a restart. Off: it starts from your settings."));
+}
+
+/* A row of photo mode's Outfit section: the label, a list of what is unlocked. The entry picked now, -1 none. */
+static int photo_outfit_row(const char *id, const char *label, const char *const *names, int n, int at,
+                            const char *other, bool off, const char *tip)
+{
+    int got = -1;
+
+    ImGui::TextUnformatted(T(label));
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::BeginDisabled(off);
+    if (ImGui::BeginCombo(id, at >= 0 ? T(names[at]) : T(other))) {
+        s_popup_open = true;
+        for (int i = 0; i < n; i++) {
+            if (ImGui::Selectable(TL(names[i]), i == at) && i != at)
+                got = i;
+            if (i == at)
+                ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    } else if (tip && ImGui::BeginItemTooltip()) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 32.0f);
+        ImGui::TextUnformatted(T(tip));
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+    ImGui::EndDisabled();
+    return got;
+}
+
+/* Outfits from photo mode (to-do 517; the user 2026-12-25: he keeps the outfit after it): the Outfits page's picks
+ * and rules (docs/outfits.md) on the frozen Conker, the same ones for the whole PC. The Vault suit is another
+ * character, not a look: not offered here. An accessory's own frame step: outfit_acc.c. */
+static void build_photo_outfit(void)
+{
+    static const char *const step = N_("The world moves on by one frame when an accessory goes on or off.");
+    static const int toggles[2] = { ACC_CIGAR, ACC_GASMASK };
+    int pick[OUTFIT_COUNT + 2], hats[ACC_COUNT + 1], n, i, at, got, loading = 0;
+    const char *names[OUTFIT_COUNT + 2], *hat_names[ACC_COUNT + 1];
+    const int cur = outfit_get();
+
+    ImGui::SeparatorText(T("Outfit"));
+    if (cur == OUTFIT_SUIT) {
+        note(N_("He wears the Vault suit. The Outfits menu changes it."));
+        return;
+    }
+    if (!outfit_menu_ok() || !outfit_story_conker()) {
+        note(N_("Only with Conker in the story."));
+        return;
+    }
+    n = outfit_pick_list(pick, 0);
+    for (i = 0, at = -1; i < n; i++) {
+        names[i] = outfit_title(pick[i]);
+        if (pick[i] == cur)
+            at = i;
+    }
+    got = photo_outfit_row("##photo_outfit", N_("Outfit"), names, n, at, outfit_title(OUTFIT_CUSTOM), false, NULL);
+    if (got >= 0)
+        outfit_pick(pick[got]);
+    for (int p = 0; p < OUTFIT_PART_COUNT; p++) {
+        char id[32];
+        const int v = outfit_get_part(p);
+        for (i = 0, at = 0; i < n; i++)
+            if (pick[i] == v)
+                at = i;
+        snprintf(id, sizeof id, "##photo_part%d", p);
+        got = photo_outfit_row(id, outfit_part_title(p), names, n, at, "", false, NULL);
+        if (got >= 0)
+            outfit_pick_part(p, pick[got]);
+        loading |= v != OUTFIT_GAME && outfit_drawn_part(p) != v;
+    }
+    if (loading)
+        note(N_("Loading..."));
+    n = outfit_acc_hat_list(hats);
+    if (n > 1) {
+        for (i = 0, at = 0; i < n; i++) {
+            hat_names[i] = outfit_acc_title(hats[i]);
+            if (hats[i] == outfit_acc_hat())
+                at = i;
+        }
+        got = photo_outfit_row("##photo_hat", N_("Hats"), hat_names, n, at, "", !outfit_acc_hats_fit(), step);
+        if (got >= 0)
+            outfit_acc_set_hat(hats[got]);
+    }
+    if (outfit_acc_unlocked(ACC_SUNGLASSES)) {
+        static const char *const g[3] = { "Off", "1", "2" };
+        got = photo_outfit_row("##photo_glasses", outfit_acc_title(ACC_SUNGLASSES), g, 3, outfit_acc_glasses(), "", false,
+                               step);
+        if (got >= 0)
+            outfit_acc_set_glasses(got);
+    }
+    for (i = 0; i < 2; i++) {
+        bool on;
+        if (!outfit_acc_unlocked(toggles[i]))
+            continue;
+        on = outfit_acc_on(toggles[i]) != 0;
+        if (checkbox_wrap(TL(outfit_acc_title(toggles[i])), &on))
+            outfit_acc_set(toggles[i], on);
+        if (ImGui::BeginItemTooltip()) {
+            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 32.0f);
+            ImGui::TextUnformatted(T(step));
+            ImGui::PopTextWrapPos();
+            ImGui::EndTooltip();
+        }
+    }
+}
+
+/* Poses in photo mode (to-do 515; the user 2026-12-25: a short list with proper names): Conker held in a moment of one of
+ * his animations, his own pose again on leaving. Only the poses whose clip is here. The game thread does it (photo_pose.c). */
+static void build_photo_pose(float right)
+{
+    static int sel = -1, asked;         /* the list's pose, the ImGui frame it was asked for in */
+    static float at = 50.0f;
+    const char *names[33];
+    char said[200];
+    int idx[33], n = 0, now = 0, got;
+
+    if (!outfit_menu_ok() || !outfit_story_conker())
+        return;                         /* the Outfit section above says so */
+    if (!photo_pose_status(said, sizeof said) && ImGui::GetFrameCount() - asked > 30)
+        sel = -1;                       /* photo mode was left, or it was refused */
+    names[n] = N_("His own");
+    idx[n++] = -1;
+    for (int i = 0; photo_pose_at(i) && n < 33; i++) {
+        if (!photo_pose_here(i))
+            continue;
+        if (i == sel)
+            now = n;
+        names[n] = photo_pose_at(i)->name;
+        idx[n++] = i;
+    }
+    ImGui::SeparatorText(T("Pose"));
+    got = photo_outfit_row("##photo_pose", N_("Pose"), names, n, now, "", false,
+                           N_("What he held is put away while he poses. His own pose comes back when you leave photo mode."));
+    if (got >= 0) {
+        sel = idx[got];
+        if (sel >= 0)
+            at = photo_pose_at(sel)->at;
+        photo_pose_ask(sel >= 0 ? photo_pose_at(sel)->clip : NULL, at);
+        asked = ImGui::GetFrameCount();
+    }
+    ImGui::BeginDisabled(sel < 0);
+    ImGui::TextUnformatted(T("Moment"));
+    const bool playing = sel >= 0 && photo_pose_playing() != 0;
+    if (playing)
+        at = photo_pose_moment();
+    /* play / pause beside the slider (the user 2026-12-26): the animation runs, also while the world is held */
+    const float side = ImGui::GetFrameHeight(), k = side * 0.24f;
+    const ImVec2 at0 = ImGui::GetCursorScreenPos(), mid(at0.x + side * 0.5f, at0.y + side * 0.5f);
+    if (ImGui::Button("##photo_pose_play", ImVec2(side, side)))
+        photo_pose_play(!playing);
+    ImGui::SetItemTooltip("%s", playing ? T("Hold the animation at this moment") : T("Play the animation, also while the world is held"));
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+    if (playing) {
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(mid.x - k, mid.y - k), ImVec2(mid.x - k * 0.3f, mid.y + k), ink);
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(mid.x + k * 0.3f, mid.y - k), ImVec2(mid.x + k, mid.y + k), ink);
+    } else
+        ImGui::GetWindowDrawList()->AddTriangleFilled(ImVec2(mid.x - k * 0.75f, mid.y - k), ImVec2(mid.x + k, mid.y),
+                                                      ImVec2(mid.x - k * 0.75f, mid.y + k), ink);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(right);     /* (up to `right` from the panel's edge) */
+    if (ImGui::SliderFloat("##photo_moment", &at, 0.0f, 100.0f, "%.0f %%", ImGuiSliderFlags_AlwaysClamp) && sel >= 0) {
+        photo_pose_ask(photo_pose_at(sel)->clip, at);
+        asked = ImGui::GetFrameCount();
+    }
+    ImGui::EndDisabled();
+}
+
+/* The console's `photo` command (--debug; to-do 516): photo mode's panel by script, so that a test needs no clicks on it.
+ * argv[1] on: what to set. 1 = done (out says what), 0 = refused (out says why). Executor thread, as the panel. */
+extern "C" int overlay_photo_cmd(int argc, char **argv, char *out, size_t size)
+{
+    PhotoOptions *o = photo_options();
+    const char *what = argc >= 2 ? argv[1] : "";
+    const float v = argc >= 3 ? (float)atof(argv[2]) : -1.0f;
+    const float v2 = argc >= 4 ? (float)atof(argv[3]) : -1.0f;
+
+    if (!strcmp(what, "on") || !strcmp(what, "off")) {
+        const bool on = what[1] == 'n';
+        if (on != (photo_active() != 0))
+            photo_request_toggle();
+        snprintf(out, size, "Photo mode %s from the next frame", on ? "on" : "off");
+        return 1;
+    }
+    if (!photo_active() || !s_pp_on) {
+        snprintf(out, size, "photo %s needs photo mode (photo on)", what);
+        return 0;
+    }
+    if (!strcmp(what, "take")) {
+        overlay_photo_shot();
+        snprintf(out, size, "Photo asked for ([PHOTO] saved ... in the log)");
+        return 1;
+    }
+    if (!strcmp(what, "size") && v >= 1.0f && v <= 4.0f) {
+        char f[4];
+        snprintf(f, sizeof(f), "%d", (int)v);
+        save("photo_size", f);
+        const PhotoSize p = photo_size_at((int)v, (unsigned)s_bb_w, (unsigned)s_bb_h);
+        snprintf(out, size, "Photo size %sx: %ux%u%s", f, p.w, p.h,
+                 p.limit == 1 ? " (the largest texture size)" : p.limit == 2 ? " (the video memory)"
+                 : p.limit ? " (the most)" : "");
+        return 1;
+    }
+    if (!strcmp(what, "look") && v >= 0.0f && v <= 6.0f) {
+        s_pp.look = (int)v;
+        if (v2 >= 0.0f && v2 <= 100.0f)
+            s_pp.look_strength = v2;
+        pp_apply(&s_pp);
+        snprintf(out, size, "Colour look %d at %.0f %%", s_pp.look, s_pp.look_strength);
+        return 1;
+    }
+    if ((!strcmp(what, "grain") || !strcmp(what, "fringe")) && v >= 0.0f && v <= 100.0f) {
+        (what[0] == 'g' ? s_pp.grain : s_pp.fringe) = v;
+        pp_apply(&s_pp);
+        snprintf(out, size, "%s %.0f %%", what[0] == 'g' ? "Film grain" : "Colour fringing", v);
+        return 1;
+    }
+    if (!strcmp(what, "tilt")) {
+        if (argc >= 3 && !strcmp(argv[2], "off")) {
+            o->tilt = 0;
+            snprintf(out, size, "Tilt-shift off");
+            return 1;
+        }
+        if (v >= 0.0f && v <= 100.0f)
+            o->tilt_at = v;
+        if (v2 >= 0.0f && v2 <= 100.0f)
+            o->tilt_band = v2;
+        o->dof = 0;
+        o->tilt = 1;
+        snprintf(out, size, "Tilt-shift: sharp at %.0f %% of the height, %.0f %% tall, blur %.0f %%", o->tilt_at,
+                 o->tilt_band, o->blur);
+        return 1;
+    }
+    snprintf(out, size, "photo wants on, off, take, size <1-4>, look <0-6> [strength], grain <0-100>, fringe <0-100> or "
+             "tilt off | [place 0-100] [width 0-100]");
+    return 0;
 }
 
 static void build_photo(unsigned w, unsigned h, bool *close)
@@ -10262,6 +11062,7 @@ static void build_photo(unsigned w, unsigned h, bool *close)
                  | ImGuiWindowFlags_NoSavedSettings);
     if (ImGui::Button(TL("Take a photo")))
         overlay_photo_shot();
+    photo_size_row(right, w, h);        /* to-do 514 */
     /* Where photos go (user 2026-10-29): another folder, or Explorer on it. */
     take_picked_folder();
     ImGui::BeginDisabled(s_picking != 0);
@@ -10344,10 +11145,32 @@ static void build_photo(unsigned w, unsigned h, bool *close)
     if (checkbox_wrap(TL("Cutscene blur (the game's own)"), &b))
         photo_toggle_cut_blur();
 
+    build_photo_outfit();
+    build_photo_pose(right);
+
     ImGui::SeparatorText(T("Depth of field"));
     b = o->dof != 0;
     if (checkbox_wrap(TL("Depth of field (blur away from the focus)"), &b))
-        o->dof = b;
+        if ((o->dof = b) != 0)
+            o->tilt = 0;
+    /* To-do 516: a level band sharp, the rest blurred, as a model railway's photo. The same pass as the depth of field, so
+     * one or the other. */
+    b = o->tilt != 0;
+    if (checkbox_wrap(TL("Tilt-shift (looks like a small model)"), &b))
+        if ((o->tilt = b) != 0)
+            o->dof = 0;
+    if (o->tilt) {
+        ImGui::Indent();
+        ImGui::TextUnformatted(T("Sharp band (0 % = top)"));
+        ImGui::SetNextItemWidth(right);
+        ImGui::SliderFloat("##tilt_at", &o->tilt_at, 0.0f, 100.0f, "%.0f %%",
+                           ImGuiSliderFlags_AlwaysClamp);
+        ImGui::TextUnformatted(T("Band width"));
+        ImGui::SetNextItemWidth(right);
+        ImGui::SliderFloat("##tilt_band", &o->tilt_band, 0.0f, 100.0f, "%.0f %%",
+                           ImGuiSliderFlags_AlwaysClamp);
+        ImGui::Unindent();
+    }
     ImGui::BeginDisabled(!o->dof);
     ImGui::TextUnformatted(T("Focus distance"));
     ImGui::SetNextItemWidth(right);
@@ -10357,6 +11180,8 @@ static void build_photo(unsigned w, unsigned h, bool *close)
     if (ImGui::Button(TL("Focus on Conker")))
         photo_ask_focus_conker();
     note(N_("Game units: Conker is about 60 tall."));
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(!o->dof && !o->tilt);      /* the strength is both's */
     ImGui::TextUnformatted(T("Blur strength"));
     ImGui::SetNextItemWidth(right);
     ImGui::SliderFloat("##blur", &o->blur, 0.0f, 100.0f, "%.0f %%",
@@ -10393,7 +11218,7 @@ static void build_photo(unsigned w, unsigned h, bool *close)
         }
         note(N_("F3 > Photo mode changes the keys."));
     }
-    note(N_("Start, Tab, B or Esc closes the panel."));
+    note(N_("{Start}, Tab, {B} or Esc closes the panel."));
     remember_window("photo_window", w, h);
     ImGui::End();
 }
@@ -11084,6 +11909,23 @@ static void spawn_tour_panel(unsigned w, unsigned h, const SpawnTourView *v)
  * then goes under it). Level 1 the fps alone, 2 with the frame times. With
  * the console open over that corner it goes just under the console (to-do
  * 302, the user's choice 2026-11-29; the console's place from last frame). */
+/* The game's graphics memory (to-do 246, --debug): F1's "what limits" and the Debug menu. Red under 1 MB in one piece:
+ * a model of ours that needs more finds no place. */
+static void pool_line(void)
+{
+    PoolInfo p;
+
+    if (!caff_pool_info(&p))
+        return;
+    const bool low = p.gap_b < 1048576u;
+    if (low)
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.3f, 1.0f));
+    ImGui::Text("Game memory: %.2f MB free", p.free_b / 1048576.0);     /* two lines: one is wider than the Debug menu */
+    ImGui::Text("  largest gap %.2f MB, %u of %u blocks", p.gap_b / 1048576.0, p.blocks, p.most);
+    if (low)
+        ImGui::PopStyleColor();
+}
+
 static void fps_label(unsigned h)
 {
     static ImVec2 size(120.0f, 30.0f);  /* last frame's */
@@ -11133,6 +11975,8 @@ static void fps_label(unsigned h)
     if (s_fps >= 2 && settings_debug())
         ImGui::Text("RAM %u MB  GPU %u of %u MB", s_mem_ram, s_mem_gpu,
                     s_mem_gpu_budget);
+    if (s_fps == 3 && settings_debug())
+        pool_line();
     size = ImGui::GetWindowSize();
     s_fps_bottom = ImGui::GetWindowPos().y + size.y;
     ImGui::End();
@@ -11404,7 +12248,7 @@ static void precompile_screen(unsigned w, unsigned h)
     ImGui::TextWrapped("%s", T("The game runs every level and chapter behind this "
                                "screen with the sound off, so their shaders are ready "
                                "before you play. The game closes by itself when it is "
-                               "done. Esc or B on a controller stops it; what is "
+                               "done. Esc or {B} on a controller stops it; what is "
                                "compiled so far is kept, and the next run continues "
                                "from there."));
     ImGui::PopStyleColor();
@@ -11452,7 +12296,7 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
      * the mouse stays free for the menu. */
     /* The console keeps the keys, though the pad is the game's, until a click
      * outside it: then the keys and the mouse are the game's, as with no menu. */
-    const bool menu_keys = s_pad_menu || console_typing();
+    const bool menu_keys = s_pad_menu || console_typing() || s_want_open == MENU_CHAT;
     /* Mouse in menus (to-do 40): the game's own menus take the mouse; first,
      * so its message reaches the window before the toolkit's keys-only one. */
     const bool mm_draw = menu_mouse_frame(w, h, s_want_open != 0 || s_paused
@@ -11464,8 +12308,7 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     /* The photo first: the picture as it is, before any text of ours. */
     mp_options_overlay_tick();      /* to-do 375: F2's rows for the multiplayer Options pages */
     qo_overlay_tick();              /* to-do 376: Quick Options' settings (the pause's own rows) */
-    if (s_shot_want && InterlockedExchange(&s_shot_want, 0))
-        take_shot(dev, ctx, rtv);
+    photo_shot_tick(dev, ctx, rtv, w, h);
     /* A console shot (to-do 167) likewise. */
     if (s_dev_want && InterlockedExchange(&s_dev_want, 0))
         take_dev_shot(dev, ctx, rtv);
@@ -11526,6 +12369,16 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     /* To-do 429: the microphone is open, its letter. */
     int voice_heard = 0;
     const int voice_ch = precompiling ? 0 : voice_mark(&voice_heard);
+    /* To-do 465: Free for All's and Gun Game's score line. */
+    const bool score_up = !precompiling && !photo_active() && score_line_up() != 0;
+    const bool juke_strip = !precompiling && !photo_active() && jukebox_strip_up() != 0;    /* to-do 518 */
+    const bool splotch = !precompiling && menu_mouse_splotch_up() != 0;     /* to-do 545 */
+    /* To-do 510: the awards on the results screen, a killing spree's big message. */
+    const bool awards_up = !precompiling && !photo_active() && match_awards_up() != 0;
+    /* To-do 428: text chat's last lines. */
+    const bool chat_lines = !precompiling && !photo_active() && s_want_open != MENU_CHAT && text_chat_up() != 0;
+    /* To-do 430: a vote's line (and the map vote's panel). */
+    const bool votes_shown = !precompiling && !photo_active() && votes_draw_up() != 0;
     VoicePerson talkers[4];
     const int ntalkers = precompiling ? 0 : voice_talkers(talkers);
     /* To-do 474: the console's spawns, its panel. */
@@ -11537,8 +12390,8 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
     const bool air = !precompiling && !photo_active() && air_bar_now(&air_left, &air_anchor, &air_shape);
     if (!s_want_open && !s_paused && !s_fps && !photo_frozen() && ring <= 0.0f && save_a <= 0.0f && !air
         && cover <= 0.0f && !precompiling && !warped && !pad_shown && !sr_shown && !voice_ch && !ntalkers
-        && !mm_draw && !pub_x && !br_timer && !online_line && !wheel && !gpick_up && !tour_up
-        && !wireframe_overlay_get())
+        && !mm_draw && !pub_x && !br_timer && !online_line && !wheel && !gpick_up && !tour_up && !score_up && !juke_strip && !awards_up
+        && !chat_lines && !votes_shown && !splotch && !wireframe_overlay_get() && !id_tool_get())
         return 0;
     if (!s_ready) {
         if (!init_imgui(dev, ctx, h)) {
@@ -11595,7 +12448,7 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
         if (close) {
             close_menu();
             if (!s_paused && !s_fps && !photo_frozen() && ring <= 0.0f
-                && cover <= 0.0f && !warped && !mm_draw && !pub_x && !online_line && !wheel)
+                && cover <= 0.0f && !warped && !mm_draw && !pub_x && !online_line && !wheel && !text_chat_up())
                 return 0;
             close = false;
         }
@@ -11641,6 +12494,8 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
         air_bar(w, h, air_left, air_anchor, air_shape);
     if (save_a > 0.0f)
         save_icon(w, h, save_a, ring > 0.0f);
+    if (splotch)
+        menu_mouse_splotch_draw(w, h);
     if (mm_draw)
         menu_mouse_draw(w, h);
     if (precompiling) {
@@ -11651,6 +12506,16 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
         game_page_hud(dev, w, h);       /* to-do 341: the boss rush's timer */
     if (wheel && !(s_open && s_menu == MENU_GAME))
         weapon_wheel_draw(dev, w, h);   /* to-do 192: the Weapon Selector's wheel */
+    if (score_up && !(s_open && s_menu == MENU_GAME))
+        score_line_draw(dev, w, h);     /* to-do 465 */
+    if (juke_strip && !(s_open && s_menu == MENU_GAME))
+        jukebox_strip_draw(dev, w, h);  /* to-do 518 */
+    if (chat_lines && !(s_open && s_menu == MENU_GAME))
+        text_chat_draw(dev, w, h);      /* to-do 428 */
+    if (awards_up && !(s_open && s_menu == MENU_GAME))
+        match_awards_draw(dev, w, h);   /* to-do 510 */
+    if (votes_shown && !(s_open && s_menu == MENU_GAME))
+        votes_draw(dev, w, h);          /* to-do 430 */
     if (voice_ch)
         voice_letter(w, h, voice_ch, voice_heard);
     if (ntalkers)
@@ -11665,6 +12530,11 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
         build_debug(w, h, &close);
     else if (s_open && s_menu == MENU_CONSOLE)
         build_console(w, h);
+    else if (s_open && s_menu == MENU_CHAT) {
+        s_item_active = false;          /* Esc is the box's (an older menu's field may have left it on) */
+        if (!text_chat_box(dev, w, h))  /* to-do 428: sent, or no longer in the game */
+            close = true;
+    }
     else if (s_open && s_menu == MENU_QUIT) {
         /* The question alone; its No (or Esc / B) closes it all. From the main menu the
          * game draws it (to-do 298). */
@@ -11684,17 +12554,19 @@ static int overlay_draw(void *dev_, void *ctx_, void *rtv_, unsigned w,
                                 : build_menu(w, h, &close);
     else if ((s_paused || photo_frozen()) && !photo_freecam())
         pause_label(h, photo_active() != 0);
-    if (!s_open)
+    if (!s_open || s_menu == MENU_CHAT)
         online_overlay_frame(dev, w, h);    /* to-do 66: the lobby's room code line (multiplayer branch) */
     /* A click outside the menu takes its focus (ImGui's own rule), and the
      * pad goes with it. The quit question and Report Bug's window keep the
      * pad: they want an answer (the quit modal is not "focused" on its
      * first frame), and the game is frozen under the report. */
     if (s_open)
-        pad_to_menu(s_menu != MENU_CONSOLE
+        pad_to_menu(s_menu != MENU_CONSOLE && s_menu != MENU_CHAT
                     && (s_menu == MENU_QUIT || s_menu == MENU_REPORT
                         || s_menu == MENU_GAME
                         || ImGui::IsWindowFocused(ImGuiFocusedFlags_AnyWindow)));
+    if (id_tool_get() && (!photo_active() || photo_freecam()))
+        id_tool_draw((float)w, (float)h);
     if (wireframe_overlay_get() && !photo_active())
         wireframe_overlay_draw((float)w, (float)h);
     ImGui::Render();
@@ -12318,7 +13190,7 @@ extern "C" const OptRow *options_find(const char *key)
 extern "C" void overlay_dump_rows(FILE *f)
 {
     static const char *const kinds[] = { "tab", "section", "checkbox", "choice", "slider",
-                                         "group", "note", "line", "presets" };
+                                         "group", "note", "line", "presets", "colour" };
     const OptRow *rows;
     int n = options_rows(&rows);
     for (int i = 0; i < n; i++) {

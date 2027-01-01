@@ -63,6 +63,7 @@
 #include "controls.h"
 #include "xbox_kbm.h"
 #include "dev_logs.h"
+#include "first_person.h"
 #include "swing.h"
 
 #define CAM0          0x008470DCu   /* camera 0; its character at +0x3E0 */
@@ -223,6 +224,22 @@ void swing_set_air(int on)
     if ((on != 0) != (g_air > 0))
         fprintf(stderr, "[SWING] swing while jumping %s\n", on ? "on" : "off");
     g_air = on != 0;
+}
+
+static volatile int g_spin = -1;
+
+int swing_spin(void)
+{
+    if (g_spin < 0)
+        g_spin = env_on("RECOMP_SPIN_WEAPON");
+    return g_spin;
+}
+
+void swing_set_spin(int on)
+{
+    if ((on != 0) != (g_spin > 0))
+        fprintf(stderr, "[SWING] tail spin with a weapon %s\n", on ? "on" : "off");
+    g_spin = on != 0;
 }
 
 /* RECOMP_FAST_DRAW_SPEED=<x>: the factor (debug; default FAST_DRAW_X). */
@@ -1001,11 +1018,118 @@ static volatile LONG s_air_draw;    /* until then (ms) */
 static int s_hover_swing;           /* a swing started in the tail spin (air_frame) */
 static int s_jump_swing;            /* a jump taken during a floor swing (swing_air_pose's legs) */
 
+/* ── Tail Spin With a Weapon (to-do 49; option spin_weapon, F2 Extras > Melee, off by default) ──
+ * jump_air_update (0x002F3B70) starts and runs the tail spin only with nothing out: its test at 0x002F45CC-0x002F45F1
+ * reads what is out, ctl +0xA0 (and +0x444, the controller has weapons). A jump with the bat arms the spin all the
+ * same (ctl +0x45 = 1, seen 2026-12-25), and nothing else after the B picker's call in that function (0x002F4396,
+ * back at 0x002F439B) reads +0xA0. So from there to the function's end the bat or pan in his hands reads as nothing.
+ * Not earlier: the picker itself would take the weapon for put away. Not while a swing plays (the spin's pose would
+ * be asked over it) nor with Free Swing's own weapon, which goes away by itself. Our code that runs meanwhile
+ * (swing_air_anim) gets the weapon from out_kind. The guns wait for the user's look at this. */
+#define RET_PICKER 0x002F439Bu
+static uint32_t s_spin_ctl, s_spin_out; /* the controller hidden now, its +0xA0 */
+/* Taking the weapon out in the spin (the user 2026-12-26: "draw your weapon while tail-spinning without cancelling the
+ * spin"): B has no kind in the air, so the picker is told the one it had on the floor, and the draw runs on the arm alone
+ * as Free Swing's in the air (s_air_draw); the spin goes on under it. Where ctl +0xAC names the bat or pan itself (a weapon
+ * picked with the Weapon Selector) the picker takes it out by itself: until 2026-12-27 that case was left alone, so nothing
+ * let its draw begin off the floor (the user: "tailspins as normal with no weapon") and the weapon it had noted ended the spin
+ * ("Conker's tail spin cancels instantly, he drops to the ground, and pulls out his weapon after a short delay"). What counts
+ * is that the picker took a weapon in this very call, not a press of B seen beside it: those two could be a frame apart. */
+#define SPIN_DRAW_MS 1500               /* the draw's clip and its end event */
+static int s_floor_kind;                /* what B took out when he last stood (the bat or pan), 0 other */
+static long s_spin_draw;                /* a draw in the spin is under way until then */
+static uint32_t s_spin_take;            /* the picker runs in the spin with nothing out: this controller's */
+
+static int out_kind(uint32_t ctl)
+{
+    return (int)((ctl == s_spin_ctl && s_spin_ctl ? s_spin_out : MEM32(ctl + 0xA0u)) & 0x7Fu);
+}
+
+/* The bat or pan in his hands is the player's own, and may spin. */
+static int spin_own(uint32_t ctl)
+{
+    const uint32_t d = MEM32(ctl + 0x1F8u);
+    return swing_spin() && (d == 2u || (d < 2u && now_ms() < s_spin_draw)) && melee(out_kind(ctl)) && !s_fs_cam;
+}
+
+void swing_spin_hide(uint32_t chr, uint32_t ret)
+{
+    uint32_t ctl;
+
+    if (ret != RET_PICKER || !swing_spin() || !chr || chr != player() || MEM8(MP_FLAG) || MEM8(chr + 0x1B5u)
+        || MEMF(chr + 0xDCu) <= 0.0f || !va_ok(ctl = MEM32(chr + 0x568u)) || !spin_own(ctl)
+        || swinging(MEM32(chr + 0xA4u)))
+        return;
+    s_spin_out = MEM32(ctl + 0xA0u);
+    s_spin_ctl = ctl;
+    MEM32(ctl + 0xA0u) = 0;
+}
+
+/* After a spin B takes nothing out while he falls, and the B picker (0x002F48A0) puts a weapon away that B doesn't
+ * take out: the bat was gone at each spin's end (seen 2026-12-26). For the rest of a flight in which he spun with his
+ * own bat or pan the picker is told that B does take it out: the level's own kind, ctl +0xAC, for its call. */
+static int s_spun;
+
+void swing_spin_pick(uint32_t chr, uint32_t ret, int before)
+{
+    static uint32_t told;               /* the controller told so now */
+    uint32_t ctl;
+
+    if (!before) {
+        if (told)
+            MEM32(told + 0xACu) = 0;
+        told = 0;
+        if ((ctl = s_spin_take) != 0 && melee((int)(MEM32(ctl + 0xA0u) & 0x7Fu))) {
+            const long t = now_ms();
+            InterlockedExchange(&s_air_draw, t + AIR_DRAW_MS);
+            s_spin_draw = t + SPIN_DRAW_MS;
+            s_spun = 1;
+            if (log_on())
+                fprintf(stderr, "[SWING] t=%ld the weapon (0x%02X) taken out in the tail spin\n", t, MEM32(ctl + 0xA0u) & 0x7Fu);
+        }
+        s_spin_take = 0;
+        return;
+    }
+    if (ret != RET_PICKER || !swing_spin() || !chr || chr != player() || MEM8(MP_FLAG))
+        return;
+    if (MEMF(chr + 0xDCu) <= 0.0f)
+        s_floor_kind = melee(b_kind()) ? b_kind() : 0;
+    else if (MEM32(chr + 0xA4u) == ST_HOVER && va_ok(ctl = MEM32(chr + 0x568u)) && !MEM32(ctl + 0xA0u)
+             && !MEM32(ctl + 0x1F8u) && !(MEM8(ctl + 0x97u) & 0x7Fu)
+             && (MEM32(ctl + 0xACu) ? melee((int)MEM32(ctl + 0xACu)) : s_floor_kind)) {
+        s_spin_take = ctl;
+        if (!MEM32(ctl + 0xACu)) {
+            MEM32(ctl + 0xACu) = (uint32_t)s_floor_kind;
+            told = ctl;
+        }
+        return;
+    }
+    if (MEMF(chr + 0xDCu) <= 0.0f || !va_ok(ctl = MEM32(chr + 0x568u)) || !spin_own(ctl)) {
+        s_spun = 0;                     /* on the floor, or nothing of his own out */
+        return;
+    }
+    if (MEM32(chr + 0xA4u) == ST_HOVER)
+        s_spun = 1;
+    if (!s_spun || MEM32(ctl + 0xACu) || (MEM8(ctl + 0x97u) & 0x7Fu))
+        return;
+    MEM32(ctl + 0xACu) = (uint32_t)out_kind(ctl);
+    told = ctl;
+}
+
+void swing_spin_show(void)
+{
+    if (!s_spin_ctl)
+        return;
+    if (!MEM32(s_spin_ctl + 0xA0u))
+        MEM32(s_spin_ctl + 0xA0u) = s_spin_out;
+    s_spin_ctl = 0;
+}
+
 /* The bat / pan in hand or on its way in / out (+0x1F8: 1 draw, 2 in hand,
  * 3 put-away). */
 static int weapon_held(uint32_t ctl)
 {
-    return melee((int)(MEM32(ctl + 0xA0u) & 0x7Fu)) || MEM32(ctl + 0x1F8u) != 0u;
+    return melee(out_kind(ctl)) || MEM32(ctl + 0x1F8u) != 0u;
 }
 
 /* Nothing out, in the air: the plain jump, the tail spin, the fall after it. */
@@ -1056,7 +1180,7 @@ int swing_air_gate(uint32_t chr)
         || MEMF(chr + 0xDCu) == 0.0f)
         return 0;
     ctl = MEM32(chr + 0x568u);
-    if (!va_ok(ctl) || MEM32(ctl + 0x1F8u) != 2u || !melee((int)(MEM32(ctl + 0xA0u) & 0x7Fu)))
+    if (!va_ok(ctl) || MEM32(ctl + 0x1F8u) != 2u || !melee(out_kind(ctl)))
         return 0;
     st = MEM32(chr + 0xA4u);
     if (!air_state(st)) {
@@ -1071,8 +1195,8 @@ int swing_air_gate(uint32_t chr)
 
 int swing_air_draw(uint32_t chr)
 {
-    return swing_air() && chr && chr == player() && !MEM8(MP_FLAG)
-        && now_ms() < (long)s_air_draw
+    return (swing_air() || swing_spin()) && chr && chr == player() && !MEM8(MP_FLAG)
+        && (now_ms() < (long)s_air_draw || s_spin_take)
         && (MEMF(chr + 0xDCu) != 0.0f || MEMF(chr + 0xD0u) > 0.0f);
 }
 
@@ -1084,7 +1208,7 @@ int swing_air_weapon(uint32_t chr)
     ctl = MEM32(chr + 0x568u);
     if (!va_ok(ctl))
         return 0;
-    return melee((int)(MEM32(ctl + 0xA0u) & 0x7Fu)) || MEM32(ctl + 0x1F8u) != 0u
+    return melee(out_kind(ctl)) || MEM32(ctl + 0x1F8u) != 0u
         || now_ms() < (long)s_air_draw;
 }
 
@@ -1094,6 +1218,23 @@ int swing_air_anim(uint32_t chr, uint32_t idx, uint32_t from, uint32_t *idx2, fl
 {
     uint32_t st, ctl;
     static long sw_t0;
+    /* In the tail spin with the bat out its own step asks its stance or fall every frame: the spin's pose stays
+     * (to-do 49). */
+    if (swing_spin() && chr && chr == player() && !MEM8(MP_FLAG) && !MEM8(chr + 0x1B5u)
+        && MEM32(chr + 0xA4u) == ST_HOVER && MEMF(chr + 0xDCu) > 0.0f
+        && (ready(idx) || idx == ST_JUMP2 || (from == 0x0030AB3Au && now_ms() < s_spin_draw))    /* the draw's end event */
+        && va_ok(ctl = MEM32(chr + 0x568u)) && spin_own(ctl)) {
+        *idx2 = ST_HOVER;
+        return 1;
+    }
+    /* The spin's end asks the plain fall (the weapon still reads as nothing there): its clip let the bat go, still in
+     * the air. The bat's own fall instead (seen 2026-12-26). */
+    if (swing_spin() && chr && chr == player() && !MEM8(MP_FLAG) && !MEM8(chr + 0x1B5u)
+        && MEM32(chr + 0xA4u) == ST_HOVER && idx == ST_PLAIN_FALL
+        && va_ok(ctl = MEM32(chr + 0x568u)) && spin_own(ctl)) {
+        *idx2 = ST_JUMP2;
+        return 1;
+    }
     if (!swing_air() || !chr || chr != player() || MEM8(MP_FLAG) || MEM8(chr + 0x1B5u))
         return 0;
     st = MEM32(chr + 0xA4u);
@@ -1189,7 +1330,7 @@ int swing_air_anim(uint32_t chr, uint32_t idx, uint32_t from, uint32_t *idx2, fl
     if (!ready(idx))
         return 0;
     if (!swinging(st) && !(plain_air(st) && va_ok(ctl)
-                           && melee((int)(MEM32(ctl + 0xA0u) & 0x7Fu))))
+                           && melee(out_kind(ctl))))
         return 0;
     *idx2 = ST_JUMP2;
     if (log_on())
@@ -1238,7 +1379,7 @@ static void air_frame(uint32_t chr, const Look *L, long t)
     /* The swing over, its weapon still in hand (Free Swing puts it away when
      * the combo's window ends): the spin's pose already (swing_air_anim), its
      * sink still held, the spin's own code idle while a weapon is out. */
-    if (L->st == ST_HOVER && s_hover_swing && weapon_held(ctl)) {
+    if (L->st == ST_HOVER && s_hover_swing && weapon_held(ctl) && !spin_own(ctl)) {
         if (s_spin_restore)
             s_spin_frames += (int)MEM8(0x007FA250u);
         if (MEMF(chr + 0xD0u) < s_hover_v)
@@ -1917,7 +2058,7 @@ int swing_camera_normal(uint32_t cam)
         return 0;
     chr = MEM32(cam + 0x3E0u);
     ctl = va_ok(chr) ? MEM32(chr + 0x568u) : 0;
-    return va_ok(ctl) && melee((int)(MEM32(ctl + 0xA0u) & 0x7Fu));
+    return va_ok(ctl) && melee(out_kind(ctl));
 }
 
 /* ── The weaponless shoulder view: the camera's hooks ─────────────────── */
@@ -2071,6 +2212,11 @@ int swing_aim_still(uint32_t aimd)
  * stick's angle (Txukie's conker_swing_heading); his facing turns to it at
  * the game's own rate (turn_toward; round 4: Txukie's set it at once) and
  * he runs the way he faces (the stick straight ahead). */
+int swing_runs_him(void)
+{
+    return s_run_on && s_stick_held;
+}
+
 int swing_heading(uint32_t chr, uint32_t *heading)
 {
     uint16_t now;
@@ -2093,7 +2239,9 @@ int swing_heading(uint32_t chr, uint32_t *heading)
     }
     if (!s_run_on || !s_stick_held || !chr || chr != player())
         return 0;
-    if (!cam_heading(chr, &deg))
+    /* First person (to-do 244): the way we look, as walking without the weapon; the game's camera behind him is unseen and
+     * points anywhere. */
+    if (!first_person_heading(&deg) && !cam_heading(chr, &deg))
         return 0;
     *heading = ((uint32_t)(int32_t)(deg * DEG_TO_ANGLE) + (uint32_t)s_stick_angle) & 0xFFFFu;
     now = turn_toward(MEM16(chr + 0x170u), (uint16_t)*heading, move_speed(chr));

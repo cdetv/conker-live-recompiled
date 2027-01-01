@@ -10,7 +10,8 @@ text both use is one line. The game's texts keep their printf slots (%s, %d), th
 
   python scripts/check_lang.py            report: missing / unused lines, printf mismatches, letters the menu
                                           font lacks (Latin languages), translations much longer than English;
-                                          exit 1 on a printf mismatch (package_release.ps1 runs it)
+                                          exit 1 on a printf mismatch or on a Japanese line the game draws with
+                                          a letter its font lacks (package_release.ps1 runs it)
   python scripts/check_lang.py --update   rewrite every lang file in the code's order: translations kept,
                                           new lines added empty ("de: "), lines no longer in the code kept at
                                           the end under "## no longer in the code"
@@ -291,6 +292,43 @@ def default_font_chars():
     return cps
 
 
+# Files whose texts the game's own code draws, with its fonts: a letter ConkerFontJapanese lacks is an empty box there
+# (our own pages take it from a Windows font instead). A new file that hands T / N_ texts to the game belongs here.
+GAME_DRAWN = ["attack.c", "auto_balance.c", "follow_cam.c", "game_modes.c", "infection.c", "juggernaut.c", "map_list.c",
+              "mp_objectives.c", "mp_options_menu.c", "mp_profile_menu.c", "net_bots.c", "online_menus.c",
+              "quick_options.c", "tab_board.c", "winner_screen.c"]
+
+
+def game_japanese_letters():
+    """The code points of the game's Japanese text font, read from the player's own game folder (CONKER_GAME_DIR, else
+    the build's); None = no game folder here. The layout: src/game_font.c."""
+    dirs = [os.environ.get("CONKER_GAME_DIR", "")]
+    cache = os.path.join(ROOT, "build", "CMakeCache.txt")
+    if os.path.exists(cache):
+        m = re.search(r"^CONKER_GAME_DIR:[A-Z]+=(.+)$", io.open(cache, encoding="utf-8", errors="replace").read(), re.M)
+        if m:
+            dirs.append(m.group(1).strip())
+    for d in dirs:
+        for sub in ("dvddata/aid", "aid"):
+            p = os.path.join(d, sub, "font", "ConkerFontJapanese", "default.bin")
+            if d and os.path.exists(p):
+                b = open(p, "rb").read()
+                at = 0x180 + struct.unpack_from("<I", b, 0x4C4)[0]
+                return {struct.unpack_from("<H", b, at + 4 * k)[0] for k in range(2048)} - {0xFFFF}
+    return None
+
+
+def game_drawn_strings():
+    """{English text: file} of the marked texts in GAME_DRAWN."""
+    out = {}
+    for f in GAME_DRAWN:
+        p = os.path.join(SRC, f)
+        if os.path.exists(p):
+            for m in MARK.finditer(strip_comments(io.open(p, encoding="utf-8").read())):
+                out.setdefault(c_unescape(m.group(2)), f)
+    return out
+
+
 def main():
     game = source_strings()
     launcher, interp = launcher_strings()
@@ -343,6 +381,16 @@ def main():
                     print("  FONT    %s: %r uses %s (not in the menu font: drawn from Segoe UI)" % (f, v, "".join(lack)))
             if len(k) >= 12 and len(v) > 1.6 * len(k):
                 print("  LONG    %s: %.1fx  %r" % (f, len(v) / len(k), v))
+    letters = game_japanese_letters()
+    if letters is None:
+        print("\nja: the game's Japanese font was not checked: no game folder (set CONKER_GAME_DIR)")
+    else:
+        table = read_lang("ja")[1]
+        for k, f in game_drawn_strings().items():
+            lack = sorted({ch for ch in table.get(k) or "" if ord(ch) > 0x7F and ord(ch) not in letters})
+            if lack:
+                print("  BOX     ja %s: %r -> %r: the game's font lacks %s" % (f, k, table[k], "".join(lack)))
+                bad += 1
     return 1 if bad else 0
 
 

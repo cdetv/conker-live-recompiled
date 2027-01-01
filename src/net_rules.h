@@ -16,6 +16,13 @@ enum { NET_DEBUG_NONE, NET_DEBUG_HOST, NET_DEBUG_ALL };
 #define NET_RULES_UNLOCKS   0x02u
 #define NET_RULES_DEBUG_SH  2u
 #define NET_RULES_BALANCE   0x10u
+/* To-do 430: bits 5-7, which votes the host allows. */
+#define NET_RULES_VOTE_MAP  0x20u
+#define NET_RULES_VOTE_SKIP 0x40u
+#define NET_RULES_VOTE_KICK 0x80u
+#define NET_RULES_VOTES     0xE0u
+/* The votes allowed in the game this copy is in (NET_RULES_VOTE_*; the host's; 0 out of one). Any thread. */
+int net_rules_votes(void);
 
 /* 1 = this copy is in a System Link / online game now (a session joined, hosted or being made). Any thread. */
 int net_rules_networked(void);
@@ -49,6 +56,11 @@ void net_rules_host_moved(void);
  * own copy, All = every copy). A joiner that has not heard the host yet: neither. */
 int net_rules_unlocks_ok(void);
 int net_rules_debug_ok(void);
+/* May a cheat (God mode, Infinite oxygen ...) do anything where the player is now? The user 2026-12-29: "I don't want the infinite oxygen or god mode to work on
+ * multiplayer unless the host/server has debug enabled. No cheats should work in servers, and debug commands only work if debug is enabled for the server."
+ * In the story always; in a match only with debug tools: this PC's own in a local one, what the host lets it have in a network one. A code that unlocked it isn't enough.
+ * Anything that a cheat changes in a match has to ask this (Multiplayer unlocks has the host's own switch: net_rules_unlocks_ok). */
+int net_rules_cheats_ok(void);
 
 #ifdef __cplusplus
 }

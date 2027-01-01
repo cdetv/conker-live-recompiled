@@ -25,6 +25,9 @@ fr: Correctifs
 en: Extras
 fr: Extras
 
+en: Jukebox
+fr: Juke-box
+
 ## cat_shown
 en: Screen
 fr: Écran
@@ -35,9 +38,41 @@ fr: Interface utilisateur
 en: Unload Reloaded
 fr: Unload Reloaded
 
+## cats_describe
+en: The story's music, to play whenever you like
+fr: La musique de l'histoire, quand tu veux
+
 ## advanced_menu_word16
 en: Advanced
 fr: Avancé
+
+## say_step
+en: Goal %d of %d has fallen
+fr: L'objectif %d sur %d est tombé
+
+en: Stand clear: %d
+fr: Écartez-vous : %d
+
+en: The charge goes off in %d
+fr: La charge explose dans %d
+
+en: A defender holds it: get them out
+fr: Un défenseur le tient : sortez-le
+
+en: You are holding it
+fr: Vous le tenez
+
+en: Setting the charge: %d
+fr: Pose de la charge : %d
+
+en: Opening it: %d
+fr: Ouverture : %d
+
+en: Attack: take the goals one by one
+fr: Attaque : prenez les objectifs un par un
+
+en: Defend: keep them away from the goals
+fr: Défense : éloignez-les des objectifs
 
 ## auto_balance_frame
 en: Auto Balance: you are on the Tediz now
@@ -128,6 +163,28 @@ fr: Saisir une triche
 en: Wrong code
 fr: Code erroné
 
+## spawn_frame
+en: Spawn
+fr: Faire apparaître
+
+en: Not in this level.
+fr: Pas dans ce niveau.
+
+en: Clear spawned (%d)
+fr: Retirer les ajouts (%d)
+
+en: Takes away every character you spawned.
+fr: Retire tous les personnages que tu as fait apparaître.
+
+en: At once
+fr: En même temps
+
+en: How many can be in the level together. From the next load.
+fr: Combien peuvent être dans le niveau en même temps. Dès le prochain chargement.
+
+en: No room: clear first.
+fr: Plus de place : retire-les d'abord.
+
 ## page
 en: Cheats
 fr: Triches
@@ -199,8 +256,8 @@ fr: Un coup et Conker meurt (une vie perdue, comme toute mort). Le mode dieu l'e
 en: Bullet time
 fr: Bullet time
 
-en: T (F3 > Shortcuts) or its controller chord (both sticks clicked unless changed in F3 > Slots > Chords) switch slow motion on and off; the sound stays at normal speed.
-fr: T (F3 > Raccourcis) ou son raccourci manette (les deux sticks enfoncés, sauf changement dans F3 > Emplacements > Raccourcis) active et désactive le ralenti ; le son garde sa vitesse normale.
+en: {bullet_key} (F3 > Shortcuts) or its controller chord (both sticks clicked unless changed in F3 > Slots > Chords) switch slow motion on and off; the sound stays at normal speed.
+fr: {bullet_key} (F3 > Raccourcis) ou son raccourci manette (les deux sticks enfoncés, sauf changement dans F3 > Emplacements > Raccourcis) active et désactive le ralenti ; le son garde sa vitesse normale.
 
 en: Moon Jump
 fr: Saut lunaire
@@ -253,14 +310,14 @@ fr: Conker deux fois plus grand, la voix plus grave. Conker la souris se désact
 en: Vampire Rat
 fr: Rat vampire
 
-en: B (F3 > Shortcuts) or its controller chord (Back + Y unless changed in F3 > Slots > Chords) turn Conker into the bat from Count Batula and back, in any level. Cutscenes turn him back for a while.
-fr: B (F3 > Raccourcis) ou son raccourci manette (Back + Y, sauf changement dans F3 > Emplacements > Raccourcis) transforme Conker en chauve-souris du Comte Batula et inversement, dans n'importe quel niveau. Les cinématiques le retransforment un moment.
+en: {bat_key} (F3 > Shortcuts) or its controller chord ({Back} + {Y} unless changed in F3 > Slots > Chords) turn Conker into the bat from Count Batula and back, in any level. Cutscenes turn him back for a while.
+fr: {bat_key} (F3 > Raccourcis) ou son raccourci manette ({Back} + {Y}, sauf changement dans F3 > Emplacements > Raccourcis) transforme Conker en chauve-souris du Comte Batula et inversement, dans n'importe quel niveau. Les cinématiques le retransforment un moment.
 
 en: Weapon Selector
 fr: Sélecteur d'armes
 
-en: Hold D-pad left (Tab on the keyboard) for a wheel of the story's weapons; let go on one and Conker takes it out, in any level.
-fr: Maintenez la croix directionnelle gauche (Tab au clavier) pour une roue des armes de l'histoire. Relâchez sur l'une et Conker la sort, dans n'importe quel niveau.
+en: Hold D-pad left ({story_weapon_wheel} on the keyboard) for a wheel of the story's weapons; let go on one and Conker takes it out, in any level.
+fr: Maintenez la croix directionnelle gauche ({story_weapon_wheel} au clavier) pour une roue des armes de l'histoire. Relâchez sur l'une et Conker la sort, dans n'importe quel niveau.
 
 en: Mirror mode
 fr: Mode miroir
@@ -285,6 +342,9 @@ fr: Gueule de bois
 
 en: Conker hungover in every level of the story: the game's own slow, swaying walk, and a hiccup with each jump. Jumping with the walk key held or with the left stick's click is only a small hop. Not while a weapon is out or a scene plays.
 fr: Conker a la gueule de bois dans chaque niveau de l'histoire : la démarche lente et titubante du jeu, et un hoquet à chaque saut. Avec la touche Marcher maintenue ou en cliquant le stick gauche, le saut n'est qu'un petit bond. Pas quand une arme est sortie ou qu'une scène se joue.
+
+en: Puts a character in front of Conker. Story only; gone at the next load.
+fr: Place un personnage devant Conker. Histoire uniquement ; disparaît au prochain chargement.
 
 ## chords.c
 en: D-pad Up
@@ -420,14 +480,14 @@ fr: S'accroupir (maintenir)
 en: Right trigger
 fr: Gâchette droite
 
-en: Weapon out / away
-fr: Sortir / ranger l'arme
-
 en: Weapon out / away, context action
 fr: Arme sortie / rangée, action contextuelle
 
 en: Context action (on a B pad)
 fr: Action contextuelle (sur un pad B)
+
+en: Weapon out / away
+fr: Sortir / ranger l'arme
 
 en: Aim weapon (hold)
 fr: Viser (maintenir)
@@ -618,9 +678,6 @@ fr: Ramper
 en: B held (Long Ranger)
 fr: B maintenu (Long Ranger)
 
-en: Vote
-fr: Vote
-
 en: Team Voice
 fr: Voix équipe
 
@@ -632,6 +689,15 @@ fr: Voix pour tous
 
 en: White twice, held
 fr: Blanc deux fois, maintenu
+
+en: Text Chat
+fr: Chat écrit
+
+en: Scoreboard (Hold)
+fr: Scores (maintenir)
+
+en: Back held
+fr: Back maintenu
 
 en: Pause / options
 fr: Pause / options
@@ -823,8 +889,8 @@ fr: Un appui : s'accroupir. Long Ranger avec la Widowmaker en main : maintenu, i
 en: The Long Ranger with the Widowmaker out lies down at once (kneels when already lying).
 fr: Le Long Ranger avec la Widowmaker en main s'allonge aussitôt (à genoux s'il est déjà allongé).
 
-en: Terminals and the like (the controller's A, as Reload).
-fr: Terminaux et autres (le A de la manette, comme Recharger).
+en: Terminals and the like (the controller's {A}, as Reload).
+fr: Terminaux et autres (le {A} de la manette, comme Recharger).
 
 en: A tap uses the class's ability. On the same key as Ability Wheel (Hold), holding it opens the wheel.
 fr: Un appui utilise la capacité de la classe. Sur la même touche que Roue des capacités (maintenir), la maintenir ouvre la roue.
@@ -843,6 +909,12 @@ fr: Chat vocal avec votre équipe. En Chacun pour soi et Course aux armes : avec
 
 en: Voice chat with everyone. In Free for All and Gun Game: with the players near you.
 fr: Chat vocal avec tous. En Chacun pour soi et Course aux armes : avec les joueurs proches de vous.
+
+en: Opens the text chat box, in the lobby and in a match. In a match Enter opens it too.
+fr: Ouvre la zone de chat écrit, dans le salon et pendant un match. Pendant un match, Entrée l'ouvre aussi.
+
+en: Held: the pause menu's scoreboard in the middle of the screen. The match goes on and every control keeps working.
+fr: Maintenu : le tableau des scores du menu pause au milieu de l'écran. La partie continue et toutes les commandes fonctionnent.
 
 ## shortcut_row
 en: Cheat menu
@@ -881,12 +953,6 @@ fr: Pour la manette ; le clavier a le sien dans l'onglet Clavier.
 
 en: For the keyboard and mouse; the controller has its own on the Controller tab.
 fr: Pour le clavier et la souris ; la manette a le sien dans l'onglet Manette.
-
-en: Slingshot Aim
-fr: Visée de la fronde
-
-en: On a slingshot pad. One setting for the keyboard and the controller (when Modern).
-fr: Sur un pad de fronde. Un seul réglage pour le clavier et la manette (en Moderne).
 
 en: Crouch
 fr: S'accroupir
@@ -936,8 +1002,8 @@ fr: Boutons
 en: The controller's own: not rebindable
 fr: Propre à la manette : non modifiable
 
-en: A: press its new button on slot 1's controller.
-fr: A : appuyez sur son nouveau bouton sur la manette de l'emplacement 1.
+en: {A}: press its new button on slot 1's controller.
+fr: {A} : appuyez sur son nouveau bouton sur la manette de l'emplacement 1.
 
 ## multi_keyboard_profile
 en: Make a profile in the multiplayer menu first.
@@ -977,6 +1043,9 @@ fr: Changer d'équipement
 
 en: Posture
 fr: Posture
+
+en: Vote
+fr: Vote
 
 en: Radio Mode
 fr: Mode radio
@@ -1173,8 +1242,8 @@ fr: Touches actuelles : %s
 en: none
 fr: aucune
 
-en: Esc or the controller's B: no change. Delete or the controller's Y: no key.
-fr: Échap ou B de la manette : aucun changement. Suppr ou Y de la manette : aucune touche.
+en: Esc or the controller's {B}: no change. Delete or the controller's {Y}: no key.
+fr: Échap ou {B} de la manette : aucun changement. Suppr ou {Y} de la manette : aucune touche.
 
 en: On slot 1's controller, press the button for:
 fr: Sur la manette de l'emplacement 1, appuyez sur le bouton pour :
@@ -1191,8 +1260,8 @@ fr: Sur la manette de l'emplacement 1, maintenez deux boutons ensemble pour :
 en: Chord now: %s
 fr: Raccourci actuel : %s
 
-en: Hold one button and press the other. B alone or Esc: no change. Delete: no chord.
-fr: Maintenez un bouton et appuyez sur l'autre. B seul ou Échap : aucun changement. Suppr : aucun raccourci.
+en: Hold one button and press the other. {B} alone or Esc: no change. Delete: no chord.
+fr: Maintenez un bouton et appuyez sur l'autre. {B} seul ou Échap : aucun changement. Suppr : aucun raccourci.
 
 en: %s is %s's: pick another
 fr: %s est à %s : choisissez-en un autre
@@ -1206,6 +1275,28 @@ fr: Non
 ## controls_menu_page
 en: Slot %d controller
 fr: Manette de l'emplacement %d
+
+## cmap_info_lines
+en: By %s
+fr: Par %s
+
+en: %d to %d players
+fr: %d à %d joueurs
+
+## cmap_base_text
+en: Base %d
+fr: Base %d
+
+## ask
+en: Try again
+fr: Réessayer
+
+en: Cancel
+fr: Annuler
+
+## on_disk_full
+en: The drive with your save folder is full:\n%s\n\nThe game needs room there for its files, so it is waiting. Free up some space (1 GB is plenty), then try again: the game goes on where it stopped.\n\nIf you cancel, the game closes and everything since your last save is lost.
+fr: Le disque qui contient votre dossier de sauvegarde est plein :\n%s\n\nLe jeu a besoin de place pour ses fichiers, il attend donc. Libérez un peu d'espace (1 Go suffit largement), puis réessayez : le jeu reprendra là où il s'est arrêté.\n\nSi vous annulez, le jeu se ferme et tout ce qui suit votre dernière sauvegarde est perdu.
 
 ## page_question
 en: Yeah, alright
@@ -1252,7 +1343,20 @@ fr: Changer maintenant
 en: Nevermind
 fr: Laisse tomber
 
+## gm_results_title
+en: Infected
+fr: Infectés
+
+en: Survivors
+fr: Survivants
+
 ## gm_board_draw_begin
+en: Juggernaut
+fr: Juggernaut
+
+en: Weaklings
+fr: Mauviettes
+
 en: Gun Game
 fr: Course aux armes
 
@@ -1345,6 +1449,435 @@ fr: La carte graphique (%s) n'a pas pu être utilisée : le jeu dessine donc ave
 en: Continue
 fr: Continuer
 
+## hud_colour_menu.cpp
+en: Default
+fr: Par défaut
+
+en: Red
+fr: Rouge
+
+en: Orange
+fr: Orange
+
+en: Yellow
+fr: Jaune
+
+en: Green
+fr: Vert
+
+en: Turquoise
+fr: Turquoise
+
+en: Blue
+fr: Bleu
+
+en: Purple
+fr: Violet
+
+en: Pink
+fr: Rose
+
+en: White
+fr: Blanc
+
+## hud_colour_menu_page
+en: HUD Colour
+fr: Couleur du HUD
+
+en: Select
+fr: Sélectionner
+
+en: Change
+fr: Changer
+
+## sides_step
+en: %s is infected
+fr: %s est infecté
+
+## lines_step
+en: Infection starts in %d
+fr: Infection dans %d
+
+en: You are infected: hunt the survivors
+fr: Vous êtes infecté : chassez les survivants
+
+## infection_end_draw
+en: The infection has spread to everyone
+fr: L'infection a gagné tout le monde
+
+en: You survived the infection... for now
+fr: Vous avez survécu à l'infection... pour l'instant
+
+en: A survivor has escaped
+fr: Un survivant s'est échappé
+
+en: Some survivors have escaped
+fr: Des survivants se sont échappés
+
+## take_role
+en: %s is the Juggernaut
+fr: %s est le Juggernaut
+
+## lines_step
+en: The Juggernaut comes in %d
+fr: Le Juggernaut arrive dans %d
+
+en: No mounted guns for the Juggernaut
+fr: Pas de tourelles pour le Juggernaut
+
+en: You are the Juggernaut
+fr: Vous êtes le Juggernaut
+
+## jukebox.c
+en: The pub
+fr: Le pub
+
+en: Berri's dance
+fr: La danse de Berri
+
+en: Multiplayer menus 1
+fr: Menus multijoueur 1
+
+en: Multiplayer menus 2
+fr: Menus multijoueur 2
+
+en: Multiplayer menus 3
+fr: Menus multijoueur 3
+
+en: After the match
+fr: Après le match
+
+en: The scarecrow
+fr: L'épouvantail
+
+en: The field
+fr: Le champ
+
+en: Sad bees
+fr: Abeilles tristes
+
+en: Angry wasps 1
+fr: Guêpes en colère 1
+
+en: Angry wasps 2
+fr: Guêpes en colère 2
+
+en: Happy bees
+fr: Abeilles joyeuses
+
+en: The poo
+fr: La crotte
+
+en: The bulls
+fr: Les taureaux
+
+en: The wasps' cavern
+fr: La caverne des guêpes
+
+en: Relief 1
+fr: Soulagement 1
+
+en: Inside Bat's Tower
+fr: Dans Bat's Tower
+
+en: The dogfish 1
+fr: Les poissons-chiens 1
+
+en: The dogfish 2
+fr: Les poissons-chiens 2
+
+en: Angry wasps 3
+fr: Guêpes en colère 3
+
+en: Backing
+fr: Accompagnement
+
+en: The keep
+fr: Le donjon
+
+en: Drunk
+fr: Ivre
+
+en: Relief 2
+fr: Soulagement 2
+
+en: The bullfish is loose
+fr: Le poisson-taureau est lâché
+
+en: The bullfish 1
+fr: Le poisson-taureau 1
+
+en: The bullfish 2
+fr: Le poisson-taureau 2
+
+en: Outside the barn
+fr: Devant la grange
+
+en: Inside the barn
+fr: Dans la grange
+
+en: The pitchfork
+fr: La fourche
+
+en: The haybot 1
+fr: Le robot de foin 1
+
+en: The haybot 2
+fr: Le robot de foin 2
+
+en: The flooded pit 1
+fr: La fosse inondée 1
+
+en: The flooded pit 1a
+fr: La fosse inondée 1a
+
+en: The flooded pit 1b
+fr: La fosse inondée 1b
+
+en: The flooded pit 2
+fr: La fosse inondée 2
+
+en: The flooded pit 2a
+fr: La fosse inondée 2a
+
+en: The flooded pit 2b
+fr: La fosse inondée 2b
+
+en: The flooded pit 3
+fr: La fosse inondée 3
+
+en: The flooded pit 3a
+fr: La fosse inondée 3a
+
+en: The flooded pit 3b
+fr: La fosse inondée 3b
+
+en: Great Mighty Poo: opening
+fr: Great Mighty Poo : ouverture
+
+en: Great Mighty Poo: verse 1, start
+fr: Great Mighty Poo : couplet 1, début
+
+en: Great Mighty Poo: verse 1
+fr: Great Mighty Poo : couplet 1
+
+en: Great Mighty Poo: verse 1b
+fr: Great Mighty Poo : couplet 1b
+
+en: Great Mighty Poo: verse 2, start
+fr: Great Mighty Poo : couplet 2, début
+
+en: Great Mighty Poo: verse 2
+fr: Great Mighty Poo : couplet 2
+
+en: Great Mighty Poo: verse 2b
+fr: Great Mighty Poo : couplet 2b
+
+en: Great Mighty Poo: verse 3, start
+fr: Great Mighty Poo : couplet 3, début
+
+en: Great Mighty Poo: verse 3
+fr: Great Mighty Poo : couplet 3
+
+en: Great Mighty Poo: verse 3b
+fr: Great Mighty Poo : couplet 3b
+
+en: Great Mighty Poo: end 1
+fr: Great Mighty Poo : fin 1
+
+en: Great Mighty Poo: end 2
+fr: Great Mighty Poo : fin 2
+
+en: After the song 1
+fr: Après la chanson 1
+
+en: After the song 2
+fr: Après la chanson 2
+
+en: The dinosaur
+fr: Le dinosaure
+
+en: Rock Solid 1
+fr: Rock Solid 1
+
+en: Rock Solid 2
+fr: Rock Solid 2
+
+en: The weasel boss
+fr: Le chef des belettes
+
+en: The bomb run
+fr: La course à la bombe
+
+en: The bomb run 1
+fr: La course à la bombe 1
+
+en: The bomb run 3
+fr: La course à la bombe 3
+
+en: The bomb run 4
+fr: La course à la bombe 4
+
+en: The bomb run 5
+fr: La course à la bombe 5
+
+en: The bomb run 6
+fr: La course à la bombe 6
+
+en: The lava chase
+fr: La poursuite sur la lave
+
+en: The lava race
+fr: La course sur la lave
+
+en: The arena
+fr: L'arène
+
+en: The brontosaurus
+fr: Le brontosaure
+
+en: The brontosaurus, muffled
+fr: Le brontosaure, étouffé
+
+en: Goodbye, raptor
+fr: Adieu, raptor
+
+en: Conker the bat
+fr: Conker la chauve-souris
+
+en: Inside the mansion
+fr: Dans le manoir
+
+en: Zombies
+fr: Zombies
+
+en: The harbour
+fr: Le port
+
+en: The eel
+fr: L'anguille
+
+en: The electricity
+fr: L'électricité
+
+en: The bunker
+fr: Le bunker
+
+en: In the bunker 1
+fr: Dans le bunker 1
+
+en: In the bunker 2
+fr: Dans le bunker 2
+
+en: In the bunker 3
+fr: Dans le bunker 3
+
+en: The last fight of the war
+fr: Le dernier combat de la guerre
+
+en: The submarines
+fr: Les sous-marins
+
+en: The way back
+fr: Le chemin du retour
+
+en: The way back 1
+fr: Le chemin du retour 1
+
+en: The way back 2
+fr: Le chemin du retour 2
+
+en: The way back 3
+fr: Le chemin du retour 3
+
+en: The way back 4
+fr: Le chemin du retour 4
+
+en: The bank lobby 1
+fr: Le hall de la banque 1
+
+en: The bank lobby 2
+fr: Le hall de la banque 2
+
+en: The bank lobby 3
+fr: Le hall de la banque 3
+
+en: The bank lobby 4
+fr: Le hall de la banque 4
+
+en: The bank lobby: the button
+fr: Le hall de la banque : le bouton
+
+en: The bank lobby: the scene
+fr: Le hall de la banque : la scène
+
+en: The ending
+fr: La fin
+
+## jukebox_count
+en: Not while a level loads.
+fr: Pas pendant le chargement d'un niveau.
+
+en: Not here: the Great Mighty Poo does the singing.
+fr: Pas ici : c'est le Great Mighty Poo qui chante.
+
+en: Not during a cutscene.
+fr: Pas pendant une cinématique.
+
+## jukebox_menu_ok
+en: All
+fr: Tous
+
+en: Menus
+fr: Menus
+
+## head
+en: Nothing plays
+fr: Rien ne joue
+
+## jukebox_menu_page
+en: Paused
+fr: En pause
+
+en: Playing
+fr: En cours
+
+en: Current track display
+fr: Affichage du morceau en cours
+
+## match_awards.c
+en: Double kill
+fr: Double élimination
+
+en: Triple kill
+fr: Triple élimination
+
+en: Multi kill
+fr: Élimination multiple
+
+en: Killing spree
+fr: Série d'éliminations
+
+en: Unstoppable
+fr: Inarrêtable
+
+## say
+en: %s: %s
+fr: %s : %s
+
+## style
+en: Most kills
+fr: Le plus d'éliminations
+
+en: Most deaths
+fr: Le plus de morts
+
+en: Longest life
+fr: Plus longue vie
+
+en: Best streak
+fr: Meilleure série
+
 ## menu_layout_title
 en: Exit
 fr: Quitter
@@ -1373,6 +1906,76 @@ fr: Grenade au napalm
 
 en: Gas Grenade
 fr: Grenade à gaz
+
+## mp_objectives.c
+en: Destroy the three blockades and stop Professor Von Kriplespac before time runs out
+fr: Détruis les trois blocus et arrête le professeur Von Kriplespac avant la fin du temps
+
+en: Defend the three blockades until time runs out
+fr: Défends les trois blocus jusqu'à la fin du temps
+
+en: Steal the enemy's flag and bring it to your pickup point
+fr: Vole le drapeau ennemi et apporte-le à ton point de collecte
+
+en: Capture all four power lines, then sacrifice a soldier in the Machine to overload it
+fr: Prends les quatre lignes électriques, puis sacrifie un soldat dans la Machine pour la surcharger
+
+en: Capture all four power lines, then sacrifice a soldier in the SHC's device to overload it
+fr: Prends les quatre lignes électriques, puis sacrifie un soldat dans l'appareil du HCE pour le surcharger
+
+en: Steal the enemy's map fragment and bring it to your uplink device
+fr: Vole le morceau de carte ennemi et apporte-le à ton appareil de liaison
+
+en: Capture all three towers to drop the enemy's shield, then destroy the Tediz' excavation
+fr: Capture les trois tours pour couper le bouclier ennemi, puis détruis l'excavation des Tediz
+
+en: Capture all three towers to drop the enemy's shield, then destroy the SHC's Spawner
+fr: Capture les trois tours pour couper le bouclier ennemi, puis détruis le terrier du HCE
+
+en: Destroy or hack the gates, then destroy the Panther King's heart before time runs out
+fr: Détruis ou pirate les portes, puis détruis le coeur du Roi Panthère avant la fin du temps
+
+en: Defend the gates and the Panther King's tomb until time runs out
+fr: Défends les portes et la tombe du Roi Panthère jusqu'à la fin du temps
+
+en: Carry the Energy Sphere into the enemy's base
+fr: Porte la Sphère d'énergie dans la base ennemie
+
+en: Place your flag in all four towers
+fr: Place ton drapeau dans les quatre tours
+
+en: Be the first to get %d kills
+fr: Sois le premier à faire %d morts
+
+en: Get the most kills before time runs out
+fr: Fais le plus de morts avant la fin du temps
+
+en: Get a kill with every weapon to win
+fr: Tue un ennemi avec chaque arme pour gagner
+
+en: Infect every survivor before time runs out
+fr: Infecte tous les survivants avant la fin du temps
+
+en: Survive until time runs out
+fr: Survis jusqu'à la fin du temps
+
+en: You are the Juggernaut: kill the Weaklings, first to %d points wins
+fr: Tu es le Juggernaut : tue les Mauviettes, le premier à %d points gagne
+
+en: You are the Juggernaut: kill the Weaklings, most points wins
+fr: Tu es le Juggernaut : tue les Mauviettes, le plus de points gagne
+
+en: Kill the Juggernaut to take their place, first to %d points wins
+fr: Tue le Juggernaut pour prendre sa place, le premier à %d points gagne
+
+en: Kill the Juggernaut to take their place, most points wins
+fr: Tue le Juggernaut pour prendre sa place, le plus de points gagne
+
+en: Be the first team to get %d kills
+fr: Soyez la première équipe à faire %d morts
+
+en: Get more kills than the enemy team before time runs out
+fr: Faites plus de morts que l'équipe ennemie avant la fin du temps
 
 ## mp_profile_menu.c
 en: Change Profile
@@ -1460,9 +2063,6 @@ fr: Débogage
 en: Host
 fr: Hôte
 
-en: All
-fr: Tous
-
 en: Kill Limit
 fr: Limite d'éliminations
 
@@ -1501,6 +2101,132 @@ fr: Mode streamer
 
 en: Hide Server Name
 fr: Masquer le nom
+
+en: Big Heads
+fr: Grosses têtes
+
+en: Low Gravity
+fr: Faible gravité
+
+en: Vampire
+fr: Vampire
+
+en: Infection
+fr: Infection
+
+en: Infected at Start
+fr: Infectés au départ
+
+en: One player
+fr: Un joueur
+
+en: One in four
+fr: Un sur quatre
+
+en: One in three
+fr: Un sur trois
+
+en: Half
+fr: La moitié
+
+en: Points to Win
+fr: Points pour gagner
+
+en: Weapon Set
+fr: Sélection d'armes
+
+en: Snipers
+fr: Snipers
+
+en: Melee
+fr: Corps à corps
+
+en: Explosives
+fr: Explosifs
+
+en: Pistols
+fr: Pistolets
+
+en: Automatics
+fr: Automatiques
+
+en: Map Vote
+fr: Vote : carte
+
+en: Vote Skip
+fr: Vote : passer la carte
+
+en: Vote Kick
+fr: Vote : exclusion
+
+en: The players voted you out
+fr: Les joueurs ont voté ton exclusion
+
+en: Presets
+fr: Préréglages
+
+en: Save Current Settings
+fr: Enregistrer les réglages
+
+en: Delete a Preset
+fr: Supprimer un préréglage
+
+en: Loaded
+fr: Chargé
+
+en: Saved
+fr: Enregistré
+
+en: Delete? Press again
+fr: Supprimer ? Appuie encore
+
+en: Replace? Press again
+fr: Remplacer ? Appuie encore
+
+en: 16 presets at most
+fr: 16 préréglages au plus
+
+en: Could not be saved
+fr: Enregistrement impossible
+
+en: Instant Infection
+fr: Infection immédiate
+
+en: Friendly Fire
+fr: Tir ami
+
+en: Mutators
+fr: Mutateurs
+
+en: Capture the Flag
+fr: Capture du drapeau
+
+en: One Flag
+fr: Un seul drapeau
+
+en: Front Line
+fr: Ligne de front
+
+en: Three Towers
+fr: Trois tours
+
+en: Attack and Defend
+fr: Attaque et défense
+
+en: Tower Hold
+fr: Contrôle des tours
+
+en: Quit to Lobby
+fr: Retour au salon
+
+en: Quit to Menu
+fr: Quitter vers le menu
+
+en: Quit to Lobby?
+fr: Retour au salon ?
+
+en: The match ends for everyone
+fr: La partie se termine pour tous
 
 ## draw_closed_warning
 en: Your router did not open the port by itself: if friends can't join, forward UDP %u or use Tailscale
@@ -1813,11 +2539,20 @@ fr: Netteté des ombres des personnages. Original = l'ombre douce et pixelisée 
 en: How soft the characters' shadow edges are. 0 % is as sharp as the Shadows setting draws them; 100 % is softest. No effect at Original
 fr: Douceur des bords des ombres des personnages. 0 % = aussi net que le réglage Ombres le dessine ; 100 % = le plus doux. Sans effet sur Original
 
+en: How dark the shadows baked into the levels are (under trees, along walls). 100 % is the original; higher is darker, lower is lighter
+fr: À quel point les ombres intégrées aux niveaux sont sombres (sous les arbres, le long des murs). 100 % correspond à l'original ; plus haut, elles sont plus sombres, plus bas, plus claires
+
 en: How dark ambient occlusion makes creases and corners. Higher is darker
 fr: À quel point l'occlusion ambiante assombrit les creux et les coins. Plus haut = plus sombre
 
 en: How far round a corner ambient occlusion reaches, in world units (Conker is about 90 tall). Higher darkens a wider area
 fr: Jusqu'où l'occlusion ambiante s'étend autour d'un coin, en unités du monde (Conker mesure environ 90). Plus haut = zone assombrie plus large
+
+en: With Clear or Ultra Clear: the moving net of light the waves throw on the ground of ponds and pools, half as strong indoors. 0 % is off (the original)
+fr: Avec Claire ou Ultra claire : le réseau de lumière mouvant que les vagues projettent au fond des étangs et des bassins, moitié moins fort en intérieur. 0 % : désactivés (l'original)
+
+en: A thin line of light round characters when the light comes from behind them, in the colour of that light. 0 % is off (the original)
+fr: Une fine ligne de lumière autour des personnages quand la lumière vient de derrière eux, de la couleur de cette lumière. 0 % : désactivée (l'original)
 
 en: The picture's brightness curve. 1.00 is the original; higher lifts the dark and middle tones, lower darkens them
 fr: La courbe de luminosité de l'image. 1,00 = l'original ; plus haut éclaircit les tons sombres et moyens, plus bas les assombrit
@@ -1833,6 +2568,12 @@ fr: Plus remonte les noirs vers le gris (plus de détails dans les ombres) ; moi
 
 en: How much the camera shakes for explosions, hits, stomps and the like. 100 % is the original; 0 % is still
 fr: Intensité des secousses de la caméra lors des explosions, coups, piétinements, etc. 100 % est l'original ; 0 % est immobile
+
+en: Fine moving noise over the picture, as on film. 0 % is off. The HUD gets it too
+fr: Un bruit fin et mouvant sur l'image, comme sur une pellicule. 0 % = désactivé. Le HUD l'a aussi
+
+en: Red and blue edges towards the corners of the picture, as through an old lens. 0 % is off
+fr: Bords rouges et bleus vers les coins de l'image, comme à travers un vieil objectif. 0 % = désactivé
 
 en: The game's own glow: halos round lamps, glowing text and the soft haze in some levels. 100 % is the original; 0 % is off
 fr: La lueur propre au jeu : halos autour des lampes, textes lumineux et brume douce de certains niveaux. 100 % = l'original ; 0 % = désactivée
@@ -2052,6 +2793,9 @@ fr: Écran de pause
 en: On a picture wider than 4:3: Widescreen fills the screen (with HUD Shape Correct its pictures and words keep their own shape); 4:3 keeps its original shape, with black bars at the sides
 fr: Sur une image plus large que 4:3 : Écran large remplit l'écran (avec la forme du HUD sur Correct, ses images et ses mots gardent leur propre forme) ; 4:3 garde sa forme d'origine, avec des bandes noires sur les côtés
 
+en: Multiplayer: the colour of the timer, health, weapons and radar, in place of the game's blue
+fr: Multijoueur : la couleur du chrono, de la santé, des armes et du radar, à la place du bleu du jeu
+
 en: Kill list size
 fr: Taille de la liste des éliminations
 
@@ -2069,6 +2813,12 @@ fr: Masquer le HUD en multijoueur
 
 en: Multiplayer: the timer, scores, health, weapon, radar, kill list and the names over players hidden in a match. The crosshair has its own
 fr: Multijoueur : le chrono, les scores, la santé, l'arme, le radar, la liste des éliminations et les noms au-dessus des joueurs sont masqués pendant un match. Le réticule a son propre réglage
+
+en: Score line
+fr: Ligne de score
+
+en: Free for All and Gun Game: your place and kills (or weapon) in a small line at the bottom right, and a word when you take or lose the lead
+fr: Chacun pour soi et Course aux armes : ta place et tes éliminations (ou ton arme) sur une petite ligne en bas à droite, et un mot quand tu prends ou perds la tête
 
 en: Hide Crosshair
 fr: Masquer le réticule
@@ -2145,8 +2895,8 @@ fr: Langue des menus
 en: The language of this port's own menus: F2, F3, photo mode and the F1 line (the game's own menus follow Text language)
 fr: La langue des menus propres à ce portage : F2, F3, mode photo et la ligne F1 (les menus du jeu suivent la langue du texte)
 
-en: No Japanese font found on this PC: shown in English
-fr: Aucune police japonaise trouvée sur ce PC : affiché en anglais
+en: No Japanese font found on this PC: shown in English. Installing one (for example Noto Sans CJK) gives you Japanese menus
+fr:     Aucune police japonaise trouvée sur ce PC : affiché en anglais. Installes-en une (par exemple Noto Sans CJK) pour avoir les menus en japonais
 
 en: No Japanese font found in Windows: shown in English
 fr: Aucune police japonaise trouvée dans Windows : affiché en anglais
@@ -2375,6 +3125,12 @@ fr: Ombres du monde lisses
 en: The shadows baked into the levels (fences, plants, buildings) read smoothly instead of as blocky steps. Off = as the original
 fr: Les ombres intégrées aux niveaux (clôtures, plantes, bâtiments) sont lisses au lieu d'être en marches de blocs. Désactivé = comme l'original
 
+en: World shadow depth
+fr: Profondeur des ombres du décor
+
+en: Back to the original (100 %)
+fr: Retour à l'original (100 %)
+
 en: Ambient occlusion
 fr: Occlusion ambiante (AO)
 
@@ -2395,6 +3151,12 @@ fr: Éclairage des personnages par pixel
 
 en: Light and shadow on characters worked out per pixel: no light edges crawling along tails and arms; soft edges on the shadows characters cast on each other. Off = as the original
 fr: Lumière et ombre des personnages calculées pour chaque pixel : plus de bords de lumière qui glissent le long des queues et des bras ; bords doux pour les ombres que les personnages projettent les uns sur les autres. Désactivé = comme l'original
+
+en: Rim light
+fr: Lumière de contour
+
+en: Back to the default (30 %)
+fr: Retour au défaut (30 %)
 
 en: Brightness & colour
 fr: Luminosité et couleur
@@ -2438,11 +3200,14 @@ fr: Effets d'écran
 en: Glow (the game's own)
 fr: Lueur (celle du jeu)
 
-en: Back to the original (100 %)
-fr: Retour à l'original (100 %)
-
 en: Screen shake
 fr: Secousses de l'écran
+
+en: Film grain
+fr: Grain de pellicule
+
+en: Colour fringing
+fr: Franges colorées
 
 en: Fog
 fr: Brouillard
@@ -2497,6 +3262,18 @@ fr: Ronds dans l'eau
 
 en: With Clear or Ultra Clear: rings spread on the water round Conker and other characters as they swim, wade or jump in, and where drops land
 fr: Avec Claire ou Ultra claire : des ronds s'étendent sur l'eau autour de Conker et des autres personnages quand ils nagent, marchent dans l'eau ou y sautent, et là où tombent les gouttes
+
+en: Light ripples
+fr: Reflets de lumière
+
+en: Back to the default (40 %)
+fr: Retour au défaut (40 %)
+
+en: Wet fur
+fr: Fourrure mouillée
+
+en: Characters who swam come out of the water darker and shiny, and dry in about 8 seconds. The shine needs Per-pixel character lighting. Off = as the original
+fr: Les personnages qui ont nagé sortent de l'eau plus sombres et brillants, et sèchent en 8 secondes environ. L'éclat nécessite Éclairage des personnages par pixel. Désactivé = comme l'original
 
 en: Screen drops
 fr: Gouttes sur l'écran
@@ -2559,8 +3336,8 @@ en: CRT strength
 fr: Force du CRT
 
 ## voice_mutes
-en: Mute a player (until you close the game):
-fr: Couper le son d'un joueur (jusqu'à la fermeture du jeu) :
+en: Mute a player, voice and text (until you close the game):
+fr: Masquer un joueur, voix et messages (jusqu'à la fermeture du jeu) :
 
 ## sound_tab
 en: xemu (default)
@@ -2740,6 +3517,15 @@ fr: Afficher qui parle
 en: The names of the players you hear, above the radar
 fr: Les noms des joueurs que vous entendez, au-dessus du radar
 
+en: Text chat
+fr: Chat écrit
+
+en: Text chat in online games
+fr: Chat écrit dans les parties en ligne
+
+en: Write to the others in System Link and online games: the Text Chat key (Controls, Multiplayer) opens the box, in a match Enter does too. Off: no messages are shown
+fr: Écris aux autres dans les parties System Link et en ligne : la touche Chat écrit (Commandes, Multijoueur) ouvre la zone de texte, Entrée aussi pendant un match. Désactivé : aucun message n'est affiché
+
 ## fixes_tab
 en: Camera
 fr: Caméra
@@ -2853,8 +3639,8 @@ fr: Packs de textures
 en: Packs are folders of textures in the textures\\packs folder next to conker.exe. Ticked packs are on; the top one wins where two packs change the same texture. Changes apply at once
 fr: Les packs sont des dossiers de textures dans le dossier textures\\packs à côté de conker.exe. Les packs cochés sont activés ; celui du haut l'emporte quand deux packs changent la même texture. Les changements s'appliquent tout de suite
 
-en: To move a pack, drag it, or hold A (Space) and press up or down
-fr: Pour déplacer un pack, faites-le glisser, ou maintenez A (Espace) et appuyez vers le haut ou le bas
+en: To move a pack, drag it, or hold {A} (Space) and press up or down
+fr: Pour déplacer un pack, faites-le glisser, ou maintenez {A} (Espace) et appuyez vers le haut ou le bas
 
 en: The textures folder is off (RECOMP_TEX_REPLACE): no packs
 fr: Le dossier des textures est désactivé (RECOMP_TEX_REPLACE) : aucun pack
@@ -2896,9 +3682,6 @@ fr: Disposition du menu
 en: Original: the game's main menu. Updated: Game 1 becomes Exit, Game 2 the Boss Rush (once a save has reached the end of the story) and Game 3 Play, a list of all your saves
 fr: Original : le menu principal du jeu. Mis à jour : Partie 1 devient Quitter, Partie 2 le Boss Rush (dès qu'une sauvegarde a atteint la fin de l'histoire) et Partie 3 Jouer, la liste de toutes vos sauvegardes
 
-en: Melee
-fr: Corps à corps
-
 en: Quick Swing
 fr: Frappe rapide
 
@@ -2917,11 +3700,29 @@ fr: Frappe en saut
 en: The bat or frying pan swings during a jump too (attack with it out; with Free Swing on, its button takes it out, swings and puts it away in the air). The jump keeps its arc
 fr: La batte ou la poêle frappe aussi pendant un saut (attaquez avec l'arme sortie ; avec Frappe libre activée, son bouton la sort, frappe et la range en l'air). Le saut garde sa trajectoire
 
+en: Tail Spin With a Weapon
+fr: Hélice de queue avec une arme
+
+en: With the bat or frying pan out, a second jump press in the air starts the tail spin as without a weapon
+fr: Avec la batte ou la poêle en main, un second appui sur Sauter en l'air lance l'hélice de queue, comme sans arme
+
 en: Fast Weapon Draw
 fr: Dégainage rapide
 
 en: Every weapon comes out and goes away 2.5 times as fast (the bat is in hand in about half a second instead of over a second)
 fr: Chaque arme sort et se range 2,5 fois plus vite (la batte est en main en une demi-seconde environ au lieu de plus d'une seconde)
+
+en: Challenge
+fr: Défi
+
+en: In the story an enemy's hit costs twice the chocolate. Falls and drowning stay as they are. Changes at once
+fr: Dans l'histoire, un coup d'ennemi coûte deux fois plus de chocolat. Les chutes et la noyade restent comme elles sont. Effet immédiat
+
+en: No Chocolate
+fr: Sans chocolat
+
+en: No chocolate anywhere in the story. A death still brings Conker back at full health. Changes at once
+fr: Aucun chocolat nulle part dans l'histoire. Après une mort, Conker revient quand même avec toute sa santé. Effet immédiat
 
 en: All of it at once: Weapon Frying Pan with Update Cutscene, and Milk Fix, No Key Goblings, No Slingshot Crosshair and Free Swing on. Untick to put them back to the original
 fr: Tout d'un coup : Arme Poêle avec Adapter la cinématique, et Correctif du lait, Sans Goblings à clé, Sans réticule du lance-pierre et Frappe libre activés. Décochez pour revenir à l'original
@@ -3028,8 +3829,8 @@ fr: Clavier et souris (F3)
 en: Back to the game
 fr: Retour au jeu
 
-en: (F2, Esc, B or Start)
-fr: (F2, Échap, B ou Start)
+en: (F2, Esc, {B} or {Start})
+fr: (F2, Échap, {B} ou {Start})
 
 en: Report Bug...
 fr: Signaler un bug...
@@ -3063,9 +3864,6 @@ fr: Déjà 3 touches : appuyez sur l'une d'elles pour la retirer d'abord
 
 en: No key
 fr: Aucune touche
-
-en: Cancel
-fr: Annuler
 
 ## ask_reset
 en: Reset controls
@@ -3186,8 +3984,8 @@ fr: Tournez la manette : le point suit
 en: Set a chord
 fr: Définir un raccourci
 
-en: Hold one button and press the other: Back or RB with another button, a D-pad direction with A, B, X, Y, LB, Start, RB or Back, or both sticks clicked. B alone, Esc or Cancel: no change.
-fr: Maintenez un bouton et appuyez sur l'autre : Back ou RB avec un autre bouton, une direction de la croix avec A, B, X, Y, LB, Start, RB ou Back, ou les deux sticks cliqués. B seul, Échap ou Annuler : aucun changement.
+en: Hold one button and press the other: {Back} or {RB} with another button, a D-pad direction with {A}, {B}, {X}, {Y}, {LB}, {Start}, {RB} or {Back}, or both sticks clicked. {B} alone, Esc or Cancel: no change.
+fr: Maintenez un bouton et appuyez sur l'autre : {Back} ou {RB} avec un autre bouton, une direction de la croix avec {A}, {B}, {X}, {Y}, {LB}, {Start}, {RB} ou {Back}, ou les deux sticks cliqués. {B} seul, Échap ou Annuler : aucun changement.
 
 en: No chord
 fr: Aucun raccourci
@@ -3267,9 +4065,6 @@ fr: Touche de zoom
 en: Fixed keys, the same in every menu: the main menu, the multiplayer menus and pause menu. Esc goes back on the main menu and the multiplayer menus, and closes the multiplayer pause menu.
 fr: Touches fixes, les mêmes dans chaque menu : le menu principal, les menus multijoueur et le menu pause. Échap revient au menu principal et aux menus multijoueur, et ferme le menu pause multijoueur.
 
-en: Menus
-fr: Menus
-
 en: Single player pause screen
 fr: Écran de pause solo
 
@@ -3319,10 +4114,13 @@ fr: Utilisées maintenant : les touches solo, chauve-souris en vol.
 en: In use now: the photo mode keys.
 fr: Utilisées maintenant : les touches du mode photo.
 
-en: (F3, Esc, B or Start)
-fr: (F3, Échap, B ou Start)
+en: (F3, Esc, {B} or {Start})
+fr: (F3, Échap, {B} ou {Start})
 
 ## write_png
+en: Photo saved, smaller than set (not enough video memory): %s
+fr: Photo enregistrée, plus petite que réglé (pas assez de mémoire vidéo) : %s
+
 en: Photo saved: %s
 fr: Photo enregistrée : %s
 
@@ -3336,6 +4134,26 @@ fr: Pas de boîte de dialogue de dossier sur ce bureau (zenity ou un portail de 
 ## take_shot
 en: The photo could not be taken (%s)
 fr: Impossible de prendre la photo (%s)
+
+## big_say_busy
+en: Taking the photo...
+fr: Prise de la photo...
+
+## photo_size_row
+en: Photo size
+fr: Taille de la photo
+
+en: Above 1x the frame is drawn again that much bigger, for the photo only: sharper, but it takes a moment and makes a big file
+fr: Au-dessus de 1x, l'image est redessinée autant de fois plus grande, pour la photo seulement : plus nette, mais cela prend un instant et le fichier est gros
+
+en: %.1fx is the most here: the graphics card's largest texture size
+fr: %.1fx est le maximum ici : la plus grande taille de texture de la carte graphique
+
+en: %.1fx is the most here: the video memory
+fr: %.1fx est le maximum ici : la mémoire vidéo
+
+en: %.1fx is the most here
+fr: %.1fx est le maximum ici
 
 ## build_photo_picture
 en: CRT
@@ -3353,11 +4171,67 @@ fr: Image
 en: Only in photo mode: your own settings stay as they are.
 fr: Seulement en mode photo : vos propres réglages restent inchangés.
 
+en: Black & White
+fr: Noir et blanc
+
+en: Sepia
+fr: Sépia
+
+en: Warm
+fr: Chaud
+
+en: Cool
+fr: Froid
+
+en: Faded
+fr: Délavé
+
+en: High Contrast
+fr: Contraste élevé
+
+en: Colour look
+fr: Ambiance de couleurs
+
+en: Look strength
+fr: Force de l'ambiance
+
 en: Save photo settings
 fr: Enregistrer les réglages photo
 
 en: Photo mode starts with these from now on, also after a restart. Off: it starts from your settings.
 fr: Le mode photo démarre désormais avec ceux-ci, même après un redémarrage. Désactivé : il démarre avec vos réglages.
+
+## build_photo_outfit
+en: The world moves on by one frame when an accessory goes on or off.
+fr: Le monde avance d'une image quand un accessoire est mis ou retiré.
+
+en: He wears the Vault suit. The Outfits menu changes it.
+fr: Il porte la combinaison du coffre. Le menu Tenues permet d'en changer.
+
+en: Only with Conker in the story.
+fr: Seulement avec Conker dans l'histoire.
+
+en: Loading...
+fr: Chargement...
+
+## build_photo_pose
+en: His own
+fr: La sienne
+
+en: Pose
+fr: Pose
+
+en: What he held is put away while he poses. His own pose comes back when you leave photo mode.
+fr: Ce qu'il tenait est rangé pendant la pose. Il reprend sa propre posture quand tu quittes le mode photo.
+
+en: Moment
+fr: Moment
+
+en: Hold the animation at this moment
+fr: Arrêter l'animation à cet instant
+
+en: Play the animation, also while the world is held
+fr: Lancer l'animation, même quand le monde est figé
 
 ## build_photo
 en: Change Photo Directory
@@ -3408,6 +4282,15 @@ fr: Profondeur de champ
 en: Depth of field (blur away from the focus)
 fr: Profondeur de champ (flou hors de la mise au point)
 
+en: Tilt-shift (looks like a small model)
+fr: Tilt-shift (ressemble à une maquette)
+
+en: Sharp band (0 % = top)
+fr: Bande nette (0 % = en haut)
+
+en: Band width
+fr: Largeur de la bande
+
 en: Focus distance
 fr: Distance de mise au point
 
@@ -3423,8 +4306,8 @@ fr: Force du flou
 en: F3 > Photo mode changes the keys.
 fr: F3 > Mode photo change les touches.
 
-en: Start, Tab, B or Esc closes the panel.
-fr: Start, Tab, B ou Échap ferme le panneau.
+en: {Start}, Tab, {B} or Esc closes the panel.
+fr: {Start}, Tab, {B} ou Échap ferme le panneau.
 
 ## build_report
 en: Makes a .zip to attach to a GitHub issue: this picture, the game's last logs, its settings, the saves when ticked and the PC's details (Linux distribution and desktop, graphics card, processor, memory). Your Linux user name is left out.
@@ -3510,17 +4393,14 @@ fr: Fin des derniers shaders...
 en: Shaders compiled: %u    Time: %u:%02u
 fr: Shaders compilés : %u    Temps : %u:%02u
 
-en: The game runs every level and chapter behind this screen with the sound off, so their shaders are ready before you play. The game closes by itself when it is done. Esc or B on a controller stops it; what is compiled so far is kept, and the next run continues from there.
-fr: Le jeu parcourt chaque niveau et chapitre derrière cet écran, son coupé, pour que leurs shaders soient prêts avant de jouer. Le jeu se ferme tout seul à la fin. Échap ou B sur une manette l'arrête ; ce qui est déjà compilé est gardé, et la prochaine exécution reprend là.
+en: The game runs every level and chapter behind this screen with the sound off, so their shaders are ready before you play. The game closes by itself when it is done. Esc or {B} on a controller stops it; what is compiled so far is kept, and the next run continues from there.
+fr: Le jeu parcourt chaque niveau et chapitre derrière cet écran, son coupé, pour que leurs shaders soient prêts avant de jouer. Le jeu se ferme tout seul à la fin. Échap ou {B} sur une manette l'arrête ; ce qui est déjà compilé est gardé, et la prochaine exécution reprend là.
 
 ## overlay_draw
 en: Starting a quick match...
 fr: Lancement d'une partie rapide...
 
 ## pad_binds_parse
-en: Context action
-fr: Action contextuelle
-
 en: Zoom (Unlocked Camera: reset)
 fr: Zoom (Caméra libre : recentrer)
 
@@ -3536,6 +4416,73 @@ fr: S'accroupir (bascule)
 en: Aim weapon (toggle)
 fr: Viser (bascule)
 
+## photo_pose_list.c
+en: Standing
+fr: Debout
+
+en: Looking around
+fr: Regarder autour
+
+en: Scratching
+fr: Se gratter
+
+en: Reading
+fr: Lire
+
+en: Juggling
+fr: Jongler
+
+en: Sitting
+fr: Assis
+
+en: Sneaking
+fr: Sur la pointe des pieds
+
+en: Walking
+fr: Marcher
+
+en: Running
+fr: Courir
+
+en: Jumping
+fr: Sauter
+
+en: Tail spin
+fr: Vrille de la queue
+
+en: Hanging
+fr: Suspendu
+
+en: Waving
+fr: Saluer de la main
+
+en: Shrugging
+fr: Hausser les épaules
+
+en: Pointing
+fr: Montrer du doigt
+
+en: Thinking
+fr: Réfléchir
+
+en: Cowering
+fr: Recroquevillé
+
+en: Dancing 1
+fr: Danser 1
+
+en: Dancing 2
+fr: Danser 2
+
+en: Dancing 3
+fr: Danser 3
+
+en: Hungover
+fr: Gueule de bois
+
+en: The One's stance
+fr: Pose de The One
+
 ## rows_read
 en: New Game
 fr: Nouvelle partie
@@ -3543,6 +4490,19 @@ fr: Nouvelle partie
 ## delete_ask
 en: Do you want to\ndelete %s?
 fr: Voulez-vous\nsupprimer %s ?
+
+## pad_set
+en: Cross
+fr: Croix
+
+en: Circle
+fr: Rond
+
+en: Square
+fr: Carré
+
+en: Triangle
+fr: Triangle
 
 ## quick_options.c
 en: Aim Sensitivity
@@ -3554,12 +4514,59 @@ fr: Taille de la liste des éliminations
 en: Name Tag Size
 fr: Taille des noms des joueurs
 
+en: Vote to Skip This Map
+fr: Voter pour passer
+
+en: Vote to Kick
+fr: Voter l'exclusion
+
 en: All Options
 fr: Toutes les options
 
 ## qp_words
 en: Do you want to\nclose the game?
 fr: Voulez-vous\nfermer le jeu ?
+
+## line_text
+en: Goal %d of %d
+fr: Objectif %d sur %d
+
+en: Attack:
+fr: Attaque :
+
+en: Defend:
+fr: Défense :
+
+en: Attack
+fr: Attaque
+
+en: Defend
+fr: Défense
+
+en: Survivors left: %d
+fr: Survivants restants : %d
+
+en: Juggernaut: %s
+fr: Juggernaut : %s
+
+en: Pos:
+fr: Rang :
+
+en: Points:
+fr: Points :
+
+en: Weapon:
+fr: Arme :
+
+en: Kills:
+fr: Éliminations :
+
+## score_line_draw
+en: You have the lead
+fr: Tu es en tête
+
+en: You lost the lead
+fr: Tu n'es plus en tête
 
 ## name_page
 en: The name needs a letter or a digit
@@ -3601,9 +4608,6 @@ fr: Masquer les autres versions
 
 en: Filters
 fr: Filtres
-
-en: Change
-fr: Changer
 
 ## list_page
 en: That game is no longer listed
@@ -3672,6 +4676,10 @@ fr: Actualiser
 en: Sort
 fr: Trier
 
+## preset_page
+en: Preset Name
+fr: Nom du préréglage
+
 ## settings.c
 en: How the game is shown: windowed (a window), borderless (default; a\nwindow without a frame covering the monitor: instant Alt+Tab) or\nfullscreen (exclusive full screen: the game takes the monitor at its\nown resolution and refresh rate; Alt+Tab takes a moment). F11 or\nAlt+Enter switches between it and a window in the game. Applies at\nonce.
 fr: Comment le jeu s'affiche : windowed (une fenêtre), borderless (par défaut ; une fenêtre sans bordure qui couvre l'écran : Alt+Tab instantané) ou fullscreen (plein écran exclusif : le jeu prend l'écran à sa propre résolution et fréquence ; Alt+Tab prend un moment). F11 ou Alt+Entrée bascule entre ce mode et une fenêtre dans le jeu. S'applique tout de suite.
@@ -3706,6 +4714,9 @@ fr: VSync : on (par défaut ; pas de déchirement, chaque image attend le rafr
 en: Field of view: how much of the world the camera shows, in degrees\nfrom the top of the picture to the bottom, 40 to 75: 50 = the\noriginal (default), higher = wider. Weapon views and their zoom\nwiden with it and keep their zoom; story cutscenes keep their own\nview. Applies at once.
 fr: Champ de vision : quelle part du monde la caméra montre, en degrés du haut au bas de l'image, de 40 à 75 : 50 = l'original (par défaut), plus haut = plus large. Les vues d'armes et leur zoom s'élargissent avec et gardent leur zoom ; les cinématiques de l'histoire gardent leur propre vue. S'applique tout de suite.
 
+en: The multiplayer HUD's colour: six hex digits, red green blue\n(66ccff = the game's own blue, the default).
+fr: Couleur du HUD multijoueur : six chiffres hexadécimaux, rouge vert bleu\n(66ccff = le bleu du jeu, par défaut).
+
 en: Multiplayer kill list size in percent: 0 = off, 50 to 150 (100 = the\ngame's size, the default).
 fr: Taille de la liste des éliminations en multijoueur, en pourcentage : 0 = désactivée, 50 à 150 (100 = la taille du jeu, par défaut).
 
@@ -3714,6 +4725,9 @@ fr: Taille des noms et icônes au-dessus des autres joueurs en multijoueur, en p
 
 en: Multiplayer: the HUD hidden in a match (timer, scores, health, weapon,\nradar, kill list, the names over players): 1 = hidden, 0 = shown\n(default). The crosshair has its own. Applies at once.
 fr: Multijoueur : le HUD masqué pendant un match (chrono, scores, santé, arme,\nradar, liste des éliminations, noms au-dessus des joueurs) : 1 = masqué, 0 = affiché\n(par défaut). Le réticule a son propre réglage. S'applique tout de suite.
+
+en: Free for All and Gun Game: your place and kills (or weapon) in a small\nline at the bottom right, and a word when you take or lose the lead:\n1 = shown (default), 0 = not. Applies at once.
+fr: Chacun pour soi et Course aux armes : ta place et tes éliminations (ou ton arme)\nsur une petite ligne en bas à droite, et un mot quand tu prends ou perds\nla tête : 1 = affichée (par défaut), 0 = non. S'applique tout de suite.
 
 en: Multiplayer: the crosshair hidden in a match (a scope keeps its view):\n1 = hidden, 0 = shown (default). Applies at once.
 fr: Multijoueur : le réticule masqué pendant un match (une lunette garde sa vue) :\n1 = masqué, 0 = affiché (par défaut). S'applique tout de suite.
@@ -3766,11 +4780,17 @@ fr: Netteté des ombres des personnages : original (l'image de 128 x 128 du jeu
 en: How soft the characters' shadow edges are, 0 to 100 percent: 0 =\nas sharp as shadow_resolution draws them, 50 = soft (default),\n100 = softest. The same softness at every size; no effect at\noriginal. Applies at once.
 fr: Douceur des bords des ombres des personnages, de 0 à 100 % : 0 = aussi nets que shadow_resolution les dessine, 50 = doux (par défaut), 100 = le plus doux. La même douceur à toute taille ; sans effet en original. S'applique tout de suite.
 
+en: How dark the shadows baked into the levels are, 0 to 200 percent:\n100 = the original (default), lower = lighter, higher = darker.\nLamp light and sunny ground stay as they are. Applies at once.
+fr: À quel point les ombres intégrées aux niveaux sont sombres, de 0 à 200 % :\n100 = l'original (par défaut), plus bas = plus clair, plus haut = plus sombre.\nLa lumière des lampes et le sol au soleil ne changent pas. S'applique tout de suite.
+
 en: How dark ambient_occlusion makes creases and corners, 0 to 100\npercent (default 50).
 fr: À quel point ambient_occlusion assombrit les creux et les coins, de 0 à 100 % (50 par défaut).
 
 en: How far round a corner ambient_occlusion reaches, 10 to 100 world\nunits (default 50; Conker is about 90 tall).
 fr: Jusqu'où ambient_occlusion s'étend autour d'un coin, de 10 à 100 unités du monde (50 par défaut ; Conker mesure environ 90).
+
+en: Rim light: a thin line of light round a character when the light\ncomes from behind, 0 to 100 percent: 30 = default, 0 = off (the\noriginal). Needs per_pixel_lighting. Applies at once.
+fr: Lumière de contour : une fine ligne de lumière autour d'un personnage quand la\nlumière vient de derrière, de 0 à 100 % : 30 = par défaut, 0 = désactivée\n(l'original). Nécessite per_pixel_lighting. S'applique tout de suite.
 
 en: Sharpening (AMD FidelityFX CAS), 0 to 100 percent: 0 = off,\n100 = strongest (default).
 fr: Netteté (AMD FidelityFX CAS), de 0 à 100 % : 0 = désactivée, 100 = la plus forte (par défaut).
@@ -3790,6 +4810,12 @@ fr: Intensité du réglage crt, de 0 à 100 % (50 par défaut).
 en: How much the camera shakes for explosions, hits, stomps and the\nlike, 0 to 100 percent: 100 = original (default), 0 = still.
 fr: Intensité des secousses de la caméra lors des explosions, coups,\npiétinements, etc., de 0 à 100 % : 100 = original (par défaut), 0 = immobile.
 
+en: Film grain over the picture, 0 to 100 percent: 0 = none (default).\nThe HUD gets it too, our own menus don't.
+fr: Grain de pellicule sur l'image, 0 à 100 pour cent : 0 = aucun (par défaut).\nLe HUD l'a aussi, pas nos propres menus.
+
+en: Red and blue edges towards the corners, as through an old lens, 0\nto 100 percent: 0 = none (default).
+fr: Bords rouges et bleus vers les coins, comme à travers un vieil objectif,\n0 à 100 pour cent : 0 = aucun (par défaut).
+
 en: The game's own glow (halos round lamps, glowing text, the soft\nhaze in some levels), 0 to 100 percent: 100 = original (default),\n0 = off.
 fr: La lueur propre au jeu (halos autour des lampes, textes lumineux, la brume douce de certains niveaux), de 0 à 100 % : 100 = l'original (par défaut), 0 = désactivée.
 
@@ -3804,6 +4830,12 @@ fr: Avec le HDR : le maximum que les hautes lumières peuvent atteindre, en\nnit
 
 en: With HDR on: how far the brightest parts of the 3D picture are\npushed above white towards the peak, 0 to 100 percent: 0 = as in SDR,\nat the paper white; 50 = default.
 fr: Avec le HDR : à quel point les parties les plus claires de l'image 3D\nsont poussées au-delà du blanc vers le maximum, de 0 à 100 pour cent :\n0 = comme en SDR, au blanc de référence ; 50 = défaut.
+
+en: With clear water: light ripples, the moving net of light on the\nground of ponds and pools, 0 to 100 percent: 40 = default, 0 = off\n(the original). Indoor pools get half. Applies at once.
+fr: Avec l'eau claire : reflets de lumière, le réseau de lumière mouvant au fond des\nétangs et des bassins, de 0 à 100 % : 40 = par défaut, 0 = désactivés\n(l'original). Les bassins en intérieur en ont la moitié. S'applique tout de suite.
+
+en: Wet fur: characters who swam come out of the water darker and\nshiny and dry in about 8 seconds: 1 = on (default), 0 = off (the\noriginal). The shine needs per_pixel_lighting. Applies at once.
+fr: Fourrure mouillée : les personnages qui ont nagé sortent de l'eau plus sombres\net brillants et sèchent en 8 secondes environ : 1 = activée (par défaut),\n0 = désactivée (l'original). L'éclat nécessite per_pixel_lighting. S'applique tout de suite.
 
 en: Depth of field in cutscenes (the background or foreground out of\nfocus): updated (default; the game's own, drawn smooth at any\nresolution), cinematic (stronger, like a film camera, with soft\nround highlights), original (the game's own as it was: blocky at\nhigh resolutions) or off.
 fr: Profondeur de champ dans les cinématiques (l'arrière-plan ou le premier plan flou) : updated (par défaut ; celle du jeu, dessinée lisse à toute résolution), cinematic (plus forte, comme une caméra de cinéma, avec des reflets ronds et doux), original (celle du jeu telle quelle : pixelisée aux hautes résolutions) ou off.
@@ -3862,14 +4894,11 @@ fr: Sensibilité de la souris haut et bas, de 10 à 400 % (100 par défaut).
 en: 1 = moving the mouse forward looks down (default 0).
 fr: 1 = pousser la souris vers l'avant regarde vers le bas (0 par défaut).
 
-en: classic = the controller's layout (the weapon key takes the weapon\nout and puts it away, and is the context action); modern = hold\nstory_aim to take the weapon out, Attack fires only while aiming,\nstory_context is the context action only.
-fr: classic = la disposition de la manette (la touche d'arme sort et range l'arme, et sert d'action contextuelle) ; modern = maintenez story_aim pour sortir l'arme, Attaque ne tire qu'en visant, story_context n'est que l'action contextuelle.
+en: classic = the controller's layout (the weapon key takes the weapon\nout and puts it away, and is the context action); modern = hold\nstory_aim to take the weapon out, Attack fires while it is out;\nstory_weapon takes it out and puts it away on a press there too, and\nstory_context is the context action and does the same with the level's\nown gun.
+fr: classic = la disposition de la manette (la touche d'arme sort et range\nl'arme, et sert d'action contextuelle) ; modern = maintenir story_aim pour\nsortir l'arme, Attaque tire tant qu'elle est sortie ; story_weapon la\nsort et la range là aussi d'un appui, et story_context est l'action\ncontextuelle et fait de même avec l'arme du niveau.
 
 en: The controller's Crouch: hold (default: crouched while held) or toggle\n(a press crouches, the next stands; lets go when a weapon comes out in\nClassic). story_aim_mode: Modern's Aim on the controller, hold (default)\nor toggle (a press aims, the next stops).
 fr: S'accroupir à la manette : hold (par défaut : accroupi tant que maintenu) ou\ntoggle (une pression accroupit, la suivante relève ; s'arrête quand une arme sort\nen Classique). story_aim_mode : viser en Moderne à la manette, hold (par défaut)\nou toggle (une pression vise, la suivante arrête).
-
-en: Modern only: how a slingshot pad's slingshot aims. hold (default;\naimed while story_aim is held, as the other weapons) or toggle\n(story_context turns it on and off, as Classic's weapon key).
-fr: Moderne uniquement : comment vise le lance-pierre d'une plateforme lance-pierre. hold (par défaut ; visée tant que story_aim est maintenu, comme les autres armes) ou toggle (story_context l'active et le désactive, comme la touche d'arme de Classique).
 
 en: Keys and mouse in multiplayer (the game's Emily layout); F3 changes them.\nMouse sensitivity left and right, 10 to 400 percent (default 100).
 fr: Touches et souris en multijoueur (la disposition Emily du jeu) ; F3 les change. Sensibilité de la souris gauche et droite, de 10 à 400 % (100 par défaut).
@@ -3924,9 +4953,6 @@ en: The same pads in 256 colours: a smaller download, with slightly rougher shad
 fr: Les mêmes pads en 256 couleurs : un téléchargement plus petit, aux dégradés un peu moins fins. %d Mo.
 
 ## page_pads_get
-en: Try again
-fr: Réessayer
-
 en: The download\ndidn't work.
 fr: Le téléchargement\na échoué.
 
@@ -3946,6 +4972,173 @@ fr: C'est parti
 
 en: All sorted! Your game\nis set up and ready.
 fr: C'est réglé ! Ton jeu\nest configuré et prêt.
+
+## spawn.c
+en: Stays where it is put.
+fr: Reste là où il est placé.
+
+en: Wanders about.
+fr: Se promène.
+
+en: Goes off by itself.
+fr: S'en va tout seul.
+
+en: Fights Conker.
+fr: Se bat contre Conker.
+
+en: Queen Bee
+fr: Reine des abeilles
+
+en: Beetle
+fr: Scarabée
+
+en: Scarecrow
+fr: Épouvantail
+
+en: Grub
+fr: Larve
+
+en: Bee
+fr: Abeille
+
+en: Wasp
+fr: Guêpe
+
+en: Terminator Haystack
+fr: Meule Terminator
+
+en: Alien
+fr: Alien
+
+en: Cow
+fr: Vache
+
+en: Tediz soldier
+fr: Soldat Tediz
+
+en: Squirrel soldier
+fr: Soldat écureuil
+
+en: Tediz surgeon
+fr: Chirurgien Tediz
+
+en: Zombie
+fr: Zombie
+
+en: Evil doll
+fr: Poupée maléfique
+
+en: Caveman
+fr: Homme des cavernes
+
+en: Raptor chick
+fr: Bébé raptor
+
+en: Gobling
+fr: Gobling
+
+en: Fire imp
+fr: Diablotin de feu
+
+en: Weasel guard
+fr: Garde belette
+
+en: Rock monster
+fr: Monstre de pierre
+
+en: Villager
+fr: Villageois
+
+## here_update
+en: Story only.
+fr: Histoire uniquement.
+
+en: Only in a level of the story.
+fr: Seulement dans un niveau de l'histoire.
+
+en: Ready after the next load.
+fr: Prêt après le prochain chargement.
+
+en: Not while a cutscene plays.
+fr: Pas pendant une cinématique.
+
+## wrap
+en: (Team)
+fr: (Équipe)
+
+en: You
+fr: Toi
+
+## keys
+en: Slow down
+fr: Pas si vite
+
+## text_chat_box
+en: Team:
+fr: Équipe :
+
+en: All:
+fr: Tous :
+
+en: Enter: send   Esc: close
+fr: Entrée : envoyer   Échap : fermer
+
+en: Enter: send   Tab: All / Team   Esc: close
+fr: Entrée : envoyer   Tab : Tous / Équipe   Échap : fermer
+
+## style
+en: Another vote is running
+fr: Un autre vote est en cours
+
+en: You can ask for one vote a minute
+fr: Tu peux demander un vote par minute
+
+en: Votes start 30 seconds into the match
+fr: Les votes commencent après 30 secondes de match
+
+en: Not enough players for a vote
+fr: Pas assez de joueurs pour un vote
+
+en: There was just a vote on that player
+fr: Un vote vient d'avoir lieu sur ce joueur
+
+en: No answer from the host
+fr: Pas de réponse de l'hôte
+
+en: That vote is not possible now
+fr: Ce vote est impossible pour le moment
+
+## line_words
+en: The players vote on putting you out: %d of %d
+fr: Les joueurs votent ton exclusion : %d sur %d
+
+en: Skip this map? %d of %d
+fr: Passer cette carte ? %d sur %d
+
+en: Kick %s? %d of %d
+fr: Exclure %s ? %d sur %d
+
+en: Not enough votes
+fr: Pas assez de votes
+
+en: The players skipped this map
+fr: Les joueurs ont passé cette carte
+
+en: %s was voted out
+fr: %s a été exclu par vote
+
+## panel_draw
+en: Vote for the next map
+fr: Vote pour la prochaine carte
+
+en: Waiting for the host
+fr: En attente de l'hôte
+
+en: Next map
+fr: Prochaine carte
+
+en: Same map again
+fr: Encore la même carte
 
 ## weapon_select.c
 en: Baseball Bat
@@ -4259,6 +5452,9 @@ fr: Le définir en maintenant le raccourci sur une manette
 en: On a controller, hold two buttons together for:
 fr: Sur une manette, maintenez deux boutons ensemble pour :
 
+en: Hold one button and press the other: Back or RB with another button, a D-pad direction with A, B, X, Y, LB, Start, RB or Back, or both sticks clicked. B alone, Esc or Cancel: no change.
+fr: Maintenez un bouton et appuyez sur l'autre : Back ou RB avec un autre bouton, une direction de la croix avec A, B, X, Y, LB, Start, RB ou Back, ou les deux sticks cliqués. B seul, Échap ou Annuler : aucun changement.
+
 en: On a controller, press the button for:
 fr: Sur une manette, appuyez sur le bouton pour :
 
@@ -4277,9 +5473,6 @@ fr: Remonter
 
 en: Open
 fr: Ouvrir
-
-en: Select
-fr: Sélectionner
 
 en: Import the game files first: Import Files, then pick your disc image.
 fr: Importez d'abord les fichiers du jeu : « Importer les fichiers », puis choisissez votre image disque.
@@ -5276,6 +6469,153 @@ fr: L'image disque se termine trop tôt ; elle est peut-être endommagée ou in
 
 
 ## no longer in the code (kept for their translations)
+en: Blow up the barricades and get your soldiers off the beach
+fr: Fais sauter les barricades et sors tes soldats de la plage
+
+en: Hold the beach: don't let the SHC through
+fr: Tiens la plage : ne laisse pas passer les SHC
+
+en: Steal the enemy flag and bring it back to your base
+fr: Vole le drapeau ennemi et ramène-le à ta base
+
+en: Capture the castle's areas and hold them
+fr: Capture les zones du château et tiens-les
+
+en: Steal the enemy's plans and bring them back to your base
+fr: Vole les plans ennemis et ramène-les à ta base
+
+en: Capture the towers, then destroy the enemy's core
+fr: Capture les tours, puis détruis le noyau ennemi
+
+en: Break through the gates and destroy the frozen Panther King
+fr: Force les portes et détruis le Roi Panthère gelé
+
+en: Defend the gates and the frozen Panther King
+fr: Défends les portes et le Roi Panthère gelé
+
+en: Take the flag from the middle and carry it to the goal
+fr: Prends le drapeau au centre et porte-le au but
+
+en: Take the flag and hold it in a tower
+fr: Prends le drapeau et garde-le dans une tour
+
+en: Get more kills than everyone else
+fr: Fais plus de morts que tous les autres
+
+en: Get a kill with every weapon
+fr: Tue un ennemi avec chaque arme
+
+en: Infect every survivor
+fr: Infecte tous les survivants
+
+en: Survive until the time runs out
+fr: Survis jusqu'à la fin du temps
+
+en: You are the Juggernaut: stay alive and kill the Weaklings
+fr: Tu es le Juggernaut : reste en vie et tue les Mauviettes
+
+en: Kill the Juggernaut to take their place
+fr: Tue le Juggernaut pour prendre sa place
+
+en: Get more kills than the other team
+fr: Faites plus de morts que l'autre équipe
+
+en: Rim light: a thin line of light round a character when the light\ncomes from behind, 0 to 100 percent: 0 = off (default, the\noriginal). Needs per_pixel_lighting. Applies at once.
+fr: Lumière de contour : une fine ligne de lumière autour d'un personnage quand la\nlumière vient de derrière, de 0 à 100 % : 0 = désactivée (par défaut,\nl'original). Nécessite per_pixel_lighting. S'applique tout de suite.
+
+en: One Life
+fr: Une seule vie
+
+en: A death puts Conker back at the start of the chapter, with the health, cash and progress he had when it began. Your save's lives stay as they are. Turned on in the middle of a chapter that you continued from a save, the start is where you continued. A copy of the save is made first. Changes at once
+fr: Une mort ramène Conker au début du chapitre, avec la santé, l'argent et la progression qu'il avait alors. Les vies de ta sauvegarde restent comme elles sont. Si tu l'actives au milieu d'un chapitre repris depuis une sauvegarde, le début est l'endroit où tu as repris. Une copie de la sauvegarde est faite avant. Effet immédiat
+
+en: Opens once a save has reached this part of the story, or once you hear it there.
+fr: Se débloque quand une sauvegarde a atteint cette partie de l'histoire, ou quand tu l'y entends.
+
+en: Plays once the Great Mighty Poo's cave has been visited since the game started.
+fr: Disponible après une visite de la grotte du Great Mighty Poo depuis le lancement du jeu.
+
+en: Can't play in this level.
+fr: Impossible à jouer dans ce niveau.
+
+en: Now playing: %s
+fr: En cours : %s
+
+en: The music goes on after you leave this page, until the level changes.
+fr: La musique continue quand tu quittes cette page, jusqu'au changement de niveau.
+
+en: What he holds stays in his hands, and his fingers keep their shape. His own pose comes back when you leave photo mode.
+fr: Ce qu'il tient reste dans ses mains, et ses doigts gardent leur forme. Il reprend sa propre pose quand tu quittes le mode photo.
+
+en: No vehicles for the Juggernaut
+fr: Pas de véhicules pour le Juggernaut
+
+en: Slingshot Aim
+fr: Visée de la fronde
+
+en: On a slingshot pad. One setting for the keyboard and the controller (when Modern).
+fr: Sur un pad de fronde. Un seul réglage pour le clavier et la manette (en Moderne).
+
+en: Context action
+fr: Action contextuelle
+
+en: %d point, first to %d
+fr: %d point, objectif : %d
+
+en: %d points, first to %d
+fr: %d points, objectif : %d
+
+en: %d point
+fr: %d point
+
+en: %d points
+fr: %d points
+
+en: Weapon %d of %d
+fr: Arme %d sur %d
+
+en: %d kill, first to %d
+fr: %d élimination, objectif : %d
+
+en: %d kills, first to %d
+fr: %d éliminations, objectif : %d
+
+en: %d kill
+fr: %d élimination
+
+en: %d kills
+fr: %d éliminations
+
+en: Modern only: how a slingshot pad's slingshot aims. hold (default;\naimed while story_aim is held, as the other weapons) or toggle\n(story_context turns it on and off, as Classic's weapon key).
+fr: Moderne uniquement : comment vise le lance-pierre d'une plateforme lance-pierre. hold (par défaut ; visée tant que story_aim est maintenu, comme les autres armes) ou toggle (story_context l'active et le désactive, comme la touche d'arme de Classique).
+
+en: To your team:
+fr: À ton équipe :
+
+en: To everyone:
+fr: À tous :
+
+en: Enter: send   Tab: write to everyone   Esc: close
+fr: Entrée : envoyer   Tab : écrire à tous   Échap : fermer
+
+en: Enter: send   Tab: write to your team   Esc: close
+fr: Entrée : envoyer   Tab : écrire à ton équipe   Échap : fermer
+
+en: Lying down
+fr: Allongé
+
+en: Saluting
+fr: Salut militaire
+
+en: Mute a player (until you close the game):
+fr: Couper le son d'un joueur (jusqu'à la fermeture du jeu) :
+
+en: No Japanese font found on this PC: shown in English
+fr: Aucune police japonaise trouvée sur ce PC : affiché en anglais
+
+en: classic = the controller's layout (the weapon key takes the weapon\nout and puts it away, and is the context action); modern = hold\nstory_aim to take the weapon out, Attack fires only while aiming,\nstory_context is the context action only.
+fr: classic = la disposition de la manette (la touche d'arme sort et range l'arme, et sert d'action contextuelle) ; modern = maintenez story_aim pour sortir l'arme, Attaque ne tire qu'en visant, story_context n'est que l'action contextuelle.
+
 en: The context pads can now show the key or button you set for the context action, in place of the B the game paints on them. They are an extra download. Do you want them?
 fr: Les pads contextuels peuvent désormais afficher la touche ou le bouton choisi pour l'action contextuelle, à la place du B que le jeu y peint. C'est un téléchargement supplémentaire. Les voulez-vous ?
 
@@ -5503,9 +6843,6 @@ fr: Le signalement d'un problème : une image de ce moment, votre description e
 
 en: Closes the game. It asks first.
 fr: Ferme le jeu. Une confirmation est demandée avant.
-
-en: Default
-fr: Par défaut
 
 en: The One wears his own goggles.
 fr: The One porte ses propres lunettes.

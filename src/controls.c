@@ -590,11 +590,14 @@ static const Action s_mp[] = {
     { { "mp_weapon_next", N_("Next Weapon"), "Y" }, { 0 } },
     { { "mp_weapon_prev", N_("Previous Weapon"), N_("Y held (weapon wheel)") }, { 0 } },
     { { "mp_prone", N_("Prone"), N_("B held (Long Ranger)") }, { 0 } },
-    { { "mp_vote", N_("Vote"), "Black" }, { XBOX_KBM_BLACK } },
     /* To-do 429, voice chat (the user 2026-12-15: T the team, Y the world; they replace Radio Mode, the original's "who
      * hears you" button): voice_chat.c reads the keys, and the controller's White itself. */
     { { "mp_voice_team", N_("Team Voice"), N_("White held") }, { 0 } },
     { { "mp_voice_world", N_("World Voice"), N_("White twice, held") }, { 0 } },
+    /* To-do 428, text chat (the user 2026-12-25: U; "Not usable with controller"): overlay.cpp's window hook reads it. */
+    { { "mp_chat", N_("Text Chat"), "-" }, { 0 } },
+    /* To-do 544 (the user 2026-12-28: "When you hold tab"): mp_keys.c reads it for tab_board.c. */
+    { { "mp_scoreboard", N_("Scoreboard (Hold)"), N_("Back held") }, { 0 } },
     { { "mp_pause", N_("Pause / options"), "Start" }, { XBOX_KBM_START } },
     { { "mp_back_button", N_("Back button"), "Back" }, { XBOX_KBM_BACK } },
     { { "mp_dpad_up", N_("D-pad up"), N_("D-pad up") }, { XBOX_KBM_DPAD_UP } },
@@ -1283,7 +1286,8 @@ static void apply_set(int set)
         static const char *const mpk[CONTROLS_MPK_COUNT] = {
             "mp_weapon1", "mp_weapon2", "mp_weapon3", "mp_weapon4", "mp_weapon5",
             "mp_grenade", "mp_weapon_next", "mp_weapon_prev", "mp_prone",
-            "mp_crouch", "mp_ability", "mp_voice_team", "mp_voice_world"
+            "mp_crouch", "mp_ability", "mp_voice_team", "mp_voice_world",
+            "mp_chat", "mp_scoreboard"
         };
         InterlockedExchange64(&s_zoom_key, keys_of("mp_zoom"));
         InterlockedExchange(&s_zoom_hold, zoom_hold_set());
@@ -1433,6 +1437,28 @@ static void apply_ports(void)
  * right (0x003D2630, conker-notes "Input"); at 14 % (the default) nothing
  * is reshaped. port -1 = all four from settings.ini; else one port, with a
  * slider's live value (>= 0) in place of the saved one. */
+/* No vibration from a test game (the user 2026-12-26: "whenever you test when I'm playing a game the vibration from
+ * your test games still comes through on my controller"; a project rule since). A test game is one with a command
+ * pipe of its own (RECOMP_CMD_PIPE; CLAUDE.md: every test game gets one): the user's own game has "conker-console",
+ * a Test the user starts from the Berri Editor "berri-play-<number>", and those two keep it. RECOMP_RUMBLE=0 turns
+ * it off in any game, RECOMP_RUMBLE=1 leaves it on in a test game (a test of the vibration itself). */
+static int rumble_allowed(void)
+{
+    static int v = -1;
+    if (v < 0) {
+        const char *e = getenv("RECOMP_RUMBLE"), *p = getenv("RECOMP_CMD_PIPE");
+        if (e && *e)
+            v = *e != '0';
+        else
+            v = !(p && *p && strcmp(p, "conker-console") && strncmp(p, "berri-play-", 11));
+        if (!v) {
+            fprintf(stderr, "[PAD] vibration off: %s\n", e && *e ? "RECOMP_RUMBLE=0" : "a test game (its own command pipe; RECOMP_RUMBLE=1 keeps it)");
+            fflush(stderr);
+        }
+    }
+    return v;
+}
+
 void controls_apply_pad_feel(int port, float strength, float dead_zone)
 {
     char key[32];
@@ -1444,7 +1470,7 @@ void controls_apply_pad_feel(int port, float strength, float dead_zone)
         snprintf(key, sizeof(key), "rumble_strength%d", p + 1);
         s = strength >= 0.0f ? strength : (float)atof(settings_get(key));
         snprintf(key, sizeof(key), "rumble%d", p + 1);
-        if (!strcmp(settings_get(key), "0"))
+        if (!strcmp(settings_get(key), "0") || !rumble_allowed())
             s = 0.0f;
         xbox_SetRumbleStrength(p, (int)(s + 0.5f));
         snprintf(key, sizeof(key), "stick_dead_zone%d", p + 1);
@@ -1551,6 +1577,19 @@ extern int overlay_pad_last(void);
 int controls_player_kbm(int player)
 {
     return s_kbm_on && player == (int)s_kb_port && !overlay_pad_last();
+}
+
+const char *controls_row_label(const char *key)
+{
+    int set, i, n;
+
+    for (set = 0; set <= CONTROLS_PHOTO; set++)
+        for (i = 0, n = controls_count(set); i < n; i++) {
+            const ControlAction *a = controls_action(set, i);
+            if (a && a->key && *a->key && !strcmp(a->key, key))
+                return controls_keys_label(controls_keys(set, i));
+        }
+    return NULL;
 }
 
 /* The menus' first key for a controller button ("A", "B", "X", "Y"), as the menus name it: E, Q, Tab, B (to-do 422:

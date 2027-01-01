@@ -11,6 +11,7 @@
 
 #include "settings.h"
 #include "ui_text.h"
+#include "prompt_set.h"
 
 static std::unordered_map<std::string, std::string> s_table;  /* English -> shown */
 /* What T() / TL() handed out, by the English asked for (leading spaces and
@@ -188,7 +189,7 @@ static const char *wanted_name(void)
     return ui ? ui : "english";
 }
 
-extern "C" void ui_text_frame(void)
+extern "C" const char *ui_text_wanted(void)
 {
     const char *name = wanted_name(), *code = "";
 
@@ -197,6 +198,13 @@ extern "C" void ui_text_frame(void)
             code = s_langs[i].code;
     if (!strcmp(code, "ja") && s_jp_font == 0)
         code = "";
+    return code;
+}
+
+extern "C" void ui_text_frame(void)
+{
+    const char *code = ui_text_wanted();
+
     /* TL() keeps every label it made; a label made from changing text
      * would pile up, so past a size the caches start again (between
      * frames, so no pointer handed out is in use). */
@@ -220,7 +228,7 @@ extern "C" void ui_text_frame(void)
                 code);
 }
 
-extern "C" const char *T(const char *en)
+static const char *t_plain(const char *en)
 {
     if (s_english || s_table.empty() || !en || !*en)
         return en;
@@ -235,6 +243,12 @@ extern "C" const char *T(const char *en)
         return en;
     return s_tcache.emplace(en, std::string(en, (size_t)(k - en)) + t->second)
         .first->second.c_str();
+}
+
+/* ... with the places for a button's or a key's name filled in (prompt_words, to-do 292). */
+extern "C" const char *T(const char *en)
+{
+    return prompt_words(t_plain(en), s_english);
 }
 
 extern "C" const char *TL(const char *en)

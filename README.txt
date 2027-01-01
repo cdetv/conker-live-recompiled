@@ -160,6 +160,8 @@ MENUS
 - Controls: the Advanced menu's Controls pages (Singleplayer, Multiplayer,
   Other, Controller Options); the keyboard and the controller each have
   their own scheme (Classic or Modern).
+- Jukebox (Advanced, or M / Back + Start): the story's music, to play
+  whenever you like. Tunes unlock as you get to them in the story.
 - Outfits (O, or M / Back + Start > Outfits): Conker in any outfit he has
   worn in the story, in any single-player level, the head, body and legs
   of different outfits mixed, and accessories (hats, the cigar, the gas
@@ -187,10 +189,25 @@ same version of the game.
   (Gamemode and the match's rules). The player list shows your room code
   at its top left: Copy (or LB, Ctrl+C) and send it to your friends. The
   pause menu has Copy Room Code too.
+- The Windmill: a new map. In the map list press right (or click
+  "Original >") to get to it.
 - Game modes (Gamemode): Map (the map's own game), Team Deathmatch, Free
-  for All (no teams; the first to the Kill Limit wins) and Gun Game
+  for All (no teams; the first to the Kill Limit wins), Gun Game
   (every kill gives you the next weapon; the first to get a kill with all
-  of them wins).
+  of them wins), Infection (every SHC who dies joins the Tediz; survive
+  until the time runs out) and Juggernaut (one strong player; kill them to
+  take their place).
+- More rules in X Configure Game > Map: Weapon Set, Mutators, Friendly
+  Fire, a Kill Limit for Team Deathmatch, a Timer from 5 minutes. Presets
+  saves the whole setup under a name.
+- The host's pause menu has Quit to Lobby: the match ends and everyone is
+  back in the lobby together. Quit to Menu leaves the game.
+- Hold Tab (controller: Back) to see the scoreboard while you play.
+- Text chat: U, or Enter in a match; Tab switches between everyone and your
+  team. Off switch: F2 > Sound > Text chat.
+- Votes on the next map, on skipping a map or on kicking a player, if the
+  host turns them on (X Configure Game > Server). Answer with 9 (yes) or 0
+  (no), or hold LB and press the D-pad left (yes) or right (no).
 - Voice chat: hold T for your team, Y for everyone (controller: hold RB
   for your team, tap it and then hold it for everyone). In Free for All
   and Gun Game only the players near you hear you. Settings, mutes and

@@ -11,12 +11,15 @@ int net_bots_on(void);                  /* RECOMP_ONLINE_BOTS=1 (off by default 
 void net_bots_match_start(int begin);   /* around mp_match_start 0x0025B170 */
 void net_bots_match_setup(void);        /* mp_match_setup 0x002408C0's entry */
 void net_bots_level_init(void);         /* after task_mp_init 0x003692F0 */
+void net_bots_classes_frame(void);      /* a custom map's class limits: a bot makes room for a person */
 void net_bots_frame(void);              /* after task_mp_update 0x00369590 */
 void net_bots_level_exit(void);         /* before task_mp_exit 0x003694A0 */
 uint32_t net_bots_type_begin(void);     /* around bots_routes_setup 0x00341330 */
 void net_bots_type_end(uint32_t saved);
 uint32_t net_bots_range_begin(void);    /* around bots_set_player_range 0x0036FC80 */
 void net_bots_range_end(uint32_t saved);
+/* To-do 439: the same for a living bot too (he falls uncounted), and in solo Dumbots. */
+int net_bots_change_side(int slot, int cls);
 int net_bots_flip_side(int slot, int cls);  /* host: a dead bot to the other side as that class (to-do 434); 1 done */
 void net_bots_strategy_done(void);      /* after the team strategy 0x00371160 */
 void net_bots_no_opposition(void);      /* after lobby_no_opposition 0x0028FA80 (g_eax) */

@@ -135,6 +135,12 @@ int outfit_unlocks_from_saves(void);
 /* The Outfits menu (outfit_menu.c; outfit_menu_ok in outfit.c): a game-style
  * page, offered outside a multiplayer match. open: from no menu of ours (the O key); open_over: from
  * the Back + Start list, which gives way to it. Nonzero when asked. */
+/* What the Outfits page and photo mode's panel offer (to-do 517): Story, then every outfit unlocked or in use; the
+ * Vault suit last (suit = 1 asks for it), OUTFIT_COUNT + 2 at most. The hats: -1 (None), then each unlocked, ACC_COUNT
+ * + 1 at most. Return how many. */
+int outfit_pick_list(int *pick, int suit);
+int outfit_acc_hat_list(int *hats);
+
 int outfit_menu_ok(void);
 int outfit_menu_open(const char *from);
 int outfit_menu_open_over(const char *from);

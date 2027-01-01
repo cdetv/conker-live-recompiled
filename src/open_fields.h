@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 void open_fields_objects(int on);               /* the level's multiplayer objects are being made (mode on / off) */
+int open_fields_surface(uint32_t at);          /* is that row of the surface table a team's force field (opened now or not) */
 void open_fields_object(uint32_t rec);          /* ... one object's record, after it: a door opens for both sides */
 uint32_t open_fields_cmd_begin(uint32_t cmd, uint32_t args, int on);    /* the level scripts' commands 0x003674B0 */
 void open_fields_cmd_end(uint32_t token, uint32_t args);

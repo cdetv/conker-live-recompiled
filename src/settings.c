@@ -250,6 +250,10 @@ static const Option s_options[] = {
       NULL,
       "The game's loading screen while a level loads: 1 = on (default),\n"
       "0 = off (black, then the level fades in). From the next load." },
+    /* To-do 545 (user 2026-12-28; hud_colour.c). */
+    { "display", "mp_hud_colour", OPT_PATH, "66ccff", "66ccff", "RECOMP_MP_HUD_COLOUR", NULL,
+      N_("The multiplayer HUD's colour: six hex digits, red green blue\n"
+      "(66ccff = the game's own blue, the default).") },
     /* To-do 242 (recomp_manual.c "Kill list and name tag size"). */
     { "display", "mp_killfeed_scale", OPT_CHOICE, "100", "100",
       "RECOMP_MP_KILLFEED_SCALE", "0 50 75 100 125 150",
@@ -266,6 +270,11 @@ static const Option s_options[] = {
       N_("Multiplayer: the HUD hidden in a match (timer, scores, health, weapon,\n"
       "radar, kill list, the names over players): 1 = hidden, 0 = shown\n"
       "(default). The crosshair has its own. Applies at once.") },
+    /* To-do 465 (the user 2026-12-25): on by default. */
+    { "display", "score_line", OPT_BOOL, "1", "1", NULL, NULL,
+      N_("Free for All and Gun Game: your place and kills (or weapon) in a small\n"
+      "line at the bottom right, and a word when you take or lose the lead:\n"
+      "1 = shown (default), 0 = not. Applies at once.") },
     { "display", "mp_hide_crosshair", OPT_BOOL, "0", "0", "RECOMP_MP_HIDE_CROSSHAIR", NULL,
       N_("Multiplayer: the crosshair hidden in a match (a scope keeps its view):\n"
       "1 = hidden, 0 = shown (default). Applies at once.") },
@@ -469,6 +478,14 @@ static const Option s_options[] = {
       "The shadows baked into the levels (fences, plants, buildings under\n"
       "the lamps): 1 = read smoothly, rounded edges instead of blocky steps\n"
       "(default), 0 = as the original. Applies at once." },
+    /* To-do 531 (user 2026-12-25: one value for the whole game; characters
+     * standing in such a shadow change too). Not in the presets: a taste. */
+    { "picture", "world_shadow_depth", OPT_NUM, "100", "100",
+      "RECOMP_WORLD_SHADOW_DEPTH", NULL,
+      N_("How dark the shadows baked into the levels are, 0 to 200 percent:\n"
+      "100 = the original (default), lower = lighter, higher = darker.\n"
+      "Lamp light and sunny ground stay as they are. Applies at once."),
+      0.0f, 200.0f },
     /* To-do 52 (0.7.0; user 2026-11-25: on from High, off on the Low and
      * Medium presets; grass left out; the radius a slider; look B from the
      * before / after shots, then strength and radius 50 by default: 100 a
@@ -496,6 +513,14 @@ static const Option s_options[] = {
       "tails and arms, soft edges on the shadows characters cast on each\n"
       "other. 1 = on (default), 0 = per corner (the original). Applies at\n"
       "once." },
+    /* To-do 529 (user 2026-12-25: characters only, the scene's own light,
+     * off until they have seen it; 2026-12-28: "we can make rim light's
+     * default 30", off in the Low and Medium presets). */
+    { "picture", "rim_light", OPT_NUM, "30", "0", "RECOMP_RIM_LIGHT", NULL,
+      N_("Rim light: a thin line of light round a character when the light\n"
+      "comes from behind, 0 to 100 percent: 30 = default, 0 = off (the\n"
+      "original). Needs per_pixel_lighting. Applies at once."),
+      0.0f, 100.0f },
     { "picture", "sharpen", OPT_NUM, "100", "0", "RECOMP_SHARPEN", NULL,
       N_("Sharpening (AMD FidelityFX CAS), 0 to 100 percent: 0 = off,\n"
       "100 = strongest (default)."), 0.0f, 100.0f },
@@ -525,6 +550,13 @@ static const Option s_options[] = {
     { "picture", "screen_shake", OPT_NUM, "100", "100", "RECOMP_SCREEN_SHAKE", NULL,
       N_("How much the camera shakes for explosions, hits, stomps and the\n"
       "like, 0 to 100 percent: 100 = original (default), 0 = still."), 0.0f, 100.0f },
+    /* To-do 516 (approved 2026-12-21): the filter chain's last stage (postfx_d3d11.c). */
+    { "picture", "film_grain", OPT_NUM, "0", "0", "RECOMP_FILM_GRAIN", NULL,
+      N_("Film grain over the picture, 0 to 100 percent: 0 = none (default).\n"
+      "The HUD gets it too, our own menus don't."), 0.0f, 100.0f },
+    { "picture", "colour_fringing", OPT_NUM, "0", "0", "RECOMP_COLOUR_FRINGING", NULL,
+      N_("Red and blue edges towards the corners, as through an old lens, 0\n"
+      "to 100 percent: 0 = none (default)."), 0.0f, 100.0f },
     { "picture", "glow", OPT_NUM, "100", "100", "RECOMP_GLOW", NULL,
       N_("The game's own glow (halos round lamps, glowing text, the soft\n"
       "haze in some levels), 0 to 100 percent: 100 = original (default),\n"
@@ -581,6 +613,13 @@ static const Option s_options[] = {
       "With clear water: rings spread on the water round Conker and other\n"
       "characters as they swim, wade or jump in, and where drops land:\n"
       "1 = on (default), 0 = off. Applies at once." },
+    /* To-do 525 (user 2026-12-25: our own pattern, indoor pools half as
+     * strong, on in High and Ultra). */
+    { "picture", "water_light", OPT_NUM, "40", "0", "RECOMP_WATER_LIGHT", NULL,
+      N_("With clear water: light ripples, the moving net of light on the\n"
+      "ground of ponds and pools, 0 to 100 percent: 40 = default, 0 = off\n"
+      "(the original). Indoor pools get half. Applies at once."),
+      0.0f, 100.0f },
     { "picture", "screen_haze", OPT_BOOL, "1", "1", "RECOMP_SCREEN_HAZE", NULL,
       "The game's screen haze in some levels (a mist or colour wash over\n"
       "the whole view, e.g. the green gas in Chemical Warfare): 1 = on as\n"
@@ -592,6 +631,12 @@ static const Option s_options[] = {
       NULL,
       "Water and blood drops on the screen (rain, splashes, hits) and\n"
       "the streaks they leave: 1 = on as the original (default), 0 = off." },
+    /* To-do 526 (user 2026-12-25: darker and shiny, everyone who swims, dry
+     * after 8 seconds). Not in the presets. */
+    { "picture", "wet_fur", OPT_BOOL, "1", "0", "RECOMP_WET_FUR", NULL,
+      N_("Wet fur: characters who swam come out of the water darker and\n"
+      "shiny and dry in about 8 seconds: 1 = on (default), 0 = off (the\n"
+      "original). The shine needs per_pixel_lighting. Applies at once.") },
     { "picture", "underwater_overlay", OPT_BOOL, "1", "1",
       "RECOMP_UNDERWATER_OVERLAY", NULL,
       "The shimmering haze round Conker under water (it shows as a band\n"
@@ -730,6 +775,11 @@ static const Option s_options[] = {
     { "audio", "hrtf", OPT_BOOL, "1", "1", "RECOMP_APU_HRTF", NULL,
       "3D sound filtering (HRTF) for sounds placed around Conker:\n"
       "1 = on (default), 0 = off. The F2 menu shows it with --debug." },
+    { "audio", "jukebox_display", OPT_BOOL, "1", "1", NULL, NULL,
+      "The Jukebox: while a tune plays and the box is closed, its name and how\n"
+      "far it is, at the bottom left (1 = on, the default)." },
+    { "audio", "jukebox_loop", OPT_BOOL, "0", "0", NULL, NULL,
+      "Kept by the game: the Jukebox plays one tune again and again." },
     { "audio", "pause_silence", OPT_BOOL, "1", "1", NULL, NULL,
       N_("While the game is paused with P or in photo mode, the sound stops\n"
       "too and carries on where it stopped: 1 = on (default), 0 = the sound\n"
@@ -864,6 +914,20 @@ static const Option s_options[] = {
       "Over the shoulder with nothing out the camera stays behind Conker and\n"
       "the right stick / mouse turn him. The Unlocked Camera's reset on that\n"
       "button is off then. 0 = as the game (default). Applies at once." },
+    /* The story challenge options (to-do 508; the user 2026-12-25: "Switches, any time"; challenge.c). */
+    { "extras", "challenge_hard", OPT_BOOL, "0", "0", "RECOMP_CHALLENGE_HARD", NULL,
+      "Extras, Challenge, Hard: 1 = in the story an enemy's hit costs twice\n"
+      "the chocolate; falls and drowning stay as they are. 0 = as the game\n"
+      "(default). Applies at once." },
+    { "extras", "challenge_no_chocolate", OPT_BOOL, "0", "0", "RECOMP_CHALLENGE_NO_CHOCOLATE", NULL,
+      "Extras, Challenge, No Chocolate: 1 = no chocolate anywhere in the\n"
+      "story; a death still brings Conker back at full health. 0 = as the\n"
+      "game (default). Applies at once." },
+    { "extras", "challenge_one_life", OPT_BOOL, "0", "0", "RECOMP_CHALLENGE_ONE_LIFE", NULL,
+      "Extras, Challenge, One Life: 1 = a death puts Conker back at the start\n"
+      "of the chapter, with the health, cash and progress he had when it\n"
+      "began; the save's own lives stay. The save is copied to\n"
+      "backups\\one_life first. 0 = as the game (default). Applies at once." },
     /* Swing While Jumping (to-do 48; off by default as the other Extras;
      * swing.c). */
     { "extras", "air_swing", OPT_BOOL, "0", "0", "RECOMP_AIR_SWING", NULL,
@@ -871,6 +935,11 @@ static const Option s_options[] = {
       "jump too (attack with it out; with Free Swing on, its button takes it\n"
       "out, swings and puts it away in the air); the jump keeps its arc.\n"
       "0 = as the game (default). Applies at once." },
+    /* To-do 49 (the user 2026-12-25: beside Swing While Jumping, to try). */
+    { "extras", "spin_weapon", OPT_BOOL, "0", "0", "RECOMP_SPIN_WEAPON", NULL,
+      "Extras, Tail Spin With a Weapon: 1 = with the bat or frying pan out a\n"
+      "second jump press in the air starts the tail spin, as without a\n"
+      "weapon. 0 = as the game (default). Applies at once." },
     { "menu", "menu_window", OPT_RECT, "", "", NULL, NULL,
       "Where the F2 menu sits and its size, as parts of the picture:\n"
       "left, top, width, height (0.02,0.02,0.3,0.5 = near the top left\n"
@@ -902,8 +971,15 @@ static const Option s_options[] = {
       0.0f, 100.0f },
     { "photo", "photo_picture", OPT_PATH, "", "", NULL, NULL,
       "What photo mode's panel keeps when \"Save photo settings\" is ticked: its\n"
-      "own pop-in, haze, vignette, screen drops, CRT and cutscene blur, used only\n"
+      "own pop-in, haze, vignette, screen drops, CRT, colour look, film grain,\n"
+      "colour fringing and cutscene blur, used only\n"
       "while in photo mode. Empty = photo mode starts from the settings above." },
+    /* To-do 514; 1x the default (the user 2026-12-25). */
+    { "photo", "photo_size", OPT_CHOICE, "1", "1", NULL, "1 2 3 4",
+      "How many times the picture's size a photo is, 1 to 4 (default 1). 2 and\n"
+      "more: the frame is drawn again that big for the file only. The photo\n"
+      "panel's \"Photo size\" sets it and says where the graphics card allows\n"
+      "less." },
     { "photo", "photo_folder", OPT_PATH, "", "", NULL, NULL,
       "The folder photos go to. Empty = the default: the Photos folder next\n"
       "to this file. The photo panel's \"Change Photo Directory\" sets it." },
@@ -1111,8 +1187,10 @@ static const Option s_options[] = {
       "classic modern",
       N_("classic = the controller's layout (the weapon key takes the weapon\n"
       "out and puts it away, and is the context action); modern = hold\n"
-      "story_aim to take the weapon out, Attack fires only while aiming,\n"
-      "story_context is the context action only.") },
+      "story_aim to take the weapon out, Attack fires while it is out;\n"
+      "story_weapon takes it out and puts it away on a press there too, and\n"
+      "story_context is the context action and does the same with the level's\n"
+      "own gun.") },
     /* To-do 495 (approved 2026-12-21): the controller's crouch and Modern's aim on a press. */
     { "controls_story", "story_crouch_mode", OPT_CHOICE, "hold", "hold", NULL,
       "hold toggle",
@@ -1307,9 +1385,10 @@ static const Option s_options[] = {
       NULL },
     { "controls_multiplayer", "mp_weapon_prev", OPT_KEY, "wheelup", "wheelup", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_prone", OPT_KEY, "c", "c", NULL, NULL, NULL },
-    { "controls_multiplayer", "mp_vote", OPT_KEY, "v", "v", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_voice_team", OPT_KEY, "t", "t", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_voice_world", OPT_KEY, "y", "y", NULL, NULL, NULL },
+    { "controls_multiplayer", "mp_chat", OPT_KEY, "u", "u", NULL, NULL, NULL },
+    { "controls_multiplayer", "mp_scoreboard", OPT_KEY, "tab", "tab", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_pause", OPT_KEY, "esc", "esc", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_back_button", OPT_KEY, "none", "none", NULL, NULL, NULL },
     { "controls_multiplayer", "mp_dpad_up", OPT_KEY, "up", "up", NULL, NULL, NULL },
@@ -1443,18 +1522,38 @@ static const Option s_options[] = {
       "How loud you hear the others in percent, 0 to 200.", 0.0f, 200.0f },
     { "network", "voice_names", OPT_BOOL, "1", "1", NULL, NULL,
       "The names of the players you hear talking, above the radar." },
+    /* To-do 428: text chat (text_chat.c; the user 2026-12-25: a switch, on by default). */
+    { "network", "text_chat", OPT_BOOL, "1", "1", NULL, NULL,
+      "Text chat in online and System Link games (mp_chat opens the box, Enter too\n"
+      "in a match): 1 = on (default), 0 = no messages shown and the keys do\n"
+      "nothing. Applies at once." },
     /* To-do 434: Auto Balance (auto_balance.c). */
     { "network", "auto_balance", OPT_BOOL, "0", "0", NULL, NULL,
       "Kept by the game: Configure Game's Auto Balance, for the matches you host\n"
       "or play alone: even teams (bots change sides first, then the newest\n"
       "player at his next respawn). Free for All and Gun Game have no teams." },
+    /* To-do 430: votes (votes.c). */
+    { "network", "vote_map", OPT_BOOL, "0", "0", NULL, NULL,
+      "Kept by the game: Configure Game's Map Vote for the games you host: after\n"
+      "a match the players pick the next map from three, or the same again." },
+    { "network", "vote_skip", OPT_BOOL, "0", "0", NULL, NULL,
+      "Kept by the game: Configure Game's Vote Skip for the games you host: more\n"
+      "than half of the players (at least 2) can end the match as a draw." },
+    { "network", "vote_kick", OPT_BOOL, "0", "0", NULL, NULL,
+      "Kept by the game: Configure Game's Vote Kick for the games you host: more\n"
+      "than half of the players (at least 2) can put a player out for 10\n"
+      "minutes, never the host." },
     /* To-do 427: Free for All (game_modes.c). */
-    { "network", "game_mode", OPT_CHOICE, "tdm", "tdm", "RECOMP_GAME_MODE", "map tdm ffa gg",
+    { "network", "game_mode", OPT_CHOICE, "tdm", "tdm", "RECOMP_GAME_MODE", "map tdm ffa gg infection juggernaut",
       "Kept by the game: X Configure's Gamemode for the matches you host or\n"
       "play against bots when it is a deathmatch: tdm = Team Deathmatch,\n"
-      "ffa = Free for All, gg = Gun Game (map = the map's own game)." },
+      "ffa = Free for All, gg = Gun Game, infection = Infection, juggernaut =\n"
+      "Juggernaut (map = the map's own game)." },
     { "network", "kill_limit", OPT_NUM, "20", "20", "RECOMP_KILL_LIMIT", NULL,
       "Kept by the game: Free for All's Kill Limit (0 = Off, 5-50).", 0.0f, 50.0f },
+    { "network", "team_kill_limit", OPT_NUM, "0", "0", "RECOMP_TEAM_KILL_LIMIT", NULL,
+      "Kept by the game: Team Deathmatch's Kill Limit, a whole team's kills\n"
+      "(0 = Off, 5-100).", 0.0f, 100.0f },
     /* To-do 425: Gun Game (game_modes.c). */
     { "network", "gg_order", OPT_CHOICE, "normal", "normal", "RECOMP_GG_ORDER", "normal reverse",
       "Kept by the game: Gun Game's Weapon Order (normal = Bazooka first,\n"
@@ -1462,6 +1561,31 @@ static const Option s_options[] = {
     { "network", "gg_abilities", OPT_BOOL, "1", "1", "RECOMP_GG_ABILITIES", NULL,
       "Kept by the game: Gun Game's Abilities (the Med Gun and the Hacker\n"
       "for every player)." },
+    /* To-do 523: Juggernaut (juggernaut.c). */
+    { "network", "juggernaut_points", OPT_NUM, "20", "20", "RECOMP_JUGGERNAUT_POINTS", NULL,
+      "Kept by the game: Juggernaut's Points to Win (0 = Off, 5-50).", 0.0f, 50.0f },
+    /* To-do 439: Infection (infection.c). */
+    { "network", "infection_start", OPT_CHOICE, "quarter", "quarter", "RECOMP_INFECTION_START", "one quarter third half",
+      "Kept by the game: Infection's Infected at Start: how many players begin\n"
+      "as Tediz (one player, or a quarter, a third, half of them)." },
+    { "network", "infection_instant", OPT_BOOL, "0", "0", "RECOMP_INFECTION_INSTANT", NULL,
+      "Kept by the game: Infection's Instant Infection: the infected's Dagger\n"
+      "kills with one hit (1 = on)." },
+    /* To-do 550: Friendly Fire (game_modes.c). */
+    { "network", "friendly_fire", OPT_BOOL, "1", "1", "RECOMP_FRIENDLY_FIRE", NULL,
+      "Kept by the game: Configure Game's Friendly Fire for the matches you\n"
+      "host or play alone: teammates' hits hurt (1 = on, as the original)." },
+    /* To-do 438: weapon sets (game_modes.c). */
+    { "network", "weapon_set", OPT_CHOICE, "normal", "normal", "RECOMP_WEAPON_SET",
+      "normal snipers melee explosives pistols automatics",
+      "Kept by the game: Configure Game's Weapon Set for the Free for All and\n"
+      "Team Deathmatch matches you host or play alone (normal = every class\n"
+      "its own weapons)." },
+    /* To-do 511: party mutators (game_modes.c). */
+    { "network", "mutators", OPT_NUM, "0", "0", "RECOMP_MUTATORS", NULL,
+      "Kept by the game: Configure Game's party mutators for the matches you\n"
+      "host or play alone, added up: 1 Big Heads, 2 Low Gravity, 4 One Shot,\n"
+      "8 Vampire (0 = none).", 0.0f, 15.0f },
     { "paths", "game_dir", OPT_PATH, "", "", NULL, NULL,
       "Folder holding default.xbe (the extracted disc); it is only read.\n"
       "Empty = the default: a \"game\" folder next to the .exe (the launcher\n"
@@ -1478,6 +1602,15 @@ static const Option s_options[] = {
       0.0f, 16777215.0f },
     { "game", "cheats_on", OPT_NUM, "0", "0", NULL, NULL, NULL,
       0.0f, 16777215.0f },
+    /* The cheats from the 25th on (bits 24-31 of the same masks; to-do 61). */
+    { "game", "cheats_unlocked_hi", OPT_NUM, "0", "0", NULL, NULL, NULL,
+      0.0f, 255.0f },
+    { "game", "cheats_on_hi", OPT_NUM, "0", "0", NULL, NULL, NULL,
+      0.0f, 255.0f },
+    /* To-do 61 (the user 2026-12-25: "Add a debug setting so users can change this if they want"). */
+    { "game", "spawn_max", OPT_NUM, "8", "8", "RECOMP_SPAWN_MAX", NULL,
+      "Kept by the game: how many characters the spawn menu (--debug) can have\n"
+      "in a level at once (1-32). From the next level load.", 1.0f, 32.0f },
     { "game", "cheat_cash_1", OPT_NUM, "-1", "-1", NULL, NULL, NULL,
       -1.0f, 2000000000.0f },
     { "game", "cheat_cash_2", OPT_NUM, "-1", "-1", NULL, NULL, NULL,
@@ -1566,11 +1699,15 @@ static const struct {
     { "ambient_occlusion",    { "0",        "0",       "1",      "1"       } },
     /* User 2026-11-25 (to-do 51): off only on Low. */
     { "per_pixel_lighting",   { "0",        "1",       "1",      "1"       } },
+    /* User 2026-12-26 / -28 (to-do 529): off in Low and Medium. */
+    { "rim_light",            { "0",        "0",       "30",     "30"      } },
     /* User 2026-11-16 / -28 (to-do 55): Ultra takes Ultra Clear (user
      * 2026-11-28); Ripples (step 4) on High and Ultra (user 2026-11-28). */
     { "water",                { "original", "clear",   "clear",  "ultra"   } },
     { "water_detail",         { "half",     "half",    "full",   "full"    } },
     { "water_ripples",        { "0",        "0",       "1",      "1"       } },
+    /* User 2026-12-25 (to-do 525): on in High and Ultra. */
+    { "water_light",          { "0",        "0",       "40",     "40"      } },
     { "cutscene_blur",        { "original", "updated", "updated", "updated" } },
     { "texture_filter",       { "original", "aniso4",  "aniso8", "aniso16" } },
     { "hrtf",                 { "0",        "1",       "1",      "1"       } },

@@ -22,6 +22,8 @@ int server_browser_on_join(void);
 int server_browser_open_name(void);
 /* X Configure's Password row (to-do 367): the password keyboard over Configure (Done: online_menus_password_typed). */
 int server_browser_open_password(void);
+/* Configure Game's Presets, Save Current Settings (to-do 512): the name keyboard (Done: online_menus_preset_typed). */
+int server_browser_open_preset(void);
 /* Any thread: one of our pages is up. */
 int server_browser_up(void);
 /* The console (tests, --debug): text into the keyboard that is up (the characters taken; -1 = none up) and its

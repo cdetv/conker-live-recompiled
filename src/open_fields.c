@@ -107,6 +107,17 @@ static void surfaces(int on)
         fprintf(stderr, "[FIELDS] level %02X: %d force field surfaces of %d opened\n", MEM32(LEVEL_NOW), done, n);
 }
 
+int open_fields_surface(uint32_t at)
+{
+    int i;
+    if ((MEM32(at) & 0xFFu) == 0x15u)
+        return 1;
+    for (i = 0; i < s_nkept; i++)
+        if (s_kept[i].at == at)
+            return 1;
+    return 0;
+}
+
 void open_fields_objects(int on)
 {
     surfaces(on);

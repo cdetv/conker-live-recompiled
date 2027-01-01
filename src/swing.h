@@ -30,6 +30,14 @@ int  swing_camera_switch(void);                /* the camera switch (camera_swit
 void swing_set_camera_switch(int on);
 int  swing_air(void);                          /* Swing While Jumping (air_swing) */
 void swing_set_air(int on);
+int  swing_spin(void);                         /* Tail Spin With a Weapon (spin_weapon) */
+void swing_set_spin(int on);
+/* To-do 49: after player_b_kind_update (0x002F48A0) returned to ret, and at the end of jump_air_update (0x002F3B70):
+ * the bat or pan in his hands hidden from the tail spin's test between the two. */
+void swing_spin_hide(uint32_t chr, uint32_t ret);
+/* Round that call: after a spin it is told that B takes his weapon out, so it leaves it in his hand. */
+void swing_spin_pick(uint32_t chr, uint32_t ret, int before);
+void swing_spin_show(void);
 
 /* Game thread, once a frame (controls_poll): set = the controls set
  * (CONTROLS_*), chr = the player (camera 0's character) or 0, foot = on foot
@@ -81,6 +89,8 @@ void  swing_shoulder_ease(float *dist, float *height, float zoom);
 void  swing_shoulder_side(uint32_t cam, float *dx, float *dz);
 int swing_aim_still(uint32_t aimd);
 int swing_heading(uint32_t chr, uint32_t *heading);
+/* The bat / pan out on the normal view and the stick held: it turns him, nobody else does. */
+int swing_runs_him(void);
 int swing_zoom_reset_off(void);
 
 /* swing.c's swing_pad_final (DWORD port, XBOX_INPUT_STATE *st): the swing's part of the

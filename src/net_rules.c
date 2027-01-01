@@ -38,6 +38,7 @@
 #include "aim_assist.h"
 #include "auto_balance.h"
 #include "mp_profiles.h"
+#include "settings.h"
 
 #define HOST_FLAG   0x00862C5Cu         /* u8: this copy hosts the session */
 #define SESSION     0x00863D08u         /* 0 none, 1 joining, 2 lobby, 3 match, 4 leaving, 5 Create */
@@ -49,6 +50,8 @@ static volatile LONG s_host_debug;      /* ... and its Debug (NET_DEBUG_*) */
 static volatile LONG s_heard = -1;      /* a joiner: the host's flags byte, -1 not heard */
 static int s_host_loaded;               /* game thread: the remembered choice read this hosting */
 static volatile LONG s_host_balance;    /* this copy's Auto Balance, for the flags (auto_balance.c has the setting) */
+static volatile LONG s_host_votes;      /* to-do 430: the votes this copy allows as host (NET_RULES_VOTE_*) */
+static LONG s_own_votes;                /* ... its own ones, as s_own_unlocks */
 static int s_moving, s_kept;            /* game thread, to-do 470: inside a handover; the old host's choices in force */
 static LONG s_own_unlocks, s_own_debug; /* ... this copy's own ones as they were before it */
 
@@ -92,12 +95,30 @@ int net_rules_host_debug(void)
 uint8_t net_rules_flags(void)
 {
     return (uint8_t)((s_host_unlocks ? NET_RULES_UNLOCKS : 0u) | ((uint32_t)s_host_debug << NET_RULES_DEBUG_SH)
-                     | (s_host_balance ? NET_RULES_BALANCE : 0u));
+                     | (s_host_balance ? NET_RULES_BALANCE : 0u) | (uint32_t)s_host_votes);
+}
+
+/* Configure Game's three vote rows (settings.ini vote_map, vote_skip, vote_kick: off for a new server, the user
+ * 2026-12-25). */
+static LONG votes_chosen(void)
+{
+    const char *m = settings_get("vote_map"), *s = settings_get("vote_skip"), *k = settings_get("vote_kick");
+    return (LONG)((m && *m == '1' ? NET_RULES_VOTE_MAP : 0u) | (s && *s == '1' ? NET_RULES_VOTE_SKIP : 0u)
+                  | (k && *k == '1' ? NET_RULES_VOTE_KICK : 0u));
+}
+
+int net_rules_votes(void)
+{
+    if (!net_rules_networked())
+        return 0;
+    if (MEM8(HOST_FLAG))
+        return (int)s_host_votes;
+    return s_heard >= 0 ? (int)(s_heard & (LONG)NET_RULES_VOTES) : 0;
 }
 
 void net_rules_heard(uint8_t flags)
 {
-    const LONG v = flags & (NET_RULES_UNLOCKS | (3u << NET_RULES_DEBUG_SH) | NET_RULES_BALANCE);
+    const LONG v = flags & (NET_RULES_UNLOCKS | (3u << NET_RULES_DEBUG_SH) | NET_RULES_BALANCE | NET_RULES_VOTES);
     LONG was;
     /* Out of every session (session 0): not ours to use. The host keeps sending to a player who left its game (its
      * hello stays), so a joiner back at its menus heard and forgot them twice a second (rules404, 2026-12-08); as
@@ -147,6 +168,8 @@ void net_rules_host_moving(int in_match)
     s_moving = 1;
     s_own_unlocks = s_host_unlocks;
     s_own_debug = s_host_debug;
+    s_own_votes = s_host_votes;
+    InterlockedExchange(&s_host_votes, v & (LONG)NET_RULES_VOTES);      /* to-do 430: the old host's, for this match */
     net_rules_host_unlocks_set((v & NET_RULES_UNLOCKS) != 0);
     net_rules_host_debug_set(debug_default());
     auto_balance_keep((v & NET_RULES_BALANCE) != 0);
@@ -162,6 +185,7 @@ void net_rules_host_moved(void)
     if (!MEM8(HOST_FLAG)) {             /* the host stays, or another copy took the game over: its rules come */
         net_rules_host_unlocks_set((int)s_own_unlocks);
         net_rules_host_debug_set((int)s_own_debug);
+        InterlockedExchange(&s_host_votes, s_own_votes);
         auto_balance_keep(-1);
         aim_assist_host_keep(0);
         return;
@@ -186,6 +210,8 @@ void net_rules_session_frame(int hosting, int in_session, int in_match)
         fprintf(stderr, "[RULES] the match taken over is done: this copy's own choices as host again\n");
     }
     InterlockedExchange(&s_host_balance, auto_balance_chosen());
+    if (!s_kept)
+        InterlockedExchange(&s_host_votes, votes_chosen());
     if (hosting && !s_host_loaded) {
         s_host_loaded = 1;
         net_rules_host_unlocks_remembered();
@@ -217,6 +243,11 @@ int net_rules_unlocks_ok(void)
     if (MEM8(HOST_FLAG))
         return s_host_unlocks != 0;
     return s_heard >= 0 && (s_heard & NET_RULES_UNLOCKS) != 0;
+}
+
+int net_rules_cheats_ok(void)
+{
+    return !MEM8(0x007819D5u) || settings_debug();
 }
 
 int net_rules_debug_ok(void)

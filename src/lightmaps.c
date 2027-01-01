@@ -1,5 +1,6 @@
 /**
- * Smoother world shadows (to-do 106; SPEC 10.1 item 9).
+ * Smoother world shadows (to-do 106; SPEC 10.1 item 9), and their depth
+ * (to-do 531, below).
  *
  * The shadows of fences, plants and buildings are not drawn at run time:
  * they are baked into each level's light maps, low-resolution pictures of
@@ -7,7 +8,7 @@
  * greyscale, about 256 texels across it), multiplied onto the textures.
  * Read bilinear, every light-map texel shows, and a shadow edge is a
  * staircase of blocks. The toolkit can read chosen textures as a cubic
- * B-spline instead (xbox_SetTextureSmooth: four bilinear reads, a smooth
+ * B-spline instead (xbox_SetLightmaps: four bilinear reads, a smooth
  * rounded edge); this file chooses the light maps.
  *
  * Which textures are light maps (conker-notes 2026-11-06): the artists
@@ -34,6 +35,34 @@
  * on the executor thread, with the stage's texture address. Guest reads
  * are guarded: a half-built graph can point anywhere.
  *
+ * How deep the baked shadows are (to-do 531; world_shadow_depth, F2 "World
+ * shadow depth", RECOMP_WORLD_SHADOW_DEPTH, 0-200 %, 100 = the original):
+ * the level's shaders draw picture x light map x 2, so 128 is neutral,
+ * below it shade and above it lamp light. The toolkit bends only the shade:
+ * 0.5 x (2 v) ^ d, d = 2 ^ ((percent - 100) / 100), so half at 0 % and
+ * double at 200 %. Characters standing in such a shadow change too (user
+ * 2026-12-25): their light map ([0x0084720C]) is white where the key light
+ * reaches them, so its neutral is white and the ambient goes with it. One
+ * value for the whole game. Works with smoothing off too. Pieces without a
+ * light map (their shade is in the vertex colours) stay as they are.
+ *
+ * Swinging lamps (to-do 530): the field's lantern has a light map of 20
+ * pictures, 0 to 19 and back, 0.048 s each (measured 2026-12-25), and at 60
+ * frames a second its shadows stepped from one to the next. The game says
+ * only which whole picture a draw shows (one byte), so the place between two
+ * is worked out here, on the game's own clock (sent in the pushbuffer,
+ * NV_HOST_FX_CLOCK: the executor runs behind the game): when a draw asks for
+ * the next picture, the one before is mixed in with a share that falls from
+ * 1 to 0 over the time a picture stands. Never a guess of what comes next,
+ * so the shadow is up to one picture (1/20 s) late. The true moment of the
+ * change lies somewhere in the last frame; lm_anim_step keeps an even beat
+ * inside that, or the glide would jerk with every frame that came early or
+ * late. Only for light maps of 4 or more pictures that change evenly to a
+ * neighbour (7 to 0 in a round counts): the field, ThroneRoom, BoilerRoom,
+ * Lab. Those with 2 or 3 (Harbour, DogFishNursery, EndArena) are lamps going
+ * on and off. User 2026-12-25: part of Smooth world shadows, no switch of
+ * its own, also at 30 fps.
+ *
  * smooth_world_shadows in settings.ini / RECOMP_SMOOTH_LIGHTMAPS: 1 (on,
  * default) or 0 (the original bilinear look); F2 Picture changes it at
  * once. RECOMP_LIGHTMAP_LOG=1: [LIGHTMAP] per level (nodes, shaders, the
@@ -41,7 +70,9 @@
  */
 
 #include "dev_logs.h"
+#include "lightmaps.h"
 #include <windows.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,9 +80,16 @@
 
 #include "recomp_types.h"
 
-typedef int (*xbox_TextureSmoothFn)(uint32_t addr, uint32_t format,
-                                    uint32_t w, uint32_t h);
-void xbox_SetTextureSmooth(xbox_TextureSmoothFn fn);
+/* The toolkit's (nv2a_draw_d3d11.c): asked on the executor thread per draw
+ * and stage; the answer is LM_* bits. */
+typedef int (*xbox_LightmapFn)(uint32_t addr, uint32_t format, uint32_t w,
+                               uint32_t h, float clock, uint32_t *prev,
+                               float *share);
+void xbox_SetLightmaps(xbox_LightmapFn fn);
+void xbox_SetLightmapDepth(float depth);
+#define LM_IS         1                 /* a light map */
+#define LM_SMOOTH     2                 /* read it as a B-spline */
+#define LM_CHARACTERS 4                 /* the characters' own */
 
 #define LEVEL_SCENEGRAPH 0x0076FE00u    /* the level's scene graph */
 #define NODE_REGISTRY    0x00822670u    /* node types, 0x54 bytes each */
@@ -65,8 +103,32 @@ void xbox_SetTextureSmooth(xbox_TextureSmoothFn fn);
 #define WALK_MAX         100000         /* nodes, against a looping graph */
 #define RESCAN_MS        2000u
 
+static volatile int s_smooth = 1;       /* "Smooth world shadows" */
+static volatile float s_depth = 100.0f; /* percent, 100 = the original */
 static uint32_t s_lm[LM_MAX];           /* data addresses, & 0x03FFFFFF */
+static uint8_t  s_lm_char[LM_MAX];      /* 1: a characters' light map */
+static int8_t   s_lm_anim[LM_MAX];      /* its s_anim entry, -1 none */
+static uint8_t  s_lm_pic[LM_MAX];       /* and which picture of it */
 static int      s_lm_n;
+
+#define LM_ANIMS     8                  /* animated light maps a level */
+#define LM_ANIM_LEAST 4u                /* fewer pictures: on / off lamps */
+#define LM_STILL     0.5f               /* s: a picture that stood longer */
+#define LM_EVEN      3                  /* even changes before it glides */
+typedef struct {
+    int   n;                            /* pictures */
+    int   cur, prev;                    /* shown now, before (-1: no glide) */
+    uint32_t cur_at, prev_at;           /* their addresses as draws ask */
+    float seen;                         /* clock when cur was last drawn */
+    float at;                           /* clock when cur was first drawn;
+                                         * -1: not known (it stood already) */
+    float begin;                        /* the beat's guess of that moment */
+    float step;                         /* s a picture; 0 = not known */
+    int   even;                         /* changes in a row that fitted */
+} LmAnim;
+static LmAnim s_anim[LM_ANIMS];
+static volatile int s_anim_n;           /* the game thread reads it */
+static volatile int s_glide = 1;        /* RECOMP_LIGHTMAP_BLEND */
 static uint32_t s_key[3];               /* the level the list was built for */
 static ULONGLONG s_rescan_at;           /* GetTickCount64 of the 2nd walk */
 static uint32_t s_ch_seen[8];           /* characters' records added */
@@ -86,17 +148,23 @@ static int lm_ptr_ok(uint32_t p)
                          || (p >= 0x74000000u && p < 0x78000000u));
 }
 
-static void lm_add(uint32_t data)
+/* The picture's place in the list, or -1. */
+static int lm_add(uint32_t data)
 {
     int i;
     data &= 0x03FFFFFFu;
     if (!data)
-        return;
+        return -1;
     for (i = 0; i < s_lm_n; i++)
         if (s_lm[i] == data)
-            return;
-    if (s_lm_n < LM_MAX)
-        s_lm[s_lm_n++] = data;
+            return i;
+    if (s_lm_n >= LM_MAX)
+        return -1;
+    s_lm_char[i] = 0;
+    s_lm_anim[i] = -1;
+    s_lm[i] = data;
+    s_lm_n++;
+    return i;
 }
 
 /* Every picture of texture record rec: its frames when animated, from the
@@ -109,12 +177,23 @@ static void lm_add_record(uint32_t rec)
     lm_add(MEM32(rec + 0x14u));
     if (MEM32(rec + 4u) == KIND_ANIMATED) {
         uint32_t n = MEM32(rec + 0x20u), arr = MEM32(rec + 0x1Cu), i;
+        int an = -1;
         if (!lm_ptr_ok(arr) || n > 64u)
             return;
+        if (n >= LM_ANIM_LEAST && s_anim_n < LM_ANIMS) {
+            an = s_anim_n;
+            memset(&s_anim[an], 0, sizeof s_anim[an]);
+            s_anim[an].n = (int)n;
+            s_anim[an].cur = s_anim[an].prev = -1;
+            s_anim_n = an + 1;
+        }
         for (i = 0; i < n; i++) {
             uint32_t tex = MEM32(arr + 4u * i);
-            if (lm_ptr_ok(tex))
-                lm_add(MEM32(tex + 4u));
+            int k = lm_ptr_ok(tex) ? lm_add(MEM32(tex + 4u)) : -1;
+            if (an >= 0 && k >= 0 && s_lm_anim[k] < 0) {
+                s_lm_anim[k] = (int8_t)an;
+                s_lm_pic[k] = (uint8_t)i;
+            }
         }
         if (lm_logging())
             fprintf(stderr, "[LIGHTMAP]   animated 0x%08X: %u frames, frame 0"
@@ -208,6 +287,7 @@ static int lm_walk(uint32_t sg, uint32_t count, uint32_t table)
     int nrec = 0, sp = 0, nodes = 0, shaders = 0, i;
 
     s_lm_n = 0;
+    s_anim_n = 0;
     if (!lm_ptr_ok(table) || !lm_ptr_ok(reg))
         return 1;
     s_stack[sp++] = MEM32(sg + 0x08u);
@@ -280,6 +360,7 @@ static void lm_rebuild(uint32_t sg, uint32_t count, uint32_t table)
 #endif
     if (!ok) {
         s_lm_n = 0;
+        s_anim_n = 0;
         if (lm_logging())
             fprintf(stderr, "[LIGHTMAP] level 0x%08X: graph not readable"
                     " yet\n", sg);
@@ -292,7 +373,7 @@ static void lm_rebuild(uint32_t sg, uint32_t count, uint32_t table)
 /* The characters' light map record ch: its pictures, once. */
 static void lm_character(uint32_t ch)
 {
-    int i;
+    int i, first = s_lm_n;
     s_ch_last = ch;
     if (!lm_ptr_ok(ch))
         return;
@@ -311,6 +392,8 @@ static void lm_character(uint32_t ch)
     if (xbox_seh_try(lm_add_record_tramp, &ch, NULL))
         return;
 #endif
+    for (i = first; i < s_lm_n; i++)
+        s_lm_char[i] = 1;
     if (lm_logging())
         fprintf(stderr, "[LIGHTMAP] characters' light map 0x%08X: fmt %02X"
                 " %ux%u, %d pictures now\n", ch, MEM32(ch) & 0xFFu,
@@ -318,7 +401,73 @@ static void lm_character(uint32_t ch)
                 s_lm_n);
 }
 
-static int lm_smooth(uint32_t addr, uint32_t format, uint32_t w, uint32_t h)
+/* A draw shows picture pic (at address addr) of animated light map a, at
+ * the game's clock. 1: *prev, *share = the picture before and how much of
+ * it is still to be seen. Any number of draws and views a frame ask with
+ * the same clock and get the same answer. */
+static int lm_anim_step(LmAnim *a, int pic, uint32_t addr, float clock,
+                        uint32_t *prev, float *share)
+{
+    float k;
+
+    if (!(clock >= 0.0f))
+        return 0;                       /* no clock sent yet */
+    if (a->cur < 0 || clock < a->seen) {
+        /* The first draw, or the clock started again: nothing known about
+         * when this picture came up. */
+        a->cur = pic;
+        a->cur_at = addr;
+        a->prev = -1;
+        a->at = -1.0f;
+        a->seen = clock;
+        return 0;
+    }
+    if (pic != a->cur) {
+        int d = pic > a->cur ? pic - a->cur : a->cur - pic;
+        int next = d == 1 || d == a->n - 1;
+        float stood = a->at >= 0.0f ? clock - a->at : -1.0f;
+
+        if (clock == a->seen)
+            return 0;                   /* the same frame, a draw recorded
+                                         * with another picture: as it is */
+        if (next && stood > 0.0f && stood <= LM_STILL && a->step > 0.0f
+            && stood >= 0.4f * a->step && stood <= 2.5f * a->step) {
+            /* On the beat: the change came one step after the last one,
+             * somewhere between the last frame and this one. */
+            float b = a->begin + a->step;
+            a->begin = b < a->seen ? a->seen : b > clock ? clock : b;
+            a->step += (stood - a->step)
+                       / (a->even < 7 ? (float)(a->even + 1) : 8.0f);
+            if (a->even < 1000)
+                a->even++;
+        } else {
+            a->begin = clock;
+            if (next && stood > 0.0f && stood <= LM_STILL) {
+                a->step = stood;        /* the first, or another pace */
+                a->even = 1;
+            }
+        }
+        a->prev = next && a->even >= LM_EVEN && stood <= LM_STILL ? a->cur
+                                                                  : -1;
+        a->prev_at = a->cur_at;
+        a->cur = pic;
+        a->cur_at = addr;
+        a->at = clock;
+    }
+    a->seen = clock;
+    if (a->prev < 0)
+        return 0;
+    k = (clock - a->begin) / a->step;
+    if (!(k < 1.0f))
+        return 0;                       /* the present one alone */
+    *prev = a->prev_at;
+    *share = k > 0.0f ? 1.0f - k : 1.0f;
+    return 1;
+}
+
+/* The toolkit's question for one stage's texture (executor thread). */
+static int lm_ask(uint32_t addr, uint32_t format, uint32_t w, uint32_t h,
+                  float clock, uint32_t *prev, float *share)
 {
     uint32_t sg = MEM32(LEVEL_SCENEGRAPH), count = 0, table = 0;
     uint32_t ch = MEM32(CHAR_LIGHTMAP);
@@ -343,32 +492,114 @@ static int lm_smooth(uint32_t addr, uint32_t format, uint32_t w, uint32_t h)
         if (sg)
             lm_rebuild(sg, count, table);
         else
-            s_lm_n = 0;
+            s_lm_n = s_anim_n = 0;
     } else if (s_rescan_at && GetTickCount64() >= s_rescan_at) {
         s_rescan_at = 0;
         lm_rebuild(sg, count, table);
     }
     if (ch != s_ch_last)
         lm_character(ch);
-    addr &= 0x03FFFFFFu;
     for (i = 0; i < s_lm_n; i++)
-        if (s_lm[i] == addr)
-            return 1;
+        if (s_lm[i] == (addr & 0x03FFFFFFu)) {
+            if (s_lm_anim[i] >= 0 && s_smooth && s_glide)
+                lm_anim_step(&s_anim[s_lm_anim[i]], s_lm_pic[i], addr, clock,
+                             prev, share);
+            return LM_IS | (s_smooth ? LM_SMOOTH : 0)
+                   | (s_lm_char[i] ? LM_CHARACTERS : 0);
+        }
     return 0;
+}
+
+/* Game thread (recomp_manual.c, sub_002A5AA0): nothing is sent in a level
+ * without such a light map, or with the glide off. */
+int lightmaps_clock_mark(uint32_t *bits)
+{
+    if (!s_anim_n || !s_smooth || !s_glide)
+        return 0;
+    *bits = MEM32(0x007F9F4Cu);         /* the game's clock, float s */
+    return 1;
+}
+
+void conker_SetLightmapGlide(int on)
+{
+    s_glide = on != 0;
+}
+
+int conker_GetLightmapGlide(void)
+{
+    return s_glide;
+}
+
+int lightmaps_describe(int i, char *buf, size_t n)
+{
+    const LmAnim *a;
+
+    if (i < 0 || i >= s_anim_n)
+        return 0;
+    a = &s_anim[i];
+    if (a->cur < 0)
+        snprintf(buf, n, "animated light map %d: %d pictures, not drawn yet",
+                 i, a->n);
+    else
+        snprintf(buf, n, "animated light map %d: picture %d of 0-%d, %.0f ms a"
+                 " picture, %s", i, a->cur, a->n - 1, a->step * 1000.0f,
+                 !s_smooth || !s_glide ? "no glide (off)"
+                 : a->prev < 0 ? "no glide (not even, or just begun)"
+                 : a->cur == a->prev + 1 || (a->cur == 0 && a->prev != 1)
+                   ? "gliding up" : "gliding down");
+    return 1;
+}
+
+/* The question is asked only while one of the settings needs it: with
+ * smoothing off and the depth at 100 % nothing here runs. */
+static void lm_install(void)
+{
+    float d = s_depth == 100.0f ? 1.0f
+                                : powf(2.0f, (s_depth - 100.0f) / 100.0f);
+    xbox_SetLightmapDepth(d);
+    xbox_SetLightmaps(s_smooth || s_depth != 100.0f ? lm_ask : NULL);
 }
 
 /* The F2 menu's choice, at once: 1 = smooth light maps, 0 = bilinear. */
 void conker_SetSmoothLightmaps(int on)
 {
-    xbox_SetTextureSmooth(on ? lm_smooth : NULL);
+    s_smooth = on != 0;
+    lm_install();
     fprintf(stderr, "[LIGHTMAP] light maps read %s\n",
             on ? "smoothly (B-spline)" : "bilinear (original)");
 }
 
+int conker_GetSmoothLightmaps(void)
+{
+    return s_smooth;
+}
+
+/* F2's slider and the console's shadows depth, at once: whole percent. */
+void conker_SetWorldShadowDepth(float pct)
+{
+    if (!(pct >= 0.0f))
+        pct = 0.0f;
+    if (pct > 200.0f)
+        pct = 200.0f;
+    s_depth = floorf(pct + 0.5f);
+    lm_install();
+}
+
+float conker_GetWorldShadowDepth(void)
+{
+    return s_depth;
+}
+
 /* At start-up, from RECOMP_SMOOTH_LIGHTMAPS (settings.ini's
- * smooth_world_shadows); unset = on. */
+ * smooth_world_shadows; unset = on) and RECOMP_WORLD_SHADOW_DEPTH
+ * (world_shadow_depth; unset = 100). */
 void lightmaps_init(void)
 {
     const char *e = getenv("RECOMP_SMOOTH_LIGHTMAPS");
+    const char *d = getenv("RECOMP_WORLD_SHADOW_DEPTH");
+    const char *b = getenv("RECOMP_LIGHTMAP_BLEND");
+    s_glide = !(b && b[0] == '0');
+    if (d && *d)
+        conker_SetWorldShadowDepth((float)atof(d));
     conker_SetSmoothLightmaps(!(e && e[0] == '0'));
 }

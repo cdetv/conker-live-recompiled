@@ -14,7 +14,8 @@ extern "C" {
 
 #define WATER_PARAMS 16
 /* The copy mark's: p16-p18 the world's up in camera space (step 6). */
-#define WATER_COPY_PARAMS 19
+#define WATER_COPY_PARAMS 23            /* and p19-p22 the light ripples */
+#define WATER_LIGHT_PARAMS 6
 
 /* Mode: 0 original, 1 clear, 3 ultra clear (user 2026-11-28: clear at depth
  * 600, ultra clear at 1500). 2 (clear + ripples) was retired into the
@@ -32,6 +33,11 @@ enum { WATER_ORIGINAL, WATER_CLEAR, WATER_RIPPLES, WATER_ULTRA };
  * for the prune juice (as Clear; water.c's table). */
 enum { WATER_FLUID_DEPTH, WATER_FLUID_LEAST, WATER_FLUID_VALUES };
 #define WATER_FLUID_ULTRA 2.5f
+
+/* 1: this level's water is a coloured fluid (juice, slime, sewage, the
+ * green pools; water.c's table), so nobody comes out of it wet (to-do 526)
+ * and no light ripples show in it (to-do 525). */
+int water_level_fluid(uint32_t level);
 
 /* The world draw of one view (0x002A5AA0): its start and end; the end
  * returns 1 when the water window is still open (close it: mark 9, p0 0). */
@@ -79,6 +85,27 @@ int conker_GetWaterRippleValues(float out[WATER_RIP_VALUES]);
  * refraction): 1 when the water window closes here (mark 9, p0 0). */
 int water_pass_end(uint32_t pass);
 
+/* Light ripples (to-do 525; F2 "Light ripples" under "Water", with Clear /
+ * Ultra Clear): the net of light the waves throw on a pond's bed. */
+/* The pass for a camera under water, once a view, after the level's solid
+ * scenery and the view's eye mark (sub_000D9950, layer 8): 1 when toolkit
+ * host effect NV_HOST_FX_CAUSTICS (20) is to be sent with prm. */
+int water_light_mark(int gpu, uint32_t prm[WATER_LIGHT_PARAMS]);
+/* Percent, 0 = off, at once; any thread. */
+void conker_SetWaterLight(float percent);
+float conker_GetWaterLight(void);
+/* Value i for tuning at the console: the tile's side in world units
+ * (40-2000; a tile holds about 6 x 6 light cells), the speed in percent
+ * (0-1000), under water the distance after which they are weakened to a
+ * third (50-10000), indoors the share of the strength in percent (0-100);
+ * anything else (-1) = our own. */
+enum { WATER_LIGHT_SIZE, WATER_LIGHT_SPEED, WATER_LIGHT_REACH,
+       WATER_LIGHT_INDOOR, WATER_LIGHT_VALUES };
+void conker_SetWaterLightValue(int i, float v);
+/* The values in use; returns this level's share (0 a coloured fluid, 1 full,
+ * else the indoor share). Game thread. */
+float conker_GetWaterLightValues(float out[WATER_LIGHT_VALUES]);
+
 /* A value out of range keeps the current one. */
 void conker_SetWater(int mode);
 int conker_GetWater(void);
@@ -103,7 +130,8 @@ int conker_GetWaterDetail(void);
  * clear, 1500 for ultra clear); shore, the least share anywhere in percent
  * (0-100, default 0); view, a debug view (0 off, 1 the share in grey, 2
  * red where the bend reaches above the water, 3 the flow's ripples, 4 the
- * rings' level-space checker). Any other value keeps the current one. The
+ * rings' level-space checker, 5 the light ripples alone). Any other value
+ * keeps the current one. The
  * getter gives the depth in use. */
 void conker_SetWaterTuning(float depth, float shore, int view);
 void conker_GetWaterTuning(float *depth, float *shore, int *view);

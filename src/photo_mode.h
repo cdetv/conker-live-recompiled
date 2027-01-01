@@ -74,18 +74,24 @@ typedef struct {
     int   dof;          /* depth of field on */
     float focus;        /* its focus distance, game units (Conker ~60 tall) */
     float blur;         /* its strength, percent (photo_blur) */
+    int   tilt;         /* tilt-shift instead of it (to-do 516), at the same strength */
+    float tilt_at, tilt_band;   /* the sharp band's middle (0 = top) and height, percent of the picture */
 } PhotoOptions;
 PhotoOptions *photo_options(void);
 /* Photo mode's cutscene blur: -1 as the F2 menu says, else 0 off / 1 on. */
 void photo_set_cut_blur(int v);
 /* Asked from the panel, done by the game thread at its next frame. */
 void photo_ask_reset(void);
+void photo_ask_step(void);
 void photo_ask_focus_conker(void);
 /* Game thread, from recomp_manual.c's depth of field hook: nonzero = draw
  * photo mode's depth of field instead of the game's, focused at *focus
  * units away, *blur guest pixels at twice that distance; *cn / *cf the
  * camera's near and far planes. */
 int photo_dof(float *focus, float *blur, float *cn, float *cf);
+/* Likewise tilt-shift (to-do 516): the sharp band's middle and height as
+ * shares of the picture, the most blur in guest pixels. */
+int photo_tilt(float *at, float *band, float *blur);
 /* The cutscene blur (the game's depth of field) in photo mode, B / pad B
  * or the panel: -1 = as the F2 menu says (not frozen, or not changed), 0 =
  * off, 1 = on (the F2 choice, "updated" when that is off). Toggle: any
@@ -123,6 +129,8 @@ int overlay_pause_from_focus(void);
  * (the picture as shown, before any of the overlay's text). */
 void overlay_photo_panel(void);
 void overlay_photo_shot(void);
+/* To-do 514: a big photo's frame is being drawn (a few frames). Any thread. */
+int overlay_photo_busy(void);
 
 #ifdef __cplusplus
 }

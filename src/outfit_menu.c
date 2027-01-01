@@ -148,19 +148,45 @@ static const char *toggle_desc(int a)
     }
 }
 
+int outfit_acc_hat_list(int *hats)
+{
+    int n = 0;
+
+    hats[n++] = -1;
+    for (int a = 0; a < ACC_COUNT; a++)
+        if (outfit_acc_is_hat(a) && (outfit_acc_unlocked(a) || a == outfit_acc_hat()))
+            hats[n++] = a;
+    return n;
+}
+
+int outfit_pick_list(int *pick, int suit)
+{
+    const int cur = outfit_get();
+    int n = 0;
+
+    pick[n++] = OUTFIT_GAME;
+    for (int o = OUTFIT_DEFAULT; o < OUTFIT_COUNT; o++) {
+        int shown = outfit_unlocked(o) || o == cur;     /* a pick from settings.ini stays shown */
+        for (int p = 0; p < OUTFIT_PART_COUNT; p++)
+            shown |= outfit_get_part(p) == o;
+        if (shown)
+            pick[n++] = o;
+    }
+    if (suit && (outfit_unlocked(OUTFIT_SUIT) || cur == OUTFIT_SUIT))   /* W-1: once the game is beaten */
+        pick[n++] = OUTFIT_SUIT;
+    return n;
+}
+
 static int acc_page(unsigned w)
 {
-    int hats[ACC_COUNT + 1], nh = 0, at = 0, locked = 0;
+    int hats[ACC_COUNT + 1], nh, at = 0, locked = 0;
     const int hat = outfit_acc_hat(), fit = outfit_acc_hats_fit();
     GpRow r;
     GpEvent e;
 
-    hats[nh++] = -1;
-    for (int a = 0; a < ACC_COUNT; a++) {
-        if (outfit_acc_is_hat(a) && (outfit_acc_unlocked(a) || a == hat))
-            hats[nh++] = a;
+    nh = outfit_acc_hat_list(hats);
+    for (int a = 0; a < ACC_COUNT; a++)
         locked |= !outfit_acc_unlocked(a);
-    }
     for (int i = 0; i < nh; i++)
         if (hats[i] == hat)
             at = i;
@@ -248,7 +274,7 @@ static int acc_page(unsigned w)
 
 static int page(void *user, unsigned w, unsigned h)
 {
-    int pick[OUTFIT_COUNT + 2], n = 0, at = -1;
+    int pick[OUTFIT_COUNT + 2], n, at = -1;
     const int cur = outfit_get(), suit = cur == OUTFIT_SUIT;
     GpRow r;
     GpEvent e;
@@ -267,16 +293,7 @@ static int page(void *user, unsigned w, unsigned h)
         return 0;                       /* a multiplayer match began under it */
     if (s_sub)
         return acc_page(w);
-    pick[n++] = OUTFIT_GAME;
-    for (int o = OUTFIT_DEFAULT; o < OUTFIT_COUNT; o++) {
-        int shown = outfit_unlocked(o) || o == cur;     /* a pick from settings.ini stays shown */
-        for (int p = 0; p < OUTFIT_PART_COUNT; p++)
-            shown |= outfit_get_part(p) == o;
-        if (shown)
-            pick[n++] = o;
-    }
-    if (outfit_unlocked(OUTFIT_SUIT) || suit)   /* W-1: the Vault suit last, once the game is beaten */
-        pick[n++] = OUTFIT_SUIT;
+    n = outfit_pick_list(pick, 1);
     for (int i = 0; i < n; i++)
         if (pick[i] == cur)
             at = i;                     /* -1: Custom (step 5), not one of the picks */

@@ -33,6 +33,13 @@
  * named the wrong (non-thread-local) variable. Without RECOMP_GENERATED_CODE
  * it does not define eax/ecx/... as macros, so registers are g_eax etc. */
 #include "recomp_types.h"
+#include "custom_maps.h"                /* to-do 444 */
+#include "ladders.h"
+#include "dive.h"
+#include "swim_bots.h"
+#include "map_pieces.h"
+#include "map_look.h"
+#include "map_list.h"
 #include "settings.h"
 #include "controls.h"
 #include "xbox_kbm.h"
@@ -54,20 +61,30 @@
 #include "net_xnet.h"
 #include "motion_blur.h"       /* camera motion blur (to-do 235) */
 #include "water.h"             /* better water (to-do 55) */
+#include "view_eye.h"          /* the view's camera for the runtime's shaders (to-do 529) */
+#include "wet_look.h"          /* wet fur (to-do 526) */
+#include "lightmaps.h"         /* the levels' light maps (to-dos 106, 530, 531) */
 #include "addons.h"            /* Recomp Addons (0.6.0) */
 #include "cutscene_edits.h"    /* Extras: Update Cutscene (to-do 47) */
 #include "swing.h"             /* Extras: the swing piece (to-dos 42, 233, 234) */
 #include "ui_text.h"           /* the quit question's words in the game's language (to-do 298) */
 #include "follow_cam.h"        /* to-do 241: the follow cam */
+#include "first_person.h"      /* to-do 244: first-person view */
 #include "online_menus.h"      /* to-do 66: online play in the game's menus */
 #include "online_dumbots.h"    /* to-do 364: the online Dumbots page in X Configure */
 #include "net_bots.h"          /* to-do 66: Dumbots in online matches */
 #include "game_modes.h"
 #include "spawn_tour.h"
 #include "open_fields.h"
+#include "match_awards.h"
+#include "tab_board.h"            /* to-do 544 */
+#include "hud_colour.h"           /* to-do 545 */
 #include "winner_screen.h"        /* to-do 427: Free for All */
 #include "auto_balance.h"      /* to-do 434 */
+#include "lockstep.h"          /* to-do 488: test runs */
 #include "voice_chat.h"        /* to-do 429 */
+#include "text_chat.h"         /* to-do 428 */
+#include "votes.h"             /* to-do 430 */
 #include "net_rules.h"         /* to-do 404: Multiplayer unlocks in online games */
 #include "mp_earned.h"         /* to-do 407: the unlocks earned by online kills */
 #include "name_filter.h"       /* to-do 406: other players' names */
@@ -83,9 +100,15 @@
 #include "mp_keys.h"           /* to-do 63: multiplayer keys 1-5, G, wheel, prone */
 #include "aim_assist.h"        /* to-do 378: the multiplayer aim assist on / off */
 #include "boss_rush.h"         /* the boss rush (to-do 243) */
+#include "challenge.h"         /* the story challenge options (to-do 508) */
+#include "one_life.h"          /* ... One Life */
+#include "jukebox.h"           /* to-do 518 */
+#include "juke_play.h"
+#include "id_tool.h"           /* the ID Tool (to-do 173) */
 #include "outfit.h"            /* the outfit picker (to-do 59) */
 #include "mp_detail.h"         /* detailed multiplayer characters (to-do 314) */
 #include "weapon_select.h"     /* the Weapon Selector cheat (to-do 192) */
+#include "spawn_menu.h"             /* the spawn menu (to-do 61) */
 
 int overlay_cheat_keys_free(void);
 int conker_CheatScreen(void);
@@ -132,6 +155,23 @@ static void qp_board(uint32_t page);
 static void qp_tick(void);
 static void qp_walk_draw(void);
 static void qp_boxes(void);
+static void mode33_update(void);
+static void mode12_update(void);
+static void mode30_update(void);
+static void mode21_update(void);
+static void rain_update(void);
+static void flame_story_update(void);
+static void flame_mp_update(void);
+static void flame_draw(void);
+static void rope_update(void);
+static void puff_update(void);
+static void debris_update(void);
+static void leaf_fall_update(void);
+static void leaf_kicked_update(void);
+static void mode32_update(void);
+static void mode19_update(void);
+static void mode7_update(void);
+static void mode31_update(void);
 static void noclip_move(void);
 static void noclip_level_load(void);
 static void game1_title(void);
@@ -190,6 +230,31 @@ static void radar_person(void)
     gm_radar_person(n);
 }
 
+/* A slot record's save (its vtable +8, 0x00353270; ecx = the record, [esp+4] 1 = from the live game, ret 4; eax 0 =
+ * written): One Life notes what the save's file holds now (to-do 508). */
+extern void sub_00353270(void);
+static void record_save(void)
+{
+    const uint32_t rec = g_ecx;
+    sub_00353270();
+    one_life_saved(rec, g_eax == 0);
+}
+
+/* The pause board's lives (0x00203DF0, a text callback as game1_title's; it shows the lives - 1, the tails): 1 with
+ * One Life on (the user 2026-12-25: "Yes"). The lives themselves stay. */
+extern void sub_00203DF0(void);
+static void pause_lives(void)
+{
+    const uint8_t lives = MEM8(0x008761F8u);
+    const int one = one_life_shown();
+
+    if (one)
+        MEM8(0x008761F8u) = 2;
+    sub_00203DF0();
+    if (one)
+        MEM8(0x008761F8u) = lives;
+}
+
 recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
 {
     /*
@@ -210,6 +275,10 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
         return noclip_move;
     /* To-do 290: the board titles Game 1-3 are callbacks the title text
      * element calls through its pointer (+0x38). */
+    if (xbox_va == 0x00353270u)
+        return record_save;
+    if (xbox_va == 0x00203DF0u)
+        return pause_lives;
     if (xbox_va == 0x00204E80u)
         return game1_title;
     if (xbox_va == 0x00204EE0u)
@@ -228,6 +297,40 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
         return ml_frame_choc;
     if (xbox_va == 0x002050D0u)
         return ml_frame_time;
+    if (xbox_va == 0x002DDEB0u)         /* to-do 123: thrown things above 30 fps */
+        return mode33_update;
+    if (xbox_va == 0x002DA3C0u)         /* to-do 123: fish above 30 fps */
+        return mode12_update;
+    if (xbox_va == 0x002BAEC0u)         /* to-do 123: the tank above 30 fps */
+        return mode30_update;
+    if (xbox_va == 0x002BC180u)         /* to-do 123: the bat above 30 fps */
+        return mode21_update;
+    if (xbox_va == 0x001BD830u)         /* to-do 123: rain above 30 fps */
+        return rain_update;
+    if (xbox_va == 0x000D3760u)         /* to-do 123: the flame streams above 30 fps */
+        return flame_story_update;
+    if (xbox_va == 0x000D1B10u)
+        return flame_mp_update;
+    if (xbox_va == 0x000D4570u)
+        return flame_draw;
+    if (xbox_va == 0x00158C10u)         /* to-do 123: ropes above 30 fps */
+        return rope_update;
+    if (xbox_va == 0x000DDC90u)         /* to-do 123: lasting effects above 30 fps */
+        return puff_update;
+    if (xbox_va == 0x000D9EF0u)
+        return debris_update;
+    if (xbox_va == 0x0011BBC0u)
+        return leaf_fall_update;
+    if (xbox_va == 0x0011C0F0u)
+        return leaf_kicked_update;
+    if (xbox_va == 0x002C2B40u)         /* to-do 123: more movement modes above 30 fps */
+        return mode32_update;
+    if (xbox_va == 0x002B9810u)
+        return mode19_update;
+    if (xbox_va == 0x002B8410u)
+        return mode7_update;
+    if (xbox_va == 0x002B9D70u)
+        return mode31_update;
     if (xbox_va == 0x0037A5E0u)         /* to-dos 451 / 457: the radar's dots */
         return radar_person;
     return (recomp_func_t)0;
@@ -935,6 +1038,78 @@ static void fov_apply(void)
     g_xmm1.f[0] = x;
 }
 
+/* The N64 intro in a wide picture (to-do 128). The scene is staged for 4:3: Conker, his hands
+ * and the chainsaw wait just past the sides, and the N logo is kicked off to land out of view.
+ * So in level 0x21 a wider picture keeps the 4:3 view's width and shows less at the top and
+ * bottom (the N64 recomp's idea; no code from it). The degrees across / top to bottom keep
+ * their ratio, so the aspect stays the widened one. Not with "Cutscenes in 4:3" (widen 1).
+ * RECOMP_N64_WIDE=0 = the whole height, as every other scene. */
+static int n64_intro(void);             /* below: the level, with --debug */
+static void n64_hide_dolby(void);
+static int xact_va_ok(uint32_t va);
+static float s_n64_zoom = 1.0f;         /* what the view's height was divided by */
+
+static void n64_wide(float widen)
+{
+    static int on = -1;
+    float y = g_xmm0.f[0], k, ny;
+
+    s_n64_zoom = 1.0f;
+    if (widen <= 1.001f || !n64_intro())
+        return;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_N64_WIDE");
+        on = !(e && *e == '0');
+    }
+    if (!on || !(y > 0.5f && y < 179.0f))
+        return;
+    k = 1.0f / widen;
+    ny = atanf(k * tanf(y * FOV_DEG)) / FOV_DEG;
+    if (MEM32(g_esp) != 0x0006452Eu && MEM32(g_esp) != 0x000645A0u) {
+        /* From viewport_set_fov, which has just worked out the size of sprites placed in 3D. */
+        uint32_t vp = MEM32(0x0084A13Cu) + g_edx * 0x2B0u;
+        MEMF(vp + 0x20Cu) /= k;
+        MEMF(vp + 0x210u) /= k;
+    }
+    g_xmm0.f[0] = ny;
+    g_xmm1.f[0] *= ny / y;
+    s_n64_zoom = widen;
+}
+
+/* Its first shot (the N logo bouncing up and landing, to about 4.3 s) has its action at the
+ * very top and bare floor at the bottom, so there the whole cut comes off the bottom: the
+ * camera's projection is built from the edges of its near plane instead (the game's own second
+ * kind, flag bit 0 at +8: top +0xEC, bottom +0xF0, left +0xF4, right +0xF8, near +0xFC, far
+ * +0x100), with the culling planes to match. viewport_apply_fov_aspect clears the bit again
+ * every frame. RECOMP_N64_TOP=<60ths of a second> for another end of the shot (260). */
+static void n64_keep_top(uint32_t cam)
+{
+    static int end = -1;
+    uint32_t vps = MEM32(0x0084A13Cu);
+    float hz, n, h, w;
+
+    if (s_n64_zoom <= 1.001f || !n64_intro() || MEM8(0x0076F0E0u) != 1
+        || !xact_va_ok(vps) || cam != MEM32(vps + 0x144u) || (MEM8(cam + 8u) & 3))
+        return;
+    if (end < 0) {
+        const char *e = getenv("RECOMP_N64_TOP");
+        end = e && *e ? atoi(e) : 260;
+    }
+    hz = MEMF(0x007F9F5Cu);                         /* the scene clock's ticks a second */
+    if (!(hz > 0.0f) || (float)(int32_t)MEM32(0x0076F0F8u) * 60.0f / hz >= (float)end)
+        return;
+    n = MEMF(cam + 0x10Cu);
+    h = n * tanf(MEMF(cam + 0x104u) * FOV_DEG);     /* half the picture's height, at the near plane */
+    w = h * MEMF(cam + 0x108u);
+    MEMF(cam + 0xECu) = h * s_n64_zoom;             /* the 4:3 view's top */
+    MEMF(cam + 0xF0u) = h * s_n64_zoom - 2.0f * h;
+    MEMF(cam + 0xF4u) = -w;
+    MEMF(cam + 0xF8u) = w;
+    MEMF(cam + 0xFCu) = n;
+    MEMF(cam + 0x100u) = MEMF(cam + 0x110u);
+    MEM8(cam + 8u) |= 1;
+}
+
 void sub_000645C0_enter(void)
 {
     float widen;
@@ -942,6 +1117,7 @@ void sub_000645C0_enter(void)
     s_frame43 = scene43_wanted();
     widen = display_widen43();
     aspect_log();
+    n64_wide(widen);                    /* to-do 128 */
     s_widen_applied = widen;
     if (widen != 1.0f)
         g_xmm1.f[0] *= widen;
@@ -1238,6 +1414,7 @@ static void fixed_camera_log(uint32_t cam)
 void sub_003FB030_enter(void)
 {
     uint32_t cam = g_ecx;
+    n64_keep_top(cam);                  /* to-do 128: the N64 intro's first shot */
     if ((MEM8(cam + 8) & 3) || MEM32(cam + 0x108) != 0x3FAAAAABu)
         return;
     fixed_camera_log(cam);
@@ -1345,6 +1522,16 @@ void sub_00022D90_enter(void)
     }
     if (cue_log)
         fprintf(stderr, "[CUE] 0x%03X from %08X\n", g_ecx, ret);
+    /* To-do 549 (the user: "I briefly heard the clock play in the background"): the pub's clock (grandtick1 / 2, its pendulum
+     * 0x00170E60) is silent while the first-time setup holds the boot: the pub runs then for Berri's scene. [0x00847002] is the
+     * game's own "no effects" byte, read here alone: the call returns -1 at once. */
+    {
+        static int hushed;
+        const int hush = first_setup_holding() && (g_ecx == 0x4CAu || g_ecx == 0x4CBu);
+        if (hush || hushed)
+            MEM8(0x00847002u) = (uint8_t)hush;
+        hushed = hush;
+    }
 }
 
 extern void sub_0002E4F0_gen(void);
@@ -1800,6 +1987,8 @@ static int snd_offset_mb(int ch)
         return 0;
     if (g_snd_mute[ch] || (g_snd_solo >= 0 && g_snd_solo != ch))
         return -10000;
+    if (ch == SND_MUSIC && juke_play_hushes())
+        return -10000;                  /* to-do 518: the Jukebox plays in its place */
     p = g_snd_vol[ch] / 100.0f;
     if (p >= 1.0f)
         return 0;
@@ -2000,12 +2189,16 @@ static void snd_resend(void)
 static void snd_update(void)
 {
     static long done_gen;
-    static int was_cut = -1;
+    static int was_cut = -1, juke;
     long gen = g_snd_gen;
     int cut;
     float m, gain;
 
     snd_init();
+    if (juke_play_hushes() != juke) {
+        juke = juke_play_hushes();
+        done_gen = gen - 1;
+    }
     if (gen != done_gen) {
         done_gen = gen;
         snd_resend();
@@ -2023,6 +2216,20 @@ static void snd_update(void)
     if (qm_pending())                   /* to-do 240: no menu sounds under the quick match's cover */
         gain = 0.0f;
     xbox_ApuSetOutputGain(gain);
+}
+
+/* What the Jukebox's tunes play at (0..1): Master x Music as the sliders have them, times a little more than the game's own
+ * level for its music (0.05-0.07 of the recording, measured 2026-12-26 on two tunes). */
+#define JUKE_LEVEL 0.10f
+float conker_MusicGain(void)
+{
+    float m, p;
+    snd_init();
+    if (g_snd_master_mute || g_snd_mute[SND_MUSIC] || (g_snd_solo >= 0 && g_snd_solo != SND_MUSIC))
+        return 0.0f;
+    m = g_snd_master / 100.0f;
+    p = g_snd_vol[SND_MUSIC] / 100.0f;
+    return JUKE_LEVEL * m * m * p * p;
 }
 
 /* For the F2 menu (overlay.cpp). A channel: volume in percent (< 0 = keep)
@@ -3258,6 +3465,8 @@ void sub_002AADC0(void)
     uint32_t to = MEM32(0x007FA1F4u);   /* the level being loaded */
     double t1;
 
+    cmap_level_loading((int)to);        /* to-do 444: a custom map's text for this load */
+    map_pieces_level_loading();         /* ... what it changes in the level's world */
     memset(&s_ld, 0, sizeof s_ld);
     s_ld.t0 = skip_ms();
     s_ld.mode = mode;
@@ -3297,6 +3506,8 @@ void sub_002AADC0(void)
     s_fl_forced = 0;
     s_ls_edge_fixed = s_ls_edge_missed = 0;
     s_fl_unload_ms = 0.0;
+    cmap_level_loaded();
+    map_pieces_level_loaded();
     {
         extern void caff_guard_after_load(uint32_t level);
         caff_guard_after_load(to);      /* pool line / bundle test (to-do 43) */
@@ -4514,6 +4725,7 @@ void sub_002F1790_enter(void)
     int xf;
     if (!xact_va_ok(c))
         return;
+    cmap_land_anim(c, g_esp);           /* a custom map's soft ground (to-do 444) */
     /* Swing While Jumping (swing.c): a swing ending in the air asks the
      * bat's fall (JumpPt2), not FireHold standing; its name from his
      * animation table ([[c+0x74]+0x50], 12 bytes an entry, name first). */
@@ -4950,6 +5162,11 @@ extern void sub_002EBAD0_gen(void);
  * own value goes back after unless the call set a new one. His fall starts
  * where he is after each air frame (+0x3B8): no fall damage while it is on. */
 #define MOON_GRAVITY 0.34f
+/* The Low Gravity mutator (to-do 511, game_modes.c): the same for every player of a match, milder: a jump goes twice as
+ * high and takes twice as long. No fall damage either (the user 2026-12-25: "Off"), also where Moon Jump sets the fall's
+ * start; the maps' own kill planes still kill. Thrown grenades and rockets keep their own path. Every machine does it
+ * for every player it moves, by the host's rule. */
+#define LOW_GRAVITY 0.5f
 static void air_update(void);
 static void air_update_body(void);
 static int s_air_n = -1;                /* sub-steps given this call, -1 = the game's */
@@ -4957,15 +5174,19 @@ static int s_air_n = -1;                /* sub-steps given this call, -1 = the g
 void sub_002EBAD0(void)
 {
     uint32_t c = g_esi;
-    float g0, gm;
+    float g0, gm, part;
 
-    if (!(cheats_active() & CHEAT_BIT(CHEAT_MOON)) || MEM8(0x007819D5u)
-        || c != MEM32(0x0084A5F8u) || !xact_va_ok(c)) {
+    if ((cheats_active() & CHEAT_BIT(CHEAT_MOON)) && !MEM8(0x007819D5u)
+        && c == MEM32(0x0084A5F8u) && xact_va_ok(c))
+        part = MOON_GRAVITY;
+    else if (MEM8(0x007819D5u) && gm_mut(GM_MUT_LOW_GRAVITY) && xact_va_ok(c) && MEM32(c + 0x64u) == 1u)
+        part = LOW_GRAVITY;             /* to-do 511: +0x64 = 1, a player */
+    else {
         air_update();
         return;
     }
     g0 = MEMF(c + 0xD4u);
-    gm = g0 * MOON_GRAVITY;
+    gm = g0 * part;
     MEMF(c + 0xD4u) = gm;
     air_update();
     if (MEMF(c + 0xD4u) == gm)
@@ -5082,11 +5303,12 @@ static struct {
     long last_ms;
 } s_swim = { -1, -1, 0 };
 
+static int swim30_on(void);              /* to-do 123, below */
 extern void sub_002D45D0_gen(void);
 void sub_002D45D0(void)
 {
     uint32_t c = MEM32(g_esp + 4u), ctl;
-    float step = MEMF(0x007FA24Cu), water, t, over;
+    float step = MEMF(0x007FA24Cu), water, t, over, rise;
 
     if (s_swim.on < 0) {
         const char *e = getenv("RECOMP_SWIM_FIX");
@@ -5094,7 +5316,18 @@ void sub_002D45D0(void)
         e = getenv("RECOMP_SWIM_LOG");
         s_swim.log = e && *e == '1';
     }
-    sub_002D45D0_gen();
+    ctl = xact_va_ok(c) ? MEM32(c + 0x568u) : 0u;
+    rise = xact_va_ok(ctl) ? MEMF(ctl + 0x28u) : 0.0f;
+    {
+        const float y0 = diver_step_begin(c);
+        sub_002D45D0_gen();
+        dive_story_air(c);
+        /* his rise gains 0.05 a call up to 2.5 (0x002D50BF): 1.7 s at 30, 0.3 at 165 (to-do 123) */
+        if (xact_va_ok(ctl) && step > 0.0f && step < 0.999f && fabsf(MEMF(ctl + 0x28u) - rise - 0.05f) < 1e-3f && swim30_on())
+            MEMF(ctl + 0x28u) = rise + 0.05f * step;
+        if (diver_step_end(c, y0))          /* he dives in a custom map's water: his height is ours (dive.c) */
+            return;
+    }
     if (!s_swim.on || !(step > 0.0f && step < 0.999f) || !xact_va_ok(c))
         return;
     ctl = MEM32(c + 0x568u);
@@ -5375,6 +5608,47 @@ void sub_002DB350(void)
                 (attach_ms() - s_shot30.born_ms[id]) / 1000.0, MEMF(0x007FA24Cu));
 }
 
+/* The second kind of thrown thing, movement mode 33 (0x002DDEB0, [esp+4] = the thing, kind [+0x476] = 0x1F, 0x35, 0x42,
+ * 0x4E, 0x88; to-do 123; only reached through the mode table, so recomp_lookup_manual hands out this stand-in): its lifetime
+ * +0x17D loses 1 a call (removed at 0), and +0x179 gains 1 a call while it is on or near the ground (removed above 30):
+ * a landed one went after 0.25 s at 120 instead of 1 s. On a frame that is not a 30 fps frame for it both are moved one
+ * the other way before the call, so neither limit is reached early. Under RECOMP_SHOT30_FIX. */
+extern void sub_002DDEB0(void);
+static void mode33_update(void)
+{
+    static uint32_t said[8];
+    const uint32_t c = MEM32(g_esp + 4u), kind = xact_va_ok(c) ? MEM16(c + 0x476u) & 0xFFu : 0u;
+    uint8_t life, ground;
+
+    if (s_shot30.on < 0) {
+        const char *e = getenv("RECOMP_SHOT30_FIX");
+        s_shot30.on = !(e && *e == '0');
+    }
+    if (xact_va_ok(c) && !(said[kind >> 5] & (1u << (kind & 31u)))) {
+        said[kind >> 5] |= 1u << (kind & 31u);
+        fprintf(stderr, "[SHOT30] mode 33 kind 0x%02X in level 0x%02X: timers count 30 Hz frames: %s\n", kind,
+                MEM32(0x007FA1F8u), s_shot30.on ? "on" : "off (RECOMP_SHOT30_FIX=0)");
+    }
+    if (!s_shot30.on || !xact_va_ok(c) || char30_tick(MEM8(c + 0x10Bu))) {
+        sub_002DDEB0();
+        return;
+    }
+    life = MEM8(c + 0x17Du);
+    ground = MEM8(c + 0x179u);
+    if (life && life != 0xFFu)
+        MEM8(c + 0x17Du) = (uint8_t)(life + 1u);
+    if (ground)
+        MEM8(c + 0x179u) = (uint8_t)(ground - 1u);
+    sub_002DDEB0();
+    if (MEM32(c + 0x64u) != 33u)
+        return;                         /* removed in the call */
+    if ((life == 0xFFu && MEM8(c + 0x17Du) == 0xFEu)
+        || (life && life != 0xFFu && MEM8(c + 0x17Du) == (uint8_t)(life + 1u)))
+        MEM8(c + 0x17Du) = life;
+    if ((!ground && MEM8(c + 0x179u) == 1u) || (ground && MEM8(c + 0x179u) == (uint8_t)(ground - 1u)))
+        MEM8(c + 0x179u) = ground;
+}
+
 /* Honey drops above 30 fps (to-do 103, user 2026-11-12: the Mrs Bee hive
  * slowed 120 fps to 75-85, and its drops fell faster and thicker above 30).
  * 0x001B3030 (cdecl, [esp+4] = the dripping character, eax = drops, bl =
@@ -5438,6 +5712,1682 @@ static int frame30_tick(void)
     }
     fc_seen = fc;
     return tick;
+}
+
+/* ---- High frame rate sweep 2 (to-do 123, 2026-12-26; plan docs/research/plans-after-1.2.0/123-...md) ----
+ * What still ran 2x / 4x fast or slow above 30 fps. One switch per fix (RECOMP_<NAME>30_FIX=0 = the original), each only
+ * below a 30 fps frame (step < 1): at 30 fps nothing here changes a value. All of it runs on the game thread. */
+static int fps30_below(void)
+{
+    const float step = MEMF(0x007FA24Cu);
+    return step > 0.0f && step < 0.999f;
+}
+
+/* A fix's switch, read once; its [FPS] line comes when the fix is first reached. */
+static int fps30_on(int *on, const char *env, const char *what)
+{
+    if (*on < 0) {
+        const char *e = getenv(env);
+        *on = !(e && *e == '0');
+        fprintf(stderr, "[FPS] %s: %s (%s)\n", what, *on ? "as at 30 fps" : "as the original", env);
+    }
+    return *on;
+}
+
+/* 1.1, rolls of the random generator 0x003E2480 made once a frame ("1 in 64 a frame": four times as often at 120).
+ * Known by the return address at the wrapper (sub_003E2480). Most are chances: on a frame that is not a 30 fps frame the
+ * answer becomes one that fails the test. Two are values used every frame: those keep their last answer until the next
+ * 30 fps frame. The generator itself still runs, so its sequence is the original's.
+ *   0x002D595A  drunk walk 0x002D5870 (esi = character): 1 in 64, a new random heading
+ *   0x002D64F2  swimmer near the bottom 0x002D6460 (esi): 1 in 64, a kick upward (fish and mode 46 too)
+ *   0x002FD51A  move picker 0x002FCC30 (ebx): 7 in 1000, an idle variation (animation 0x65 / 0x66)
+ *   0x002F6299  Whirlpool 0x002F61E0 (edi - 0x13A): 30 in 100, a new wobble [0x007FDC70]
+ *   0x002F651E  FlameGuy, the same function: 1 in 4, his byte +0x139 cleared
+ *   0x000480E7  camera shake 0x000480D0 (edi = camera): the shake's side, + or -
+ *   0x002BA08A  the ridden Bull 0x002B9D70 (esi): the random part of his heading
+ * RECOMP_CHANCE30_FIX=0 = the original, =<address>,<address> = only those; RECOMP_CHANCE30_LOG=1: [CHANCE30] calls and
+ * successes per site every 10 s (with the fix off too), and where a site was first reached. */
+enum { CH30_DRUNK, CH30_KICK, CH30_IDLE, CH30_WHIRL, CH30_FLAME, CH30_SHAKE, CH30_BULL, CH30_N };
+#define CH30_HOLD 0xFFFFFFFFu
+static const struct {
+    uint32_t ret, fail;                 /* return address; the failing answer, or CH30_HOLD */
+    const char *what;
+} s_ch30_site[CH30_N] = {
+    { 0x002D595Au, 1u, "drunk heading" },
+    { 0x002D64F2u, 1u, "swimmer's kick" },
+    { 0x002FD51Au, 0u, "idle variation" },
+    { 0x002F6299u, 999u, "Whirlpool wobble" },
+    { 0x002F651Eu, 1u, "FlameGuy flicker" },
+    { 0x000480E7u, CH30_HOLD, "camera shake side" },
+    { 0x002BA08Au, CH30_HOLD, "Bull heading" },
+};
+static struct {
+    int ready, log;
+    uint8_t on[CH30_N], seen[CH30_N];
+    uint8_t next[CH30_N];
+    uint32_t owner[CH30_N][8], held[CH30_N][8];     /* the values kept, per character / camera */
+    unsigned calls[CH30_N], hits[CH30_N];
+    long t0;
+} s_ch30;
+
+static void chance30_init(void)
+{
+    const char *e = getenv("RECOMP_CHANCE30_FIX"), *l = getenv("RECOMP_CHANCE30_LOG");
+    const int list = e && strlen(e) > 2;
+    int i;
+
+    s_ch30.ready = 1;
+    s_ch30.log = l && *l == '1';
+    s_ch30.t0 = attach_ms();
+    for (i = 0; i < CH30_N; i++)
+        s_ch30.on[i] = (uint8_t)(list ? 0 : !(e && *e == '0'));
+    while (list && *e) {
+        char *end;
+        const uint32_t va = (uint32_t)strtoul(e, &end, 16);
+        for (i = 0; i < CH30_N; i++)
+            if (s_ch30_site[i].ret == va)
+                s_ch30.on[i] = 1;
+        if (end == e)
+            break;
+        e = *end ? end + 1 : end;
+    }
+    fprintf(stderr, "[FPS] rolls made once a frame: %s (RECOMP_CHANCE30_FIX)\n",
+            list ? "as at 30 fps for the listed sites" : s_ch30.on[0] ? "as at 30 fps" : "as the original");
+}
+
+/* Does this answer pass the site's test? (A kept value: 1 = rolled anew, counted by the caller.) */
+static int chance30_hit(int s, uint32_t r)
+{
+    switch (s) {
+    case CH30_IDLE:  return r % 1000u > 0x3E0u;
+    case CH30_WHIRL: return r % 1000u < 300u;
+    case CH30_FLAME: return (r & 3u) == 0;
+    default:         return (r & 0x3Fu) == 0;
+    }
+}
+
+/* The answer in g_eax, site s, whose roll it is (a character or the camera), tick = a 30 fps frame for it. */
+static void chance30(int s, uint32_t own, int tick)
+{
+    int hit, k;
+    long now;
+
+    if (!s_ch30.ready)
+        chance30_init();
+    if (s_ch30_site[s].fail != CH30_HOLD) {
+        if (s_ch30.on[s] && !tick)
+            g_eax = s_ch30_site[s].fail;
+        hit = chance30_hit(s, g_eax);
+    } else {
+        for (k = 0; k < 8 && s_ch30.owner[s][k] != own; k++)
+            ;
+        hit = tick || k == 8 || !s_ch30.on[s];
+        if (k == 8) {
+            k = s_ch30.next[s]++ & 7;
+            s_ch30.owner[s][k] = own;
+        }
+        if (hit)
+            s_ch30.held[s][k] = g_eax;
+        else
+            g_eax = s_ch30.held[s][k];
+    }
+    if (!s_ch30.log)
+        return;
+    s_ch30.calls[s]++;
+    s_ch30.hits[s] += (unsigned)hit;
+    if (!s_ch30.seen[s]) {
+        s_ch30.seen[s] = 1;
+        fprintf(stderr, "[CHANCE30] %08X %s: first reached in level 0x%02X", s_ch30_site[s].ret, s_ch30_site[s].what,
+                MEM32(0x007FA1F8u));
+        if (s != CH30_SHAKE && xact_va_ok(own))
+            fprintf(stderr, ", kind 0x%X, animation 0x%X, at %.0f %.0f %.0f", MEM32(own + 0x68u), MEM32(own + 0xA4u),
+                    MEMF(own + 0x78u), MEMF(own + 0x7Cu), MEMF(own + 0x80u));
+        fprintf(stderr, "\n");
+    }
+    now = attach_ms();
+    if (now - s_ch30.t0 < 10000)
+        return;
+    for (k = 0; k < CH30_N; k++)
+        if (s_ch30.calls[k])
+            fprintf(stderr, "[CHANCE30] %08X %s: %.1f calls, %.2f let through a second (step %.3f)\n",
+                    s_ch30_site[k].ret, s_ch30_site[k].what, s_ch30.calls[k] * 1000.0 / (now - s_ch30.t0),
+                    s_ch30.hits[k] * 1000.0 / (now - s_ch30.t0), MEMF(0x007FA24Cu));
+    memset(s_ch30.calls, 0, sizeof s_ch30.calls);
+    memset(s_ch30.hits, 0, sizeof s_ch30.hits);
+    s_ch30.t0 = now;
+}
+
+/* 1.2, the drunk walk's other two steps a call (0x002D5870; to-do 123): the sway's phase ctl +0x0B gains 2 (a full sway in
+ * 1.1 s at 120 instead of 4.3) and the lean +0x128 is halved. Both have just been done when the function rolls for a new
+ * heading (return 0x002D595A, esi = the character), so they are put right there: the phase's 2 stays only on his 30 fps
+ * frames, and the halving becomes the same share a second, 0.5 ^ step (a halving 30 times a second would show as a
+ * jerk). Not reached in animations 0x2C and 0xE0, which the function sends past the roll. */
+static int s_drunk30 = -1;
+
+static void drunk30(uint32_t c)
+{
+    const uint32_t ctl = MEM32(c + 0x568u);
+
+    if (!fps30_on(&s_drunk30, "RECOMP_DRUNK30_FIX", "drunk walk's sway and lean") || !fps30_below() || !xact_va_ok(ctl))
+        return;
+    MEMF(c + 0x128u) *= 2.0f * powf(0.5f, MEMF(0x007FA24Cu));
+    if (!char30_tick(MEM8(c + 0x10Bu)))
+        MEM8(ctl + 0x0Bu) = (uint8_t)(MEM8(ctl + 0x0Bu) - 2u);
+}
+
+/* 1.3, counters the movement update 0x002D6570 takes 1 off a call (to-do 123), all bytes that act at 0. On a frame that
+ * is not a 30 fps frame for the character one is added before the call: counted, it is back where it was and can't reach
+ * 0 early; not counted (still one more), it goes back; set anew by the call, it stands. 0 and 0xFF are left alone. For
+ * every character that moves this way, matches too (noclip_move); no state but the bytes themselves. */
+static int s_ladder30 = -1;
+static int s_idle30 = -1;
+static int s_reset30 = -1;
+static const struct {
+    int *on;
+    const char *env, *what;
+    int ctl;                            /* 1 = in the controller +0x568, 0 = in the character */
+    uint32_t at;
+} s_m30[] = {
+    /* the counters, one switch a fix */
+    /* +0x1B0: weaker steering while set (0x002EB892); +0x20A: a launch's lighter gravity, then 0x00301B90; +0x24E: the
+     * idle hold (0x00310B10; a scene calls that one on its own, not covered) */
+    { &s_idle30, "RECOMP_IDLE30_FIX", "short waits in the movement update", 0, 0x1B0u },
+    { &s_idle30, "RECOMP_IDLE30_FIX", "short waits in the movement update", 0, 0x20Au },
+    { &s_idle30, "RECOMP_IDLE30_FIX", "short waits in the movement update", 0, 0x24Eu },
+    /* a zone puts him back (0x002E5450): 20 calls until he is moved, 10 before the zone may start it again */
+    { &s_reset30, "RECOMP_RESET30_FIX", "the delay before a zone puts him back", 1, 0x5C9u },
+    { &s_reset30, "RECOMP_RESET30_FIX", "the delay before a zone puts him back", 1, 0x5C8u },
+    /* on a ladder out of the water (0x002DFB70): 8 calls of full climbing speed once he is above the water line */
+    { &s_ladder30, "RECOMP_LADDER30_FIX", "the climb out of water", 1, 0xD8u },
+};
+#define M30_N ((int)(sizeof s_m30 / sizeof s_m30[0]))
+typedef struct {
+    uint32_t va[8];                     /* 0 = nothing to do */
+    uint8_t was[8];
+} move30;
+
+static void move30_before(uint32_t c, move30 *m)
+{
+    uint32_t ctl;
+    int i;
+
+    memset(m, 0, sizeof *m);
+    if (!fps30_below() || !xact_va_ok(c) || char30_tick(MEM8(c + 0x10Bu)))
+        return;
+    ctl = MEM32(c + 0x568u);
+    for (i = 0; i < M30_N; i++) {
+        const uint32_t base = s_m30[i].ctl ? ctl : c;
+        uint8_t v;
+        if (!xact_va_ok(base))
+            continue;
+        v = MEM8(base + s_m30[i].at);
+        if (!v || v >= 0xFEu || !fps30_on(s_m30[i].on, s_m30[i].env, s_m30[i].what))
+            continue;
+        m->va[i] = base + s_m30[i].at;
+        m->was[i] = v;
+        MEM8(m->va[i]) = (uint8_t)(v + 1u);
+    }
+}
+
+/* Says where a zone's put-back starts (0x002E5330 sets ctl +0x5C9 to 20) and how long it took: 667 ms at 30 fps. */
+static void reset30_log(uint32_t c)
+{
+    static uint8_t last[256];
+    static long t0[256];
+    static int lines;
+    uint32_t ctl;
+    uint8_t id, v;
+
+    if (!xact_va_ok(c) || !xact_va_ok(ctl = MEM32(c + 0x568u)))
+        return;
+    id = MEM8(c + 0x10Bu);
+    v = MEM8(ctl + 0x5C9u);
+    if (v != last[id] && (v == 20u || (!v && last[id] == 1u)) && lines < 40) {
+        lines++;
+        if (v)
+            t0[id] = attach_ms();
+        fprintf(stderr, v ? "[FPS] reset countdown started in level 0x%02X at %.0f %.0f %.0f\n"
+                          : "[FPS] reset countdown done in level 0x%02X, now at %.0f %.0f %.0f", MEM32(0x007FA1F8u),
+                MEMF(c + 0x78u), MEMF(c + 0x7Cu), MEMF(c + 0x80u));
+        if (!v)
+            fprintf(stderr, ", after %ld ms\n", attach_ms() - t0[id]);
+    }
+    last[id] = v;
+}
+
+static void move30_after(const move30 *m)
+{
+    int i;
+
+    for (i = 0; i < M30_N; i++)
+        if (m->va[i] && MEM8(m->va[i]) == (uint8_t)(m->was[i] + 1u))
+            MEM8(m->va[i]) = m->was[i];
+}
+
+/* 2.1, movement mode 12 (0x002DA3C0, [esp+4] = the character; to-do 123): DogFish, CatFish, ClangFish, the Bull, the
+ * Lander, the missiles. Only reached through the mode table, so recomp_lookup_manual hands out this stand-in. Three
+ * eases go a fixed share of the way a call, so 4x as fast a second at 120:
+ *   height +0x7C, 15 % toward the one it swims / flies at (0x002DA6AF; DogFish and the missiles only);
+ *   vertical speed +0xD0 x 0.8 while DogFish rises past his top height (0x002DA649);
+ *   pitch +0x1C0, 40 % toward -(+0xD0), at most 30 (0x002DA776), or 18 % toward -2.5 x (+0xD0) (0x002DA84C).
+ * A share of k becomes 1 - (1 - k) ^ step. Nothing else in the call moves the height, and speed and pitch are changed
+ * only when they are exactly what the ease makes of the old value, so a value set by something else stands. The shares
+ * are read from the XBE. RECOMP_FISH30_FIX=0 = the original. */
+static int s_fish30 = -1;
+
+static float ease30(float k)
+{
+    return 1.0f - powf(1.0f - k, MEMF(0x007FA24Cu));
+}
+
+extern void sub_002DA3C0(void);
+static void mode12_update(void)
+{
+    const uint32_t c = MEM32(g_esp + 4u);
+    uint32_t kind, mode;
+    float y0, d0, p0, y1, d1, p1, k, to, reach;
+
+    if (!fps30_below() || !xact_va_ok(c) || !fps30_on(&s_fish30, "RECOMP_FISH30_FIX", "fish and missiles (mode 12) eases")) {
+        sub_002DA3C0();
+        return;
+    }
+    mode = MEM32(c + 0x64u);
+    kind = MEM32(c + 0x68u);
+    y0 = MEMF(c + 0x7Cu);
+    d0 = MEMF(c + 0xD0u);
+    p0 = MEMF(c + 0x1C0u);
+    sub_002DA3C0();
+    if (MEM32(c + 0x64u) != mode || MEM32(c + 0x68u) != kind)
+        return;                         /* removed in the call */
+    y1 = MEMF(c + 0x7Cu);
+    d1 = MEMF(c + 0xD0u);
+    p1 = MEMF(c + 0x1C0u);
+
+    /* the pitch first: its target is this call's speed */
+    if (MEM8(c + 0x432u) == 0xFFu) {
+        k = MEMF(0x00648EA8u);
+        to = -d1 > MEMF(0x00648E5Cu) ? MEMF(0x00648E5Cu) : -d1;
+    } else {
+        k = MEMF(0x00649E68u);
+        to = d1 * MEMF(0x0059BAE4u);
+    }
+    if (p1 != p0 && fabsf(p1 - (p0 + (to - p0) * k)) < 0.01f)
+        MEMF(c + 0x1C0u) = p0 + (to - p0) * ease30(k);
+
+    if (kind == 8u && d0 > 0.0f && fabsf(d1 - d0 * MEMF(0x00648E68u)) < 1e-4f * d0)
+        MEMF(c + 0xD0u) = d0 * powf(MEMF(0x00648E68u), MEMF(0x007FA24Cu));
+
+    /* the height: the ease runs only within step x the speed byte +0x437 of its target. A missile a carrier holds
+     * (+0x135 with +0x3C8) gets its height from that. */
+    if ((kind == 8u || kind == 0x4Fu || kind == 0x83u) && y1 != y0
+        && !(kind == 0x4Fu && MEM8(c + 0x135u) && MEM32(c + 0x3C8u))) {
+        k = MEMF(0x00648EB0u);
+        reach = fabsf((float)(int8_t)MEM8(c + 0x437u)) * MEMF(0x007FA24Cu);
+        if (fabsf(y1 - y0) <= k * reach + 0.01f)
+            MEMF(c + 0x7Cu) = y0 + (y1 - y0) * ease30(k) / k;
+    }
+}
+
+/* ---- Sweep 2, third part (to-do 123, 2026-12-28): rain, the flame streams, the tank, the bat, the aim view. Measured
+ * at 30, 60, 120 and 165 with each fix off and on (docs/conker-notes.md, 2026-12-28); the Dragon MkI's turret at 30 and 165 only. ----
+ *
+ * 2.2, rain (weather_rain.cpp, up to 350 drops in a list at [0x0084946C]). Two faults:
+ *  - a drop's update 0x001BD830 ([esp+4] = the drop; only reached through a pointer, so recomp_lookup_manual hands out
+ *    this stand-in) moves whole units a call: height +0x11A by (int)(speed +0x13C x dt), across +0x118 / +0x11C by
+ *    (int)(that x the wind). What the rounding drops grows with the frame rate: at 165 the drops fall slower and the wind
+ *    no longer carries them, though they are still drawn slanted.
+ *  - 0x001BD230 makes (state 1) or takes away (state 3) 4 drops a call: rain is there, or gone, in 0.5 s instead of 3.
+ * A drop now moves by the 30 fps frame's own whole units, spread over the frames: with t = the game time in 30 fps frames,
+ * floor(units x t now) - floor(units x t before). No state per drop. RECOMP_RAIN30_FIX=0 = the original. */
+static int s_rain30 = -1;
+
+/* The game time in 30 fps frames before and after this frame, starting over every 30 (whole units stay whole). */
+static void rain30_clock(float *before, float *after)
+{
+    static uint32_t fc_seen;
+    static float t0, t1;
+    const uint32_t fc = MEM32(0x007F9F60u);
+
+    if (fc != fc_seen) {
+        fc_seen = fc;
+        t0 = t1 >= 30.0f ? t1 - 30.0f : t1;
+        t1 = t0 + MEMF(0x007FA24Cu);
+    }
+    *before = t0;
+    *after = t1;
+}
+
+static int rain30_move(int units, float before, float after)
+{
+    return (int)floorf((float)units * after) - (int)floorf((float)units * before);
+}
+
+extern void sub_001BD830(void);
+static void rain_update(void)
+{
+    const uint32_t p = MEM32(g_esp + 4u);
+    const float whole = MEMF(0x00775B14u);
+    float dt, f, fall, wx, wz, before, after;
+
+    if (!fps30_below() || !xact_va_ok(p) || !(whole > 0.0f)
+        || !fps30_on(&s_rain30, "RECOMP_RAIN30_FIX", "rain's fall, wind, start and end")) {
+        sub_001BD830();
+        return;
+    }
+    /* the wind as the function works it out: from the last gust to the next */
+    f = (whole - MEMF(0x00775B18u)) / whole;
+    wx = (MEMF(0x00775B00u) - MEMF(0x00775B08u)) * f + MEMF(0x00775B08u);
+    wz = (MEMF(0x00775B04u) - MEMF(0x00775B0Cu)) * f + MEMF(0x00775B0Cu);
+    fall = MEMF(p + 0x13Cu) * (1.0f / 30.0f);
+    rain30_clock(&before, &after);
+    MEM16(p + 0x11Au) = (uint16_t)(MEM16(p + 0x11Au) - rain30_move((int)fall, before, after));
+    MEM16(p + 0x118u) = (uint16_t)(MEM16(p + 0x118u) + rain30_move((int)(fall * wx), before, after));
+    MEM16(p + 0x11Cu) = (uint16_t)(MEM16(p + 0x11Cu) + rain30_move((int)(fall * wz), before, after));
+    /* moved: with dt 0 the call only does the rest (fade by distance, the wrap round the camera, the drop's end) */
+    dt = MEMF(0x007FA21Cu);
+    MEMF(0x007FA21Cu) = 0.0f;
+    sub_001BD830();
+    MEMF(0x007FA21Cu) = dt;
+}
+
+/* A new drop (cdecl; only from state 1's four a call), and one drop marked to go (no arguments; state 3's four a call,
+ * and state 4, which marks all of them at once and is left alone). */
+extern void sub_001BD670_gen(void);
+void sub_001BD670(void)
+{
+    if (fps30_below() && fps30_on(&s_rain30, "RECOMP_RAIN30_FIX", "rain's fall, wind, start and end") && !frame30_tick()) {
+        g_esp += 4u;
+        return;
+    }
+    sub_001BD670_gen();
+}
+
+extern void sub_001BDB10_gen(void);
+void sub_001BDB10(void)
+{
+    if (MEM8(0x00775AF2u) == 3u && fps30_below()
+        && fps30_on(&s_rain30, "RECOMP_RAIN30_FIX", "rain's fall, wind, start and end") && !frame30_tick()) {
+        g_esp += 4u;
+        return;
+    }
+    sub_001BDB10_gen();
+}
+
+/* RECOMP_SPAWN_LOG=1: every 10 s [SPAWNS] how many things a second each caller of the four makers below made (0x001AF030
+ * particles, 0x001A5730 flames and scorches, 0x00105450 sprites, 0x000D5200 a flame stream's splash), by the caller's
+ * return address. For putting an effect at 30 and at 165 side by side. */
+static void spawn_log(uint32_t ret, const char *what)
+{
+    static int on = -1;
+    static struct { uint32_t ret; const char *what; unsigned n; } site[128];
+    static long t0;
+    long now;
+    int i;
+
+    if (on < 0) {
+        const char *e = getenv("RECOMP_SPAWN_LOG");
+        on = e && *e == '1';
+        t0 = attach_ms();
+    }
+    if (!on)
+        return;
+    now = attach_ms();
+    if (now - t0 >= 10000) {
+        for (i = 0; i < 128 && site[i].ret; i++) {
+            if (site[i].n)
+                fprintf(stderr, "[SPAWNS] %08X %s: %.1f a second (step %.3f)\n", site[i].ret, site[i].what,
+                        site[i].n * 1000.0 / (now - t0), MEMF(0x007FA24Cu));
+            site[i].n = 0;
+        }
+        t0 = now;
+    }
+    for (i = 0; i < 128 && site[i].ret && site[i].ret != ret; i++)
+        ;
+    if (i < 128) {
+        site[i].ret = ret;
+        site[i].what = what;
+        site[i].n++;
+    }
+}
+
+/* 2.3, the flame streams (flamethrower.cpp): the story's flamethrower (update 0x000D3760, emitter 0x000D38D0), the
+ * Thermophile's (update 0x000D1B10, emitter 0x000D1DB0) and the Dragon MkI's turret (emitter 0x000D2750). The stream
+ * itself moves by the step and the burn is a state set anew, not a hit a call: both the same at any rate. What a stream
+ * makes on the way is not:
+ *  - the story's and the Dragon's emitters make a flame at the muzzle every call, the Dragon's rolls 1 in 8 and 1 in 30
+ *    a call for flames and embers along the stream; a stream's splash where it hits (0x000D5200) comes with 3 in 4 a call:
+ *    all of it 5.5x as much at 165. These calls go through on 30 fps frames only.
+ *  - the Thermophile's emitter rolls once a call, 1 - random x dt x 30, against 0.9 (muzzle flame), 0.3 (flames along the
+ *    stream) and 0.03 (embers). At 60 the roll can't get under 0.5: no flames along the stream at all, and 1.8x to 2.7x
+ *    the muzzle flames. It now rolls on 30 fps frames, with a 30 fps frame's dt (sub_000D1DB0).
+ *  - the updates slow the flying stream to 0.975 of its speed a call once the trigger is let go (flame30_fade).
+ * The splash: 0x000D335C tests only the pieces whose number is odd or even with the frame count. At 30 fps, one new piece a
+ * call, that makes a whole burst splash on every frame (22 a second) or on none, by luck; above 30 with the fix it is a
+ * steady 10 to 11, the average of the two.
+ * RECOMP_FLAME30_FIX=0 = the original. */
+static int s_flame30 = -1;
+
+static int flame30_on(void)
+{
+    return fps30_below() && fps30_on(&s_flame30, "RECOMP_FLAME30_FIX", "flamethrowers' flames, embers and splashes");
+}
+
+/* A call that is made once a frame by a flame stream, on a frame that is not a 30 fps frame: left out. */
+static int flame30_skip(uint32_t ret)
+{
+    switch (ret) {
+    case 0x000D3C8Bu:                   /* story: the muzzle flame (0x00105450; 0 = none made, tested) */
+    case 0x000D2DC4u:                   /* Dragon: the muzzle flame (the same) */
+    case 0x000D2924u:                   /* Dragon: embers (0x001AF030) */
+    case 0x000D2AC6u:                   /* Dragon: flames along the stream (0x001A5730) */
+    case 0x000D3411u:                   /* story, Thermophile: the splash (0x000D5200) */
+    case 0x000D4305u:                   /* Dragon: the splash */
+        return flame30_on() && !frame30_tick();
+    default:
+        return 0;
+    }
+}
+
+static int effect30_maker(uint32_t ret);        /* lasting effects, below */
+extern void sub_001AF030_gen(void);
+void sub_001AF030(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    if (flame30_skip(ret) || effect30_maker(ret)) {
+        g_eax = 0;
+        g_esp += 4u;
+        return;
+    }
+    spawn_log(ret, "particles");
+    sub_001AF030_gen();
+}
+
+extern void sub_001A5730_gen(void);
+void sub_001A5730(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    if (flame30_skip(ret)) {
+        g_eax = 0;
+        g_esp += 4u;
+        return;
+    }
+    spawn_log(ret, "flames");
+    sub_001A5730_gen();
+}
+
+extern void sub_00105450_gen(void);
+void sub_00105450(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    if (flame30_skip(ret)) {
+        g_eax = 0;
+        g_esp += 4u;
+        return;
+    }
+    spawn_log(ret, "sprites");
+    sub_00105450_gen();
+}
+
+extern void sub_000D5200_gen(void);
+void sub_000D5200(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    if (flame30_skip(ret)) {
+        g_eax = 0;
+        g_esp += 4u;
+        return;
+    }
+    spawn_log(ret, "splashes");
+    sub_000D5200_gen();
+}
+
+/* The Thermophile's emitter: the dt its roll sees (< 0 = leave it). Not while the stream warms up (data +0x78 grows to
+ * +0x7C by dt, before the roll is reached). */
+static float flame30_dt(uint32_t effect)
+{
+    uint32_t data;
+
+    if (!flame30_on() || !xact_va_ok(effect) || !xact_va_ok(data = MEM32(effect + 0x144u))
+        || MEMF(data + 0x7Cu) > MEMF(data + 0x78u))
+        return -1.0f;
+    return frame30_tick() ? 1.0f / 30.0f : 0.0f;
+}
+
+/* Before an update that will slow the stream by 0.975 a call: its pieces' speeds (+0x0C..+0x14 of 0x24 each, a ring from
+ * +0x4D up to +0x4E, +0x41 long) raised so that the call leaves 0.975 ^ step. */
+static void flame30_fade(uint32_t p)
+{
+    const uint32_t ring = MEM32(p + 0x140u), n = MEM8(p + 0x41u), first = MEM8(p + 0x4Du);
+    const float k = powf(0.975f, MEMF(0x007FA24Cu) - 1.0f);
+    uint32_t i = MEM8(p + 0x4Eu), left = n;
+
+    if (!xact_va_ok(ring) || !n || i > n || first >= n)
+        return;
+    while (i != first && left--) {
+        uint32_t v;
+        i = i ? i - 1u : n - 1u;
+        v = ring + i * 0x24u + 0x0Cu;
+        MEMF(v) *= k;
+        MEMF(v + 4u) *= k;
+        MEMF(v + 8u) *= k;
+    }
+}
+
+extern void sub_000D3760(void);
+static void flame_story_update(void)
+{
+    const uint32_t p = MEM32(g_esp + 4u);
+    uint32_t data;
+
+    if (flame30_on() && xact_va_ok(p) && xact_va_ok(data = MEM32(p + 0x144u)) && MEMF(data + 0x14u) > 0.0f)
+        flame30_fade(p);
+    sub_000D3760();
+}
+
+extern void sub_000D1B10(void);
+static void flame_mp_update(void)
+{
+    const uint32_t p = MEM32(g_esp + 4u);
+    uint32_t data, c, ctl;
+
+    if (flame30_on() && xact_va_ok(p) && xact_va_ok(data = MEM32(p + 0x144u)) && xact_va_ok(c = MEM32(data + 4u))
+        && xact_va_ok(ctl = MEM32(c + 0x568u))
+        && (MEMF(data + 0x14u) > 0.0f || (MEMF(data + 0x78u) == MEMF(data + 0x7Cu) && !MEM8(ctl + 0x63Cu))))
+        flame30_fade(p);
+    sub_000D1B10();
+}
+
+/* The Thermophile's stream after the trigger is let go (the user 2026-12-28: "Fix the twitch"). Its emitter goes on making a
+ * piece each 30 fps frame until the stream is gone (the story's and the Dragon's stop). While it fires the draw 0x000D4570
+ * puts the newest piece on the nozzle; afterwards it does not. At 30 fps every frame has its new piece, one frame's flight
+ * from the nozzle, so the end stands still; above, the newest one flies on for several frames until the next is made, and
+ * the end creeps away and snaps back 30 times a second. For the draw alone the pieces are set out anew along the same line:
+ * the end one 30 fps frame's flight from the nozzle, the far end where it was, the others evenly between, so nothing jumps
+ * when a piece is added. It needs each piece's time of flight (in 30 fps frames), kept here per stream.
+ * RECOMP_FLAMEEND30_FIX=0 = the original. */
+#define FLAME_PIECES 128
+static struct {
+    uint32_t effect, frame;             /* whose, and the frame it was last made longer in */
+    float end;                          /* 0 while firing, then up to 1: where the drawn end is, in flight time */
+    float age[FLAME_PIECES];            /* by place in the ring */
+} s_flame_end[8];
+static int s_flameend30 = -1;
+
+/* After the emitter's call: every piece flew one step on; head = the ring's next place before the call, lead = data +0x64
+ * then (the new piece was moved by lead + step when it was made). */
+static void flame_end_track(uint32_t p, uint32_t head, float lead)
+{
+    const uint32_t fc = MEM32(0x007F9F60u), n = MEM8(p + 0x41u), now = MEM8(p + 0x4Eu);
+    const float step = MEMF(0x007FA24Cu);
+    int i, at = -1, old = 0;
+    uint32_t k;
+
+    if (!n || n > FLAME_PIECES || head >= n || now >= n)
+        return;
+    for (i = 0; i < 8; i++) {
+        if (s_flame_end[i].effect == p)
+            at = i;
+        if (fc - s_flame_end[i].frame > fc - s_flame_end[old].frame)
+            old = i;
+    }
+    if (at < 0 || fc - s_flame_end[at].frame > 1u) {    /* a new stream, or one not followed: 1 frame between pieces */
+        at = at < 0 ? old : at;
+        s_flame_end[at].effect = p;
+        s_flame_end[at].end = 0.0f;
+        for (k = 0; k < n; k++)
+            s_flame_end[at].age[(head + n - 1u - k) % n] = (float)k;
+    }
+    s_flame_end[at].frame = fc;
+    for (k = 0; k < n; k++)
+        s_flame_end[at].age[k] += step;
+    for (k = head; k != now; k = (k + 1u) % n)
+        s_flame_end[at].age[k] = lead + step;
+    if (MEMF(MEM32(p + 0x144u) + 0x14u) > 0.0f)
+        s_flame_end[at].end = s_flame_end[at].end + step < 1.0f ? s_flame_end[at].end + step : 1.0f;
+    else
+        s_flame_end[at].end = 0.0f;
+}
+
+extern void sub_000D4570(void);
+static void flame_draw(void)
+{
+    const uint32_t p = MEM32(g_esp + 4u);
+    float at[FLAME_PIECES][3], from, to;
+    uint8_t alpha[FLAME_PIECES];
+    uint32_t data, ring, n, count, head, k, j;
+    const float *age;
+    int i;
+
+    if (!fps30_below() || !xact_va_ok(p) || MEM8(p + 0x50u) != 0x12u || !xact_va_ok(data = MEM32(p + 0x144u))
+        || !xact_va_ok(ring = MEM32(p + 0x140u))) {
+        sub_000D4570();
+        return;
+    }
+    n = MEM8(p + 0x41u);
+    count = MEM8(p + 0x4Cu);
+    head = MEM8(p + 0x4Eu);
+    for (i = 0; i < 8 && s_flame_end[i].effect != p; i++)
+        ;
+    if (i == 8 || !n || n > FLAME_PIECES || head >= n || count > n) {
+        sub_000D4570();
+        return;
+    }
+    age = s_flame_end[i].age;
+#define PIECE(k) ((head + n - 1u - (k)) % n)    /* the k-th from the nozzle */
+    if (MEMF(data + 0x14u) <= 0.0f) {   /* firing: the call puts the newest piece on the nozzle */
+        sub_000D4570();
+        s_flame_end[i].age[PIECE(0)] = 0.0f;
+        return;
+    }
+    from = s_flame_end[i].end;
+    to = count >= 4u ? age[PIECE(count - 2u)] : 0.0f;   /* the last one drawn; the oldest only gives a direction */
+    if (to <= from + 1.0f || MEM32(0x007F9F60u) - s_flame_end[i].frame > 1u
+        || !fps30_on(&s_flameend30, "RECOMP_FLAMEEND30_FIX", "the end of the Thermophile's dying stream")) {
+        sub_000D4570();
+        return;
+    }
+    for (k = 0, j = 0; k + 1u < count; k++) {
+        const float t = from + (to - from) * (float)k / (float)(count - 2u);
+        uint32_t a, b;
+        float f, span;
+
+        while (j + 2u < count && age[PIECE(j + 1u)] < t)
+            j++;
+        a = ring + PIECE(j) * 0x24u;
+        b = ring + PIECE(j + 1u) * 0x24u;
+        span = age[PIECE(j + 1u)] - age[PIECE(j)];
+        f = t - age[PIECE(j)];
+        if (f < 0.0f) {                 /* nearer than the newest: back along its flight */
+            at[k][0] = MEMF(a) + MEMF(a + 0x0Cu) * f;
+            at[k][1] = MEMF(a + 4u) + MEMF(a + 0x10u) * f;
+            at[k][2] = MEMF(a + 8u) + MEMF(a + 0x14u) * f;
+            alpha[k] = MEM8(a + 0x1Cu);
+            continue;
+        }
+        f = span > 0.001f ? f / span : 0.0f;
+        f = f > 1.0f ? 1.0f : f;
+        at[k][0] = MEMF(a) + (MEMF(b) - MEMF(a)) * f;
+        at[k][1] = MEMF(a + 4u) + (MEMF(b + 4u) - MEMF(a + 4u)) * f;
+        at[k][2] = MEMF(a + 8u) + (MEMF(b + 8u) - MEMF(a + 8u)) * f;
+        alpha[k] = (uint8_t)((float)MEM8(a + 0x1Cu) + ((float)MEM8(b + 0x1Cu) - (float)MEM8(a + 0x1Cu)) * f);
+    }
+    for (k = 0; k + 1u < count; k++) {  /* the ring's own values kept, and put back after the draw */
+        const uint32_t v = ring + PIECE(k) * 0x24u;
+        const uint8_t was = MEM8(v + 0x1Cu);
+        for (j = 0; j < 3u; j++) {
+            const float w = MEMF(v + j * 4u);
+            MEMF(v + j * 4u) = at[k][j];
+            at[k][j] = w;
+        }
+        MEM8(v + 0x1Cu) = alpha[k];
+        alpha[k] = was;
+    }
+    sub_000D4570();
+    for (k = 0; k + 1u < count; k++) {
+        const uint32_t v = ring + PIECE(k) * 0x24u;
+        for (j = 0; j < 3u; j++)
+            MEMF(v + j * 4u) = at[k][j];
+        MEM8(v + 0x1Cu) = alpha[k];
+    }
+#undef PIECE
+}
+
+/* 3.3, the first-person aim view (0x0003F4E0, eax = the camera; seen with a tank's sight and the Long Ranger's scope; the
+ * slingshot has its own over-the-shoulder aim, the same at any rate): the stick turns it by (field of view + the viewport's own) x 0.00001 x stick^2 x a share by weapon
+ * degrees a CALL, at most 3, with no time in it: 5.5x as fast at 165 as at 30. The stick is squared, so for the call it is
+ * scaled by the root of the step, and first held to where the 3 degrees would cut it. The mouse and the gyro turn the
+ * view themselves (look_turn) and are not touched. The two sticks are floats in the camera's pad block [cam +0x3B4]:
+ * +0x110 / +0x114, in a vehicle +0x118 / +0x11C. RECOMP_AIMVIEW30_FIX=0 = the original. */
+static int s_aimview30 = -1;
+
+static float aimview30_stick(float s, float per)
+{
+    const float cap = per > 0.0f ? 3.0f / per : 0.0f;  /* stick^2 that makes 3 degrees */
+    float q = s * s;
+
+    if (cap > 0.0f && q > cap)
+        q = cap;
+    q = sqrtf(q * MEMF(0x007FA24Cu));
+    return s < 0.0f ? -q : q;
+}
+
+extern void sub_0003F4E0_gen(void);
+void sub_0003F4E0(void)
+{
+    const uint32_t cam = g_eax;
+    uint32_t pad, ctl, vp, chr, seat, at, mode;
+    float sx, sy, kx, ky;
+    int vehicle = 0;
+
+    if (!fps30_below() || !xact_va_ok(cam) || !xact_va_ok(pad = MEM32(cam + 0x3B4u)) || !xact_va_ok(ctl = MEM32(cam + 4u))
+        || !xact_va_ok(chr = MEM32(cam + 0x3E0u))
+        || !fps30_on(&s_aimview30, "RECOMP_AIMVIEW30_FIX", "the aiming view's turn by the stick")) {
+        sub_0003F4E0_gen();
+        return;
+    }
+    mode = MEM32(cam + 0x2ACu);
+    seat = MEM8(chr + 0x135u);
+    if (!MEM8(0x007819D5u) && seat) {
+        const uint32_t m = MEM32(MEM32(0x0084A5F8u) + (seat - 1u) * 0x6D0u + 0x64u);
+        vehicle = m == 0x35u || m == 0x1Eu;
+    }
+    at = pad + (vehicle ? 0x118u : 0x110u);
+    sx = MEMF(at);
+    sy = MEMF(at + 4u);
+    if (sx == 0.0f && sy == 0.0f) {
+        sub_0003F4E0_gen();
+        return;
+    }
+    vp = MEM32(0x0084A13Cu) + MEM8(cam + 0x2A8u) * 0x2B0u;
+    kx = (MEMF(ctl + 0xA8u) + MEMF(vp + 0x258u)) * 1e-5f;
+    ky = (MEMF(ctl + 0xD0u) / MEMF(ctl + 0xFCu) + MEMF(vp + 0x25Cu)) * 1e-5f;
+    switch (mode) {                     /* the shares, as at 0x000409AE..0x00040A3B */
+    case 0x43:
+        kx *= 0.9f;
+        break;
+    case 0x1B:
+    case 0x6F:
+        kx *= 0.75f;
+        ky *= 1.5f;
+        break;
+    default:
+        if ((mode & ~0x80u) != 0x24u && (mode & ~0x80u) != 0x52u && (mode & ~0x80u) != 0x74u) {
+            kx *= vehicle ? 1.2f : 0.6f;
+            ky *= vehicle ? 0.9f : 0.7f;
+        }
+        break;
+    }
+    MEMF(at) = aimview30_stick(sx, kx);
+    MEMF(at + 4u) = aimview30_stick(sy, ky);
+    sub_0003F4E0_gen();
+    MEMF(at) = sx;
+    MEMF(at + 4u) = sy;
+}
+
+/* 3.1, the tank driven by Conker (movement mode 30, 0x002BAEC0, [esp+4] = the tank; only reached through the mode table).
+ * Its steering a call = the stick, eased a quarter of the way into +0x437 a call, x (9 + (18 - 0.32 / gear x speed) / 2)
+ * x step, with a floor of 10 on the second part: 10 to 18 at 30 fps, but at 60 and up always the floor. Driving at
+ * full stick it turned 96 degrees a second at 30, 150 at 60 and 165 at 120 and up, where another limit holds it (the
+ * same 167 it has standing still at any rate). And +0x180, a halt of so many calls, runs out early. For the call the stick and +0x437 are set
+ * so that their product with the game's number is the 30 fps turn x step; the ease goes on by 30 fps frames. Single player
+ * (a match drives its own vehicles). RECOMP_TANK30_FIX=0 = the original. */
+static int s_tank30 = -1;
+
+extern void sub_002BAEC0(void);
+static void mode30_update(void)
+{
+    static struct { int eased; float carry; } st[256];
+    const uint32_t c = MEM32(g_esp + 4u);
+    uint32_t pad, ctl;
+    float step, gear, turn;
+    int stick, k, x, rate, rate30;
+    uint8_t id, halt, tick;
+
+    if (!fps30_below() || MEM8(0x007819D5u) || !xact_va_ok(c) || !MEM8(c + 0x250u)
+        || !xact_va_ok(ctl = MEM32(MEM32(0x0084A5F8u) + 0x568u))
+        || !fps30_on(&s_tank30, "RECOMP_TANK30_FIX", "the tank's steering")) {
+        sub_002BAEC0();
+        return;
+    }
+    step = MEMF(0x007FA24Cu);
+    id = MEM8(c + 0x10Bu);
+    tick = (uint8_t)char30_tick(id);
+    pad = 0x00763260u + ((int8_t)MEM8(0x006BCFEBu) > 0 ? 0u : 0x14u) * 0x1B0u;
+    stick = (int32_t)MEM32(pad + 4u);
+    k = (int8_t)MEM8(c + 0x437u);
+    if (k != st[id].eased) {            /* not this tank's last value: a new drive */
+        st[id].eased = k;
+        st[id].carry = 0.0f;
+    }
+    if (tick)
+        k += (stick - k) / 4;
+    if (!stick && k > -5 && k < 5)
+        k = 0;
+    gear = (MEM8(ctl + 0x217u) & 1u) && MEM32(pad + 0x90u) && MEM16(ctl + 0x21Au) ? 1.28f : 0.64f;
+    turn = (float)(int16_t)(int)(18.0f - 0.32f / gear * MEMF(c + 0x110u)) * 0.5f + 9.0f;
+    rate30 = (int)turn < 10 ? 10 : (int)turn;
+    rate = (int)(turn * step) < 10 ? 10 : (int)(turn * step);
+    turn = (float)(k * rate30) * step + st[id].carry;
+    x = (int)floorf(turn / (float)rate + 0.5f);
+    x = x > 127 ? 127 : x < -127 ? -127 : x;
+    st[id].carry = k ? turn - (float)(x * rate) : 0.0f;
+
+    halt = MEM8(c + 0x180u);
+    if (halt && halt != 0xFFu && !tick)
+        MEM8(c + 0x180u) = (uint8_t)(halt + 1u);
+    MEM32(pad + 4u) = (uint32_t)x;
+    MEM8(c + 0x437u) = (uint8_t)x;
+    sub_002BAEC0();
+    MEM32(pad + 4u) = (uint32_t)stick;
+    if ((int8_t)MEM8(c + 0x437u) == x)  /* else set to 0 by the call: the sight's view, not driven */
+        MEM8(c + 0x437u) = (uint8_t)k;
+    st[id].eased = (int8_t)MEM8(c + 0x437u);
+    if (halt && halt != 0xFFu && !tick && MEM8(c + 0x180u) == (uint8_t)(halt + 1u))
+        MEM8(c + 0x180u) = halt;
+}
+
+/* 3.2, the bat of Count Batula (movement mode 21, 0x002BC180, [esp+4] = him; only reached through the mode table): near the
+ * ground his speed +0x110 is multiplied by 0.6 a call (0x002BD0B4): under 1 unit of height, or under 50 with a villager in
+ * his claws (+0x250). Alone he lands on the first such frame, one x0.6 at any rate: left alone. With a villager he stays
+ * in it for 3 or 4 thirtieths and came to a dead stop above 30 fps: there it becomes 0.6 ^ step. Not when the call landed
+ * him (+0x20A = 0). RECOMP_BAT30_FIX=0 = the original. */
+static int s_bat30 = -1;
+
+extern void sub_002BC180(void);
+static void mode21_update(void)
+{
+    const uint32_t c = MEM32(g_esp + 4u);
+    uint8_t held;
+
+    if (!fps30_below() || !xact_va_ok(c) || !(held = MEM8(c + 0x250u))
+        || !fps30_on(&s_bat30, "RECOMP_BAT30_FIX", "the bat's brake near the ground with a villager")) {
+        sub_002BC180();
+        return;
+    }
+    sub_002BC180();
+    if (MEM32(c + 0x64u) == 21u && MEM8(c + 0x20Au) && !MEM8(c + 0x20Cu) && MEM8(c + 0x250u) == held
+        && MEMF(c + 0xDCu) < 50.0f)
+        MEMF(c + 0x110u) *= powf(0.6f, MEMF(0x007FA24Cu) - 1.0f);
+}
+
+/* ---- Sweep 2, fourth part (to-do 123, 2026-12-29; the user: "I am fine with you working on the other ones before we
+ * release v1.2.0"): ropes, grass kicked up, how fast he leans. ----
+ *
+ * 5.6, ropes (rope.cpp, update 0x00158C10, [esp+4] = the rope; only reached through the effect tables, so
+ * recomp_lookup_manual hands out rope_update). 40 nodes of 0x18 bytes at +0x54: place, then how far the node moved in the
+ * last call. Every call gives each node 0.975 of that again and the pull back to its place, so a rope swings 5.5 times as
+ * fast at 165; the swings the climber gives it (ctl +0xE8, for +0xED calls) and his own speed push it once a call as well;
+ * and the push of letting go (+0x6C) fades by 1 - 0.1 ^ (1 / (25 x dt)): to 94 % a frame at 30, but by nothing that a
+ * float still holds at 120 and up, so a rope once let go is pushed for good. No factor puts all that right, so the rope
+ * takes one whole 30 fps step every thirtieth of a second (dt 1/30, two 60 Hz ticks) and is shown between its last two
+ * steps on the frames from one to the next. The climber hangs on the nodes as shown. RECOMP_ROPE30_FIX=0 = the original. */
+static int s_rope30 = -1;
+#define ROPE30_NODES 40u
+static struct {
+    uint32_t rope, nodes, fc;
+    float t;                            /* how far from step prev to step cur, 0 to 1 */
+    float prev[ROPE30_NODES][3], cur[ROPE30_NODES][3];
+} s_rope[16];
+
+extern void sub_00158C10(void);
+static void rope_update(void)
+{
+    const uint32_t p = MEM32(g_esp + 4u), fc = MEM32(0x007F9F60u);
+    const float step = MEMF(0x007FA24Cu);
+    uint32_t nodes, n, i, k;
+    int s, old = 0;
+
+    if (!xact_va_ok(p) || !xact_va_ok(nodes = MEM32(p + 0x54u)) || (n = MEM8(p + 0x60u)) > ROPE30_NODES || n < 2u
+        || !fps30_on(&s_rope30, "RECOMP_ROPE30_FIX", "ropes")) {
+        sub_00158C10();
+        return;
+    }
+    for (s = 0; s < 16 && s_rope[s].rope != p; s++)
+        if (fc - s_rope[s].fc > fc - s_rope[old].fc)
+            old = s;
+    if (!fps30_below()) {
+        const int held = s < 16 && s_rope[s].nodes == nodes && fc - s_rope[s].fc <= 1u;
+        if (held && step <= 0.0f) {     /* the world stands still: so does the rope */
+            s_rope[s].fc = fc;
+            g_esp += 4u;
+            return;
+        }
+        if (held)                       /* a slow frame: on from the last step, not from what was shown */
+            for (i = 0; i < n; i++)
+                for (k = 0; k < 3; k++)
+                    MEMF(nodes + i * 0x18u + k * 4u) = s_rope[s].cur[i][k];
+        if (s < 16)
+            s_rope[s].rope = 0;
+        sub_00158C10();
+        return;
+    }
+    if (s == 16 || s_rope[s].nodes != nodes || fc - s_rope[s].fc > 1u) {    /* new, or not updated last frame */
+        if (s == 16)
+            s = old;
+        s_rope[s].rope = p;
+        s_rope[s].nodes = nodes;
+        s_rope[s].t = 0.0f;
+        for (i = 0; i < n; i++)
+            for (k = 0; k < 3; k++)
+                s_rope[s].prev[i][k] = s_rope[s].cur[i][k] = MEMF(nodes + i * 0x18u + k * 4u);
+    }
+    s_rope[s].fc = fc;
+    s_rope[s].t += step;
+    if (s_rope[s].t >= 0.999f) {
+        const float dt = MEMF(0x007FA21Cu);
+        const uint32_t ticks = MEM32(0x007FA20Cu);
+
+        s_rope[s].t = s_rope[s].t > 1.0f ? s_rope[s].t - 1.0f : 0.0f;
+        for (i = 0; i < n; i++)
+            for (k = 0; k < 3; k++) {
+                s_rope[s].prev[i][k] = s_rope[s].cur[i][k];
+                MEMF(nodes + i * 0x18u + k * 4u) = s_rope[s].cur[i][k];
+            }
+        MEMF(0x007FA21Cu) = 1.0f / 30.0f;
+        MEM32(0x007FA20Cu) = 2u;
+        sub_00158C10();
+        MEMF(0x007FA21Cu) = dt;
+        MEM32(0x007FA20Cu) = ticks;
+        for (i = 0; i < n; i++)
+            for (k = 0; k < 3; k++)
+                s_rope[s].cur[i][k] = MEMF(nodes + i * 0x18u + k * 4u);
+    } else {
+        g_esp += 4u;                    /* cdecl */
+    }
+    for (i = 0; i < n; i++)
+        for (k = 0; k < 3; k++)
+            MEMF(nodes + i * 0x18u + k * 4u) = s_rope[s].prev[i][k]
+                                             + (s_rope[s].cur[i][k] - s_rope[s].prev[i][k]) * s_rope[s].t;
+}
+
+/* An ease of k a call, or a loss to keep: when the call made before into exactly before x keep, the same share a second. */
+static void keep30(uint32_t va, float before, float keep)
+{
+    const float now = MEMF(va);
+    if (now != before && fabsf(now - before * keep) <= 1e-4f * fabsf(before))
+        MEMF(va) = before * powf(keep, MEMF(0x007FA24Cu));
+}
+
+/* On a rope (0x002DF980, eax = the character): his speed +0x110, which swings the rope, keeps 0.95 a call. */
+extern void sub_002DF980_gen(void);
+void sub_002DF980(void)
+{
+    const uint32_t c = g_eax;
+    uint32_t ctl;
+    float v;
+
+    if (!fps30_below() || !xact_va_ok(c) || !xact_va_ok(ctl = MEM32(c + 0x568u)) || !MEM8(ctl + 0xDAu)
+        || !fps30_on(&s_rope30, "RECOMP_ROPE30_FIX", "ropes")) {
+        sub_002DF980_gen();
+        return;
+    }
+    v = MEMF(c + 0x110u);
+    sub_002DF980_gen();
+    keep30(c + 0x110u, v, 0.95f);
+}
+
+/* 5.1, grass kicked up (0x001AA230, eax = the character, [esp+4] = the grass zone, the caller takes it off; story only): a
+ * third of the way he moved since the last frame, less one, at most 4 bits. Running that is 4 a frame at 30, 1 at 60 and
+ * none from about 85 fps up. It now asks on his 30 fps frames, about the way since the last one. */
+static int s_grass30 = -1;
+extern void sub_001AA230_gen(void);
+void sub_001AA230(void)
+{
+    static struct { uint32_t fc; float at[3], was[3]; } from[256];
+    const uint32_t c = g_eax, fc = MEM32(0x007F9F60u);
+    float last[3];
+    uint8_t id;
+    int k;
+
+    if (!fps30_below() || !xact_va_ok(c) || !fps30_on(&s_grass30, "RECOMP_GRASSKICK30_FIX", "grass kicked up")) {
+        sub_001AA230_gen();
+        return;
+    }
+    id = MEM8(c + 0x10Bu);
+    if (fc - from[id].fc > 1u)          /* he just came into the grass: from where he was last frame */
+        for (k = 0; k < 3; k++)
+            from[id].at[k] = MEMF(c + 0x84u + (uint32_t)k * 4u);
+    if (!char30_tick(id)) {
+        from[id].fc = fc;
+        g_esp += 4u;
+        return;
+    }
+    if (fc != from[id].fc)              /* else a second grass zone in the same frame: the same way again */
+        memcpy(from[id].was, from[id].at, sizeof from[id].was);
+    from[id].fc = fc;
+    for (k = 0; k < 3; k++) {
+        last[k] = MEMF(c + 0x84u + (uint32_t)k * 4u);
+        MEMF(c + 0x84u + (uint32_t)k * 4u) = from[id].was[k];
+    }
+    sub_001AA230_gen();
+    for (k = 0; k < 3; k++) {
+        MEMF(c + 0x84u + (uint32_t)k * 4u) = last[k];
+        from[id].at[k] = MEMF(c + 0x78u + (uint32_t)k * 4u);
+    }
+}
+
+/* 5.4, how a character tilts (+0x1C0 forward, +0x1CC sideways): toward the ground's slope, the swimmer's or the swinger's
+ * tilt, or upright, a fixed share of the way a call (0.15 to 0.4), so 5.5 times as fast at 165. The same share a second:
+ * what the call moved it by, times ease30(k) / k. */
+static int s_lean30 = -1;
+static float s_lean_walk;               /* +0x1CC as the shared walk left it (for the Bull, mode31_update) */
+static int s_jump30;                    /* RECOMP_JUMP30_FIX, below at the jump */
+static int lean30_on(uint32_t c)
+{
+    return fps30_below() && xact_va_ok(c) && fps30_on(&s_lean30, "RECOMP_LEAN30_FIX", "how fast characters tilt");
+}
+
+static void lean30_after(uint32_t c, float pitch, float roll, float k)
+{
+    const float f = ease30(k) / k;
+    MEMF(c + 0x1C0u) = pitch + (MEMF(c + 0x1C0u) - pitch) * f;
+    MEMF(c + 0x1CCu) = roll + (MEMF(c + 0x1CCu) - roll) * f;
+}
+
+/* the player's (from 0x002D6570, [esp+4] = the character): 0.2; hanging from something (ctl +0x66 = 2) 0.4 or 0.25 */
+extern void sub_002D8FF0_gen(void);
+void sub_002D8FF0(void)
+{
+    const uint32_t c = MEM32(g_esp + 4u);
+    uint32_t ctl;
+    float pitch, roll, k = 0.2f;
+
+    if (!lean30_on(c) || !xact_va_ok(ctl = MEM32(c + 0x568u))) {
+        sub_002D8FF0_gen();
+        return;
+    }
+    pitch = MEMF(c + 0x1C0u);
+    roll = MEMF(c + 0x1CCu);
+    if (MEM8(ctl + 0x66u) == 2u && !MEM8(c + 0x1B5u))
+        k = (int8_t)MEM8(ctl + 0x5Cu) > 0 ? 0.25f : 0.4f;
+    sub_002D8FF0_gen();
+    lean30_after(c, pitch, roll, k);
+}
+
+/* everyone else's on a slope (from 0x002E9550, ebx = the character): 0.3, kinds 0x28 and 0x77 0.2. In the shared walk below
+ * the call after it takes a fifth of the sideways tilt back, and the two hold each other in balance (the tank on a side
+ * slope): there the sideways part is left as the game made it and the walk puts both right as one ease. */
+static struct { uint32_t who; float from, to, k; } s_lean_slope;
+extern void sub_002D8D30_gen(void);
+void sub_002D8D30(void)
+{
+    const uint32_t c = g_ebx;
+    float pitch, roll, k;
+
+    if (!lean30_on(c)) {
+        sub_002D8D30_gen();
+        return;
+    }
+    pitch = MEMF(c + 0x1C0u);
+    roll = MEMF(c + 0x1CCu);
+    sub_002D8D30_gen();
+    k = MEM32(c + 0x68u) == 0x28u || MEM32(c + 0x68u) == 0x77u ? 0.2f : 0.3f;
+    if (s_lean_slope.who == c && roll == s_lean_slope.from && MEMF(c + 0x1CCu) != roll) {
+        s_lean_slope.to = MEMF(c + 0x1CCu);
+        s_lean_slope.k = k;
+        lean30_after(c, pitch, roll, k);
+        MEMF(c + 0x1CCu) = s_lean_slope.to;
+        return;
+    }
+    lean30_after(c, pitch, roll, k);
+}
+
+/* The tank driven by Conker (mode 30) gets going and stops: gain +0x453 and brake +0x454. Mode 30 writes 50 / 50 into them
+ * right before the walk below, every call (0x002BB3CB), and the tank's event script, run inside the walk (0x002CAAC0), puts
+ * its own 14 / 20 there: every frame at 30 fps, but above only when its wait +0x428 is over, about every 1/30 s, and the
+ * frames between ran on 50 / 50. 95 % of full speed after 0.93 s at 30, 0.33 at 165; to a stop in 0.63 s, 0.29 at 165. A
+ * frame on which the script is not due keeps the values of the frame before, but only until the 30 fps frame the script ran
+ * in is over (100 of its time units): when Conker gets out, a script sets 4 / 8 and waits 500, and at 30 the four frames
+ * after it brake with 50. Single player, as the steering (mode30_update). RECOMP_TANKGO30_FIX=0 = the original. */
+static int s_tankgo30 = -1;
+static struct { uint32_t c, fc, age; uint8_t gain, brake; } s_tankgo;   /* age: time units since the script was due */
+static int tankgo30_before(uint32_t c)
+{
+    uint16_t wait, left;
+
+    if (!fps30_below() || !xact_va_ok(c) || MEM32(c + 0x64u) != 30u || MEM8(0x007819D5u)
+        || !fps30_on(&s_tankgo30, "RECOMP_TANKGO30_FIX", "how fast the tank gets going and stops"))
+        return 0;
+    wait = MEM16(c + 0x428u);
+    left = wait == 0x639Cu ? wait : (uint16_t)(wait - MEM32(0x007FDD28u)); /* as 0x002CAAC0 counts it down */
+    if (!wait || !MEM32(c + 0x420u) || MEM8(c + 0x445u) || !left || left >= 0xC350u) {  /* the script is due */
+        s_tankgo.age = 0;
+        return 1;
+    }
+    if (s_tankgo.c != c || MEM32(0x007F9F60u) - s_tankgo.fc > 1u)
+        s_tankgo.age = 100u;
+    if (s_tankgo.age < 100u)
+        s_tankgo.age += MEM32(0x007FDD28u);
+    if (s_tankgo.age < 100u) {
+        MEM8(c + 0x453u) = s_tankgo.gain;
+        MEM8(c + 0x454u) = s_tankgo.brake;
+    }
+    return 1;
+}
+
+static void tankgo30_after(uint32_t c)
+{
+    s_tankgo.c = c;
+    s_tankgo.fc = MEM32(0x007F9F60u);
+    s_tankgo.gain = MEM8(c + 0x453u);
+    s_tankgo.brake = MEM8(c + 0x454u);
+}
+
+/* the walk most others share (mode 2, 0x002DA170, [esp+4] = the character): upright again, 0.2 a call. With the slope's ease
+ * k before it one call keeps (1 - k) x 0.8 of the tilt. */
+extern void sub_002DA170_gen(void);
+static void walk30_lean(uint32_t c);
+void sub_002DA170(void)
+{
+    const uint32_t c = MEM32(g_esp + 4u);
+    const int tank = tankgo30_before(c);
+
+    walk30_lean(c);
+    if (tank)
+        tankgo30_after(c);
+}
+
+static void walk30_lean(uint32_t c)
+{
+    float roll, now, k;
+
+    if (!lean30_on(c)) {
+        sub_002DA170_gen();
+        return;
+    }
+    roll = MEMF(c + 0x1CCu);
+    s_lean_slope.who = MEM8(c + 0x251u) ? 0u : c;
+    s_lean_slope.from = s_lean_slope.to = roll;
+    s_lean_slope.k = 0.0f;
+    sub_002DA170_gen();
+    now = MEMF(c + 0x1CCu);
+    if (s_lean_slope.who == c && fabsf(now - s_lean_slope.to * 0.8f) <= 1e-4f * fabsf(s_lean_slope.to)) {
+        k = 1.0f - (1.0f - s_lean_slope.k) * 0.8f;
+        MEMF(c + 0x1CCu) = roll + (now - roll) * (ease30(k) / k);
+    }
+    s_lean_slope.who = 0;
+    s_lean_walk = MEMF(c + 0x1CCu);
+}
+
+/* 4.2, what the other movement modes do once a call (read mode by mode, docs/conker-notes.md 2026-12-29). A stand-in where
+ * the function is only reached through the mode table 0x00747630. */
+
+/* The haystack robot of the Barn Arena (kind 0x4B; in 0x002DDB60, esi = the character): dazed (animation 0xF) he turns 682
+ * units (3.75 degrees) a call, else a third of the way to Conker a call. */
+static int s_haybot30 = -1;
+extern void sub_002DDB60_gen(void);
+void sub_002DDB60(void)
+{
+    static float carry;
+    const uint32_t c = g_esi;
+    uint16_t was;
+    float d;
+    int dazed, whole;
+
+    if (!fps30_below() || !xact_va_ok(c) || MEM32(c + 0x68u) != 0x4Bu
+        || !fps30_on(&s_haybot30, "RECOMP_HAYBOT30_FIX", "the haystack robot's turning")) {
+        sub_002DDB60_gen();
+        return;
+    }
+    was = MEM16(c + 0x174u);
+    dazed = MEM32(c + 0xA4u) == 0xFu;
+    sub_002DDB60_gen();
+    d = (float)(int16_t)(MEM16(c + 0x174u) - was);
+    d = d * (dazed ? MEMF(0x007FA24Cu) : ease30(1.0f / 3.0f) * 3.0f) + carry;
+    whole = (int)floorf(d + 0.5f);
+    carry = d - (float)whole;
+    MEM16(c + 0x174u) = (uint16_t)(was + whole);
+}
+
+/* Dead zombies sinking into the ground (mode 42, 0x002DE780): 8 clods a call round the body (0x00141FC0, return address
+ * 0x002DE8E7; 0 = none made, tested), 1320 a second at 165. On 30 fps frames only. */
+static int s_zombie30 = -1;
+extern void sub_00141FC0_gen(void);
+void sub_00141FC0(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    if (ret == 0x002DE8E7u ? fps30_below() && fps30_on(&s_zombie30, "RECOMP_ZOMBIE30_FIX", "the earth round sinking zombies")
+                             && !frame30_tick()
+                           : effect30_maker(ret)) {
+        g_eax = 0;
+        g_esp += 4u;
+        return;
+    }
+    spawn_log(ret, "puffs");
+    sub_00141FC0_gen();
+}
+
+/* The ridden barrel (mode 32, 0x002C2B40, [esp+4] = the barrel):
+ *  - +0x20A counts the calls it is more than 75 over the ground; above 10 it breaks when the rider lands. 11 calls are a
+ *    fall of 0.37 s at 30 but 0.07 s at 165: it broke after small drops;
+ *  - knocked off, it tumbles +0x1C8 (15 degrees) a call; getting on, its height +0x264 grows by 0.05 a call. */
+static int s_barrel30 = -1;
+extern void sub_002C2B40(void);
+static void mode32_update(void)
+{
+    const uint32_t c = MEM32(g_esp + 4u);
+    uint32_t mode;
+    float roll, high, spin;
+    uint8_t air;
+
+    if (!fps30_below() || !xact_va_ok(c) || MEM32(c + 0x68u) == 0x48u
+        || !fps30_on(&s_barrel30, "RECOMP_BARREL30_FIX", "the ridden barrel's fall and tumble")) {
+        sub_002C2B40();
+        return;
+    }
+    mode = MEM32(c + 0x64u);
+    air = MEM8(c + 0x20Au);
+    roll = MEMF(c + 0x1CCu);
+    high = MEMF(c + 0x264u);
+    sub_002C2B40();
+    if (MEM32(c + 0x64u) != mode)
+        return;
+    if (MEM8(c + 0x20Au) == (uint8_t)(air + 1u) && !char30_tick(MEM8(c + 0x10Bu)))
+        MEM8(c + 0x20Au) = air;
+    spin = MEMF(c + 0x1C8u);
+    if (spin != 0.0f) {
+        roll += spin * MEMF(0x007FA24Cu);
+        MEMF(c + 0x1CCu) = roll < 0.0f ? roll + 360.0f : roll > 360.0f ? roll - 360.0f : roll;
+    }
+    if (high < 1.0f && fabsf(MEMF(c + 0x264u) - high - 0.05f) < 1e-3f)
+        MEMF(c + 0x264u) = high + 0.05f * MEMF(0x007FA24Cu);
+}
+
+/* The falling fire ball and medical cabinet (modes 19 and 20, 0x002B9810, [esp+4] = the thing): +0x17D counts calls (0 = the
+ * blast, its sound and the spin start; above 20 it may go when it lies; a byte, so it came round to 0 again after 1.6 s at
+ * 165, 8.5 at 30), and the spin +0x25C, 70 degrees a call at first, keeps 0.96 a call: over in 0.4 s, not 2.3. */
+static int s_fireball30 = -1;
+extern void sub_002B9810(void);
+static void mode19_update(void)
+{
+    const uint32_t c = MEM32(g_esp + 4u);
+    uint32_t mode;
+    uint8_t n;
+    float w;
+
+    if (!fps30_below() || !xact_va_ok(c) || !fps30_on(&s_fireball30, "RECOMP_FIREBALL30_FIX", "falling fire balls and cabinets")) {
+        sub_002B9810();
+        return;
+    }
+    mode = MEM32(c + 0x64u);
+    n = MEM8(c + 0x17Du);
+    sub_002B9810();
+    if (MEM32(c + 0x64u) != mode)
+        return;
+    w = MEMF(c + 0x25Cu) / 0.96f;       /* what it was turned by */
+    MEMF(c + 0x1C0u) += w * (MEMF(0x007FA24Cu) - 1.0f);
+    MEMF(c + 0x25Cu) = w * powf(0.96f, MEMF(0x007FA24Cu));
+    if (n && MEM8(c + 0x17Du) == (uint8_t)(n + 1u) && !char30_tick(MEM8(c + 0x10Bu)))
+        MEM8(c + 0x17Du) = n;
+}
+
+/* How fast a swimmer gets going (0x002EB830, eax = the character, [esp+4] = the speed wanted, dl = how far he is turned
+ * away): everyone gains speed by the step, but a swimmer (mode 1, +0x1B5) gets a flat 2 a call (0x002EB88A), half of it
+ * while +0x17B is set and he faces away: full speed 5.5 times as soon at 165. In the last unit the call gives a hundredth
+ * only; at 30 he steps over that unit, with small steps he crept through it for a second, so here he goes on. (His rise,
+ * [ctl+0x28] + 0.05 a call, is put right in sub_002D45D0.) */
+static int s_swim30 = -1;
+static int swim30_on(void)
+{
+    return fps30_below() && fps30_on(&s_swim30, "RECOMP_SWIM30_FIX", "how fast a swimmer gets going and rises");
+}
+
+extern void sub_002EB830_gen(void);
+void sub_002EB830(void)
+{
+    const uint32_t c = g_eax;
+    const uint8_t away = (uint8_t)g_edx;
+    float was, now, gain, want;
+
+    if (!fps30_below() || !xact_va_ok(c) || MEM32(c + 0x64u) != 1u || !MEM8(c + 0x1B5u) || !swim30_on()) {
+        sub_002EB830_gen();
+        return;
+    }
+    was = MEMF(c + 0x110u);
+    want = MEMF(g_esp + 4u);
+    if (MEM8(c + 0x17Bu) && !(MEM8(c + 0x17Bu) & 0x40u) && away > 0x5Au)
+        want *= 0.5f;
+    sub_002EB830_gen();
+    now = MEMF(c + 0x110u);
+    if (now <= was)
+        return;
+    if (was >= 0.0f && now - was < 0.05f && want > now)
+        now = want;
+    gain = 2.0f;
+    if (MEM8(c + 0x17Bu) && !(MEM8(c + 0x17Bu) & 0x40u) && away > 0x2Du)
+        gain = 1.0f;
+    if (was < 0.0f)
+        gain = now - was;               /* from backward: what the call gave */
+    gain = was + gain * MEMF(0x007FA24Cu);
+    MEMF(c + 0x110u) = gain < now ? gain : now;
+}
+
+/* Tilts of single kinds, under RECOMP_LEAN30_FIX too. Wasps, beetles, catfish into their turns (0x002DA300, ecx = the
+ * character): 0.08 a call, 0.3 with +0x432 = 0xFF. */
+extern void sub_002DA300_gen(void);
+void sub_002DA300(void)
+{
+    const uint32_t c = g_ecx;
+    float roll, k;
+
+    if (!lean30_on(c)) {
+        sub_002DA300_gen();
+        return;
+    }
+    roll = MEMF(c + 0x1CCu);
+    k = MEM8(c + 0x432u) == 0xFFu ? 0.3f : 0.08f;
+    sub_002DA300_gen();
+    MEMF(c + 0x1CCu) = roll + (MEMF(c + 0x1CCu) - roll) * (ease30(k) / k);
+}
+
+/* The Queen Bee (mode 7, 0x002B8410, [esp+4]): she leans by how far she turned in this call, x 6 / 256 degrees, so 5.5 times
+ * less at 165; that is followed by a spring, +0x25C 0.05 of the way a call, +0x1CC += +0x25C. */
+extern void sub_002B8410(void);
+static void mode7_update(void)
+{
+    const uint32_t c = MEM32(g_esp + 4u);
+    float roll, w0, w, to;
+    uint16_t head;
+
+    if (!lean30_on(c)) {
+        sub_002B8410();
+        return;
+    }
+    head = MEM16(c + 0x170u);
+    roll = MEMF(c + 0x1CCu);
+    w0 = MEMF(c + 0x25Cu);
+    sub_002B8410();
+    if (MEM32(c + 0x64u) != 7u || fabsf(MEMF(c + 0x1CCu) - roll - MEMF(c + 0x25Cu)) > 1e-3f)
+        return;                         /* tilted by something else as well */
+    to = (float)(int16_t)(head - MEM16(c + 0x170u)) * (6.0f / 256.0f) / MEMF(0x007FA24Cu) - roll;
+    to = to > 6.0f ? 6.0f : to < -6.0f ? -6.0f : to;
+    w = w0 + (to - w0) * ease30(0.05f);
+    MEMF(c + 0x25Cu) = w;
+    MEMF(c + 0x1CCu) = roll + w * MEMF(0x007FA24Cu);
+}
+
+/* The ridden Bull and the baby raptor (mode 31, 0x002B9D70, [esp+4]): sideways 0.15 a call, after the walk they share
+ * (0x002DA170, above) took its own share; the Bull's two bends +0x52C (toward this call's turn x 4) and +0x530 1/8 a call,
+ * whole numbers: the fraction is kept here. */
+extern void sub_002B9D70(void);
+static void mode31_update(void)
+{
+    static float bend[2];
+    static uint32_t who;
+    const uint32_t c = MEM32(g_esp + 4u);
+    float roll, f;
+    int32_t b[2];
+    uint16_t head;
+    int i;
+
+    if (!lean30_on(c)) {
+        sub_002B9D70();
+        return;
+    }
+    head = MEM16(c + 0x174u);
+    b[0] = (int32_t)MEM32(c + 0x52Cu);
+    b[1] = (int32_t)MEM32(c + 0x530u);
+    s_lean_walk = MEMF(c + 0x1CCu);     /* what sub_002DA170 leaves, if it is called */
+    sub_002B9D70();
+    if (MEM32(c + 0x64u) != 31u)
+        return;
+    roll = s_lean_walk;
+    MEMF(c + 0x1CCu) = roll + (MEMF(c + 0x1CCu) - roll) * (ease30(0.15f) / 0.15f);
+    if (MEM32(c + 0x68u) != 0x21u)
+        return;
+    f = ease30(0.125f);
+    for (i = 0; i < 2; i++) {
+        const uint32_t at = c + 0x52Cu + (uint32_t)i * 4u;
+        const float to = i ? (float)(b[1] + ((int32_t)MEM32(at) - b[1]) * 8)
+                           : (float)(int16_t)(head - MEM16(c + 0x174u)) * 4.0f / MEMF(0x007FA24Cu);
+        if (who != c || fabsf(bend[i] - (float)b[i]) >= 1.0f)
+            bend[i] = (float)b[i];
+        bend[i] += (to - bend[i]) * f;
+        MEM32(at) = (uint32_t)(int32_t)bend[i];
+    }
+    who = c;
+}
+
+/* In the suit's hop (0x002DEF80, ecx = the character, animation 0x279 with ctl +0x23 set): with the button let go he keeps
+ * 0.85 of his rise a call (under RECOMP_JUMP30_FIX), and tilts 0.15 of the way a call. */
+extern void sub_002DEF80_gen(void);
+void sub_002DEF80(void)
+{
+    const uint32_t c = g_ecx;
+    float roll, up;
+    uint32_t ctl;
+
+    if (!fps30_below() || !xact_va_ok(c) || MEM32(c + 0xA4u) != 0x279u || !xact_va_ok(ctl = MEM32(c + 0x568u))
+        || !MEM8(ctl + 0x23u)) {
+        sub_002DEF80_gen();
+        return;
+    }
+    roll = MEMF(c + 0x1CCu);
+    up = MEMF(c + 0xD0u);
+    sub_002DEF80_gen();
+    if (fps30_on(&s_jump30, "RECOMP_JUMP30_FIX", "the running jump's speed test"))
+        keep30(c + 0xD0u, up, 0.85f);
+    if (lean30_on(c))
+        MEMF(c + 0x1CCu) = roll + (MEMF(c + 0x1CCu) - roll) * (ease30(0.15f) / 0.15f);
+}
+
+/* 3.4, lasting effects that make something, or roll for it, once a call (read 2026-12-29, docs/conker-notes.md): 5.5 times
+ * as many at 165. Makers are left out on frames that are not a 30 fps frame, by the caller's return address; rolls get an
+ * answer that fails there (effect30_roll, asked by the two random generators' wrappers).
+ *   0x00166240  the Windmill's whirlpool: 1 or 2 pieces a call, they live 7 to 8 s (from 60 fps up the game's 750 sprites
+ *               were used up)
+ *   0x00176500  cigar smoke, 2 puffs a call
+ *   0x0013935B  leaves kicked up in Bronto Cavern (0x0011C230)
+ *   0x00193CBB  water off a shaking body's limbs (0x001AF030)
+ *   0x00198C3B  spray of the submarine's propellers (0x001915C0)
+ *   0x0016E287, 0x0016E551  the suit's jets (0x00141FC0)
+ *   0x0016F1A2  guns firing in scenes (0x00307CA0)
+ *   0x0017958B, 0x001795FB  drops poured in scenes (0x00179070)
+ * RECOMP_EFFECT30_FIX=0 = the original. */
+static int s_effect30 = -1;
+static int effect30_skip(void)
+{
+    return fps30_below() && fps30_on(&s_effect30, "RECOMP_EFFECT30_FIX", "how many of the lasting effects' pieces") && !frame30_tick();
+}
+
+static int effect30_maker(uint32_t ret)
+{
+    switch (ret) {
+    case 0x0013935Bu: case 0x00193CBBu: case 0x00198C3Bu: case 0x0016E287u: case 0x0016E551u: case 0x0016F1A2u:
+    case 0x0017958Bu: case 0x001795FBu:
+        return effect30_skip();
+    default:
+        return 0;
+    }
+}
+
+/* A roll of the float generator (0 to 1): most act when it is under a chance, so 1 fails; 0x0017CA4B adds it up (x 0.033,
+ * acts at 1), so 0. */
+static int effect30_roll(uint32_t ret, float *answer)
+{
+    switch (ret) {
+    case 0x0015D8D3u: case 0x0015D91Bu: /* the electric cable's sparks, 1 in 9 each */
+    case 0x0018771Bu:                   /* dirt and drops on the camera, with a shake and a rumble, in some zones */
+    case 0x0011ED0Bu:                   /* a lamp starts to flicker */
+    case 0x001BF7E5u:                   /* raindrops on the screen, 3 rolls a call */
+    case 0x001E5F09u:                   /* a sword scraping along a wall */
+    case 0x0014C8B7u:                   /* the glowing wisps in the upper Windmill, 2 in 9 a call: 370 at once for 54 */
+        *answer = 1.0f;
+        return effect30_skip();
+    case 0x0017CA4Bu:                   /* the Throne Room's sparks */
+        *answer = 0.0f;
+        return effect30_skip();
+    default:
+        return 0;
+    }
+}
+
+/* One maker each, all of them plain ret; 0 = none made where the caller asks. (Written out: the pipeline finds a wrapper by
+ * its name in this file.) */
+static int effect30_left_out(int skip, uint32_t ret, const char *what)
+{
+    if (skip) {
+        g_eax = 0;
+        g_esp += 4u;
+        return 1;
+    }
+    spawn_log(ret, what);
+    return 0;
+}
+
+extern void sub_00166240_gen(void);
+void sub_00166240(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    if (!effect30_left_out(effect30_skip(), ret, "whirlpool pieces"))
+        sub_00166240_gen();
+}
+
+extern void sub_00176500_gen(void);
+void sub_00176500(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    if (!effect30_left_out(effect30_skip(), ret, "cigar smoke"))
+        sub_00176500_gen();
+}
+
+extern void sub_0011C230_gen(void);
+void sub_0011C230(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    if (!effect30_left_out(effect30_maker(ret), ret, "leaves kicked up"))
+        sub_0011C230_gen();
+}
+
+extern void sub_001915C0_gen(void);
+void sub_001915C0(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    if (!effect30_left_out(effect30_maker(ret), ret, "spray"))
+        sub_001915C0_gen();
+}
+
+extern void sub_00307CA0_gen(void);
+void sub_00307CA0(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    if (!effect30_left_out(effect30_maker(ret), ret, "scene gun flashes"))
+        sub_00307CA0_gen();
+}
+
+extern void sub_00179070_gen(void);
+void sub_00179070(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    if (!effect30_left_out(effect30_maker(ret), ret, "drops"))
+        sub_00179070_gen();
+}
+
+/* Splash drops (21 callers; eax -> how many, a float, and a random part): three callers ask once a frame and place for rate x
+ * dt of them, which is cut to a whole number: 45 / 30 = 1, 45 / 60 = none. So above 30 fps the foam under DogFish's
+ * waterfall (0x00163636) thinned out and was gone in places, and there was no spray under the Windmill's four outflow pipes
+ * (0x001659EA, from 45 fps up) nor where the blood pours in Horror Intro (0x0016C28F, from 64 up). They ask for a 30 fps
+ * frame's worth on 30 fps frames, for none on the others; the call is always made, its end puts back what the callers set
+ * (0x0084943C, 0x006B7A28 to 30). RECOMP_SPRAY30_FIX=0 = the original. */
+static int s_spray30 = -1;
+extern void sub_00190E40_gen(void);
+void sub_00190E40(void)
+{
+    const uint32_t ret = MEM32(g_esp), at = g_eax;
+    float n;
+
+    spawn_log(ret, "splash drops");
+    if ((ret != 0x00163636u && ret != 0x001659EAu && ret != 0x0016C28Fu) || !fps30_below()
+        || !fps30_on(&s_spray30, "RECOMP_SPRAY30_FIX", "spray of falling water")) {
+        sub_00190E40_gen();
+        return;
+    }
+    n = MEMF(at);
+    MEMF(at) = frame30_tick() ? n / MEMF(0x007FA24Cu) : 0.0f;
+    sub_00190E40_gen();
+    MEMF(at) = n;
+}
+
+/* Smoke puffs in scenes (0x000DDC90, a kind of particle, [esp+4]) grow by whole units, (int)(size + rate x dt): not at all
+ * above 40 or 80 fps. They grow on 30 fps frames now. */
+extern void sub_000DDC90(void);
+static void puff_update(void)
+{
+    const float dt = MEMF(0x007FA21Cu);
+
+    if (!fps30_below() || !fps30_on(&s_effect30, "RECOMP_EFFECT30_FIX", "how many of the lasting effects' pieces")) {
+        sub_000DDC90();
+        return;
+    }
+    MEMF(0x007FA21Cu) = frame30_tick() ? 1.0f / 30.0f : 0.0f;
+    sub_000DDC90();
+    MEMF(0x007FA21Cu) = dt;
+}
+
+/* Bits that fly: chips and drops (0x000D9EF0, [esp+4] = the bit; seen in the opening scenes of the Haybot and Dining Dino,
+ * never from a gun or in a match, which use other effects). They move by the 60 Hz ticks, but their fall +0x4C gains +0x4E and their colour +0x5B loses +0x56 a call: at 165 they dropped 5.5
+ * times as hard, short flat arcs. Both come on 30 fps frames only: the two read 0 on the others. */
+static int s_debris30 = -1;
+extern void sub_000D9EF0(void);
+static void debris_update(void)
+{
+    const uint32_t p = MEM32(g_esp + 4u);
+    uint16_t fall;
+    uint8_t fade;
+
+    if (!fps30_below() || !xact_va_ok(p) || !fps30_on(&s_debris30, "RECOMP_DEBRIS30_FIX", "how hard flying bits fall") || frame30_tick()) {
+        sub_000D9EF0();
+        return;
+    }
+    fall = MEM16(p + 0x4Eu);
+    fade = MEM8(p + 0x56u);
+    MEM16(p + 0x4Eu) = 0;
+    MEM8(p + 0x56u) = 0;
+    sub_000D9EF0();
+    if (!MEM16(p + 0x54u))              /* its time is up: gone already */
+        return;
+    if (!MEM16(p + 0x4Eu))
+        MEM16(p + 0x4Eu) = fall;
+    if (!MEM8(p + 0x56u))
+        MEM8(p + 0x56u) = fade;
+}
+
+/* Leaves: falling (0x0011BBC0) and kicked up (0x0011C0F0), [esp+4] = the leaf. Place +0xB0 / +0xB2 / +0xB4 and turn +0xB6 /
+ * +0xB8 / +0xBA gain a whole number a call, no clock but for their life. The call is made on 30 fps frames only (two 60 Hz
+ * ticks of life) and its movement spread over the frames, as rain's (rain30_move). */
+static int s_leaf30 = -1;
+extern void sub_0011BBC0(void);
+extern void sub_0011C0F0(void);
+static void leaf_move(uint32_t p, int up, int whole)
+{
+    static const uint8_t at[6] = { 0xB0, 0xB2, 0xB4, 0xB6, 0xB8, 0xBA }, by[6] = { 0xC0, 0xC2, 0xC4, 0xBC, 0xBD, 0xBE };
+    float before, after;
+    int i;
+
+    rain30_clock(&before, &after);
+    for (i = 0; i < 6; i++) {
+        int v = i < 3 ? (int16_t)MEM16(p + by[i]) : (int8_t)MEM8(p + by[i]);
+        if (i == 1)
+            v *= up;
+        MEM16(p + at[i]) = (uint16_t)(MEM16(p + at[i]) + (whole ? -v : rain30_move(v, before, after)));
+    }
+}
+
+static void leaf_update(void (*gen)(void), int up, int lies)
+{
+    const uint32_t p = MEM32(g_esp + 4u);
+    const uint32_t ticks = MEM32(0x007FA20Cu);
+
+    if (!fps30_below() || !xact_va_ok(p) || (lies && MEM16(p + 0xC6u))     /* on the ground it only fades, by the ticks */
+        || !fps30_on(&s_leaf30, "RECOMP_LEAF30_FIX", "leaves")) {
+        gen();
+        return;
+    }
+    if (lies && frame30_tick() && MEM16(p + 0xB2u) == MEM16(p + 0xD0u) && (int16_t)MEM16(p + 0xC2u) > 0) {
+        MEM32(0x007FA20Cu) = 2u;        /* just kicked up, still on the ground: its first step whole, or it lies down at once */
+        gen();
+        MEM32(0x007FA20Cu) = ticks;
+        return;
+    }
+    leaf_move(p, up, 0);
+    if (!frame30_tick()) {
+        g_esp += 4u;
+        return;
+    }
+    leaf_move(p, up, 1);                /* what the call adds itself */
+    MEM32(0x007FA20Cu) = 2u;
+    gen();
+    MEM32(0x007FA20Cu) = ticks;
+}
+
+static void leaf_fall_update(void)
+{
+    leaf_update(sub_0011BBC0, -1, 0);
+}
+
+static void leaf_kicked_update(void)
+{
+    leaf_update(sub_0011C0F0, 1, 1);
 }
 
 /* Animated particles above 30 fps (to-do 103, user 2026-11-12: the honey
@@ -5769,11 +7719,107 @@ void sub_00273FF0(void)
     mp_profile_ctrl_after();
 }
 
+/* To-do 444: custom maps in the game's map lists (custom_maps.c). 0x0023FAD0 =
+ * mp_map_list_run ([esp+4] = the list opens; al = what was picked), in Dumbots, the host's list and the lobby's map
+ * change. 0x00234CC0 (di = the high half of a map's id -> eax = its index, -1 none) and 0x00288C20 (a host's search
+ * answer) look an id up in the table: ours too, its count raised for the call only. */
+extern void sub_0023FAD0_gen(void);
+void sub_0023FAD0(void)
+{
+    cmap_maplist_before();
+    sub_0023FAD0_gen();
+    cmap_maplist_after();
+}
+
+extern void sub_00234CC0_gen(void);
+void sub_00234CC0(void)
+{
+    cmap_lookup_begin();
+    sub_00234CC0_gen();
+    cmap_lookup_end();
+}
+
+extern void sub_00288C20_gen(void);
+void sub_00288C20(void)
+{
+    cmap_lookup_begin();
+    sub_00288C20_gen();
+    cmap_lookup_end();
+}
+
 extern void sub_0020C570_gen(void);
 void sub_0020C570(void)
 {
     mp_profile_ctrl_list();
+    cmap_maplist_rows();                /* to-do 444: the custom maps' names */
     sub_0020C570_gen();
+}
+
+/* To-do 444: two bot-graph lookups the game never checks, guarded for custom multiplayer maps, whose bot graph lacks
+ * node ids the rules' task script names (custom_maps.c "guards"; both crashed). 0x0034B7A0 (eax = node id a, [esp+4] = id b, bx = a link flag;
+ * cdecl RET): sets the flag of a's link to b, reading node 0xFFFF when an id is missing. 0x00338D80 (eax = a bot
+ * job, ecx = out position, edx = the bot; RET, al = found): a job's node index, unchecked against the node count. */
+extern void sub_0034B7A0_gen(void);
+void sub_0034B7A0(void)
+{
+    if (!cmap_guard_link(g_eax, MEM32(g_esp + 4u))) {
+        g_esp += 4;                     /* its RET */
+        return;
+    }
+    sub_0034B7A0_gen();
+}
+
+extern void sub_00338D80_gen(void);
+void sub_00338D80(void)
+{
+    if (!cmap_guard_job(g_eax, g_edx)) {
+        g_eax &= ~0xFFu;                /* al = 0: no place */
+        g_esp += 4;                     /* its RET */
+        return;
+    }
+    sub_00338D80_gen();
+}
+
+/* skin_build_bone_palette ([esp+4] the bones' matrices, [esp+8] where the palette goes, edi = the skin node, +0x34 how many; cdecl RET): a
+ * level part of a custom map that has bones but no skeleton stands in its resting pose (custom_maps.c cmap_part_resting). */
+extern void sub_003EF5B0_gen(void);
+void sub_003EF5B0(void)
+{
+    if (cmap_part_resting(MEM32(0x0081BE54u))) {
+        /* The palette is each bone x the matrix of the drawing's level (0x0081DE70 + 0x90 a level), turned over. For a character that
+         * matrix is the camera's and the bones carry its place; for an object it is its own place x the camera's, so in the resting
+         * pose a bone changes nothing (seen 2026-12-27: with its place once more the bridge lay a quarter turn too far). */
+        const uint32_t to = MEM32(g_esp + 8u), n = MEM32(g_edi + 0x34u), at = 0x0081DE70u + 0x90u * MEM32(0x0084B80Cu);
+        uint32_t i, k;
+        float m[16];
+        for (k = 0; k < 16u; k++)
+            m[k] = MEMF(at + (k % 4u * 4u + k / 4u) * 4u);
+        for (i = 0; (int32_t)n > 0 && i < n; i++)
+            memcpy((void *)XBOX_PTR(to + i * 0x40u), m, sizeof m);
+        g_eax = MEM32(0x0084B80Cu);
+        g_edx = g_eax * 0x90u;
+        MEM32(g_edx + 0x0081DEF0u) = to;
+        g_esp += 4;                     /* its RET */
+        return;
+    }
+    sub_003EF5B0_gen();
+}
+
+/* bot_job_walk ([esp+4] job, bot, its goal: RET 0xC; AL = 1 the job says where): on a custom map without the places a job names the
+ * bot has no job, and its brain (0x0033E580) lets it roam (cmap_job_placeless). */
+extern void sub_00338E50_gen(void);
+void sub_00338E50(void)
+{
+    if (cmap_job_placeless(MEM32(g_esp + 4u)) || cmap_job_areas(MEM32(g_esp + 4u), MEM32(g_esp + 8u))) {
+        g_eax &= ~0xFFu;
+        g_esp += 16;                    /* its RET 0xC */
+        return;
+    }
+    {
+        const uint32_t job = MEM32(g_esp + 4u), bot = MEM32(g_esp + 8u);
+        sub_00338E50_gen();
+        cmap_job_after(job, bot);
+    }
 }
 
 /* To-do 378: the details panel's end (esi = the panel; from mp_map_details_draw at return 0x002210EC): the lobby's
@@ -5782,6 +7828,7 @@ extern void sub_00201560_gen(void);
 void sub_00201560(void)
 {
     online_menus_panel_end();
+    cmap_picture(MEM32(g_esp));
     sub_00201560_gen();
 }
 
@@ -5792,6 +7839,7 @@ void sub_00200DB0(void)
     const uint32_t ret = MEM32(g_esp), panel = g_edi;
     sub_00200DB0_gen();
     online_menus_panel_start(ret, panel);
+    cmap_picture(ret);
 }
 
 /* The bots' sight test, logged (2026-12-04, progress item 44: the host's bots never "see" a client's player:
@@ -5905,9 +7953,12 @@ void sub_002F3B70(void)
 {
     uint32_t c = g_ecx;
 
+    dive_blade_hide(c);
     cheat_spin_before(c);
     spin_update();
+    swing_spin_show();                  /* to-do 49: the weapon hidden from the spin's test is back */
     cheat_spin_after(c);
+    dive_blade_show(c);
 }
 
 static void spin_update(void)
@@ -5991,6 +8042,10 @@ typedef struct {
     float mine[P30_MAXJ][16];          /* what we wrote last */
     double motion;                     /* log: summed joint movement */
     float seen[P30_MAXJ][3];
+    int hip, root;                     /* a tail (p30_steady): the joint it hangs on, its first joint; hip -1 = not one */
+    uint32_t steady_fc;                /* the frame `steady` was last moved on */
+    float ease[3][3];                  /* the hip's turn, eased once */
+    float steady[16];                  /* ... and twice, at the tail's root now */
     float pprev[2][3], plast[2][3];    /* kind 2: character +0x78, +0x30 */
     float pold[2][3], polder[2][3];
 } p30_slot;
@@ -6175,17 +8230,100 @@ static float *p30_bone(uint32_t bones, int j)
     return (float *)XBOX_PTR(bones + (uint32_t)j * 64u);
 }
 
-/* The joint shown this frame: between the ticks by r (p30_curve), on the
- * ancestor's matrix now. */
-static void p30_show(p30_slot *s, uint32_t bones, int j)
+/* A tail between the ticks is shown two ticks late, on the hip it hangs on (to-do 553, the user 2026-12-27: "Conkers tail when
+ * drunk and walking is jittery at 120fps"). Kept relative to the hip's own turn, a hip that rocks quickly (the hungover walk)
+ * swung the whole tail with it: the sim had answered that rock with its inertia, but the answer came two ticks late (5-9 swings
+ * a second at the tip, 5x those at 30 fps). So a tail is kept relative to a steadied hip: its root where the hip has it now,
+ * its turn eased after the hip's, twice (0.15 s each; once left half of the shake): a turning body carries the tail as
+ * before, a rocking one doesn't. The sim itself was always calm: tail_path.py "as simulated".
+ * RECOMP_TAIL_STEADY=0 = the hip itself. */
+#define P30_STEADY_S 0.15f
+
+static int tail_steady_on(void)
 {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_TAIL_STEADY");
+        on = !(e && *e == '0');
+    }
+    return on;
+}
+
+/* rows made square to each other and one long */
+static void m3_square(float m[3][3])
+{
+    int i, k, a;
+    for (i = 0; i < 3; i++) {
+        float l = 0.0f;
+        for (a = 0; a < i; a++) {
+            const float d = m[i][0] * m[a][0] + m[i][1] * m[a][1] + m[i][2] * m[a][2];
+            for (k = 0; k < 3; k++)
+                m[i][k] -= d * m[a][k];
+        }
+        for (k = 0; k < 3; k++)
+            l += m[i][k] * m[i][k];
+        l = l > 1e-12f ? 1.0f / sqrtf(l) : 0.0f;
+        for (k = 0; k < 3; k++)
+            m[i][k] *= l;
+    }
+}
+
+/* What the tail's joints are kept relative to this frame, 0 = not a tail (the ancestor's own matrix). */
+static const float *p30_steady(p30_slot *s, uint32_t bones, uint32_t joints)
+{
+    const float *h, *bind;
+    float now[3][3], f[3][3], k, turn;
+    int i, j;
+
+    if (s->hip < 0 || !joints)
+        return NULL;
+    if (s->steady_fc == s_p30.fc)
+        return s->steady;
+    h = p30_bone(bones, s->hip);
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++) {
+            now[i][j] = h[i * 4 + j];
+            f[i][j] = s->steady[i * 4 + j];
+        }
+    m3_square(now);
+    turn = 0.0f;                        /* 3 = the same way */
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++)
+            turn += now[i][j] * f[i][j];
+    /* new, or more than ~80 degrees behind: the hip's own */
+    k = !s->steady_fc || turn < 1.35f ? 1.0f : 1.0f - expf(-MEMF(0x007FA24Cu) / (30.0f * P30_STEADY_S));
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++)
+            s->ease[i][j] += (now[i][j] - s->ease[i][j]) * k;
+    m3_square(s->ease);
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++)
+            f[i][j] += (s->ease[i][j] - f[i][j]) * k;
+    m3_square(f);
+    memset(s->steady, 0, sizeof s->steady);
+    s->steady[15] = 1.0f;
+    bind = (const float *)XBOX_PTR(joints + (uint32_t)s->root * 0x24u + 0xCu);      /* the root joint in the model */
+    for (j = 0; j < 3; j++) {
+        for (i = 0; i < 3; i++)
+            s->steady[i * 4 + j] = f[i][j];
+        s->steady[12 + j] = bind[0] * h[j] + bind[1] * h[4 + j] + bind[2] * h[8 + j] + h[12 + j];
+    }
+    s->steady_fc = s_p30.fc;
+    return s->steady;
+}
+
+/* The joint shown this frame: between the ticks by r (p30_curve), on the
+ * ancestor's matrix now (a tail: p30_steady). */
+static void p30_show(p30_slot *s, uint32_t bones, uint32_t joints, int j)
+{
+    const float *steady = p30_steady(s, bones, joints);
     float m[16];
     int k;
     for (k = 0; k < 16; k++)
         m[k] = p30_curve(s->older[j][k], s->old[j][k], s->prev[j][k], s->last[j][k],
                          s_p30.r);
     if (s->ref[j] >= 0)
-        m4_mul(m, m, p30_bone(bones, s->ref[j]));
+        m4_mul(m, m, steady ? steady : p30_bone(bones, s->ref[j]));
     memcpy(p30_bone(bones, j), m, 64);
     memcpy(s->mine[j], m, 64);
 }
@@ -6193,15 +8331,38 @@ static void p30_show(p30_slot *s, uint32_t bones, int j)
 /* After the sim ran: which joints it changed (against `before`), their
  * ancestors, and the new tick kept relative to them. */
 static void p30_take(p30_slot *s, uint32_t c, uint32_t bones, uint32_t joints,
-                     const float (*before)[16], int fresh)
+                     const float (*before)[16], int fresh, int tail)
 {
+    const float *steady;
     float inv[16];
-    int j, a, guard, nw = 0;
+    int j, a, guard, nw = 0, hip = -1, root = -1;
     for (j = 0; j < s->n; j++) {        /* bit 0 now, bit 1 the last tick */
         s->w[j] = (uint8_t)(((s->w[j] & 1) && !fresh) << 1)
                 | (memcmp(p30_bone(bones, j), before[j], 64) != 0);
         nw += s->w[j] & 1;
     }
+    /* a tail: a few joints, all hanging on one the sim leaves alone (a ragdoll moves nearly all of them) */
+    for (j = 0; tail && joints && tail_steady_on() && nw && nw <= 8 && j < s->n; j++) {
+        if (!(s->w[j] & 1))
+            continue;
+        a = (int)MEM16(joints + (uint32_t)j * 0x24u + 0x18u);
+        if (a < s->n && (s->w[a] & 1))
+            continue;
+        tail = a < s->n && a != j && hip < 0;       /* a second one: not a chain */
+        hip = a;
+        root = j;
+    }
+    if (!tail || root < 0)
+        hip = -1;
+    if (hip != s->hip || root != s->root || fresh) {
+        s->steady_fc = 0;
+        if (!fresh)                     /* the ticks kept so far were relative to something else */
+            for (j = 0; j < s->n; j++)
+                s->w[j] &= 1;
+    }
+    s->hip = hip;
+    s->root = root;
+    steady = p30_steady(s, bones, joints);
     for (j = 0; j < s->n; j++) {
         if (!(s->w[j] & 1))
             continue;
@@ -6215,7 +8376,7 @@ static void p30_take(p30_slot *s, uint32_t c, uint32_t bones, uint32_t joints,
             memcpy(s->old[j], s->prev[j], 64);
             memcpy(s->prev[j], s->last[j], 64);
         }
-        if (s->ref[j] >= 0 && m4_inv(inv, p30_bone(bones, s->ref[j])))
+        if (s->ref[j] >= 0 && m4_inv(inv, steady ? steady : p30_bone(bones, s->ref[j])))
             m4_mul(s->last[j], p30_bone(bones, j), inv);
         else {
             s->ref[j] = -1;
@@ -6234,6 +8395,41 @@ static void p30_take(p30_slot *s, uint32_t c, uint32_t bones, uint32_t joints,
                 " (of %d)\n", attach_ms(), c, MEM8(c + 0x10Bu), MEM32(c + 0x68u), s->nw,
                 nw, s->n);
     s->nw = nw;
+}
+
+/* Where joint j is in the world (its place in the model through its skin matrix). */
+static void p30_joint_at(uint32_t bones, uint32_t joints, int j, float o[3])
+{
+    const float *m = p30_bone(bones, j), *b = (const float *)XBOX_PTR(joints + (uint32_t)j * 0x24u + 0xCu);
+    int k;
+    for (k = 0; k < 3; k++)
+        o[k] = b[0] * m[k] + b[1] * m[4 + k] + b[2] * m[8 + k] + m[12 + k];
+}
+
+/* Log: [P30W] (to-do 308) every frame, this frame's clock and the player's sim joints as drawn; [P30RAW] every tick, the
+ * same as the sim left them. The first one's ancestor and the joints: their places in the world. */
+static void p30_log_world(p30_slot *s, uint32_t bones, uint32_t joints, const char *what)
+{
+    char wl[512];
+    float at[3];
+    int j, len = 0;
+    if (!joints)
+        return;
+    wl[0] = 0;
+    for (j = 0; j < s->n && len < 440; j++) {
+        const float *m = p30_bone(bones, j);
+        if (!s->w[j])
+            continue;
+        if (!len && s->ref[j] >= 0) {
+            p30_joint_at(bones, joints, s->ref[j], at);
+            len += sprintf(wl + len, " ref%d %.2f %.2f %.2f", s->ref[j], at[0], at[1], at[2]);
+        }
+        p30_joint_at(bones, joints, j, at);
+        len += sprintf(wl + len, " j%d<%d %.2f %.2f %.2f s%.3f", j, s->ref[j], at[0], at[1], at[2],
+                       sqrtf(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]));
+    }
+    fprintf(stderr, "[%s] t=%ld f%u tick %d r %.3f step %.3f%s\n", what, attach_ms(), s_p30.fc, s_p30.tick, s_p30.r,
+            MEMF(0x007FA24Cu), wl);
 }
 
 /* Log: the player's sim joints' movement (on their ancestors) per 2 s. */
@@ -6257,27 +8453,12 @@ static void p30_log_motion(p30_slot *s, uint32_t c, uint32_t bones)
         tip = j;
     }
     if (phys30_log_on() >= 2 && tip >= 0) {  /* the last sim joint, every call */
-        char wl[512];
-        int len = 0;
+        uint32_t b, model, joints = 0;
         fprintf(stderr, "[P30TIP] t=%ld f%u tip %d: %.2f %.2f %.2f pos %.1f %.1f %.1f\n",
                 attach_ms(), s_p30.fc, tip, s->seen[tip][0], s->seen[tip][1],
                 s->seen[tip][2], MEMF(c + 0x78u), MEMF(c + 0x7Cu), MEMF(c + 0x80u));
-        /* [P30W] (to-do 308): this frame's clock and every sim joint as drawn,
-         * in the world: ref joint, position, scale of its first row. */
-        wl[0] = 0;
-        for (j = 0; j < s->n && len < 440; j++) {
-            const float *m = p30_bone(bones, j);
-            if (!s->w[j])
-                continue;
-            if (!len && s->ref[j] >= 0) {  /* the first one's ancestor, once */
-                const float *a = p30_bone(bones, s->ref[j]);
-                len += sprintf(wl + len, " ref%d %.1f %.1f %.1f", s->ref[j], a[12], a[13], a[14]);
-            }
-            len += sprintf(wl + len, " j%d<%d %.1f %.1f %.1f s%.3f", j, s->ref[j], m[12], m[13],
-                           m[14], sqrtf(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]));
-        }
-        fprintf(stderr, "[P30W] t=%ld f%u tick %d r %.3f step %.3f%s\n", attach_ms(), s_p30.fc,
-                s_p30.tick, s_p30.r, MEMF(0x007FA24Cu), wl);
+        p30_char(c, &b, &model, &joints);
+        p30_log_world(s, bones, joints, "P30W");
     }
     now = attach_ms();
     if (now - s_p30.log_ms >= 2000) {
@@ -6380,11 +8561,13 @@ static void p30_call(int kind, uint32_t idx, void (*gen)(void), uint32_t skip)
         s->n = n;
         s->gen = s_p30.gen;
         s->nw = 0;
+        s->hip = s->root = -1;
+        s->steady_fc = 0;
     }
     if (!s_p30.active) {               /* log only */
         memcpy(before, p30_bone(bones, 0), (size_t)n * 64u);
         gen();
-        p30_take(s, c, bones, joints, (const float (*)[16])before, 1);
+        p30_take(s, c, bones, joints, (const float (*)[16])before, 1, 0);
         s->have = 1;
         p30_log_motion(s, c, bones);
         return;
@@ -6401,7 +8584,7 @@ static void p30_call(int kind, uint32_t idx, void (*gen)(void), uint32_t skip)
     if (!s_p30.tick && !fresh) {       /* between ticks: show, no step */
         for (j = 0; j < n; j++)
             if (s->w[j])
-                p30_show(s, bones, j);
+                p30_show(s, bones, joints, j);
         if (kind == 2)
             p30_pos(s, c, 0, 0);
         s_p30.skipped++;
@@ -6450,11 +8633,13 @@ static void p30_call(int kind, uint32_t idx, void (*gen)(void), uint32_t skip)
                 " its %d joints; bones changed:%s\n", attach_ms(), idx, MEM8(c + 0x10Bu),
                 MEM32(c + 0x68u), kind, n, who[0] ? who : " none");
     }
-    p30_take(s, c, bones, joints, (const float (*)[16])before, fresh);
+    p30_take(s, c, bones, joints, (const float (*)[16])before, fresh, kind == 0);
     s->have = 1;
+    if (phys30_log_on() >= 2 && MEM8(c + 0x10Bu) == 1 && s->nw)
+        p30_log_world(s, bones, joints, "P30RAW");
     for (j = 0; j < n; j++)
         if (s->w[j])
-            p30_show(s, bones, j);
+            p30_show(s, bones, joints, j);
     if (kind == 2)
         p30_pos(s, c, 1, fresh);
     if (phys30_log_on())
@@ -6701,6 +8886,54 @@ static void sqtail_fix(uint32_t idx)
         for (k = 0; k < 3; k++)
             m[12 + k] = pos[i][k] - t[k];
     }
+}
+
+/* A pose that plays in photo mode (photo_pose.c): his tail's simulation takes 30 steps a second, his bones are worked out of the
+ * clip every frame, and that puts the tail where the clip has it: on the frames between two steps it jumped there and back
+ * (the user 2026-12-27: "Pressing play on a pose causes conkers tail to flicker rapidly"). So the bones the simulation moved
+ * are kept as they hang from their first ancestor that it did not move, and put back on it on those frames. */
+#define PT_MAX 48
+static struct { int n; int16_t j[PT_MAX], ref[PT_MAX]; float rel[PT_MAX][16]; } s_ptail;
+static float s_pt_before[P30_MAXJ][16];
+
+void conker_PoseTailBefore(uint32_t c)
+{
+    uint32_t bones, model, joints;
+    const int n = p30_char(c, &bones, &model, &joints);
+    s_ptail.n = 0;
+    if (n)
+        memcpy(s_pt_before, p30_bone(bones, 0), (size_t)n * 64u);
+}
+
+void conker_PoseTailAfter(uint32_t c)
+{
+    uint32_t bones, model, joints;
+    const int n = p30_char(c, &bones, &model, &joints);
+    float inv[16];
+    int j, p, k;
+    s_ptail.n = 0;
+    if (!n || !xact_va_ok(joints))
+        return;
+    for (j = 0; j < n && s_ptail.n < PT_MAX; j++) {
+        if (!memcmp(p30_bone(bones, j), s_pt_before[j], 64))
+            continue;
+        for (p = j, k = 0; k < 32 && p >= 0 && p < n && memcmp(p30_bone(bones, p), s_pt_before[p], 64); k++)
+            p = (int16_t)MEM16(joints + (uint32_t)p * 0x24u + 0x18u);
+        if (k == 32 || p < 0 || p >= n || !m4_inv(inv, p30_bone(bones, p)))
+            continue;
+        s_ptail.j[s_ptail.n] = (int16_t)j;
+        s_ptail.ref[s_ptail.n] = (int16_t)p;
+        m4_mul(s_ptail.rel[s_ptail.n++], p30_bone(bones, j), inv);
+    }
+}
+
+void conker_PoseTailHold(uint32_t c)
+{
+    uint32_t bones, model, joints;
+    const int n = p30_char(c, &bones, &model, &joints);
+    int i;
+    for (i = 0; n && i < s_ptail.n; i++)
+        m4_mul(p30_bone(bones, s_ptail.j[i]), s_ptail.rel[i], p30_bone(bones, s_ptail.ref[i]));
 }
 
 extern void sub_0008F2B0_gen(void);
@@ -8193,6 +10426,14 @@ static int mp_pause_open(void)
         && MEM8(0x00862D08u) == 0;
 }
 
+/* A match's own pause board: [0x00849AC0] (seen 2026-12-26: 1 with it up, 0 after); mp_pause_open's bytes are the
+ * single player screen's and stay 0 there. */
+int conker_MpPauseOpen(void)            /* game_modes.c, match_awards.c */
+{
+    /* not while Tab's board is up (to-do 544): its draw sets that byte for a moment, and the overlay's thread asks too */
+    return (MEM8(0x007819D5u) && MEM8(0x00849AC0u) && !tab_board_up()) || mp_pause_open();
+}
+
 /* RECOMP_MENU_TEXT_LOG=1: the pause page's groups, each child's chain and
  * what it ends in, with its box if drawn this frame. */
 static void mp_pause_dump(void)
@@ -8712,6 +10953,7 @@ void sub_00235450(void)
     auto_balance_lobby_frame();         /* to-do 434 */
     mp_profile_menu_before();           /* to-do 374: Welcome's Profile */
     mp_options_menu_before();           /* to-do 375: Welcome's Options */
+    cmap_menus_frame();                 /* to-do 444: the custom maps' rows in the map table */
     sub_00235450_gen();
     mp_options_menu_after();            /* (our states run here: the mouse's presses still in) */
     MEM32(0x00776238u) &= ~bits;
@@ -8800,6 +11042,10 @@ extern void sub_0028CAF0_gen(void);
 void sub_0028CAF0(void)
 {
     const int out = online_menus_lobby_before();
+    if (cmap_no_brief()) {              /* to-do 444: Y (the Mission Brief) does nothing on a custom map */
+        MEM32(0x0077623Cu) &= ~0x2000u;
+        MEM32(0x00776240u) &= ~0x2000u;
+    }
     sub_0028CAF0_gen();
     online_menus_lobby_after(out);
 }
@@ -8837,7 +11083,22 @@ void sub_00296520(void)
         g_esp += 8;                     /* ret 4 */
         return;
     }
-    sub_00296520_gen();
+    {
+        const uint32_t local = g_ecx;
+        sub_00296520_gen();
+        gm_class_picked(local);
+    }
+}
+
+/* 0x00292E10 (eax = the player, ecx = his machine's entry or 0, [esp+4] = he has the class already; plain ret, al): is his
+ * class free? Infection closes them all after its countdown (game_modes.c gm_class_free). */
+extern void sub_00292E10_gen(void);
+void sub_00292E10(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    sub_00292E10_gen();
+    if ((g_eax & 0xFFu) && !gm_class_free(ret, 1))
+        g_eax &= ~0xFFu;
 }
 
 /* 0x000D1DB0 ([esp+4] = the effect): the flame stream's emitter. To-do 449: in Gun Game every class's Sinurator
@@ -8845,8 +11106,18 @@ void sub_00296520(void)
 extern void sub_000D1DB0_gen(void);
 void sub_000D1DB0(void)
 {
-    const uint32_t token = gm_flame_begin(MEM32(g_esp + 4u));
+    const uint32_t p = MEM32(g_esp + 4u), token = gm_flame_begin(p);
+    const float d30 = flame30_dt(p), dt = MEMF(0x007FA21Cu);    /* to-do 123 */
+    const int follow = fps30_below() && xact_va_ok(p) && xact_va_ok(MEM32(p + 0x144u));
+    const uint32_t head = follow ? MEM8(p + 0x4Eu) : 0u;
+    const float lead = follow ? MEMF(MEM32(p + 0x144u) + 0x64u) : 0.0f;
+
+    if (d30 >= 0.0f)
+        MEMF(0x007FA21Cu) = d30;
     sub_000D1DB0_gen();
+    MEMF(0x007FA21Cu) = dt;
+    if (follow)
+        flame_end_track(p, head, lead);
     gm_flame_end(token);
 }
 
@@ -8861,6 +11132,7 @@ void sub_002161C0(void)
         quick_options_pause_input();
         /* To-do 456: Gun Game's class change warning box takes A / B (game_modes.c). */
         gm_pause_input();
+        online_menus_pause_input();     /* to-do 576: the Yes of the host's Quit to Lobby */
     } else if (MEM32(g_esp) == 0x001FF409u) {
         /* To-do 360 (the user 2026-12-05: "Make respawn points clickable when respawning"):
          * the respawn-point pane (state 0xE, 0x001FF3B0; edi = the character, esi = its
@@ -8869,6 +11141,7 @@ void sub_002161C0(void)
          * for the first view's player on the keyboard's port (the pointer's), so a second
          * player's pane in split screen never takes the mouse's presses. */
         const uint32_t cam = MEM32(0x008470DCu), pad = g_esi & 0xFFFFu;
+        gm_one_base_pane(g_edi);        /* to-do 444 */
         if (xact_va_ok(cam) && g_edi == MEM32(cam + 0x3E0u) && controls_keyboard_port() == 0
             && pad < 2u) {
             uint32_t bits, rec;
@@ -9087,6 +11360,32 @@ void sub_001F4BA0(void)
 
 /* 0x003D3E60 (a text, its letters through 0x003D30C0). */
 extern void sub_003D3E60_gen(void);
+/* To-do 545: a match HUD text's colour as the player's own HUD colour shows it (hud_colour.c), for its draw. */
+static void hud_text_colour(int put)
+{
+    static uint32_t own;
+    static int on;
+    if (!put) {
+        if (on)
+            MEM32(0x00807664u) = own;
+        on = 0;
+        return;
+    }
+    {
+        float to[3], c[3], o[3];
+        int i;
+        if (MEM32(0x00863D08u) != 3u || !hud_colour_now(to))        /* 3 = in a match */
+            return;
+        own = MEM32(0x00807664u);
+        on = 1;
+        for (i = 0; i < 3; i++)
+            c[i] = (float)MEM8(0x00807664u + (uint32_t)i) / 255.0f;
+        hud_colour_map(c, to, o);
+        for (i = 0; i < 3; i++)
+            MEM8(0x00807664u + (uint32_t)i) = (uint8_t)(o[i] * 255.0f + 0.5f);
+    }
+}
+
 void sub_003D3E60(void)
 {
     uint32_t ret = MEM32(g_esp);
@@ -9100,6 +11399,11 @@ void sub_003D3E60(void)
         MEM32(g_esp + 4u) = own;
         return;
     }
+    if (ret == 0x0022B55Au && tab_board_bars()) {   /* to-do 544: the board's time left: the objective there */
+        tab_board_goal_bar();
+        g_esp += 4;                     /* ret (cdecl) */
+        return;
+    }
     if (ret == 0x001F2F97u || ret == 0x001F2FB9u) {
         int b = hud_text_item(MEM32(g_esp + 4u));
         const float narrow = MEMF(TEXT_NARROW);
@@ -9108,7 +11412,9 @@ void sub_003D3E60(void)
         s_text_pass_line++;
         s_text_pass_left = MEMF(0x00807658u);
         s_text_pass_rgb = MEM32(0x00807664u) & 0xFFFFFFu;
+        hud_text_colour(1);
         text_draw();
+        hud_text_colour(0);
         s_text_pass_line--;
         MEMF(TEXT_NARROW) = narrow;
         if (b)
@@ -9170,6 +11476,7 @@ static void text_draw(void)
         return;
     }
     two_line_fit(it + CY_ITEM * (uint32_t)i, (p - it) % CY_ITEM != 0);
+    map_list_row_begin(p, (p - it) % CY_ITEM == 0);
     x = MEMF(0x00807650u);
     y = MEMF(0x00807654u);
     s_mt_glyph = 1;
@@ -9177,6 +11484,7 @@ static void text_draw(void)
     s_mt_g[2] = s_mt_g[3] = -1e9f;
     sub_003D3E60_gen();
     s_mt_glyph = 0;
+    map_list_row_end();
     if (s_cy_log_frame)
         fprintf(stderr, "[MCYL]  row %d%s at %.1f %.1f letters (%.1f %.1f)-(%.1f %.1f)\n", i,
                 (p - it) % CY_ITEM ? " (2nd line)" : "", x, y, s_mt_g[0], s_mt_g[1], s_mt_g[2],
@@ -9203,6 +11511,37 @@ static void text_draw(void)
             if (s_mt_g[3] > r->y1) r->y1 = s_mt_g[3];
         }
     }
+}
+
+/* A text of ours in the list's texture, inside its draw (map_list.c): in the middle, as the game sets its rows (0x0020D4FE's call). */
+void conker_GlassText(uint32_t text, float dx, float y, float sx, float sy, uint32_t rgba, float box[4])
+{
+    static const uint32_t at[] = { 0x00807650u, 0x00807654u, 0x00807658u, 0x0080765Cu, 0x00807660u, 0x00807664u, 0x008076B0u, 0x008076A4u };
+    uint32_t was[8];
+    const uint32_t r[8] = { g_eax, g_ebx, g_ecx, g_edx, g_esi, g_edi, g_ebp, g_esp };
+    int i;
+    for (i = 0; i < 8; i++)
+        was[i] = MEM32(at[i]);
+    MEMF(0x00807650u) = MEMF(0x00807658u) = dx - 128.0f;
+    MEMF(0x00807654u) = y;
+    MEMF(0x0080765Cu) = sx;
+    MEMF(0x00807660u) = sy;
+    MEM32(0x00807664u) = rgba;
+    MEM8(0x008076B0u) = 1u;             /* centred: between the line's start and [0x008076A4], so both move */
+    MEMF(0x008076A4u) += dx;
+    s_mt_glyph = 1;
+    s_mt_g[0] = s_mt_g[1] = 1e9f;
+    s_mt_g[2] = s_mt_g[3] = -1e9f;
+    g_esp -= 4; MEM32(g_esp) = 0;
+    g_esp -= 4; MEM32(g_esp) = text;
+    g_esp -= 4; MEM32(g_esp) = 0;       /* return address */
+    sub_003D3E60_gen();
+    s_mt_glyph = 0;
+    if (box)
+        memcpy(box, s_mt_g, sizeof s_mt_g);
+    g_eax = r[0]; g_ebx = r[1]; g_ecx = r[2]; g_edx = r[3]; g_esi = r[4]; g_edi = r[5]; g_ebp = r[6]; g_esp = r[7];
+    for (i = 0; i < 8; i++)
+        MEM32(at[i]) = was[i];
 }
 
 /* A point through the camera: normalised picture coordinates; 0 behind. */
@@ -9337,12 +11676,19 @@ void sub_0020C870(void)
         s_cy_draw = 1;
         {
             const int wt = winner_screen_list_begin();  /* the results' "[NAME] Wins" at the glass's top */
+            map_list_draw_begin();      /* to-do 444: the map list's heading and slide */
             sub_0020C870_gen();
             winner_screen_list_end(wt);
         }
         s_cy_draw = 0;
         for (i = 0; i < n; i++)
             MEM8(cy_items() + CY_ITEM * (uint32_t)i + 0x108u) = icons[i];
+    }
+    {
+        const int slides = map_list_sliding();
+        s->head_dir = map_list_head_dir(s->head);
+        map_list_draw_end();
+        s->slides = slides;
     }
     s->cls = cy_class_select(&s->cls_player);
     if (!s->grid_ok || (!cy_items() && s->cls < 0))
@@ -9352,7 +11698,7 @@ void sub_0020C870(void)
     s->input = now - s_cy_pause_at < 200u ? 2 : now - s_cy_fe_at < 200u ? 1 : 0;
     s->id = MEM32(0x006BD4BCu);
     s->sig = cy_sig();
-    s->still = MEMF(0x006BD4CCu) == 1.0f;
+    s->still = MEMF(0x006BD4CCu) == 1.0f && !s->slides;
     s->scrolls = cy_scrolls();
     s->grid = cy_grid();
     s->n = !cy_items() ? 0 : cy_count() < MENU_CYL_ROWS ? cy_count() : MENU_CYL_ROWS;
@@ -10434,12 +12780,103 @@ static void pl_band_urange(float u[2])
  * the random call still runs (the shared generator, 0x008814C0, advances exactly as before) but answers the
  * middle of its range: every column the same alpha, steady. RECOMP_BAND_STEADY=0: as the game had it. */
 static int s_band_steady;
+
+/* RECOMP_ROLL_LOG=1 (to-do 123): every 10 s [ROLLS] how many times a second each place asked for a random number, for those
+ * that asked at least 10 times: "int" = 0x003E2480, "float" = 0x003E1D70, by the return address. One that comes to the
+ * frame rate at 30 and at 165 is rolled once a frame. */
+static void roll_log(uint32_t ret, const char *what)
+{
+    static int on = -1;
+    static struct { uint32_t ret; const char *what; unsigned n; } site[2048];
+    static uint32_t fc0;
+    static long t0;
+    uint32_t h = (ret >> 1) * 2654435761u >> 21;
+    long now;
+    int i;
+
+    if (on < 0) {
+        const char *e = getenv("RECOMP_ROLL_LOG");
+        on = e && *e == '1';
+        t0 = attach_ms();
+        fc0 = MEM32(0x007F9F60u);
+    }
+    if (!on)
+        return;
+    now = attach_ms();
+    if (now - t0 >= 10000) {
+        fprintf(stderr, "[ROLLS] level 0x%02X, %.1f frames a second (step %.3f)\n", MEM32(0x007FA1F8u),
+                (MEM32(0x007F9F60u) - fc0) * 1000.0 / (now - t0), MEMF(0x007FA24Cu));
+        for (i = 0; i < 2048; i++) {
+            if (site[i].n >= 10)
+                fprintf(stderr, "[ROLLS] %08X %s: %.1f a second\n", site[i].ret, site[i].what,
+                        site[i].n * 1000.0 / (now - t0));
+            site[i].n = 0;
+        }
+        t0 = now;
+        fc0 = MEM32(0x007F9F60u);
+    }
+    for (i = 0; i < 2048 && site[h].ret && site[h].ret != ret; i++)
+        h = (h + 1u) & 2047u;
+    if (i < 2048) {
+        site[h].ret = ret;
+        site[h].what = what;
+        site[h].n++;
+    }
+}
+
+extern void sub_003E1D70_gen(void);
+void sub_003E1D70(void)
+{
+    const uint32_t ret = MEM32(g_esp);
+    float answer;
+
+    roll_log(ret, "float");
+    sub_003E1D70_gen();
+    if (effect30_roll(ret, &answer))    /* to-do 123: lasting effects' chances */
+        g_xmm0.f[0] = answer;
+}
+
 extern void sub_003E2480_gen(void);
 void sub_003E2480(void)
 {
+    const uint32_t ret = MEM32(g_esp);  /* read before the call: its ret takes it off the stack */
+
+    roll_log(ret, "int");
     sub_003E2480_gen();
-    if (s_band_steady)
+    if (s_band_steady) {
         g_eax = 5u;                     /* 5 % 11 = 5: 0x15 on the bottom band and the hint line */
+        return;
+    }
+    switch (ret) {                      /* to-do 123: rolls made once a frame (chance30) */
+    case 0x002D595Au:
+        drunk30(g_esi);
+        chance30(CH30_DRUNK, g_esi, char30_tick(MEM8(g_esi + 0x10Bu)));
+        break;
+    case 0x002D64F2u:
+        chance30(CH30_KICK, g_esi, char30_tick(MEM8(g_esi + 0x10Bu)));
+        break;
+    case 0x002FD51Au:
+        chance30(CH30_IDLE, g_ebx, char30_tick(MEM8(g_ebx + 0x10Bu)));
+        break;
+    case 0x002F6299u:
+        chance30(CH30_WHIRL, g_edi - 0x13Au, frame30_tick());
+        break;
+    case 0x002F651Eu:
+        chance30(CH30_FLAME, g_edi - 0x13Au, frame30_tick());
+        break;
+    case 0x000480E7u:
+        chance30(CH30_SHAKE, g_edi, frame30_tick());
+        break;
+    case 0x002BA08Au:
+        chance30(CH30_BULL, g_esi, char30_tick(MEM8(g_esi + 0x10Bu)));
+        break;
+    case 0x0016273Eu:                   /* a falling leaf in level 0x0B (the cogs), 1 in 8 a call under 0x2000 */
+        if (effect30_skip())
+            g_eax = 0xFFFFu;
+        break;
+    default:
+        break;
+    }
 }
 
 /* 0x00217970 (cdecl, as 0x002170E0): inside a band with its words drawn,
@@ -10665,9 +13102,14 @@ static void band_or_hint_draw(int hint)
 void sub_002162C0(void)
 {
     const int hint = MEM8(g_esp + 8u) != 0;
+    const float at = MEMF(0x0075E16Cu), more = hint ? map_list_hint_up() : 0.0f;      /* the line's height in the room */
     if (hint)
         hint_fit_begin();               /* to-do 367 round 3: "X Configure Game" smaller when it doesn't fit */
+    if (more != 0.0f)
+        MEMF(0x0075E16Cu) = at + more;  /* the map list's heading stands in its place */
     band_or_hint_draw(hint);
+    if (more != 0.0f)
+        MEMF(0x0075E16Cu) = at;
     if (hint)
         hint_fit_end();
 }
@@ -10758,6 +13200,10 @@ extern void sub_002010E0_gen(void);
 void sub_002010E0(void)
 {
     int b = (int)MEM32(g_esp + 8u);
+    if (MEM32(g_esp) == 0x00219152u && cmap_no_brief()) {   /* the waiting room's Y Mission Brief (to-do 444) */
+        g_esp += 4u + 0x10u;            /* its ret 0x10 */
+        return;
+    }
     pl_trace("002010E0", g_ecx, b, g_eax);
     if (!s_pl_on)
         pl_panel(g_ecx);
@@ -12801,6 +15247,14 @@ void sub_001C71A0(void)
      * camera's focus no longer moves anyway). */
     {
         float focus, blur, cn, cf;
+        float at, band;
+        if (photo_tilt(&at, &band, &blur) && dof_host_ok()) {
+            /* To-do 516: style 2 goes by the place in the picture; its planes are only there to be valid numbers. */
+            dof_host_emit(at, band, 10.0f, 150000.0f, 2, blur);
+            world_end();
+            g_esp += 4;                 /* ret */
+            return;
+        }
         if (photo_dof(&focus, &blur, &cn, &cf) && dof_host_ok()) {
             static float last_focus = -1.0f, last_blur;
             if (dof_log_on() && (focus != last_focus || blur != last_blur)) {
@@ -12956,6 +15410,171 @@ static void mirror_mark(void)
     s_mirror_marked = 1;
 }
 
+/* The eye (to-do 529 step 1, view_eye.c): this view's camera, for the runtime's shaders that want it, ahead of the
+ * characters; taken back at the end of the view's world draw (sub_002A5AA0). */
+static int s_eye_sent;
+
+static void view_eye_send(void)
+{
+    uint32_t prm[VIEW_EYE_PARAMS];
+
+    if (!dof_host_ok() || !view_eye_mark(prm))
+        return;
+    host_fx_mark(18u, prm, VIEW_EYE_PARAMS);            /* NV_HOST_FX_EYE */
+    s_eye_sent = 1;
+}
+
+static void view_eye_end(void)
+{
+    static const uint32_t none[VIEW_EYE_PARAMS];
+
+    if (!s_eye_sent)
+        return;
+    s_eye_sent = 0;
+    host_fx_mark(18u, none, VIEW_EYE_PARAMS);
+}
+
+/* Wet fur (to-do 526, wet_look.c). A character's draws, and what hangs on
+ * him, go between wet_enter and wet_leave: the shine's mark ahead of them
+ * and back after them (sent only when it changes, so nothing while nobody
+ * is wet), and the light the game sends for them darker, below. */
+static uint32_t s_wet_sent[WET_LOOK_PARAMS];
+
+static void wet_mark(void)
+{
+    uint32_t prm[WET_LOOK_PARAMS];
+
+    wet_look_shine(prm);
+    if (!memcmp(prm, s_wet_sent, sizeof prm) || !dof_host_ok())
+        return;
+    host_fx_mark(19u, prm, WET_LOOK_PARAMS);            /* NV_HOST_FX_CHAR_LOOK */
+    memcpy(s_wet_sent, prm, sizeof prm);
+}
+
+static int wet_enter(uint32_t number)
+{
+    int before = wet_look_char(number);
+
+    wet_mark();
+    return before;
+}
+
+static int wet_enter_owner(uint32_t record)
+{
+    int before = wet_look_owner(record);
+
+    wet_mark();
+    return before;
+}
+
+static void wet_leave(int before)
+{
+    wet_look_restore(before);
+    wet_mark();
+}
+
+/* 0x0012F500 (eax = how many lights; [esp+4..12]: a height, the blobs, keep
+ * it): sends a character's or an object's light: the key light from
+ * 0x0012DCD0, and the ambient from the 36 floats at [0x0085D5B4], which the
+ * game keeps from frame to frame: scaled for this call only, then put back
+ * bit for bit. With "keep it" the result is stored for the frame's later
+ * passes, so those are dark too.
+ * The key light's first question in a frame (0x0012DCD0) also takes its share out of those floats, once (its mark:
+ * [block + 0x1DC + light]). That has to happen before we scale and put back, or the share is back in the floats in
+ * every other frame while the mark says it is out: he flickered between dark and bright (seen 2026-12-26). */
+extern void sub_0012F500_gen(void);
+extern void sub_0012DCD0_gen(void);
+static void wet_light_ready(uint32_t block)
+{
+    const uint32_t esp = g_esp, eax = g_eax, ecx = g_ecx, edx = g_edx, ebx = g_ebx, esi = g_esi, edi = g_edi, ebp = g_ebp;
+
+    if ((int32_t)eax < 1 || MEM8(block + 0x1DCu))
+        return;                                         /* no key light, or done already */
+    g_esp = (esp - 0x60u) & ~0xFu;
+    g_esi = block;
+    g_edi = 0;
+    MEM32(g_esp + 4u) = g_esp + 0x10u;                  /* its place, direction, colour: not wanted here */
+    MEM32(g_esp + 8u) = g_esp + 0x20u;
+    MEM32(g_esp + 12u) = g_esp + 0x30u;
+    MEM32(g_esp) = 0x0012F535u;
+    sub_0012DCD0_gen();
+    g_esp = esp;
+    g_eax = eax;
+    g_ecx = ecx;
+    g_edx = edx;
+    g_ebx = ebx;
+    g_esi = esi;
+    g_edi = edi;
+    g_ebp = ebp;
+}
+
+void sub_0012F500(void)
+{
+    const float k = wet_look_light();
+    const uint32_t amb = MEM32(0x0085D5B4u);
+    uint32_t kept[36];
+    int i;
+
+    if (k >= 1.0f || !xact_va_ok(amb)) {
+        sub_0012F500_gen();
+        return;
+    }
+    wet_light_ready(amb);
+    for (i = 0; i < 36; i++) {
+        kept[i] = MEM32(amb + 4u * (uint32_t)i);
+        MEMF(amb + 4u * (uint32_t)i) = MEMF(amb + 4u * (uint32_t)i) * k;
+    }
+    sub_0012F500_gen();
+    for (i = 0; i < 36; i++)
+        MEM32(amb + 4u * (uint32_t)i) = kept[i];
+}
+
+/* 0x0012DCD0 (esi = the light block, edi = which light; [esp+4] its place,
+ * +8 its direction, +12 its colour: 3 floats each, filled in): the colour
+ * darker for a wet character. Its other caller (0x001E2BF0) draws outside
+ * his draws, where wet_look_light says 1. */
+void sub_0012DCD0(void)
+{
+    const float k = wet_look_light();
+    const uint32_t col = MEM32(g_esp + 12u);
+    uint32_t i;
+
+    sub_0012DCD0_gen();
+    if (k < 1.0f)
+        for (i = 0; i < 3u; i++)
+            MEMF(col + 4u * i) = MEMF(col + 4u * i) * k;
+}
+
+/* The ID Tool's marks (to-do 173): what the draws that follow belong to (NV_HOST_FX_WHO), only in the frame it looks
+ * at. Each returns what was there before, for the call's end (a character's draw draws his attachments too). */
+typedef struct { uint32_t kind, num; } IdWho;
+static IdWho s_id_who;
+
+static IdWho id_who(uint32_t kind, uint32_t num)
+{
+    const IdWho was = s_id_who;
+
+    if (id_tool_marking()) {
+        const uint32_t prm[2] = { kind, num };
+        s_id_who.kind = kind;
+        s_id_who.num = num;
+        host_fx_mark(25u, prm, 2);
+    }
+    return was;
+}
+
+static IdWho id_who_attachment(uint32_t rec, uint32_t owner)
+{
+    const uint32_t chars = MEM32(0x0084A5F8u);
+    uint32_t n = 0xFFFFu;
+
+    if (!rec || !id_tool_marking())
+        return s_id_who;
+    if (chars && owner >= chars && owner < chars + 0x81u * 0x6D0u)
+        n = (owner - chars) / 0x6D0u;
+    return id_who(ID_WHO_ATTACH, MEM16(rec + 2u) | n << 16);
+}
+
 extern void sub_000D9950_gen(void);
 void sub_000D9950(void)
 {
@@ -12964,11 +15583,14 @@ void sub_000D9950(void)
     static int last_mode = -1;
     uint32_t layer = MEM32(g_esp + 4u);
 
+    n64_hide_dolby();                   /* to-do 128 */
     if (layer == 3u) {
         mirror_mark();                  /* to-do 504: before the HDR scene copy, which must hold
                                          * the flipped picture (its 2D layer is what differs from the copy) */
         scene_end_mark(0);
     }
+    if (layer == 8u)
+        view_eye_send();
     if (layer == 8u) {
         int mode;
         ao_read();
@@ -13017,6 +15639,11 @@ void sub_000D9950(void)
             }
         }
         last_mode = mode;
+        {   /* To-do 525: the camera under water, the solid scenery drawn and its corners darkened. */
+            uint32_t lp[WATER_LIGHT_PARAMS];
+            if (water_light_mark(dof_host_ok(), lp))
+                host_fx_mark(20u, lp, WATER_LIGHT_PARAMS);  /* NV_HOST_FX_CAUSTICS */
+        }
     }
     if (layer == 2u && weapon_models_wanted()) {
         /* The Weapon Selector's slot models (to-do 192 stage 4, weapon_models.c): after
@@ -13027,7 +15654,11 @@ void sub_000D9950(void)
         weapon_models_draw(MEM32(g_esp + 8u));
         host_fx_mark(16u, &off_off, 1);
     }
-    sub_000D9950_gen();
+    {
+        const IdWho was = id_who(ID_WHO_EFFECT, layer);     /* to-do 173 */
+        sub_000D9950_gen();
+        id_who(was.kind, was.num);
+    }
 }
 
 /* Better water (to-do 55, water.c): the world draw of one view (0x002A5AA0,
@@ -13043,7 +15674,14 @@ extern void sub_002A5AA0_gen(void);
 void sub_002A5AA0(void)
 {
     water_world_begin((uint32_t)(int16_t)MEM32(g_esp + 4u));
+    wet_look_frame();                   /* to-do 526: who is wet, before anybody is drawn */
+    id_tool_view();                     /* to-do 173 */
     sub_002A5AA0_gen();
+    if (id_tool_end()) {
+        static const uint32_t done[3] = { 0u, 0u, 0u };
+        host_fx_mark(24u, done, 3);
+    }
+    view_eye_end();
     if (water_world_end())
         host_fx_mark(9u, &s_water_close, 1);            /* NV_HOST_FX_WATER_PASS */
 }
@@ -13084,7 +15722,9 @@ void sub_00064C20(void)
 {
     uint32_t pass = MEM32(g_esp + 8u);
 
+    const IdWho was = id_who(ID_WHO_LEVEL, pass);           /* to-do 173 */
     sub_00064C20_gen();
+    id_who(was.kind, was.num);
     if (water_pass_end(pass))
         host_fx_mark(9u, &s_water_close, 1);
 }
@@ -13206,13 +15846,70 @@ void sub_000569A0_enter(void)
     cutview_scene_event(g_eax);
 }
 
+/* To-do 444: a custom map's sky is its story world's. sky_box_load 0x000637B0 (from level_init 0x002A96E0) loads the
+ * sky box named by the level record at [0x008471A4] (+3 type, +4 set): the story level's bytes go in first
+ * (custom_maps.c). */
+void sub_000637B0_enter(void)
+{
+    cmap_sky();
+}
+
+/* lighting_setup_apply 0x0012B2B0 (at the load, and when the camera goes in or out of water): a custom map's own fog goes into the
+ * setup first (map_look.c). */
+void sub_0012B2B0_enter(void)
+{
+    cmap_fog();
+}
+
+/* zones_setup 0x003C9480 ([esp+4] the level's zone records, [esp+8] how many) and placed_things_load 0x0006C860 (-> EAX how many): a custom
+ * map's level made bigger (custom_maps.c). */
+void sub_003C9480_enter(void)
+{
+    cmap_zones(MEM32(g_esp + 4), MEM32(g_esp + 8));
+}
+/* Ladders in a match (ladders.c): the climbing step (eax = the character, [esp+4] = the stick forward) and the landing step. */
+extern void sub_002DFB70_gen(void);
+void sub_002DFB70(void)
+{
+    ladders_step(g_eax, (int)MEM32(g_esp + 4u));
+    ladders_camera(1);
+    sub_002DFB70_gen();
+    ladders_camera(0);
+}
+extern void sub_002E0640_gen(void);
+void sub_002E0640(void)
+{
+    const uint32_t c = g_eax;
+    int kept = 0;
+    const int deep = dive_line(c, &kept);       /* a diver's water line (dive.c) */
+    ladders_camera(1);
+    sub_002E0640_gen();
+    ladders_camera(0);
+    if (deep)
+        dive_line_back(c, kept);
+}
+
+extern void sub_0006C860_gen(void);
+void sub_0006C860(void)
+{
+    sub_0006C860_gen();
+    cmap_placed(g_eax);
+}
+
 void sub_0012B1D0_enter(void)
 {
     uint32_t cam = MEM32(0x008470DCu);
     char name[40] = "?";
     int i;
+    /* lighting_setup_load (esi = the level's name): on a custom map (to-do 444) the story world's lighting setup
+     * (fog, top-down shadow map, ambient particles; custom_maps.c) */
+    g_esi = cmap_lighting_name(g_esi);
     if (MEM32(g_esp) == 0x002A9FC3u)    /* the level start's (0x002A96E0), its last steps */
+    {
         boss_rush_level_started();      /* to-do 243: the Grim Reaper's hand */
+        challenge_level_started();      /* to-do 508: No Chocolate */
+        one_life_level_started(cutview_active());   /* ... One Life: after the load's own save */
+    }
     if (!cutevent_log_on())
         return;
     if (xact_va_ok(g_esi))
@@ -13252,6 +15949,8 @@ void sub_002AA0C0_enter(void)
     pub_walkin_level_load();   /* the Pub Menu's walk-in (to-do 296) */
     noclip_level_load();
     addons_level_load();       /* Extras: the Frying Pan's swaps (to-do 44) */
+    cmap_level_change((int)MEM32(0x007FA1F4u));    /* to-do 444: a custom map's world, before its packages register */
+    one_life_level_load(cutview_active());      /* to-do 508: before the load's own save */
 }
 
 /* level_unload: the wrapper sub_002AA140 (fast loads, above). */
@@ -15133,7 +17832,9 @@ static const char *const s_look_kinds[] = {
     "Dragon gun turned directly", "turret turned directly",
     "Mule turned directly (up/down stick)", "Steed turned directly",
     "Vault tail turned directly", "Snoopa turned directly",
+    "first person turned directly",
 };
+#define LOOK_FP        17       /* to-do 244: our own view (first_person.c) */
 #define LOOK_AIM       3        /* a weapon out (single player) */
 #define LOOK_AIM_X     4        /* the same, up/down left to the stick */
 
@@ -15158,6 +17859,11 @@ static void look_find(int player, int set, Look *L)
     L->cam = cam;
     L->ctl = ctl;
     L->mode = mode;
+    if (story && player == 0 && first_person_up()) {
+        L->direct = XBOX_KBM_DIRECT_X | XBOX_KBM_DIRECT_Y;
+        L->kind = LOOK_FP;
+        return;
+    }
     if (story || set == CONTROLS_MP) {
         if (story && ctl && (mode == 1u || mode == 0x100u))
             L->direct = XBOX_KBM_DIRECT_X | XBOX_KBM_DIRECT_Y;
@@ -15239,6 +17945,10 @@ static void look_turn(const Look *L, float yaw, float up, int spread)
 
     if (!L->direct)
         return;
+    if (L->kind == LOOK_FP) {
+        first_person_look(yaw, up);
+        return;
+    }
     if (mpv && (mpvt == MPV_STEED || mpvt == MPV_SNOOPA || mpvt == MPV_MULE)) {
         /* The Steed and the Snoopa: their character's facing (the game
          * derives the heading from it; stick right lowers it) and pitch
@@ -15899,6 +18609,7 @@ const char *conker_BKindName(int k)
 #define KIND_SLING2    0x13u
 #define KIND_PEE       0x03u
 #define KIND_SCRIPT    0x04u /* the level's script does it: the boulder, the helmet, the egg, Buga's behind ... */
+#define KIND_MANUAL    0x1Au /* a pad's manual, the book */
 #define KIND_BRICK     0x07u
 #define KIND_TORCH     0x0Bu /* the flamethrower against the bats */
 #define LEVEL_VERTEX   0x36u /* Heist, "Enter the Vertex" */
@@ -16167,6 +18878,8 @@ void conker_SetUnlockedCamera(int on)
 
 void conker_CameraZoomNotch(int notches)
 {
+    if (first_person_up())              /* to-do 244: no zoom kept for the view behind him */
+        return;
     InterlockedExchangeAdd(&s_ucam_notch, notches);
 }
 
@@ -16833,6 +19546,25 @@ static void view_matrix_body(void)
         return;
     }
 
+    if (first_person_view(cam, eye, at)) {  /* to-do 244: from Conker's eyes, lent for this call only */
+        static const uint32_t pts[3] = { 0x330u, 0x2F4u, 0x2DCu };  /* +0x2DC: the look-at of the modes with bit 0x20 */
+        float was[3][3];
+        int k;
+        for (k = 0; k < 3; k++)
+            for (i = 0; i < 3; i++) {
+                was[k][i] = MEMF(cam + pts[k] + 4u * (uint32_t)i);
+                MEMF(cam + pts[k] + 4u * (uint32_t)i) = k ? at[i] : eye[i];
+            }
+        sub_00046490_gen();
+        for (k = 0; k < 3; k++)         /* the game's camera goes on from its own eye and look-at */
+            for (i = 0; i < 3; i++)
+                MEMF(cam + pts[k] + 4u * (uint32_t)i) = was[k][i];
+        for (i = 0; i < 3; i++) {
+            MEMF(cam + 0x324u + 4u * (uint32_t)i) = was[0][i];
+            MEMF(cam + 0x318u + 4u * (uint32_t)i) = was[1][i];
+        }
+        return;
+    }
     if (pubcam_fix_view(cam, eye, at)) {  /* the Pub Menu's locked shots (to-do 296, round 4) */
         float was[3], wat[3];
         for (i = 0; i < 3; i++) {
@@ -16916,6 +19648,8 @@ void sub_000480D0(void)
         const char *e = getenv("RECOMP_SHAKE_END");
         on = !(e && *e == '0');
     }
+    /* Its time +0x28 grows by [0x007FA250]: 36 a second at 30 fps and at 97 alike (measured 2026-12-26, to-do 123), so
+     * it needs no frame rate fix. */
     sub_000480D0_gen();
     if (!on || n >= 4u || (MEMF(rec + 0x28u) != -1.0f && MEM32(rec + 0x50u) != 5u))
         return;
@@ -16971,20 +19705,53 @@ void sub_00305250(void)
  * char +0x180 and the drink amount ctl +8 are all 0 and he isn't swimming
  * (conker-notes 2026-12-07 evening). The Weapon Selector's Open Hand (W-2) is no weapon
  * at all: for its call the drink amount reads 1, so the fallback is skipped and B does
- * only a context pad's own; put back right after (the drunk walk is elsewhere). */
+ * only a context pad's own; put back right after (the drunk walk is elsewhere).
+ *
+ * To-do 483: this function also turns a pad whose manual was read before (the slingshot's kind 2, the swimming
+ * reminder's 0x42) into the manual (0x1A) while the player's pad record says LT is held (+0xA4), hands empty,
+ * single player. The keyboard's Walk key counts as that LT, for this call only: no real LT, so no crouch and no
+ * look through his eyes. The user, 2026-12-21: "activates if the player is holding the walk button while
+ * activating a pad that has a re-readable manual". RECOMP_REREAD_KEYS=0 = off. */
+#define PAD_REC0_LT_HELD 0x00763304u    /* pad record 0 (0x00763260) +0xA4 */
+
+static int reread_keys_on(void)
+{
+    static int on = -1;
+
+    if (on < 0) {
+        const char *e = getenv("RECOMP_REREAD_KEYS");
+        on = !(e && *e == '0');
+    }
+    return on;
+}
+
+/* The keyboard's Walk key held by the story's player. */
+static int reread_walk_held(void)
+{
+    return reread_keys_on() && !MEM8(0x007819D5u) && controls_keyboard_port() == 0
+        && controls_keys_held(CONTROLS_STORY, controls_walk());
+}
+
 extern void sub_002F48A0_gen(void);
 void sub_002F48A0(void)
 {
-    const uint32_t chr = MEM32(g_esp + 4u);
+    const uint32_t chr = MEM32(g_esp + 4u), ret = MEM32(g_esp);
+    const int walk = chr && chr == MEM32(0x0084A5F8u) && !MEM32(PAD_REC0_LT_HELD) && reread_walk_held();
     uint32_t ctl;
+    int drink;
 
-    if (!weapon_select_open_hand(chr) || !xact_va_ok(ctl = MEM32(chr + 0x568u)) || MEM16(ctl + 8u)) {
-        sub_002F48A0_gen();
-        return;
-    }
-    MEM16(ctl + 8u) = 1;
+    drink = weapon_select_open_hand(chr) && xact_va_ok(ctl = MEM32(chr + 0x568u)) && !MEM16(ctl + 8u);
+    if (drink)
+        MEM16(ctl + 8u) = 1;
+    if (walk)
+        MEM32(PAD_REC0_LT_HELD) = 1;
+    swing_spin_pick(chr, ret, 1);       /* to-do 49 */
     sub_002F48A0_gen();
-    if (MEM16(ctl + 8u) == 1)
+    swing_spin_pick(chr, ret, 0);
+    swing_spin_hide(chr, ret);
+    if (walk)
+        MEM32(PAD_REC0_LT_HELD) = 0;
+    if (drink && MEM16(ctl + 8u) == 1)
         MEM16(ctl + 8u) = 0;
 }
 
@@ -17065,6 +19832,7 @@ void sub_0004DAE0(void)
 void sub_0032E6F0_enter(void)
 {
     mp_keys_wheel_stick(MEM32(g_esp + 4u));
+    dive_no_guns(g_eax, MEM32(g_esp + 4u));
 }
 
 /* The weapon walk's clip pick (cdecl: the character, then out words for the clip index, its
@@ -17099,6 +19867,82 @@ void sub_002CAE00(void)
     sub_002CAE00_gen();
 }
 
+/* The program of what a character does, by its number (ecx = the number, [esp+4] = the character; eax = the program; the caller takes the argument off). The
+ * story's own invisible helpers (type 0xFFFF: the Windmill's River Flow Info and River Sound, 14 in all) have no definition at +0x74, so their list is read at
+ * address 0x54. That is 0, "nothing" (0x0059C978), until the drops of an effect whose points got no memory are moved at address 0 (0x00139B00); then the search
+ * ends in the game's empty loop and it stops for good (seen 2026-12-30 on the Berri branch: the story's Windmill, after a death). Nothing it is, always. */
+extern void sub_002CAA20_gen(void);
+void sub_002CAA20(void)
+{
+    const uint32_t c = MEM32(g_esp + 4u);
+
+    if (xact_va_ok(c) && !MEM32(c + 0x74u)) {
+        g_eax = 0x0059C978u;
+        g_esp += 4;                     /* ret */
+        return;
+    }
+    sub_002CAA20_gen();
+}
+
+/* Another machine's player whose weapons this machine just took away (to-do 579; the user's match of 2026-12-31: the role of the
+ * Juggernaut went to a friend with the Grunt's SMG in hand, and the host crashed). What such a player does with his weapon is
+ * replayed in 0x00300740 by the kind his machine last told (ctl +0xA0), with the inventory slot of that kind (0x0032FDA0). Our modes
+ * give new weapons in the middle of a life (game_modes.c weapons_rebuild), and his machine hears of it a round trip later: till then
+ * there is no such slot. Only the flamethrower's replay (0x0031D8B0) asks for that; the others read a slot at address 0. Mostly that
+ * is all zeros and nothing happens, but stray writes land there (sub_002CAA20 has one), and with a number at address 4 the SMG's
+ * (0x00329B50) took a wild slot: the crash, made again so with two copies. So with no slot the replay is left out, as the flamethrower's is: for the call
+ * the kind reads as one the switch has nothing for (0x50; 0 would be "hands empty", which has its own work). The Med Gun and the
+ * Hacker still run, as not fired: they end their sound there. RECOMP_REPLAY_SLOT_FIX=0: as before. */
+#define REPLAY_NONE 0x50u
+static uint32_t s_replay_ctl, s_replay_kind;
+
+static void replay_without_slot(void)   /* in 0x00300740 after the search: ebx = ctl, its frame at esp */
+{
+    static int off = -1;
+    static uint32_t said_ctl, said_kind, said;
+    const uint32_t ctl = g_ebx, kind = MEM32(ctl + 0xA0u);
+
+    if (off < 0) {
+        const char *e = getenv("RECOMP_REPLAY_SLOT_FIX");
+        off = e && *e == '0';
+    }
+    if (off || kind < 0x51u || kind > 0x74u || kind == 0x5Cu || kind == 0x6Bu)   /* 0x6B, the turret, uses no slot */
+        return;
+    if ((ctl != said_ctl || kind != said_kind) && said < 200u) {
+        said++;
+        fprintf(stderr, "[NET] another machine's player still holds weapon kind 0x%X, which he has no more here: not replayed\n", kind);
+    }
+    said_ctl = ctl;
+    said_kind = kind;
+    if (kind == 0x6Au || kind == 0x73u) {
+        MEM8(g_esp + 0x29u) = 0;        /* "fired", in what the replay is given */
+        return;
+    }
+    s_replay_ctl = ctl;
+    s_replay_kind = kind;
+    MEM32(ctl + 0xA0u) = REPLAY_NONE;
+}
+
+extern void sub_0032FDA0_gen(void);
+void sub_0032FDA0(void)                 /* class_slot_of_kind (eax = the inventory, edi = the kind; eax = the slot or 0) */
+{
+    const int replay = MEM32(g_esp) == 0x00300C8Au;
+    sub_0032FDA0_gen();
+    if (replay && !g_eax)
+        replay_without_slot();
+}
+
+extern void sub_00300740_gen(void);
+void sub_00300740(void)
+{
+    sub_00300740_gen();
+    if (s_replay_ctl) {
+        if (MEM32(s_replay_ctl + 0xA0u) == REPLAY_NONE)
+            MEM32(s_replay_ctl + 0xA0u) = s_replay_kind;
+        s_replay_ctl = 0;
+    }
+}
+
 /* The B handler (cdecl: character, ?, the put-away recursion's flag, kind,
  * ...; called from player_b_kind_update 0x002F48A0 each frame B has
  * something to do): Free Swing needs what B does here (swing.c), which the
@@ -17124,6 +19968,32 @@ void sub_002DEF80_enter(void)
  * 0x100. With a weapon of ours out (ucam_weapon): the weapon zoom's input
  * and easing (a melee weapon's tilt is its aim record's limits,
  * ucam_wrec_update). */
+/* Big Heads (to-do 511): a player's own head, twice as big, stood over the crosshair with some classes (the user 2026-12-26:
+ * "shifting the camera slightly left for big head mode, while ensuring aim is still accurate"). The aim camera's own side
+ * and height targets (controller +0x2B0, + = left, and +0x2D8, from the class's camera file through cam_aim_distance, every
+ * frame) get this much more: the game eases there itself, and the shots go by the camera's eye and look-at point, so they stay on the crosshair.
+ * Not while scoped (+0x5D0 = 0). */
+#define BIGHEAD_CAM    60.0f
+#define BIGHEAD_CAM_UP 0.0f
+static void bighead_cam(uint32_t cam)
+{
+    static float side = BIGHEAD_CAM, up = BIGHEAD_CAM_UP;
+    static int read_;
+    const uint32_t ctl = MEM32(cam + 4u);
+    if (!read_) {                       /* RECOMP_BIGHEAD_CAM=<left>,<up>: others to try, 0 = the game's place */
+        const char *e = getenv("RECOMP_BIGHEAD_CAM");
+        read_ = 1;
+        if (e && *e) {
+            up = 0.0f;
+            sscanf(e, "%f,%f", &side, &up);
+        }
+    }
+    if (MEM8(0x007819D5u) && MEM8(cam) == 1u && MEM32(cam + 0x5D0u) != 0u && xact_va_ok(ctl) && gm_mut(GM_MUT_BIG_HEADS)) {
+        MEMF(ctl + 0x2B0u) += side;
+        MEMF(ctl + 0x2D8u) += up;
+    }
+}
+
 extern void sub_00039B40_gen(void);
 void sub_00039B40(void)
 {
@@ -17133,6 +20003,8 @@ void sub_00039B40(void)
 
     if (!aimd) {
         sub_00039B40_gen();
+        bighead_cam(cam);
+        first_person_aim(cam);          /* to-do 244 */
         return;
     }
     now = attach_ms();
@@ -17144,6 +20016,7 @@ void sub_00039B40(void)
                    dt, (s_input_seen.wButtons & XBOX_GAMEPAD_DPAD_UP) != 0,
                    s_input_seen.sThumbRY / 32767.0f);
     sub_00039B40_gen();
+    first_person_aim(cam);              /* to-do 244 */
 
     if (ucam_log()) {
         static long last;
@@ -17299,6 +20172,14 @@ static int pad_filter(DWORD port, XBOX_INPUT_STATE *st)
         for (int i = 0; i < 8 && !used; i++)
             used = a[i] > XBOX_ANALOG_BUTTON_THRESHOLD;
         mp_keys_pad_seen((int)port, used);
+        tab_board_pad((int)port, (g->wButtons & XBOX_GAMEPAD_BACK) != 0);       /* to-do 544 */
+    }
+    {                                   /* to-do 430: LB + a direction answers a vote */
+        const unsigned hide = votes_pad((int)port, st->Gamepad.wButtons & 0xFu,
+                                        a[XBOX_BUTTON_BLACK] > XBOX_ANALOG_BUTTON_THRESHOLD);
+        st->Gamepad.wButtons &= (WORD)~(hide & 0xFu);
+        if (hide & 0x10u)
+            a[XBOX_BUTTON_BLACK] = 0;
     }
     if (port == 0)
         memcpy((void *)&s_input_seen, &st->Gamepad, sizeof s_input_seen);
@@ -17486,6 +20367,8 @@ static int pad_final(DWORD port, XBOX_INPUT_STATE *st)
         *lx = *lx == -32768 ? 32767 : (SHORT)-*lx;
         *rx = *rx == -32768 ? 32767 : (SHORT)-*rx;
     }
+    if (port == 0)                      /* to-do 244: keys and pad together, mirrored as the picture */
+        first_person_stick(st->Gamepad.sThumbRX, st->Gamepad.sThumbRY);
     if (port == 0 && s_ctx_throw)       /* Modern, something carried: the crouch's right trigger throws it too */
         st->Gamepad.bAnalogButtons[XBOX_BUTTON_RTRIGGER] = 0;
     if (port == 0 && s_ctx_ride_b)
@@ -17519,6 +20402,24 @@ static int pad_final(DWORD port, XBOX_INPUT_STATE *st)
             if (xbox_KbmHeld('Q'))
                 a[XBOX_BUTTON_B] = 255;
         }
+    }
+    /* Esc at "Press Esc to Exit", Enter at "press Enter to continue" (mp_prompt_key.c); what else they press there
+     * (Esc is Start, Enter is A) is kept from the game. In the multiplayer menus R is Delete in the Team Generator, C
+     * Create and R Refresh on System Link's game list (to-do 292, U6 / U10; the letters its prompts show). */
+    if ((int)port == controls_keyboard_port()) {
+        BYTE *a = st->Gamepad.bAnalogButtons;
+        const int press = mp_prompt_key_press_button((int)port);
+        if (press == 'A' && xbox_KbmHeld(VK_ESCAPE)) {
+            a[XBOX_BUTTON_A] = 255;
+            st->Gamepad.wButtons &= (WORD)~XBOX_GAMEPAD_START;
+        } else if (press == 'S' && xbox_KbmHeld(VK_RETURN)) {
+            st->Gamepad.wButtons |= XBOX_GAMEPAD_START;
+            a[XBOX_BUTTON_A] = 0;
+        }
+        if (mp_prompt_key_screen_key("X") && xbox_KbmHeld((unsigned)*mp_prompt_key_screen_key("X")))
+            a[XBOX_BUTTON_X] = 255;
+        if (mp_prompt_key_screen_key("Y") && xbox_KbmHeld((unsigned)*mp_prompt_key_screen_key("Y")))
+            a[XBOX_BUTTON_Y] = 255;
     }
     return swing_pad_final(port, st);
 }
@@ -17634,7 +20535,7 @@ void sub_00147AB0(void)
 
 static int modern_poll(int set)
 {
-    static int on_was, att_was, rt_was, owned, ctx_was, weapon_was, pad_b_was, tog_out, tog_away;
+    static int on_was, att_was, rt_was, owned, ctx_was, weapon_was, pad_b_was, tog_out, tog_away, book;
     static long tog_at, away_at;        /* the press; when B last put the weapon away */
     static int tog_try;                 /* a take-out B sent, and how often */
     static uint32_t tog_pad;            /* the press was on this kind of pad, 0 on none */
@@ -17722,12 +20623,21 @@ static int modern_poll(int set)
     InterlockedExchange(&s_ctx_ride_b, ride_b && ((pad_m && s_oh_pad_rt) || (button && reload)));
     InterlockedExchange(&s_ctx_throw, carry || button || (ride_b && pad_m));
     InterlockedExchange(&s_ctx_attack, carry || button || easy);
+    /* The slingshot pad's manual read again (to-do 483): Walk + the context key opens the book with nothing in his hands,
+     * and the context key alone puts it away (the pad reads as a weapon again then, so nothing else here would). Only
+     * kind 2 has a manual. Until the key is let go it stays this one press: Walk let go first must not end it and start
+     * another. */
+    if (!ctx)
+        book = 0;
+    else if (foot && act == KIND_SLING && reread_keys_on()
+             && (cur == KIND_MANUAL || (!cur && reread_walk_held())))
+        book = 1;
     {
         const int weapon = keys_m && controls_keys_held(CONTROLS_STORY, controls_modern_weapon());
         const int pad_b = foot && s_pad_in_b;
         /* An edge of the key itself: one still held from a throw or a pad is no new press. */
         /* (Kind 0: nothing of the level's, then B is the bat or the frying pan.) */
-        tog = foot && !carry && !button && (!act || weapon_kind(act)) && act != KIND_PEE
+        tog = foot && !carry && !button && !book && (!act || weapon_kind(act)) && act != KIND_PEE
               && (on_pad ? ctx && !ctx_was : (weapon && !weapon_was) || (pad_b && !pad_b_was));
         ctx_was = ctx;
         weapon_was = weapon;
@@ -17763,7 +20673,7 @@ static int modern_poll(int set)
         tog_away = 0;
         tog_pad = on_pad ? act : 0;
     }
-    if (pad || carry || button || tog_pad != (on_pad ? act : 0))
+    if (pad || carry || button || book || tog_pad != (on_pad ? act : 0))
         tog_at = tog_try = 0;           /* B did something else, or he left the pad it was for: no weapon after it */
     /* A weapon out is the aim input's once it is held with the weapon out
      * (or took it out). Only that one is put away when it is let go, not
@@ -17795,8 +20705,8 @@ static int modern_poll(int set)
         b = ctx;
     } else if (carry || button) {
         b = ctx || att || (button && reload);
-    } else if (pad) {
-        /* A B pad: the context key (the game has put a weapon away by itself). */
+    } else if (pad || book) {
+        /* A B pad: the context key (the game has put a weapon away by itself), and a slingshot pad's manual. */
         b = ctx || (easy && (att_key || reload));
     } else if (weapon_select_swapping()) {
         /* The Weapon Selector swaps the weapon in his hands (one frame with
@@ -18117,6 +21027,42 @@ static const char *const s_ctl_names[] = {
  * the one the level was entered at), the last one done when several are; the
  * story part: the last of the Chapters list's parts whose bit is set, as the
  * slot screen shows it (0x0035DE70). */
+/* What a character carries, for the state line (to-do 206; the user 2026-11-11: "add carried items"): the things hung
+ * on him (the list at 0x00847200) that are cargo, by the game's own names (0x006CACA8, an entry a type, the type less
+ * one). His weapons, hands, eyes, hats and idle props are on that list too: left out. The beehive, the key and the
+ * cheese are characters of their own and not on it. */
+static void carried_items(uint32_t chr, char *out, size_t size)
+{
+    static const uint16_t cargo[] = { 0x0E, 0x17, 0x19, 0x3C, 0x3E, 0x5F, 0x66, 0x74, 0x83, 0x85, 0x86, 0x89, 0x8A, 0x8F,
+                                      0x92, 0x9E, 0xAC, 0xBC, 0x107, 0x115 };
+    const uint8_t id = MEM8(chr + 0x10Bu);
+    uint32_t a = MEM32(0x00847200u);
+    size_t o = 0;
+    int n, i, k;
+
+    out[0] = 0;
+    for (n = 0; n < 512 && xact_va_ok(a); n++, a = MEM32(a + 0xE0u)) {
+        const int entry = (int)MEM16(a + 0x0Au) - 1;
+        uint32_t name;
+        char word[32];
+        if (MEM8(a) != id)
+            continue;
+        for (i = 0; i < (int)(sizeof cargo / sizeof cargo[0]) && cargo[i] != entry; i++)
+            ;
+        if (i == (int)(sizeof cargo / sizeof cargo[0]) || !xact_va_ok(name = MEM32(0x006CACA8u + 4u * (uint32_t)entry)))
+            continue;
+        for (k = 0; k < (int)sizeof word - 1 && MEM8(name + (uint32_t)k); k++) {
+            const uint8_t c = MEM8(name + (uint32_t)k);
+            word[k] = c == '_' ? ' ' : c >= 'A' && c <= 'Z' ? (char)(c + 32) : (char)c;
+        }
+        word[k] = 0;
+        if (!strncmp(word, "conker ", 7))
+            memmove(word, word + 7, strlen(word + 7) + 1);
+        if (!strstr(out, word) && o + strlen(word) + 3 < size)
+            o += (size_t)snprintf(out + o, size - o, "%s%s", o ? ", " : "", word);
+    }
+}
+
 int conker_State(ConkerState *s)
 {
     uint32_t lv = MEM32(0x007FA1F8u), bits = MEM32(0x0084B290u);
@@ -18205,6 +21151,8 @@ int conker_State(ConkerState *s)
             s->b_after_name = conker_BKindName(s->b_after);
         }
     }
+    if (xact_va_ok(chr) && !MEM8(0x007819D5u))
+        carried_items(chr, s->carry, sizeof s->carry);
     if (xact_va_ok(chr)) {
         static const char *const mpv[] = { "", "Tankus", "Toad MkII", "Dragon MkI",
                                            "turret", "Mule 52", "Steed", "Snoopa" };
@@ -18322,6 +21270,12 @@ static void controls_poll(void)
             lv, names[set]);
 }
 
+/* The level's objects are made here. */
+void sub_0006B6C0_enter(void)
+{
+    cmap_objects((int)MEM32(g_esp + 4));    /* to-do 444: a custom map's spawns, flags, boards */
+}
+
 void sub_002A7B60_enter(void)
 {
     static long t0 = -1;
@@ -18331,6 +21285,9 @@ void sub_002A7B60_enter(void)
     long now;
     uint32_t m, vb, want;
 
+    lockstep_frame();                   /* to-do 488: RECOMP_LOCKSTEP, tests only */
+    cmap_frame();                           /* to-do 444 */
+    map_pieces_frame();                     /* to-do 444 */
     soak_poll();
     vsh_scan_poll();
     precompile_poll();                  /* --precompile-shaders only */
@@ -18340,6 +21297,7 @@ void sub_002A7B60_enter(void)
     mp_detail_frame();                  /* to-do 314: the select models of a match's characters */
     weapon_select_frame();              /* to-do 192: after batmode (no weapon for the bat) */
     boss_rush_frame_start();            /* to-do 338: a fight's unwanted characters removed */
+    spawn_frame_start();                /* to-do 61: characters put into the level, moved, taken away */
     photo_frame_begin();
     if (g_asked_interval) {
         int rate = clock_rate();
@@ -18486,6 +21444,8 @@ void sub_00378620_enter(void)
     net_bots_tick();                   /* to-do 66: the host's bot roster (lobby, match) */
     online_menus_tick();               /* to-do 367: a Public game's listing on the lobby server */
     voice_frame();                     /* to-do 429: voice chat's keys, devices and distances */
+    text_chat_frame();                 /* to-do 428: text chat's lines out, again until they arrive */
+    votes_frame();                     /* to-do 430: votes counted (the host), asked for, answered */
 
     s_ft.dt_even = 0;
     if (!s_ft.armed) {
@@ -18497,6 +21457,11 @@ void sub_00378620_enter(void)
     s_ft.armed = 0;
     vb = MEM32(FT_TICKS);              /* vblanks at g_vblank_rate */
     vbf = late_frame_vblanks(vb);      /* a late frame's real length (to-do 308) */
+    if (lockstep_vblanks()) {          /* to-do 488: a test run whose frames are all the same length */
+        vb = (uint32_t)lockstep_vblanks();
+        vbf = (float)vb;
+        dt_even = 1;
+    }
     /* Timescale (to-do 21): the same with a slower or faster clock; carried in
      * hundredths of a tick x rate (a late frame's fraction carried on). */
     {
@@ -18576,6 +21541,25 @@ void sub_002A3FD0_enter(void)
     follow_draw_begin();                /* to-do 241: an out view that follows draws the world */
     s_scene_marked = 0;                 /* HDR scene end (to-do 239) */
     s_mirror_marked = 0;                /* to-do 504 */
+    {   /* To-do 530: the game's clock ahead of the level's draws, for its swinging lamps' light maps. Here, not at the
+         * world draw 0x002A5AA0: the solid level is drawn before that and had the frame before's clock (each new
+         * picture flashed in full for a frame, seen 2026-12-26 at real speed). */
+        uint32_t clock_bits;
+        if (dof_host_ok() && lightmaps_clock_mark(&clock_bits))
+            host_fx_mark(23u, &clock_bits, 1);          /* NV_HOST_FX_CLOCK */
+    }
+    id_tool_draw_begin();               /* to-do 173 */
+    if (id_tool_poll()) {
+        static const uint32_t fetch[3] = { 2u, 0u, 0u };
+        host_fx_mark(24u, fetch, 3);                    /* NV_HOST_FX_PROBE */
+    }
+    {   /* To-do 173, the ID Tool: this frame tried at the first view's middle pixel, when it asks for one. */
+        uint32_t at[3];
+        if (dof_host_ok() && id_tool_begin(at)) {
+            host_fx_mark(24u, at, 3);
+            s_id_who.kind = s_id_who.num = 0;
+        }
+    }
     size_frame();
     photo_render_begin();
     size_view_frame();
@@ -18675,6 +21659,7 @@ static int s_mpstart_match;             /* this match is the console's mpstart *
 void sub_0025B170(void)                 /* mp_match_start */
 {
     s_mpstart_match = 0;
+    cmap_settings_back();               /* the block goes into the profile here: never a map's own values */
     auto_balance_match_start();         /* to-do 434: solo Dumbots' teams evened */
     net_bots_match_start(1);
     sub_0025B170_gen();
@@ -18686,6 +21671,7 @@ void sub_002408C0(void)                 /* mp_match_setup (also conker_MpStart's
 {
     gm_match_setup();                   /* to-do 427: Free for All's state of the last match forgotten */
     net_bots_match_setup();
+    cmap_settings_on(s_mpstart_match);
     sub_002408C0_gen();
 }
 
@@ -18703,9 +21689,11 @@ void sub_00369590(void)                 /* task_mp_update */
     sub_00369590_gen();
     tree_check_point("after mp update", 0);
     net_bots_frame();
+    net_bots_classes_frame();
     tree_check_point("after the bots' frame", 0);
     gm_mp_frame();                      /* to-do 427: Free for All's Kill Limit */
     gm_death_recap_frame();             /* to-do 509 */
+    match_awards_frame();               /* to-do 510 */
     winner_screen_match_over();
     auto_balance_frame();               /* to-do 434 */
 }
@@ -18952,6 +21940,12 @@ void sub_002CB810(void)                 /* char_set_dead (esi = the character, [
         return;
     }
     sub_002CB810_gen();
+    {                                   /* a custom map's own respawn wait: the game has set 3 s */
+        const uint32_t ctl = MEM32(ch + 0x568u);
+        const int t = cmap_respawn_ticks();
+        if (t && xact_va_ok(ctl) && MEM8(0x007819D5u) && MEM16(ctl + 0x212u) == 180u)
+            MEM16(ctl + 0x212u) = (uint16_t)t;
+    }
     net_bots_dead_state(ch, from, kind);
 }
 extern void sub_00345B30_gen(void);
@@ -18985,18 +21979,59 @@ void sub_00241000(void)                 /* mp_kill_bookkeeping (eax = the hitter
     sub_00241000_gen();
     gm_kill_end(t);
 }
+extern void sub_0019AF70_gen(void);
+void sub_0019AF70(void)                 /* bullet_hit_char (cdecl victim, shooter, ?, ?, the hit's record, attack, vector, ?, damage key) */
+{
+    const uint32_t sp = g_esp, rec = MEM32(sp + 0x14u), attack = MEM32(sp + 0x18u);
+    if (!gm_jug_headshot(MEM32(sp + 4u), rec, MEM32(sp + 0x24u))) {
+        sub_0019AF70_gen();
+        return;
+    }
+    MEM8(rec + 0xE2u) = 0;
+    MEM32(sp + 0x18u) = 0x6Au;
+    sub_0019AF70_gen();
+    MEM32(sp + 0x18u) = attack;
+    MEM8(rec + 0xE2u) = 0x14u;
+}
+extern void sub_00132AA0_gen(void);
+void sub_00132AA0(void)                 /* a headshot takes the head off (cdecl attacker, victim) */
+{
+    if (gm_head_stays(MEM32(g_esp + 8u))) {
+        g_esp += 4;
+        return;
+    }
+    sub_00132AA0_gen();
+}
+extern void sub_00325870_gen(void);
+void sub_00325870(void)                 /* the Strayfur's update, on its holder's machine (cdecl character) */
+{
+    const uint32_t chr = MEM32(g_esp + 4u), was = xact_va_ok(chr) ? MEM8(chr + 0x180u) : 0xFFu;
+    sub_00325870_gen();
+    if (was != 0xFFu && MEM8(chr + 0x180u) == 0xFFu && gm_reload_walks(chr))
+        MEM8(chr + 0x180u) = (uint8_t)was;
+}
 extern void sub_00344F50_gen(void);
 void sub_00344F50(void)                 /* mp_event_points (ecx = the event, esi -> the kills it adds) */
 {
-    uint32_t ev = g_ecx, pk = g_esi;
+    uint32_t ev = g_ecx, pk = g_esi, dead = MEM32(g_esp + 4u);
     sub_00344F50_gen();
-    gm_event_points(ev, pk);
+    gm_event_points(ev, pk, dead);
+}
+extern void sub_00345F90_gen(void);
+void sub_00345F90(void)                 /* the killer's statistics (eax = the killer, edi = the kind; ret 0xC) */
+{
+    if (MEM32(g_esp) == 0x00345F4Du && gm_bot_tk_stats(g_edi, g_esi)) {        /* from msg_informkiller_apply (esi = the victim) */
+        g_esp += 0x10u;
+        return;
+    }
+    sub_00345F90_gen();
 }
 extern void sub_002FA7B0_gen(void);
 void sub_002FA7B0(void)                 /* aim_assist_list_enemies (stdcall, ret 16: [esp+8] the list, [esp+0xC] the
-                                         * looking player's team; eax = the count) */
+                                         * looking player's team; eax = the count). Its one caller, 0x002FA288, has
+                                         * that player's record in esi, +0 -> the player */
 {
-    uint32_t list = MEM32(g_esp + 8u), t = gm_aim_begin(MEM32(g_esp + 0xCu));
+    uint32_t list = MEM32(g_esp + 8u), t = gm_aim_begin(MEM32(g_esp + 0xCu), xact_va_ok(g_esi) ? MEM32(g_esi) : 0u);
     sub_002FA7B0_gen();
     g_eax = gm_aim_end(t, list, g_eax);
 }
@@ -19033,9 +22068,29 @@ extern void sub_0036D6D0_gen(void);
 /* a bot thinks ([esp+4] = its slot): notices who aims at it, its danger meter, where it wanders, its target and weapon */
 void sub_0036D6D0(void)
 {
-    uint32_t t = gm_bot_foes_begin(gm_char(MEM32(g_esp + 4u)));
+    const uint32_t slot = MEM32(g_esp + 4u), c = gm_char(slot);
+    uint32_t t = gm_bot_foes_begin(c);
+    float top;
     sub_0036D6D0_gen();
     gm_swap_end(t);
+    if (slot < 16u && xact_va_ok(c) && xact_va_ok(MEM32(c + 0x568u)) && xact_va_ok(MEM32(0x0084B330u)))        /* a swimmer: to the bank (swim_bots.c) */
+        swim_bot_think(slot, c, MEM32(0x0084B330u) + 0x38u + 0x8CCu * slot, cmap_swim_top(c, &top));
+}
+extern void sub_003724F0_gen(void);
+/* the point a bot walks to (cdecl: [esp+4] his character, [esp+8] the point out; edi = the bot; al = he is there) */
+void sub_003724F0(void)
+{
+    const uint32_t c = MEM32(g_esp + 4u), to = MEM32(g_esp + 8u);
+    float p[3];
+    if (xact_va_ok(c) && xact_va_ok(to) && swim_bot_aim(MEM16(c + 0x60u), p)) {
+        MEMF(to) = p[0];
+        MEMF(to + 4u) = p[1];
+        MEMF(to + 8u) = p[2];
+        g_eax = 0;
+        g_esp += 4u;                    /* ret */
+        return;
+    }
+    sub_003724F0_gen();
 }
 extern void sub_0033C840_gen(void);
 /* turns to who hit it (ecx = the AI, [esp+4] = the bot) */
@@ -19083,7 +22138,7 @@ void sub_003488E0(void)                 /* tag_is_friend (cdecl target, viewer; 
     uint32_t target = MEM32(g_esp + 4u), viewer = MEM32(g_esp + 8u);
     /* It also puts the target's side back to its entry in the player list every 2 s. mpstart deals its own sides and
      * leaves the Dumbots setup's list as it was, so its bots changed sides under the test (found 2026-12-16). */
-    const uint32_t rec = s_mpstart_match && xact_va_ok(target) ? MEM32(target + 0x238u) : 0u;
+    const uint32_t rec = (s_mpstart_match || gm_sides_held()) && xact_va_ok(target) ? MEM32(target + 0x238u) : 0u;
     const uint32_t side = rec && xact_va_ok(rec) ? MEM32(rec) : 0u;
     sub_003488E0_gen();
     if (rec && xact_va_ok(rec) && MEM32(rec) != side) {
@@ -19202,14 +22257,66 @@ void sub_0022AD60(void)                 /* mp_board_draw (cdecl board, 0 pause /
     const uint32_t s = gm_board_draw_begin();
     const uint32_t which = MEM32(g_esp + 8u);
     gm_board_draw_swap(s, 1);
+    tab_board_pause_draw(1, which);
     sub_0022AD60_gen();
+    tab_board_pause_draw(0, which);
     gm_board_draw_swap(s, 0);
     winner_screen_board_drawn(which);   /* Free for All / Gun Game: the winner in the glass */
-    voice_board_drawn();                /* to-do 429: the HUD's talkers go under it */
+    if (!tab_board_drawing())
+        voice_board_drawn();            /* to-do 429: the HUD's talkers go under it */
+}
+/* To-do 544, Hold Tab (tab_board.c): the pause pane's draw run for the board alone, after everything else of the frame's
+ * 2D (sub_002A60B0's end), so the HUD's texts and the kill list go under it. */
+extern void sub_00204770_gen(void);
+void sub_00204770(void) { sub_00204770_gen(); }     /* mp_pause_pane_draw (no arguments, plain ret), every frame */
+static void tab_board_frame(void)
+{
+    uint32_t r[8];
+    if (!tab_board_begin())
+        return;
+    r[0] = g_eax; r[1] = g_ecx; r[2] = g_edx; r[3] = g_ebx;
+    r[4] = g_esi; r[5] = g_edi; r[6] = g_ebp; r[7] = g_esp;
+    g_esp -= 4;
+    MEM32(g_esp) = 0;                   /* the return address its ret pops */
+    sub_00204770_gen();
+    g_eax = r[0]; g_ecx = r[1]; g_edx = r[2]; g_ebx = r[3];
+    g_esi = r[4]; g_edi = r[5]; g_ebp = r[6]; g_esp = r[7];
+    tab_board_end();
+}
+extern void sub_00216DB0_gen(void);
+void sub_00216DB0(void)                 /* the pane's cylinder: bands and menu list (no arguments, plain ret) */
+{
+    if (tab_board_drawing()) {
+        g_esp += 4;
+        return;
+    }
+    sub_00216DB0_gen();
+}
+extern void sub_0021F9C0_gen(void);
+void sub_0021F9C0(void)                 /* the pane's camera (cdecl its record; plain ret) */
+{
+    const uint32_t rec = MEM32(g_esp + 4u);
+    sub_0021F9C0_gen();
+    tab_board_camera(rec);
+}
+extern void sub_00218880_gen(void);
+void sub_00218880(void)                 /* a board text's own picture begun (cdecl camera, half sizes): every piece of the board */
+{
+    const uint32_t ret = MEM32(g_esp);
+    sub_00218880_gen();
+    if (ret == 0x0022B6D3u || ret == 0x0022BC96u)       /* mp_board_draw's two headings: the pause's team scores beside them */
+        tab_board_heading(ret == 0x0022BC96u);
 }
 extern void sub_002284F0_gen(void);
 void sub_002284F0(void)                 /* the boards' team scores and pictures (esi layout; cdecl, caller pops) */
 {
+    if (MEM32(g_esp) == 0x0022B1CCu)    /* mp_board_draw's only call: its own copy of the board is on its frame */
+        gm_board_team_kills(g_esp + 0xD8u, g_esp + 4u);
+    if (tab_board_bars()) {             /* to-do 544: the mode's name there */
+        tab_board_mode_bar(g_esi);
+        g_esp += 4;
+        return;
+    }
     if (gm_board_team_scores_off()) {
         g_esp += 4;
         return;
@@ -19232,13 +22339,26 @@ void sub_002B5870(void)                 /* mp_object_init_from_name (eax name, e
     sub_002B5870_gen();
     gm_objects_end(t);
     gm_objects_name(name, rec);
+    cmap_object_name(name, rec);
+}
+extern void sub_0032DAE0_gen(void);
+void sub_0032DAE0(void)                 /* the vehicles a class may have (ecx slot, edi what for, esi the list, eax its count; plain ret): under
+                                         * the old war's rules it leaves the Mule 52 out. A custom map that ticks it gets it: the era ([rules
+                                         * + 4], 1 = the future) is read in there for that alone */
+{
+    const uint32_t era = MEM32(0x006BD92Cu) + 4u, was = cmap_mule() ? MEM32(era) : 1u;
+    if (was != 1u)
+        MEM32(era) = 1u;
+    sub_0032DAE0_gen();
+    if (was != 1u)
+        MEM32(era) = was;
 }
 /* Gun Game (to-do 425, game_modes.c "Gun Game"; research _work\ffa_research\gungame_20261213.md). */
 extern void sub_00242BC0_gen(void);
 void sub_00242BC0(void)                 /* mp_score_event (edi = the event; cdecl scorer, other, flag) */
 {
     const uint32_t scorer = MEM32(g_esp + 4u), ev = g_edi;
-    const uint32_t row = gm_score_begin(scorer);
+    const uint32_t row = gm_score_begin(scorer, MEM32(g_esp + 8u), ev);
     sub_00242BC0_gen();
     gm_score_event(scorer, ev, row);
 }
@@ -19305,14 +22425,6 @@ void sub_0025DD40(void)                 /* net_host_migrate (step 6): to-do 386,
     net_bots_migrated(was_host);
 }
 
-extern void sub_00378020_gen(void);
-void sub_00378020(void)                 /* the level scripts' questions to the game ([esp+8] = which) */
-{
-    uint32_t q = MEM32(g_esp + 8u);
-    sub_00378020_gen();
-    net_bots_script_query(q);
-}
-
 extern void sub_003674B0_gen(void);
 void sub_003674B0(void)                 /* the level scripts' multiplayer commands ([esp+8] = which, [esp+0xC] =
                                          * the arguments; cdecl, plain ret): to-do 386's probe */
@@ -19320,19 +22432,29 @@ void sub_003674B0(void)                 /* the level scripts' multiplayer comman
     const uint32_t args = MEM32(g_esp + 0xCu);
     uint32_t t;
     net_bots_script_cmd(MEM32(g_esp + 8u), args);
-    t = open_fields_cmd_begin(MEM32(g_esp + 8u), args, gm_no_teams());  /* no force fields without teams */
-    sub_003674B0_gen();
+    t = open_fields_cmd_begin(MEM32(g_esp + 8u), args, gm_ours() && !gm_attack());  /* no force fields in our modes */
+    if (map_music_cmd_begin(MEM32(g_esp + 8u), args))   /* a custom map's own music and noise (map_look.c) */
+        g_esp += 4u;                    /* left out: its ret */
+    else
+        sub_003674B0_gen();
+    map_music_cmd_end();
     open_fields_cmd_end(t, args);
 }
 
 extern void sub_00348480_gen(void);
+#define RET_TAG_NAME 0x00347AC5u        /* the name tag pass 0x00347330 asks for the name it draws next */
+static uint32_t s_tag_whose;            /* ... whose it is */
 void sub_00348480(void)                 /* a name tag's / kill list line's name ([esp+8] = the character) */
 {
-    const uint32_t ch = MEM32(g_esp + 8u);
+    const uint32_t ch = MEM32(g_esp + 8u), from = MEM32(g_esp);
     uint32_t t = net_bots_name_begin(ch);
     sub_00348480_gen();
     net_bots_type_end(t);
     gm_name_seen(ch, g_eax);            /* to-do 427: the winner's name at the end */
+    if (from == RET_TAG_NAME) {         /* to-do 523: the Juggernaut's tag */
+        s_tag_whose = ch;
+        g_eax = gm_tag_name(ch, g_eax);
+    }
 }
 
 /* 0x00204060 (frontend_draw.cpp, "UIPause"; reached through the draw's
@@ -19427,6 +22549,7 @@ extern void sub_002A60B0_gen(void);
 void sub_002A60B0(void)
 {
     sub_002A60B0_gen();
+    tab_board_frame();                  /* to-do 544 */
     photo_hud_draw();
     debug_page_frame();
     cheats_frame();
@@ -19784,13 +22907,23 @@ static void stump_att_end(void)
  * tongue: attachments on a head joint, sub_000780E0) get the same scale on
  * their own matrix (P is the same under the scale, so either buffer gives
  * it). A zero head matrix (head-cam) is left alone. RECOMP_BIG_HEAD_SCALE=<k>
- * (default 2); [BIGHEAD] line per skeleton. */
+ * (default 2); [BIGHEAD] line per skeleton.
+ * The Big Heads mutator (to-do 511, game_modes.c): the same for every player of
+ * a match, their helmets and hats with them. Up to 16 players of six classes on
+ * two sides, so each skeleton's head joints are kept (s_bh_skel), known by the
+ * joint table's address, its joint count and a sum over its links and heights
+ * (a table's memory may hold another class's in the next match). */
 #define BH_MAX 32
-static uint32_t s_bh_jt;                /* joint table the list is for */
-static int s_bh_head = -1;
-static int s_bh_n;
-static uint8_t s_bh_joint[BH_MAX];
-static uint8_t s_bh_is[128];
+#define BH_SKELS 32
+typedef struct {
+    uint32_t jt, sum;
+    int joints, head, n;                /* head -1 = none found; n = the joints to scale */
+    uint8_t joint[BH_MAX];
+    uint8_t is[128];
+} BhSkel;
+static BhSkel s_bh_skel[BH_SKELS];
+static int s_bh_next;                   /* the entry the next new skeleton takes */
+static const BhSkel *s_bh_cur;          /* the skeleton scaled now */
 static uint32_t s_bh_bones;             /* buffer while scaled, 0 = none */
 static uint32_t s_bh_saved[BH_MAX][16];
 static uint32_t s_bh_att_m;
@@ -19808,26 +22941,44 @@ static float bh_scale(void)
     return k;
 }
 
-/* The player in the story with the cheat on: his character record, else 0. */
-static uint32_t bh_player(void)
+/* Character idx's record if his head is drawn big: the player in the story with the cheat on, or any player of a match
+ * with the Big Heads mutator; else 0. */
+static uint32_t bh_char(uint32_t idx)
 {
     uint32_t c = MEM32(0x0084A5F8u);
-    if (!(cheats_active() & CHEAT_BIT(CHEAT_BIGHEAD)) || MEM8(0x007819D5u) || !xact_va_ok(c))
+    if (idx >= 16u || !xact_va_ok(c))
         return 0;
-    return c;
+    if (!MEM8(0x007819D5u))
+        return idx == 0 && (cheats_active() & CHEAT_BIT(CHEAT_BIGHEAD)) ? c : 0;
+    c += idx * 0x6D0u;
+    return gm_mut(GM_MUT_BIG_HEADS) && MEM32(c + 0x64u) == 1u ? c : 0;
 }
 
-static void bh_add(uint32_t jt, uint32_t j, int level)
+/* ... and by the id its attachments carry (their byte +0 = the character's +0x10B). */
+static uint32_t bh_char_by_id(uint32_t id)
+{
+    const uint32_t chars = MEM32(0x0084A5F8u);
+    uint32_t i;
+    if (!xact_va_ok(chars) || !(MEM8(0x007819D5u) ? gm_mut(GM_MUT_BIG_HEADS)
+                                                  : (cheats_active() & CHEAT_BIT(CHEAT_BIGHEAD)) != 0))
+        return 0;
+    for (i = 0; i < (MEM8(0x007819D5u) ? 16u : 1u); i++)
+        if (MEM8(chars + i * 0x6D0u + 0x10Bu) == id && bh_char(i))
+            return chars + i * 0x6D0u;
+    return 0;
+}
+
+static void bh_add(BhSkel *s, uint32_t jt, uint32_t j, int level)
 {
     uint32_t k;
     int guard = 0;
-    if (level > 8 || s_bh_n >= BH_MAX || j >= 128)
+    if (level > 8 || s->n >= BH_MAX || j >= 128)
         return;
-    s_bh_joint[s_bh_n++] = (uint8_t)j;
-    s_bh_is[j] = 1;
+    s->joint[s->n++] = (uint8_t)j;
+    s->is[j] = 1;
     for (k = MEM16(JREC(jt, j) + 0x1Au); k < 128 && guard++ < 32;
          k = MEM16(JREC(jt, k) + 0x1Cu))
-        bh_add(jt, k, level + 1);
+        bh_add(s, jt, k, level + 1);
 }
 
 static int bh_find(uint32_t jt)
@@ -19835,6 +22986,10 @@ static int bh_find(uint32_t jt)
     uint32_t stack[128], p, a, b;
     int sp = 0, seen = 0, ga, gb, chest = -1, head = -1;
     float best_y = -1e30f, head_y = -1e30f;
+    /* Multiplayer's Thermophile and Sneeker have less even shoulders (sum 2.95 at 17.92; y 1.00 apart, seen 2026-12-26:
+     * their hips were taken and the whole upper body grew): a wider mirror there (to-do 511). */
+    const int mp = MEM8(0x007819D5u) != 0;
+    const float t0 = mp ? 1.0f : 0.5f, tk = mp ? 0.16f : 0.1f, ty = mp ? 1.5f : 0.5f;
 
     stack[sp++] = 0;
     while (sp && seen++ < 128) {
@@ -19850,8 +23005,8 @@ static int bh_find(uint32_t jt)
                 float bx = MEMF(JREC(jt, b) + 0xCu), by = MEMF(JREC(jt, b) + 0x10u),
                       bz = MEMF(JREC(jt, b) + 0x14u);
                 /* Conker's clavicles are 19.32 / -19.96: a looser mirror than stump_find's */
-                if (fabsf(ax) > 1.0f && fabsf(ax + bx) < 0.5f + 0.1f * fabsf(ax)
-                    && fabsf(ay - by) < 0.5f && fabsf(az - bz) < 0.5f && ay > best_y
+                if (fabsf(ax) > 1.0f && fabsf(ax + bx) < t0 + tk * fabsf(ax)
+                    && fabsf(ay - by) < ty && fabsf(az - bz) < ty && ay > best_y
                     && stump_depth(jt, a, 0) >= 4 && stump_depth(jt, b, 0) >= 4) {
                     best_y = ay;
                     chest = (int)p;
@@ -19873,34 +23028,50 @@ static int bh_find(uint32_t jt)
     return head;
 }
 
-/* The head's joints for this joint table; 0 = no head found. */
-static int bh_skeleton(uint32_t jt, int n)
+/* The head's joints for this joint table; NULL = no head found. */
+static const BhSkel *bh_skeleton(uint32_t jt, int n)
 {
-    static int logged_head = -2, logged_n = -1;
+    static int logged;
+    BhSkel *s = NULL;
+    uint32_t sum = 2166136261u;
     int i;
-    if (jt != s_bh_jt) {
-        s_bh_jt = jt;
-        s_bh_n = 0;
-        memset(s_bh_is, 0, sizeof s_bh_is);
-        s_bh_head = bh_find(jt);
-        if (s_bh_head >= 0 && s_bh_head < n)
-            bh_add(jt, (uint32_t)s_bh_head, 0);
-        for (i = 0; i < s_bh_n; i++)
-            if (s_bh_joint[i] >= n) {
-                s_bh_n = 0;
-                break;
-            }
-        if (s_bh_head != logged_head || s_bh_n != logged_n) {
-            char list[160] = "";
-            for (i = 0; i < s_bh_n; i++)
-                snprintf(list + strlen(list), sizeof list - strlen(list), " %u", s_bh_joint[i]);
-            fprintf(stderr, "[BIGHEAD] skeleton @%08X (%d joints): head %d, scaled%s\n", jt, n,
-                    s_bh_head, s_bh_n ? list : " none");
-            logged_head = s_bh_head;
-            logged_n = s_bh_n;
-        }
+    for (i = 0; i < n; i++) {
+        sum = (sum ^ MEM32(JREC(jt, i) + 0x1Au)) * 16777619u;
+        sum = (sum ^ MEM32(JREC(jt, i) + 0x10u)) * 16777619u;
     }
-    return s_bh_n;
+    for (i = 0; i < BH_SKELS; i++)
+        if (s_bh_skel[i].jt == jt) {
+            s = &s_bh_skel[i];
+            if (s->sum == sum && s->joints == n)
+                return s->n ? s : NULL;
+            break;                      /* another skeleton at that address now: its entry made anew */
+        }
+    if (!s) {
+        s = &s_bh_skel[s_bh_next];
+        s_bh_next = (s_bh_next + 1) % BH_SKELS;
+    }
+    if (s == s_bh_cur)
+        return NULL;                    /* the one being drawn: not now */
+    memset(s, 0, sizeof *s);
+    s->jt = jt;
+    s->sum = sum;
+    s->joints = n;
+    s->head = bh_find(jt);
+    if (s->head >= 0 && s->head < n)
+        bh_add(s, jt, (uint32_t)s->head, 0);
+    for (i = 0; i < s->n; i++)
+        if (s->joint[i] >= n) {
+            s->n = 0;
+            break;
+        }
+    if (logged++ < 60) {
+        char list[160] = "";
+        for (i = 0; i < s->n; i++)
+            snprintf(list + strlen(list), sizeof list - strlen(list), " %u", s->joint[i]);
+        fprintf(stderr, "[BIGHEAD] skeleton @%08X (%d joints): head %d, scaled%s\n", jt, n,
+                s->head, s->n ? list : " none");
+    }
+    return s->n ? s : NULL;
 }
 
 static void bh_apply(float *m, const float *p, float k)
@@ -19914,11 +23085,11 @@ static void bh_apply(float *m, const float *p, float k)
 }
 
 /* P, the head joint's point; 0 = his head matrix is zero (head-cam). */
-static int bh_pivot(uint32_t bones, uint32_t jt, float *p)
+static int bh_pivot(const BhSkel *s, uint32_t bones, uint32_t jt, float *p)
 {
-    const float *m = p30_bone(bones, s_bh_head);
-    float bx = MEMF(JREC_BIND(jt, s_bh_head)), by = MEMF(JREC_BIND(jt, s_bh_head) + 4u),
-          bz = MEMF(JREC_BIND(jt, s_bh_head) + 8u);
+    const float *m = p30_bone(bones, s->head);
+    float bx = MEMF(JREC_BIND(jt, s->head)), by = MEMF(JREC_BIND(jt, s->head) + 4u),
+          bz = MEMF(JREC_BIND(jt, s->head) + 8u);
     if (m[0] == 0.0f && m[1] == 0.0f && m[2] == 0.0f)
         return 0;
     p[0] = bx * m[0] + by * m[4] + bz * m[8] + m[12];
@@ -19927,20 +23098,22 @@ static int bh_pivot(uint32_t bones, uint32_t jt, float *p)
     return 1;
 }
 
-/* Scales the head for the player's draw (character index 0); 1 = scaled. */
+/* Scales the head for a player's draw (his character index); 1 = scaled. */
 static int bh_begin(uint32_t idx)
 {
     uint32_t c, bones, def, jt;
     float p[3], k = bh_scale();
+    const BhSkel *s;
     int n, i;
-    if (idx != 0 || s_bh_bones || !(c = bh_player()))
+    if (s_bh_bones || !(c = bh_char(idx)))
         return 0;
     n = p30_char(c, &bones, &def, &jt);
-    if (!n || !xact_va_ok(jt) || !bh_skeleton(jt, n) || !bh_pivot(bones, jt, p))
+    if (!n || !xact_va_ok(jt) || !(s = bh_skeleton(jt, n)) || !bh_pivot(s, bones, jt, p))
         return 0;
     s_bh_bones = bones;
-    for (i = 0; i < s_bh_n; i++) {
-        float *m = p30_bone(bones, s_bh_joint[i]);
+    s_bh_cur = s;
+    for (i = 0; i < s->n; i++) {
+        float *m = p30_bone(bones, s->joint[i]);
         memcpy(s_bh_saved[i], m, 64);
         bh_apply(m, p, k);
     }
@@ -19950,25 +23123,27 @@ static int bh_begin(uint32_t idx)
 static void bh_end(void)
 {
     int i;
-    for (i = s_bh_n - 1; i >= 0; i--)
-        memcpy(p30_bone(s_bh_bones, s_bh_joint[i]), s_bh_saved[i], 64);
+    for (i = s_bh_cur->n - 1; i >= 0; i--)
+        memcpy(p30_bone(s_bh_bones, s_bh_cur->joint[i]), s_bh_saved[i], 64);
     s_bh_bones = 0;
+    s_bh_cur = NULL;
 }
 
-/* A face piece on one of the player's head joints: its own matrix, the
+/* A face piece (or a helmet, a hat) on one of a player's head joints: its own matrix, the
  * frame's half of [att+0x60] (as stump_att_begin), scaled the same. */
 static int bh_att_begin(uint32_t rec)
 {
     uint32_t c, bones, def, jt, bone, m;
     float p[3];
+    const BhSkel *s;
     int n;
-    if (!rec || !(c = bh_player()) || MEM8(rec) != MEM8(c + 0x10Bu))
+    if (!rec || !(c = bh_char_by_id(MEM8(rec))))
         return 0;
     bone = MEM16(rec + 4u);
     m = MEM32(rec + 0x60u);
     n = p30_char(c, &bones, &def, &jt);
-    if (!n || !xact_va_ok(jt) || !xact_va_ok(m) || !bh_skeleton(jt, n) || bone >= 128
-        || !s_bh_is[bone] || !bh_pivot(bones, jt, p))
+    if (!n || !xact_va_ok(jt) || !xact_va_ok(m) || bone >= 128 || !(s = bh_skeleton(jt, n))
+        || !s->is[bone] || !bh_pivot(s, bones, jt, p))
         return 0;
     s_bh_att_m = m + (MEM8(0x007FA230u) & 1) * 64u;
     memcpy(s_bh_att_saved, (const void *)XBOX_PTR(s_bh_att_m), 64);
@@ -19979,6 +23154,27 @@ static int bh_att_begin(uint32_t rec)
 static void bh_att_end(void)
 {
     memcpy((void *)XBOX_PTR(s_bh_att_m), s_bh_att_saved, 64);
+}
+
+/* To-do 244 (first_person.c): his head joint's place in the world, as Big Head finds the joint. 0: none, or the head-cam's
+ * zero matrices. */
+int conker_HeadPoint(uint32_t c, float p[3])
+{
+    uint32_t bones, def, jt;
+    const int n = xact_va_ok(c) ? p30_char(c, &bones, &def, &jt) : 0;
+    const BhSkel *s = n && xact_va_ok(jt) ? bh_skeleton(jt, n) : NULL;
+
+    return s && bh_pivot(s, bones, jt, p);
+}
+
+/* The joint is his head or hangs from it. */
+int conker_JointInHead(uint32_t c, uint32_t joint)
+{
+    uint32_t bones, def, jt;
+    const int n = xact_va_ok(c) ? p30_char(c, &bones, &def, &jt) : 0;
+    const BhSkel *s = n && xact_va_ok(jt) ? bh_skeleton(jt, n) : NULL;
+
+    return s && joint < (uint32_t)n && joint < 128u && s->is[joint];
 }
 
 /* Characters a scene keeps just outside its 4:3 picture until it needs them
@@ -20553,7 +23749,7 @@ void sub_0007FB00(void)
             s_eye_opaque = 0;
         }
     }
-    if (photo_hides_char(MEM32(g_esp + 4u))) {
+    if (photo_hides_char(MEM32(g_esp + 4u)) || first_person_hides(MEM32(g_esp + 4u), pass)) {
         g_esp += 4;                     /* ret (cdecl) */
         return;
     }
@@ -20570,6 +23766,8 @@ void sub_0007FB00(void)
         set_cull_mode(0);
         s_two_sided = 1;
     }
+    const int wet = wet_enter(MEM32(g_esp + 4u));       /* to-do 526 */
+    const IdWho was = id_who(ID_WHO_CHAR, MEM32(g_esp + 4u));   /* to-do 173 */
     /* The outfit's model first (to-do 59): the helpers below then see the
      * skeleton that is drawn. Step 5 (mix and match): the body runs once per
      * model his parts come from (outfit_draw_runs), each with only its parts
@@ -20616,6 +23814,8 @@ void sub_0007FB00(void)
         }
         g_esp = esp0 + 4u;              /* ret (cdecl), as after one run */
     }
+    id_who(was.kind, was.num);
+    wet_leave(wet);
     if (two) {
         s_two_sided = 0;
         set_cull_mode(s_cull_wanted);
@@ -20631,23 +23831,31 @@ void sub_000780E0(void)
     uint32_t rec = MEM32(g_esp + 4u);
     if (rec && (photo_hides_char_id(MEM8(rec)) || wide_scene_hides_id(MEM8(rec))
                 || menu_hides_char_id(MEM8(rec))
+                || first_person_hides_att(rec)  /* to-do 244: his tail and what is on his head */
                 || outfit_acc_hidden(rec)       /* to-do 59: a story piece the player hasn't on */
                 || outfit_draw_extra()          /* and his pieces drawn once with mixed parts (step 5) */
                 || mp_detail_draw_extra())) {   /* to-do 314: a Thermophile's second (head) run */
         g_esp += 4;                     /* ret (cdecl) */
         return;
     }
+    const int wet = wet_enter_owner(MEM32(g_esp + 8u));  /* to-do 526: his tail, what he holds */
+    const IdWho was = id_who_attachment(rec, MEM32(g_esp + 8u));    /* to-do 173 */
     if (rec && stump_fix_on() && s_stump_idx_by_id[MEM8(rec)]
         && MEM8(MEM32(0x0084A5F8u) + (s_stump_idx_by_id[MEM8(rec)] - 1u) * 0x6D0u + 0x10Bu)
                == MEM8(rec)) {
         /* lost arm: the stump and anything else on that arm on the chest */
         int own = !s_stump_bones && stump_begin(s_stump_idx_by_id[MEM8(rec)] - 1u);
         int att = stump_att_begin(rec);
+        int big = att ? 0 : bh_att_begin(rec);      /* to-do 511: his helmet, with an arm lost */
         sub_000780E0_gen();
+        if (big)
+            bh_att_end();
         if (att)
             stump_att_end();
         if (own)
             stump_end();
+        id_who(was.kind, was.num);
+        wet_leave(wet);
         return;
     }
     {
@@ -20681,6 +23889,18 @@ void sub_000780E0(void)
         if (big)
             bh_att_end();
     }
+    id_who(was.kind, was.num);
+    wet_leave(wet);
+}
+
+/* 0x002B52E0 (characters_level_init, cdecl: level): makes a level's character records, at each load and after a death.
+ * With the spawn menu (to-do 61, spawn.c; --debug) the level's two tables are longer for the call: our spare records. */
+extern void sub_002B52E0_gen(void);
+void sub_002B52E0(void)
+{
+    spawn_level_begin(MEM32(g_esp + 4u));
+    sub_002B52E0_gen();
+    spawn_level_end();
 }
 
 /* 0x00069850: one of the level's placed objects (the 0x150-byte records at
@@ -20688,9 +23908,14 @@ void sub_000780E0(void)
 extern void sub_00069850_gen(void);
 void sub_00069850(void)
 {
+    /* To-do 173: its number in the level's list, from its record [esp+4]. */
+    const uint32_t objs = MEM32(0x008471B8u), rec = MEM32(g_esp + 4u);
+    const IdWho was = rec >= objs ? id_who(ID_WHO_OBJECT, (rec - objs) / 0x150u) : s_id_who;
+
     wire_enter();
     sub_00069850_gen();
     wire_leave();
+    id_who(was.kind, was.num);
 }
 
 /* 0x0015CAF0 (cdecl): the draw of object types 0x7A (layer 3, drawn by
@@ -20901,9 +24126,71 @@ void sub_005411D0(void)
     }
 }
 
+/* The dome stays put on the screen (user 2026-12-31). The game's is level
+ * with the world: below eye level it is at full strength, above it its bands
+ * fade out within about 10 degrees (the cosine cubed from band 8 on), so the
+ * shimmer began at the top of the picture only while the camera looked down,
+ * and halfway down it with the camera level (photo mode too). Here the dome
+ * is drawn with a view of its own: the camera's turn to the sides stays (the
+ * pattern still slides past), its pitch and roll go, and the dome's level is
+ * laid on the picture's top edge, half the vertical field of view up.
+ * The draw loads the transposed view, viewport record +0x100, into the vertex
+ * constants itself, so it is changed there for the call and put back.
+ * RECOMP_SHIMMER_FIXED=0 = the original. */
+static volatile int g_dome_fixed = -1;
+
+static int dome_view_fixed(uint32_t rec, float keep[16])
+{
+    const uint32_t cam = MEM32(rec + 0x144u);
+    float w[16], v[16], r[2], len, p11, t, ct, st;
+    int i;
+
+    if (!cam)
+        return 0;
+    memcpy(w, (const void *)XBOX_PTR(rec + 0x80u), 64);  /* rows: right, up, back, eye */
+    r[0] = w[0];
+    r[1] = w[2];
+    len = sqrtf(r[0] * r[0] + r[1] * r[1]);
+    if (len < 0.01f) {                  /* rolled on its side: from the back row */
+        r[0] = w[10];
+        r[1] = -w[8];
+        len = sqrtf(r[0] * r[0] + r[1] * r[1]);
+    }
+    p11 = fabsf(MEMF(cam + 0xA4u));
+    if (!(len > 1e-4f) || !(p11 > 1e-3f))
+        return 0;
+    r[0] /= len;
+    r[1] /= len;
+    t = atanf(1.0f / p11);
+    ct = cosf(t);
+    st = sinf(t);
+    /* View rows of the level camera (right (r0, 0, r1), up y, back (-r1, 0,
+     * r0)), tilted so that level lies t above the middle. */
+    v[0] = r[0];
+    v[1] = 0.0f;
+    v[2] = r[1];
+    v[4] = r[1] * st;
+    v[5] = ct;
+    v[6] = -r[0] * st;
+    v[8] = -r[1] * ct;
+    v[9] = st;
+    v[10] = r[0] * ct;
+    for (i = 0; i < 3; i++)
+        v[4 * i + 3] = -(v[4 * i] * w[12] + v[4 * i + 1] * w[13] + v[4 * i + 2] * w[14]);
+    v[12] = v[13] = v[14] = 0.0f;
+    v[15] = 1.0f;
+    memcpy(keep, (const void *)XBOX_PTR(rec + 0x100u), 64);
+    memcpy((void *)XBOX_PTR(rec + 0x100u), v, 64);
+    return 1;
+}
+
 extern void sub_001557D0_gen(void);
 void sub_001557D0(void)
 {
+    const uint32_t rec = MEM32(0x0084A13Cu) + MEM32(g_ecx + 4u) * 0x2B0u;
+    float keep[16];
+    int fixed;
+
     if (!env_switch(&g_uw_overlay, "RECOMP_UNDERWATER_OVERLAY")) {
         g_esp += 4;                     /* ret */
         return;
@@ -20913,7 +24200,11 @@ void sub_001557D0(void)
     if (s_dome_tint)
         dome_tint_reload();
     s_dome_hits = s_dome_bands = s_dome_miss_at = s_dome_miss_w = 0;
+    fixed = env_switch(&g_dome_fixed, "RECOMP_SHIMMER_FIXED")
+            && dome_view_fixed(rec, keep);
     sub_001557D0_gen();
+    if (fixed)
+        memcpy((void *)XBOX_PTR(rec + 0x100u), keep, 64);
     if (s_dome_tint) {
         if (s_dome_log < 0) {
             const char *e = getenv("RECOMP_DOME_LOG");
@@ -21021,6 +24312,11 @@ static int mp_hud_env(volatile int *v, const char *name)
 static int mp_hud_hidden(void)
 {
     return MEM8(0x007819D5u) && !photo_frozen() && mp_hud_env(&g_mp_hide_hud, "RECOMP_MP_HIDE_HUD");
+}
+
+int conker_MpHudHidden(void)            /* game_modes.c: the score line goes with the HUD */
+{
+    return mp_hud_hidden();
 }
 
 static int mp_cross_hidden(void)
@@ -21203,6 +24499,38 @@ uint32_t conker_GetMpHudPiece(int n, int *anchor)
 
 static int mp_piece_begin(int n);
 
+/* To-do 545, the player's own HUD colour (hud_colour.c): round the match HUD's draws the toolkit shows the game's blue
+ * (66CCFF, the only one its HUD pictures are painted in) as the colour picked (NV_HOST_FX_TINT). Nothing is sent while the
+ * colour is the game's. Round: the HUD 0x001C7C60 (health, weapons, wheels), the timer's strip 0x001ECF40, the radar
+ * 0x0037C020, the sights and a map's own HUD pictures (sub_0015CAF0, sub_000AEB20). The texts (the clock, the counts) come through the text pass: their colour is changed there (sub_003D3E60). */
+static int s_hud_tint;
+
+static int hud_tint_begin(void)
+{
+    static const float base[3] = { 0.4f, 0.8f, 1.0f };
+    float to[3];
+    uint32_t prm[7];
+    if (s_hud_tint) {
+        s_hud_tint++;
+        return 1;
+    }
+    if (MEM32(0x00863D08u) != 3u || !hud_colour_now(to))    /* 3 = in a match */
+        return 0;
+    prm[0] = 1u;
+    memcpy(prm + 1, to, 12);
+    memcpy(prm + 4, base, 12);
+    host_fx_mark(26u, prm, 7);          /* NV_HOST_FX_TINT */
+    s_hud_tint = 1;
+    return 1;
+}
+
+static void hud_tint_end(int begun)
+{
+    static const uint32_t off = 0u;
+    if (begun && --s_hud_tint == 0)
+        host_fx_mark(26u, &off, 1);
+}
+
 /* Piece n's anchor this frame (0 = not squeezed): for the kill list's names
  * (to-do 242), which the text pass draws after the piece. */
 static int mp_piece_anchor(int n, float *gx_out)
@@ -21291,7 +24619,7 @@ static int mp_wheel_up(uint32_t hud)
 void sub_001C7C60(void)
 {
     const int was = s_mp_in, view = (int)MEM32(g_esp + 8u);
-    int b;
+    int b, tint;
     if (mp_hud_hidden() && !mp_wheel_up(MEM32(g_esp + 4u))) {      /* to-do 480: multiplayer's own Hide HUD */
         g_esp += 4;                     /* ret (cdecl) */
         return;
@@ -21300,7 +24628,9 @@ void sub_001C7C60(void)
     mp_keys_gpick_hud(MEM32(g_esp + 4u), 1);   /* to-do 416: G's picker as the game's grenade wheel */
     gm_hud_view(MEM32(g_esp + 4u));     /* to-do 427: whose kills the HUD shows */
     s_mp_in = 1;
+    tint = hud_tint_begin();            /* to-do 545 */
     sub_001C7C60_gen();
+    hud_tint_end(tint);
     gm_death_recap_draw(view);          /* to-do 509 */
     s_mp_in = was;
     mp_keys_gpick_hud(0, 0);
@@ -21747,7 +25077,7 @@ void sub_001ECF40(void)
 {
     uint32_t obj = MEM32(g_esp + 4u);
     uint16_t keep[3] = { 0, 0, 0 };
-    int i, pct = kf_pct(), off = pct == 0 && xact_va_ok(obj), anchored;
+    int i, pct = kf_pct(), off = pct == 0 && xact_va_ok(obj), anchored, tint;
     float gx = 0.0f;
 
     if (mp_hud_hidden()) {              /* to-do 480: the kill list and the timer's bar */
@@ -21763,7 +25093,9 @@ void sub_001ECF40(void)
     kf_begin_draw(anchored, gx);
     s_kf_k = off ? 1.0f : (float)pct * 0.01f;
     s_kf_have = s_kf_moved = 0;
+    tint = hud_tint_begin();            /* to-do 545 */
     mp_piece(18, sub_001ECF40_gen);
+    hud_tint_end(tint);
     s_kf_k = 1.0f;
     for (i = 0; off && i < 3; i++)
         if (!MEM16(obj + 0x50u + 0x400u * (uint32_t)i))
@@ -21780,6 +25112,10 @@ void sub_001F25F0(void)
     int32_t x, y, nx, ny;
     float sc, k = s_kf_k;
 
+    if (ra == 0x002CBB4Au && gm_out_view(MEM32(g_esp + 8u) == 0x145u)) {    /* "Respawn in 00:03" over a player who won't */
+        g_esp += 4;                     /* ret (cdecl) */
+        return;
+    }
     if (ra < 0x001ED8C5u || ra >= 0x001EE1FBu) {
         sub_001F25F0_gen();
         return;
@@ -21860,6 +25196,11 @@ void sub_00348C30(void)
     if (s_tag_off) {
         g_esp += 4;                     /* ret; the caller pops y */
         return;
+    }
+    if (s_tag_whose && gm_tag_gold(s_tag_whose)) {  /* to-do 523: the pass has just put red or green there, for this name */
+        MEM8(0x00800EF4u) = 0xFFu;
+        MEM8(0x00800EF5u) = 0xB0u;
+        MEM8(0x00800EF6u) = 0x10u;
     }
     if (s_tag_k == 1.0f) {
         sub_00348C30_gen();
@@ -22014,7 +25355,9 @@ void sub_001EC620(void)
 extern void sub_000AEB20_gen(void);
 void sub_000AEB20(void)
 {
+    const int t = hud_tint_begin();     /* to-do 545 */
     mp_piece(20, sub_000AEB20_gen);
+    hud_tint_end(t);
 }
 
 /* Candidates for the rest (radar, weapon panel): the draw's 2D stage call
@@ -22024,11 +25367,14 @@ void sub_000AEB20(void)
 extern void sub_0037C020_gen(void);
 void sub_0037C020(void)
 {
+    int tint;
     if (mp_hud_hidden()) {              /* to-do 480: the radar */
         g_esp += 4;
         return;
     }
+    tint = hud_tint_begin();            /* to-do 545 */
     mp_piece(21, sub_0037C020_gen);
+    hud_tint_end(tint);
 }
 
 extern void sub_001D6F50_gen(void);
@@ -22561,7 +25907,11 @@ void sub_0015CAF0(void)
                         MEM8(obj), (double)cx, (double)(2.0f * hw));
             }
         }
+        /* To-do 545: the weapon sights and a map's own HUD pictures (Beach Dead's barrels) in the HUD's colour; not the
+         * vignette and the lives (0x72), nor anything near the full width (a scope, water on the lens). */
+        const int t = hw > 0.0f && hw < 0.45f * 640.0f && MEM8(obj) != 0x72u && hud_tint_begin();
         sub_0015CAF0_gen();
+        hud_tint_end(t);
         if (b)
             hud_end();
     }
@@ -23138,7 +26488,8 @@ void sub_0053B140_enter(void)
  *   with Continue, Quit, Xbox Live, Controller[, class, team, restart] and
  *   the cursor [0x00849874] steps over items whose skip byte is set. The
  *   cursor is kept off Xbox Live, and for the draw (0x0020C200 called from
- *   0x001F8DA3) the item is left out of the list.
+ *   0x001F8DA3) the item is left out of the list (pause_list, which also
+ *   gives the rows our order: to-do 576).
  * - The main menu's "Xbox Live" / "& Co" (UIFrontend keys LIVE, LIVE2, read
  *   by 0x001F4F40 through the text lookup) become the Menus text
  *   FT_Multiplayer (in the player's language) and a blank line; with
@@ -23370,6 +26721,7 @@ static void ml_frame_time(void)
 extern void prompt_keys_cutscene(uint32_t key);
 extern int prompt_set_pick(void);           /* prompt_set.c: 1 a controller's set picked, 0 the keyboard's, -1 automatic */
 extern void prompt_keys_text(uint32_t ret, uint32_t text);
+extern uint32_t prompt_keys_reword(uint32_t wkey, uint32_t text);
 extern void sub_001F3110_gen(void);
 void sub_001F3110(void)
 {
@@ -23443,11 +26795,24 @@ void sub_003F9CB0(void)
             t = mp_options_menu_text(key);  /* to-do 375: the Options categories and rows */
         if (!t)
             t = quick_options_text(key);    /* to-do 376: Quick Options' rows */
+        if (!t && cmap_custom_world())
+            t = cmap_base_text(guest_wstr(key, k, sizeof k));       /* a custom map's bases on the respawn pane */
         if (t) {
             MEM32(out) = t;
             if ((int)g_eax == -1)
                 g_eax = 0;
         }
+    }
+    if ((int)g_eax != -1) {             /* to-do 292: a dialogue line's words beside a key's picture */
+        const uint32_t t = prompt_keys_reword(key, MEM32(out));
+        if (t)
+            MEM32(out) = t;
+    }
+    /* To-do 292, O1: "Press A to Exit" and "press START to continue" name Esc and Enter with the keyboard. */
+    if ((int)g_eax != -1) {
+        const uint32_t t = mp_prompt_key_press_text(key, MEM32(out));
+        if (t)
+            MEM32(out) = t;
     }
     /* To-do 321: the Options page's Advanced row and the pause page's X prompt. */
     if (ret == 0x001F4F5Du && advanced_menu_ok() && guest_wstr_is(key, "RECOMP_ADVANCED")) {
@@ -23495,36 +26860,153 @@ void sub_0020C3B0_enter(void)
 }
 
 /* The pause menu's list (see above): items 0x0087C828, count, selected, 0,
- * the caller's skip bytes. Its cursor has already moved this frame; one
- * that landed on Xbox Live goes on the way it was going, past skipped
- * items, and the list is drawn without it (then put back). */
+ * the caller's skip bytes (20, its stack; a set one is drawn grey and passed over).
+ * To-do 576 (the user 2026-12-31: "Can we also change the pause menu's order to be Continue, Change Class, Quick Options,
+ * Quit to Lobby, Quit to Menu"; Change Team, Copy Room Code and Restart, which only some matches have, in between): the
+ * pause acts on a row by the game's own number, so those stay, and only what is shown has our order. The game has moved its
+ * cursor already when it draws the list (and looks at A after that): which way it went is carried over to our order, and
+ * the cursor is put on the number of the row reached. Xbox Live is Copy Room Code or not shown; Quit to Lobby has no
+ * number of the game's (online_menus.c). */
 #define PAUSE_ITEMS 0x0087C828u
 #define PAUSE_CURSOR 0x00849874u
+#define PAUSE_ROWS 16u
+#define PAUSE_LOBBY 0xFFu               /* our Quit to Lobby row among the game's numbers */
+#define PT_KEY_LIVE 0x005F74CCu         /* L"PT_XBOXLIVE" */
+#define PT_KEY_CLASS 0x005F7490u        /* L"PT_CHANGE_CLASS" */
+#define PT_KEY_QUIT 0x005F74E4u         /* L"PT_QUIT" */
 
-static uint32_t pause_step(uint32_t from, int dir, uint32_t count, uint32_t skip)
+/* The rows shown, from top to bottom, as the game's numbers. */
+static uint32_t pause_rows(uint32_t count, int code, int lobby, uint8_t *row)
+{
+    static const uint32_t order[] = {
+        0x005F74F4u,                    /* PT_CONTINUE */
+        PT_KEY_CLASS,
+        0x005F7470u,                    /* PT_CHANGE_TEAM */
+        0x005F74B0u,                    /* PT_CONTROLLER: Quick Options */
+        PT_KEY_LIVE,                    /* Copy Room Code */
+        0x005F7458u,                    /* PT_RESTART */
+    };
+    uint32_t n = 0, i, k, used = 0;
+    for (k = 0; k < sizeof order / sizeof order[0]; k++)
+        for (i = 0; i < count; i++)
+            if (MEM32(PAUSE_ITEMS + 4 * i) == order[k]) {
+                used |= 1u << i;
+                if (order[k] != PT_KEY_LIVE || code)
+                    row[n++] = (uint8_t)i;
+            }
+    for (i = 0; i < count; i++)         /* (none known) */
+        if (!(used >> i & 1u) && MEM32(PAUSE_ITEMS + 4 * i) != PT_KEY_QUIT)
+            row[n++] = (uint8_t)i;
+    if (lobby)
+        row[n++] = PAUSE_LOBBY;
+    for (i = 0; i < count; i++)
+        if (MEM32(PAUSE_ITEMS + 4 * i) == PT_KEY_QUIT)
+            row[n++] = (uint8_t)i;
+    return n;
+}
+
+/* Where the game's cursor goes from `from` in one step (0x001F8D05 up, 0x001F8D32 down). */
+static uint32_t pause_game_step(uint32_t from, int dir, uint32_t count, const uint8_t *skip)
 {
     uint32_t i, at = from;
+    if (dir < 0 && from == 0)
+        return count - 1;               /* (it does not look whether the last row is grey) */
     for (i = 0; i < count; i++) {
         at = (at + count + (uint32_t)dir) % count;
-        if (at != 2 && !MEM8(skip + at))
-            return at;
+        if (!skip[at])
+            break;
     }
-    return 0;
+    return at;
 }
 
 extern void sub_0020C200_gen(void);
+static void pause_list(uint32_t count, uint32_t skip)
+{
+    static uint32_t s_at, s_prev;       /* the row we are on (a number of the game's or PAUSE_LOBBY), the game's cursor then */
+    static DWORD s_when;
+    const uint32_t esp = g_esp, lobby = online_menus_lobby_row();
+    const int code = online_menus_pause_item();     /* to-do 66: Copy Room Code, and the code in the top band */
+    const DWORD now = GetTickCount();
+    const int open = MEM8(0x00862D90u) && !MEM8(0x008498A8u);   /* not while it closes or slides */
+    uint32_t items[PAUSE_ROWS], cur = MEM32(PAUSE_CURSOR), n, i, k, at;
+    uint8_t flags[PAUSE_ROWS], game_skip[PAUSE_ROWS], row[PAUSE_ROWS + 1];
+    int dir = 0;
+
+    for (i = 0; i < PAUSE_ROWS; i++)
+        items[i] = MEM32(PAUSE_ITEMS + 4 * i);
+    for (i = 0; i < count; i++)
+        flags[i] = game_skip[i] = MEM8(skip + i);
+    flags[2] = 0;                       /* Xbox Live's, set for the second player: Copy Room Code is for both */
+    /* Infection after its countdown (the user 2026-12-27: "grey out the change class button in the pause menu after the 10
+     * seconds so it can't be clicked at all/open the class menu"). */
+    if (gm_class_locked())
+        for (i = 0; i < count; i++)
+            if (items[i] == PT_KEY_CLASS)
+                flags[i] = 1;
+    n = pause_rows(count, code, lobby != 0, row);
+
+    if (!open || now - s_when > 300u)   /* just opened, closing, or back from a page of a row's */
+        s_at = open && cur == 1u && lobby && online_menus_lobby_on(-1) ? PAUSE_LOBBY : cur;
+    else if (cur != s_prev) {
+        if (cur == pause_game_step(s_prev, 1, count, game_skip))
+            dir = 1;
+        else if (cur == pause_game_step(s_prev, -1, count, game_skip))
+            dir = -1;
+        else
+            s_at = cur;                 /* put there by something else */
+    }
+    for (at = 0; at < n && row[at] != s_at; at++)
+        ;
+    if (at == n)                        /* its row has gone (the host's, the code's) */
+        at = 0;
+    else if (!dir && row[at] != PAUSE_LOBBY && flags[row[at]] && !game_skip[row[at]])
+        dir = 1;                        /* the class row turned grey under the cursor */
+    if (dir)
+        for (i = 0; i < n; i++) {
+            at = (at + n + (uint32_t)dir) % n;
+            if (row[at] == PAUSE_LOBBY || !flags[row[at]])
+                break;
+        }
+    s_at = row[at];
+    s_prev = cur = s_at == PAUSE_LOBBY ? 1u : s_at;     /* on ours the game stands on Quit */
+    s_when = now;
+    online_menus_lobby_on(s_at == PAUSE_LOBBY);
+    MEM32(PAUSE_CURSOR) = cur;
+
+    /* our order for the draw alone (the caller's stack has 20 skip bytes) */
+    for (k = 0; k < n && k < PAUSE_ROWS; k++) {
+        MEM32(PAUSE_ITEMS + 4 * k) = row[k] == PAUSE_LOBBY ? lobby : items[row[k]];
+        MEM8(skip + k) = row[k] == PAUSE_LOBBY ? 0 : flags[row[k]];
+    }
+    for (; k < count; k++) {
+        MEM32(PAUSE_ITEMS + 4 * k) = 0;
+        MEM8(skip + k) = 0;
+    }
+    MEM32(esp + 8) = n;
+    MEM32(esp + 12) = at;
+    sub_0020C200_gen();
+    MEM32(esp + 8) = count;
+    MEM32(esp + 12) = cur;
+    for (i = 0; i < PAUSE_ROWS; i++)
+        MEM32(PAUSE_ITEMS + 4 * i) = items[i];
+    for (i = 0; i < count || i < n; i++)
+        MEM8(skip + i) = i < count ? game_skip[i] : 0;
+}
+
 void sub_0020C200(void)
 {
-    static uint32_t last;
-    uint32_t count = MEM32(g_esp + 8), skip = MEM32(g_esp + 20);
-    uint32_t items[16], i, sel;
-    uint8_t flags[16];
+    const uint32_t count = MEM32(g_esp + 8), skip = MEM32(g_esp + 20);
 
     controls_list_drawn();
     menu_log_items("list2", MEM32(g_esp + 4), count);
     if (winner_screen_title_begin(MEM32(g_esp), g_esp + 8u)) {   /* the results of Free for All / Gun Game */
         sub_0020C200_gen();
         winner_screen_title_end(1);
+        return;
+    }
+    if (MEM32(g_esp) == 0x001FA33Bu) {  /* the results of the other modes: Infection's sides by their names */
+        sub_0020C200_gen();
+        gm_results_title();
         return;
     }
     /* To-do 376: the Controller page (items 0x0075DFCC, Inverted / Normal) is Quick Options': our six rows
@@ -23535,45 +27017,12 @@ void sub_0020C200(void)
         return;
     }
     if (MEM32(g_esp) != 0x001F8DA8u || MEM32(g_esp + 4) != PAUSE_ITEMS
-        || !live_hidden() || count < 4 || count > 16 || !skip
-        || MEM32(PAUSE_ITEMS + 8) != 0x005F74CCu) {     /* L"PT_XBOXLIVE" */
+        || !live_hidden() || count < 4 || count >= PAUSE_ROWS || !skip
+        || MEM32(PAUSE_ITEMS + 8) != PT_KEY_LIVE) {
         sub_0020C200_gen();
         return;
     }
-    if (online_menus_pause_item()) {    /* to-do 66: item 2 is Copy Room Code (online_menus.c) */
-        MEM8(skip + 2) = 0;
-        last = MEM32(PAUSE_CURSOR);
-        sub_0020C200_gen();
-        return;
-    }
-    sel = MEM32(PAUSE_CURSOR);
-    if (sel == 2) {
-        sel = pause_step(2, last == 3 ? -1 : 1, count, skip);
-        MEM32(PAUSE_CURSOR) = sel;
-    }
-    last = sel;
-    for (i = 0; i < count; i++) {
-        items[i] = MEM32(PAUSE_ITEMS + 4 * i);
-        flags[i] = MEM8(skip + i);
-    }
-    for (i = 2; i + 1 < count; i++) {
-        MEM32(PAUSE_ITEMS + 4 * i) = items[i + 1];
-        MEM8(skip + i) = flags[i + 1];
-    }
-    MEM32(PAUSE_ITEMS + 4 * (count - 1)) = 0;
-    MEM8(skip + count - 1) = 0;
-    MEM32(g_esp + 8) = count - 1;
-    MEM32(g_esp + 12) = sel > 2 ? sel - 1 : sel;
-    {
-        uint32_t esp = g_esp;
-        sub_0020C200_gen();
-        MEM32(esp + 8) = count;
-        MEM32(esp + 12) = sel;
-    }
-    for (i = 0; i < count; i++) {
-        MEM32(PAUSE_ITEMS + 4 * i) = items[i];
-        MEM8(skip + i) = flags[i];
-    }
+    pause_list(count, skip);
 }
 
 /* Back: the Live overlay never opens. With --debug neither (user 2026-11-08):
@@ -24020,6 +27469,7 @@ static const uint16_t s_code_cues[CHEAT_COUNT + 2] = {
     CUE_MBURT2 | CUE_PITCH_UP,      /* Helium (to-do 501): Mburt2, 7 semitones higher (the user 2026-12-24) */
     CUE_MBURT2 | CUE_PITCH_DOWN,    /* Nitrous (to-do 501): Mburt2, 7 semitones lower (the user 2026-12-24) */
     0x1D3,          /* Hangover (to-do 502): conkhang4 (sfx_speech_eng wave 306; the user 2026-12-24) */
+    0x893,          /* Spawn (to-do 61): no code word yet, so never played; the user picks both */
     0x893,        /* every cheat (master code): mogreenstuff */
     0x880,          /* the cheat menu (unlock word, Konami code): conkmocash5 */
 };
@@ -24195,6 +27645,8 @@ static void damage_log_hit(uint32_t victim, int before)
             xact_va_ok(entry) ? MEM32(entry + 0x2Cu) : 0u, key7, mul, d);
 }
 
+void conker_TestKills(int on) { (void)on; }      /* custom_maps.c: the Berri Editor's Test has a "No incoming damage" that water passes */
+
 void sub_002EDDD0(void)
 {
     static unsigned said;
@@ -24218,7 +27670,10 @@ void sub_002EDDD0(void)
     }
     /* W-12: the field's gargoyle before his Scene 12 takes no hits (weapon_select.c). The three
      * callers (0x002EF525, 0x002F06B1, 0x002F08F4) don't read eax after it. */
-    if (weapon_select_hit_ignored(victim) || gm_hit_ignored(victim)) {  /* to-do 427: none while the winner shows */
+    const uint32_t hit_entry = MEM32(g_esp + 0xCu) + MEM32(g_esp + 0x10u) * 0x30u;     /* the attack's; its own key first */
+    const uint32_t hit_key = xact_va_ok(hit_entry) && MEM32(hit_entry + 0x2Cu) ? MEM32(hit_entry + 0x2Cu) : MEM32(g_esp + 0x1Cu);
+    if (weapon_select_hit_ignored(victim)       /* to-do 427: none while the winner shows; 550: nor a teammate's */
+        || gm_hit_ignored(victim, MEM32(g_esp + 4u), hit_key)) {
         g_esp += 4;
         return;
     }
@@ -24229,7 +27684,13 @@ void sub_002EDDD0(void)
         if (scale > 0.0f)
             MEMF(g_esp + 0x30u) = MEMF(g_esp + 0x30u) * scale;
         net_bots_probe_hit(victim, attacker, from, 0);
+        float mul = MEMF(g_esp + 0x30u);
+        const GmOneShot was = gm_one_shot_begin(victim, attacker, hit_key, &mul);       /* to-do 511 */
+        MEMF(g_esp + 0x30u) = mul;
+        const uint32_t hard = challenge_hit_begin(victim, attacker);    /* to-do 508: Hard */
         sub_002EDDD0_gen();
+        challenge_hit_end(hard);
+        gm_one_shot_end(was);
         net_bots_probe_hit(victim, attacker, from, 1);
         gm_hit_taken(victim, attacker, before);
         if (damage_log_on() && xact_va_ok(victim)) {
@@ -25909,8 +29370,13 @@ static void warp_spot_frame(void)
     }
     if (++s_wspot_wait < WARP_SPOT_WAIT) /* a scene may start at the load's end */
         return;
-    if (!s_wspot_held && (g_cover_t0 <= 0.0 || g_cover_t1 > 0.0))
-        skip_cover_start(s_wspot_level << 8 | MEM8(0x0076F0DCu));
+    if (!s_wspot_held && (g_cover_t0 <= 0.0 || g_cover_t1 > 0.0)) {
+        /* No scene's number (to-do 554): his being there can start a scene (the Windmill's opening), and that is what follows,
+         * not what this hides. With the last scene's number ([0x0076F0DC]) it played in black to its end when it was the same
+         * scene again: the second warp there (the user 2026-12-27). */
+        skip_cover_start(0xFF00u);
+        s_cover_load = 0;
+    }
     x = s_cp_spots[s_wspot].x;
     y = s_cp_spots[s_wspot].y;
     z = s_cp_spots[s_wspot].z;
@@ -27649,7 +31115,8 @@ int conker_MpStart(int map, int bots, int minutes)
                 MEM32(0x007FA1F8u));
         return 0;
     }
-    if (map < 0 || (uint32_t)map >= MEM32(0x00777EC0u) || bots < 0 || bots > 15 || n > 64)
+    if (map < 0 || ((uint32_t)map >= MEM32(0x00777EC0u) && !cmap_map_name(map))     /* 8 on: the custom maps */
+        || bots < 0 || bots > 15 || n > 64)
         return 0;
     rec = MEM32(0x00776F28u + 0x28u * (uint32_t)map);
     if (!rec || !xact_va_ok(rec))
@@ -27690,6 +31157,15 @@ int conker_MpStart(int map, int bots, int minutes)
                     (long)k, side ? nt : ns, side ? tediz[k % nt] : shc[k % ns]);
         }
     }
+    /* What the waiting room leaves of the player here (mp_match_start 0x0025B170): slot 0, his side and class. The score
+     * list read the side of the match before (the player on Tediz listed with the SHC, seen 2026-12-21). */
+    MEM8(0x00862CCBu) = 0;
+    MEM8(0x00862CCCu) = 0xFFu;
+    MEM32(0x00862CC0u) = (uint32_t)side;
+    MEM8(0x00864EBFu) = MEM8(0x007761F4u);
+    /* ... and what it makes of the settings (0x0025B1B8): a deathmatch or not, the byte the map's own tasks ask. Without it
+     * Free for All, Gun Game and Team Deathmatch had Fortress Deux's flags and its lines about them (seen 2026-12-21). */
+    MEM8(0x00862C66u) = MEM8(0x00862998u) ? !MEM8(0x00862990u) : MEM8(0x00862C9Cu) == 1u;
     MEM32(0x0077627Cu) = (uint32_t)map;
     MEM8(0x00776204u) = 2;              /* per-slot classes */
     MEM32(0x00863D04u) = 1;             /* a local game (Dumbots) */
@@ -27994,8 +31470,9 @@ int conker_MpEmptyMatch(int map)
     qm_prepare(map);
     MEM8(0x00862C9Cu) = 1;              /* Team Deathmatch over the map's default, as Free for All has it, and what */
     MEM8(0x00862C66u) = 1;              /* mp_match_start 0x0025B170 makes of it (conker_MpStart skips that): no objectives */
-    conker_MpStartClass(3);             /* the Grunt: the first class, the Demolisher, can't jump */
+    conker_MpStartClass(3);             /* the Grunt: the first class, the Demolisher, can't jump until the bazooka is put away */
     if ((ok = conker_MpStart(map, 0, 99)) != 0) {
+        MEM8(0x00862C66u) = 1;          /* (it goes by the Dumbots' own setting) */
         g_esp -= 4; MEM32(g_esp) = 0;
         sub_00288240();                 /* the per-match profile stats reset, as mp_match_start does */
     }
@@ -30214,6 +33691,28 @@ static void hangover_frame(uint32_t on)
 #define HANG_HICCUP 0x148u              /* conkhicup1-3: 0x148-0x14A */
 static void char_sound(uint32_t c, uint32_t cue);
 extern void sub_002F30A0_gen(void);
+/* The jump reads ctl +0, twice the distance moved in the last frame, and starts the running jump (ctl +0x45 = 2) from
+ * 9.0 on (0x002F362B; to-do 123): a full run is ~34 there at 30 fps but 8.55 at 120, so above ~114 fps every jump was the
+ * standing kind (1). For the call it reads as a 30 fps frame's distance. RECOMP_JUMP30_FIX=0 = the original. */
+static int s_jump30 = -1;
+
+static void jump_gen(void)
+{
+    const uint32_t c = MEM32(g_esp + 4u), ctl = xact_va_ok(c) ? MEM32(c + 0x568u) : 0u;
+    float v, v30;
+
+    if (!fps30_below() || !xact_va_ok(ctl) || !fps30_on(&s_jump30, "RECOMP_JUMP30_FIX", "the running jump's speed test")) {
+        sub_002F30A0_gen();
+        return;
+    }
+    v = MEMF(ctl);
+    v30 = v / MEMF(0x007FA24Cu);
+    MEMF(ctl) = v30;
+    sub_002F30A0_gen();
+    if (MEMF(ctl) == v30)               /* the jump may set it to 0 */
+        MEMF(ctl) = v;
+}
+
 void sub_002F30A0(void)
 {
     const uint32_t c = MEM32(g_esp + 4u), ctl = s_hang.ctl;
@@ -30222,13 +33721,13 @@ void sub_002F30A0(void)
     if (!ctl || s_hang.held || c != MEM32(0x0084A5F8u) || !xact_va_ok(c) || MEM32(c + 0x568u) != ctl
         || !MEM32(0x00763324u) /* his jump press */ || s_jump_stick
         || controls_keys_held(CONTROLS_STORY, controls_walk())) {
-        sub_002F30A0_gen();
+        jump_gen();
         return;
     }
     up = MEMF(c + 0xD0u);
     MEM16(ctl + HANG_DRINK) = 0;
     s_hang.hiccup = GetTickCount() | 1u;    /* the grunt may start in here already */
-    sub_002F30A0_gen();
+    jump_gen();
     if (MEMF(c + 0xD0u) > 10.0f && MEMF(c + 0xD0u) != up) {
         s_hang.held = s_hang.air = 1;
         char_sound(c, HANG_HICCUP + (uint32_t)rand() % 3u);
@@ -30277,9 +33776,15 @@ static void cheats_frame(void)
     cutedits_frame();          /* Update Cutscene's lip base / weapon steps (to-do 47) */
     cutview_frame();
     boss_rush_frame();         /* to-do 243: asks its warps before warp_frame */
+    challenge_frame();         /* to-do 508 */
+    one_life_frame(cutview_active());   /* ... One Life's way back, as a warp at the frame's end */
     warp_frame();
     speech_wait_frame();
-    debug_tools_frame();       /* tp, set, kill, the jukebox (--debug) */
+    debug_tools_frame();       /* tp, set, kill, the jukebox (--debug; its tunes also the Jukebox page's) */
+    jukebox_frame();
+    jukebox_heard_frame(cutview_active());      /* to-do 518: tunes heard in the story open */
+    if (settings_debug())
+        caff_pool_frame();     /* to-do 246 */
     speedrun_frame();          /* to-do 154 */
     pad_light_frame();         /* to-do 499: the PlayStation pads' light bars */
     audio_fx_frame();          /* to-do 50: the I3DL2 listener to the APU */
@@ -31127,7 +34632,8 @@ static void size_view_frame_at(int early)
     uint32_t c = MEM32(0x0084A5F8u);
     float k = size_factor();
 
-    if (k == 1.0f || MEM8(0x0076F0E0u) == 1 || !xact_va_ok(c)) {
+    if (k == 1.0f || MEM8(0x0076F0E0u) == 1 || !xact_va_ok(c)
+        || first_person_up()) {         /* to-do 244: the eye is at his head already, whatever his size */
         s_size_fit = s_size_dist = 1.0f;
         return;
     }
@@ -31190,6 +34696,11 @@ void sub_002F7D20_enter(void)
         fprintf(stderr, "[DMG] damage %d to type 0x%X (energy %d)\n", (int32_t)MEM32(g_esp + 8u),
                 MEM32(MEM32(g_esp + 4u) + 0x68u), (int)(int16_t)MEM16(MEM32(g_esp + 4u) + 0x3AEu));
 
+    {   /* to-do 508, Hard: an enemy's hit costs twice the chocolate (before Glass Squirrel, who still dies of any) */
+        const uint32_t d = challenge_damage(MEM32(g_esp + 4u), MEM32(g_esp + 8u));
+        if (d != MEM32(g_esp + 8u))
+            MEM32(g_esp + 8u) = d;
+    }
     if ((on & CHEAT_BIT(CHEAT_GLASS)) && !(on & CHEAT_BIT(CHEAT_GOD))
         && CHEAT_STORY() && MEM32(g_esp + 4u) == MEM32(0x0084A5F8u)
         && (int32_t)MEM32(g_esp + 8u) > 0
@@ -31198,6 +34709,8 @@ void sub_002F7D20_enter(void)
                 (int32_t)MEM32(g_esp + 8u));
         MEM32(g_esp + 8u) = GLASS_DAMAGE;
     }
+    /* The One Shot mutator (to-do 511): an enemy's hit under way on this player kills. */
+    MEM32(g_esp + 8u) = (uint32_t)gm_one_shot_damage(MEM32(g_esp + 4u), (int32_t)MEM32(g_esp + 8u));
 }
 
 /* player_died (0x002CCD90, eax = the character): God mode and Infinite lives
@@ -31212,7 +34725,9 @@ void sub_002CCD90(void)
 
     /* Flying he can't die: below a level's kill height, a pit, a scripted kill.
      * To-do 243: in a boss rush a death ends the rush (no life lost, no reload). */
-    if ((conker_Noclip() && CHEAT_STORY() && g_eax == 0) || (g_eax == 0 && boss_rush_player_died())) {
+    if ((conker_Noclip() && CHEAT_STORY() && g_eax == 0) || (g_eax == 0 && boss_rush_player_died())
+        /* To-do 508, One Life: back to the chapter's start instead (God mode and Infinite lives win). */
+        || (g_eax == 0 && CHEAT_STORY() && !cutview_active() && one_life_player_died())) {
         g_esp += 4;                     /* ret */
         return;
     }
@@ -31515,6 +35030,23 @@ static uint32_t asset_loaded(const char *path)
     return 0;
 }
 
+/* 1 = a loaded package has a file of that name (custom_maps.c: a story object's model). */
+int conker_AssetKnown(const char *path)
+{
+    const uint32_t h = asset_hash(path);
+    uint32_t link = MEM32(ASSETS + 8u + (h % 101u) * 8u);
+
+    for (int n = 0; xact_va_ok(link) && n < 4096; n++, link = MEM32(link + 4u)) {
+        char name[160];
+        if (MEM32(link - 4u) == h) {
+            guest_str(MEM32(link - 8u), name, sizeof name);
+            if (!_stricmp(name, path))
+                return 1;
+        }
+    }
+    return 0;
+}
+
 static uint32_t n64_stand_in(const char *path)
 {
     char alt[160];
@@ -31549,6 +35081,31 @@ static uint32_t n64_stand_in(const char *path)
     return 0;
 }
 
+/* The asset cache holds this model (caff_cache.c, "n64intro"): the game loads it itself. */
+static int n64_carved(const char *path)
+{
+    return !_strnicmp(path, "aid\\", 4) && caff_assets_has(path + 4);
+}
+
+/* The white box after the Rare logo (to-do 128): the N64's Dolby Surround logo, a screen
+ * sprite made by 0x00170FC0 (draw-layer object type 0x8A, its display data 0x0058DE3C at
+ * +0x2C) whose picture frontend\dolby_p1 is in no package. Its "draw me" byte (+5, read by the
+ * layer walk 0x000D9950) is cleared before the walk, so it is never seen; the object lives and
+ * ends as before. Game thread, from sub_000D9950. */
+static void n64_hide_dolby(void)
+{
+    uint32_t o;
+
+    if (!n64_intro())
+        return;
+    o = MEM32(0x007714E0u + 0x8Au * 4u);
+    for (int n = 0; xact_va_ok(o) && n < 64; n++, o = MEM32(o + 0xCu))
+        if (MEM32(o + 0x2Cu) == 0x0058DE3Cu && MEM8(o + 5u)) {
+            MEM8(o + 5u) = 0;
+            fprintf(stderr, "[N64] the Dolby logo's box is not drawn (no picture on the disc)\n");
+        }
+}
+
 extern void sub_0009A210_gen(void);
 void sub_0009A210(void)
 {
@@ -31556,7 +35113,7 @@ void sub_0009A210(void)
         char path[160];
         guest_str(g_eax, path, sizeof path);
         if (strlen(path) > 4 && !_stricmp(path + strlen(path) - 4, ".rbm")
-            && !asset_loaded(path)) {
+            && !asset_loaded(path) && !n64_carved(path)) {
             static uint32_t said;           /* each path once */
             const uint32_t stand = n64_stand_in(path);
             char name[160];
@@ -31960,9 +35517,14 @@ static void noclip_floor_off(uint32_t ctl)
 extern void sub_00049C30_gen(void);
 void sub_00049C30(void)
 {
-    if (xact_va_ok(g_eax))
+    uint32_t under = 0;
+    if (xact_va_ok(g_eax)) {
         noclip_floor_off(g_eax - 0x100u);
+        under = dive_camera(g_eax - 0x100u);
+    }
     sub_00049C30_gen();
+    if (under)
+        MEM8(under + 0x198u) = 1;
 }
 
 extern void sub_00038950_gen(void);
@@ -31970,9 +35532,15 @@ void sub_00038950(void)
 {
     const uint32_t cam = xact_va_ok(g_edi) ? MEM32(g_edi + 0x8E8u) : 0;
 
-    if (xact_va_ok(cam))
+    uint32_t under = 0;
+
+    if (xact_va_ok(cam)) {
         noclip_floor_off(MEM32(cam + 4u));
+        under = dive_camera(MEM32(cam + 4u));
+    }
     sub_00038950_gen();
+    if (under)
+        MEM8(under + 0x198u) = 1;
 }
 
 /* The camera's line of sight (to-do 138): 0x00042F90 casts from what it looks at to the
@@ -32691,8 +36259,14 @@ static void noclip_move(void)
         const int settle = mine && s_noclip_settle;
         if (mine)
             dive_before(c);             /* to-do 195 */
+        move30 m30;                     /* to-do 123: his counters above 30 fps */
+        if (mine)
+            first_person_move(c);       /* to-do 244: the stick's directions by our view */
         cheat_spin_hide_crouch(c);
+        reset30_log(c);
+        move30_before(c, &m30);
         sub_002D6570();
+        move30_after(&m30);
         cheat_spin_show_crouch(c);
         if (mine)
             pub_door_clamp(c);          /* to-do 296: Game 1's street door */
@@ -32725,7 +36299,9 @@ void sub_002EC0F0(void)
                 s_noclip_falling = 0;
         }
     }
+    cmap_land_begin(c);                 /* a custom map's soft ground (to-do 444) */
     sub_002EC0F0_gen();
+    cmap_land_end(c);
 }
 
 /* Infinite tail spin. The spin counter [controller+0x45] (+ the 30 Hz frames each
@@ -32893,6 +36469,13 @@ void sub_0035DEF0(void)
         cheat_chapters_close(saved);
 }
 
+/* To-do 444 (src/map_pieces.c map_pieces_vis): the walk that draws a static push buffer; a custom map's
+ * copies keep their source piece visible, its pieces of other levels are drawn. Args: root node, frame mask. */
+void sub_003F3410_enter(void)
+{
+    map_pieces_vis(MEM32(g_esp + 8));
+}
+
 /* ---- 0.3.3 fixes of 2026-11-16: English throne bubbles (224), the beach
  * soldiers' and Rodent's fur (225), the caveman's censor box above 30 fps
  * (226). Ideas from giacomozama's Conker recomp (GPL-3.0: ideas and
@@ -32933,10 +36516,24 @@ void sub_0042C91F(void)
  * thin cheeks and bare eyebrows, so that a beach full of them ran on an
  * Xbox. With the pop-in fur fix on (popin_fur) the type reads as none of
  * the function's special ones for the call: the usual count and length.
- * RECOMP_BEACH_FUR=0 = original. */
+ * RECOMP_BEACH_FUR=0 = original.
+ *
+ * Wet fur's flat version (to-do 526, only to compare): the shell scale it
+ * answers, which its callers multiply the fur's length by, shorter for a wet
+ * character. They set it to 1 before the call, so its early ways out count
+ * too. */
+static void wet_fur_scale(uint32_t c, uint32_t scale)
+{
+    const float k = wet_look_fur(c);
+
+    if (k < 1.0f && xact_va_ok(scale))
+        MEMF(scale) = MEMF(scale) * k;
+}
+
 extern void sub_00081FC0_gen(void);
 void sub_00081FC0(void)
 {
+    const uint32_t scale = MEM32(g_esp + 8u);
     static int on = -1, told;
     uint32_t c = g_edi, vp = MEM32(g_esp + 4u) & 0xFFFFu, cams = MEM32(0x008470DCu);
 
@@ -32950,12 +36547,14 @@ void sub_00081FC0(void)
         || MEM32(c + 0x68u) != 0x58u || !popin_on(POPIN_FUR)) {
         sub_00081FC0_gen();
         s_fur_own = 0;
+        wet_fur_scale(c, scale);
         return;
     }
     MEM32(c + 0x68u) = 0xFFFFFFFFu;
     sub_00081FC0_gen();
     s_fur_own = 0;
     MEM32(c + 0x68u) = 0x58u;
+    wet_fur_scale(c, scale);
     if (!told) {
         told = 1;
         fprintf(stderr, "[FUR] Beach Bloodbath's soldiers: full fur (%u shells this time; "
@@ -33089,3 +36688,200 @@ void sub_001EB210(void)
     }
 }
 
+/* The test kit's highfpsfix (console.c cmd_highfpsfix; to-do 123): the high frame rate fixes switched while the game runs, for a
+ * before / after in the same spot. name "all" or one of the names below, on 0 / 1, or -1 to only ask. Returns how many matched; *list gets
+ * the names with their state (on unless switched off, also before a fix was first reached). */
+int conker_HighFpsFix(const char *name, int on, const char **list)
+{
+    static char out[600];
+    static const struct { const char *name; int *on; } fix[] = {
+        { "rain", &s_rain30 }, { "flame", &s_flame30 }, { "flameend", &s_flameend30 }, { "tank", &s_tank30 }, { "tankgo", &s_tankgo30 },
+        { "spray", &s_spray30 }, { "bat", &s_bat30 },
+        { "aimview", &s_aimview30 }, { "rope", &s_rope30 }, { "grass", &s_grass30 }, { "lean", &s_lean30 },
+        { "haybot", &s_haybot30 }, { "zombie", &s_zombie30 }, { "barrel", &s_barrel30 }, { "fireball", &s_fireball30 },
+        { "swim", &s_swim30 }, { "effect", &s_effect30 }, { "debris", &s_debris30 }, { "leaf", &s_leaf30 },
+        { "drunk", &s_drunk30 }, { "idle", &s_idle30 }, { "reset", &s_reset30 },
+        { "ladder", &s_ladder30 }, { "fish", &s_fish30 }, { "jump", &s_jump30 },
+    };
+    int i, n = 0;
+
+    out[0] = 0;
+    for (i = 0; i < (int)(sizeof fix / sizeof fix[0]); i++) {
+        if (!strcmp(name, "all") || !_stricmp(name, fix[i].name)) {
+            n++;
+            if (on >= 0)
+                *fix[i].on = on;
+        }
+        snprintf(out + strlen(out), sizeof out - strlen(out), "%s%s %s", i ? ", " : "", fix[i].name,
+                 *fix[i].on ? "on" : "off");
+    }
+    *list = out;
+    return n;
+}
+
+/* ---- Custom multiplayer maps (to-do 444, src/custom_maps.c): a story level's world under a multiplayer map's rules.
+ * The match keeps the rules map's level number; these answer for the world. ---- */
+
+/* level_resource_name (EAX = level -> EAX = its resource name): the story world's name for the
+ * rules' level (the level package, model, zones, lights, object list). */
+extern void sub_00064070_gen(void);
+void sub_00064070(void)
+{
+    uint32_t n = cmap_level_name(g_eax);
+    if (n) {
+        g_eax = n;
+        g_esp += 4;                     /* ret */
+        return;
+    }
+    sub_00064070_gen();
+}
+
+/* package_list_add (thiscall: ECX folder, EAX name, [esp+4] list head, [esp+8] keep; callee pops
+ * 8): right after the story world's level entry, the donor's level package too (its task script,
+ * flag models, icons). */
+extern void sub_002AA660_gen(void);
+void sub_002AA660(void)
+{
+    const uint32_t folder = g_ecx, name = g_eax, head = MEM32(g_esp + 4), keep = MEM32(g_esp + 8);
+    uint32_t donor;
+    sub_002AA660_gen();
+    donor = cmap_donor_package(folder, name);
+    if (donor) {
+        const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+        const uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+        g_esp -= 4; MEM32(g_esp) = keep;
+        g_esp -= 4; MEM32(g_esp) = head;
+        g_esp -= 4; MEM32(g_esp) = 0;   /* return address */
+        g_ecx = folder;
+        g_eax = donor;
+        sub_002AA660_gen();
+        g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+        g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+    }
+}
+
+/* level_surface_load: the donor's surface describes the donor's ground; its name is cleared for
+ * the call (the game's own "no surface" branch, as on story levels). */
+extern void sub_00359E10_gen(void);
+void sub_00359E10(void)
+{
+    if (cmap_surface_off()) {
+        const uint32_t a = 0x0069CF90u + 4u * cmap_donor_level(), keep = MEM32(a);
+        MEM32(a) = 0;
+        sub_00359E10_gen();
+        MEM32(a) = keep;
+        cmap_surface_make();            /* ours, for the bots' flag goals */
+        return;
+    }
+    sub_00359E10_gen();
+}
+
+/* script_query (cdecl: [esp+4] id, [esp+8] the message, [esp+12] the block; EAX = the answer): a task's
+ * "ASK 0xFF <msg>". Message 27 answers 0 only when both teams have players (mp_player_iter_next 0x00022160
+ * counted per team); a local game counts its bots only from the Dumbots setup's records (`0x008626F8`, while
+ * `[0x00862998]` = 1), which a match started without the menus never has. Fortress Deux's task runs
+ * its capture check only while message 27 answers 0 (session 7: the flag carried to the spot, never scored).
+ * So it answers 0 in any match conker_MpStart began (the console's mpstart) while its slots hold somebody on each side: until 2026-12-20 nobody could score a
+ * flag there, the player neither; a match from the menus always could. (The Dumbots flag [0x00862998] says nothing here:
+ * it is 1 after the multiplayer menus' level has loaded, the setup's bot count [0x0086298D] still 0.) */
+static int mpstart_both_teams(void)
+{
+    int s, sides = 0;
+    if (!s_mpstart_match || MEM32(0x00863D04u) != 1u)
+        return 0;
+    for (s = 0; s < 16; s++)
+        if (MEM8(0x00849894u + (uint32_t)s) != 0xFFu)   /* 0 = the player, 0xFD = a bot */
+            sides |= 1 << (MEM32(0x007761A0u + 4u * (uint32_t)s) & 1u);
+    return sides == 3;
+}
+
+extern void sub_00378020_gen(void);
+void sub_00378020(void)                 /* the level scripts' questions to the game ([esp+8] = which) */
+{
+    uint32_t q = MEM32(g_esp + 8u);
+    if (q == 27u && mpstart_both_teams()) {  /* see above */
+        g_eax = 0;
+        g_esp += 4;                     /* ret */
+        return;
+    }
+    sub_00378020_gen();
+    net_bots_script_query(q);           /* main, to-do 386: online bots' answers (net_bots.c) */
+}
+
+/* nav_node_reachable (EAX = from node, [esp+4] = to node, BX = link mask; AL = 1 when a walk along the
+ * links gets there): a breadth-first search that indexes the node array by both numbers unchecked. On
+ * the original maps every character stands near a node; on a custom map (to-do 444) one can stand where
+ * none is near, and the game asked from node 0xFFFF: a read fault 0xFFFF x 0x38 past the array. A number
+ * past the graph's count answers "not reachable". */
+extern void sub_0034B830_gen(void);
+void sub_0034B830(void)
+{
+    const uint32_t n = MEM32(0x0084B0E4u), from = g_eax & 0xFFFFu, to = MEM32(g_esp + 4) & 0xFFFFu;
+    if (from >= n || to >= n) {
+        static int told;
+        if (told++ < 8)
+            fprintf(stderr, "[CMAP] bot reach asked from node %u to %u (graph of %u): not reachable\n", from, to, n);
+        g_eax &= ~0xFFu;
+        g_esp += 4;                     /* ret */
+        return;
+    }
+    sub_0034B830_gen();
+}
+
+/* nav_flood (EDX = start node, ESI = link mask; EAX = the table 0x00800EF8, a byte a node, 1 = the links get there;
+ * [0x0074C530] = the start it holds now): the same unchecked read, from the goal picker 0x00341A90 and 0x00338130. On a
+ * custom map whose bot graph is empty every bot's nearest node is 0xFFFF, and a bot after somebody made the game read
+ * far past the nodes, then write past the table (HauntedHouse, 2026-12-21). Such a start gets nowhere: an empty table. */
+extern void sub_0034B9B0_gen(void);
+void sub_0034B9B0(void)
+{
+    if (g_edx >= (uint32_t)(uint16_t)MEM16(0x0084B0E4u)) {
+        static int told;
+        if (told++ < 4)
+            fprintf(stderr, "[CMAP] bot ways asked from node %u (graph of %u): none\n", g_edx, MEM16(0x0084B0E4u));
+        memset((void *)XBOX_PTR(0x00800EF8u), 0, 0x400);
+        MEM32(0x0074C530u) = 0xFFFFFFFFu;
+        g_eax = 0x00800EF8u;
+        g_esp += 4;                     /* ret */
+        return;
+    }
+    sub_0034B9B0_gen();
+}
+
+/* nav_load_graph (EAX = level): after the game's own load (the donor's graph in its 0xE000
+ * block), a custom map's graph replaces it and the bands are built again (nav_build_bands). */
+extern void sub_0034A270_gen(void);
+extern void sub_0034A4B0(void);
+void sub_0034A270(void)
+{
+    sub_0034A270_gen();
+    if (cmap_nav_after()) {
+        const uint32_t r_eax = g_eax, r_ecx = g_ecx, r_edx = g_edx, r_ebx = g_ebx;
+        const uint32_t r_esi = g_esi, r_edi = g_edi, r_esp = g_esp;
+        g_esp -= 4; MEM32(g_esp) = 0;   /* return address */
+        sub_0034A4B0();
+        g_eax = r_eax; g_ecx = r_ecx; g_edx = r_edx; g_ebx = r_ebx;
+        g_esi = r_esi; g_edi = r_edi; g_esp = r_esp;
+    }
+}
+
+/* A pad to step on (Front Line, Three Towers: 0x002BDBF0) looks only at this PC's humans when the match is online, so the host's bots stood on it and
+ * nothing happened. net_char_is_local_human 0x002671A0 (eax -> the character) says yes for them
+ * meanwhile (to-do 558; the user 2026-12-29: "is this a bug in main? If so, lets add it to main as well for v1.2.0"): Castle Von Tedistein's pads and
+ * Three Towers' buttons, System Link and online. */
+static int s_pad_step;
+extern void sub_002BDBF0_gen(void);
+void sub_002BDBF0(void)
+{
+    s_pad_step = MEM32(0x00863D04u) != 1u && MEM8(0x00862C5Cu);
+    sub_002BDBF0_gen();
+    s_pad_step = 0;
+}
+extern void sub_002671A0_gen(void);
+void sub_002671A0(void)
+{
+    const uint32_t c = s_pad_step ? MEM32(g_eax) : 0u;
+    sub_002671A0_gen();
+    if (c && !(g_eax & 0xFFu) && MEM16(c + 0x60u) < 16u && MEM8(0x00849894u + MEM16(c + 0x60u)) == 0xFDu)
+        g_eax |= 1u;
+}

@@ -13,6 +13,12 @@ extern "C" {
  * text and buttons. Off when there are no sets. */
 void prompt_set_poll(void);
 
+/* To-do 292, O5 (the user 2026-12-21: "Yes, do it that way"): a menu text's places filled in: {A} {B} {X} {Y} {LB} {RB}
+ * {LT} {RT} {Start} {Back} = that button as the controller used last names it (Circle, ZR ...; the Button Prompts pick
+ * first), {<row>} = the keys of that F3 row now ({bat_key}). Any other brace stays. A text without one comes back as it
+ * is; the pointer lasts a few dozen calls. The overlay's thread. english = 1: Xbox names (the launcher's list). */
+const char *prompt_words(const char *text, int english);
+
 /* The same now, whatever the time since the last look or change (a screen
  * that draws its pictures once: a loading tip). The game's thread. */
 void prompt_set_now(void);

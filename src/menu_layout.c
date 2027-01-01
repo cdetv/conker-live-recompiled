@@ -327,6 +327,15 @@ static void xrec_fill(int number, int attach)
 
     for (uint32_t i = 0; i < REC_SIZE; i += 4)
         MEM32(s_xrec + i) = MEM32(rec0 + i);
+    /* Its data empty, as the game's own reset of a record leaves it (0x00353040, which New Game calls): the load 0x00353860 only adds the
+     * file's progress bits to those that are there. Until 2026-12-29 record 0's stayed, so Game 4 and up got Game 1's progress when it was
+     * further, and the next save in play kept it. */
+    for (uint32_t i = 0x10u; i < 0x2B0u; i += 4u)
+        MEM32(s_xrec + i) = 0;
+    MEM8(s_xrec + 0x18u) = 4;
+    MEM8(s_xrec + 0x19u) = 3;
+    MEM8(s_xrec + 0x1Au) = 0x18;
+    MEM32(s_xrec + 0x2CCu) = MEM32(s_xrec + 0x2D0u) = 0;
     MEM8(s_xrec + 0x2B0u) = MEM8(s_xrec + 0x2B1u) = MEM8(s_xrec + 0x2B2u) = 0;
     swprintf(w, 24, L"Game %d", number);
     MEM32(s_xrec + 0x2C4u) = s_xrec + REC_SIZE;
@@ -371,6 +380,15 @@ static int xrec_load(int number)
             "lives %u, energy %u, part %u, %u progress bits\n", number, st,
             MEM32(s_xrec + 0x14u), MEM8(s_xrec + 0x18u), MEM8(s_xrec + 0x19u),
             MEM8(s_xrec + 0x1Cu), MEM32(s_xrec + 0x2CCu));
+    if (st == 4) {                      /* its bits have to be the file's and no others: else playing it would save somebody else's progress */
+        uint32_t bits = 0;
+        for (uint32_t i = 0; i < 0x1Fu * 8u; i++)
+            bits += MEM8(s_xrec + 0x37u + (i >> 3)) >> (i & 7u) & 1u;
+        if (bits != MEM32(s_xrec + 0x2CCu)) {
+            fprintf(stderr, "[MENULAYOUT] Game %d isn't played: %u progress bits in the record, %u in the file\n", number, bits, MEM32(s_xrec + 0x2CCu));
+            st = 0;
+        }
+    }
     if (st != 4) {
         s_xrec_number = 0;
         return 0;
@@ -797,6 +815,7 @@ int menu_layout_frame_blank(void)
 #define PL_TITLE_X    (-352.0f)     /* the title's middle (at 16:9), over the list */
 #define PL_ROW_Y      (-305.0f)     /* the counts' row */
 #define PL_ROW_X      325.0f        /* its middle (at 16:9) */
+#define PL_EDGE       738.0f        /* the screen's right edge (at 16:9: 766), less a little */
 #define PL_ICON       60.0f         /* a count's picture: half size */
 #define PL_TEXT       44.0f         /* its figure's size */
 #define PL_CHAR       0.62f         /* a figure's width per character, times its size */
@@ -1098,7 +1117,7 @@ static void pl_apply(uint32_t page)
 {
     const float k = pl_shape();
     const uint32_t rec = menu_layout_frame_record() ? s_frame_rec : MEM32(REC0 + 8u);
-    const float scale = PL_SCALE;
+    const float scale = PL_SCALE * (k < 0.9f ? 0.82f : 1.0f);   /* 4:3: smaller, so that it ends on the screen and begins right of the prompts */
     float pp[3], pt[3], x;
     int vals[3];
 
@@ -1107,7 +1126,7 @@ static void pl_apply(uint32_t page)
         const float *o = s_pl.mat_own[i];
         for (int j = 0; j < 12; j++)
             MEMF(m + 4u * (uint32_t)j) = o[j] * PL_FRAME_K;
-        MEMF(m + 0x30u) = o[12] + PL_FRAME_DX * k;
+        MEMF(m + 0x30u) = o[12] + PL_FRAME_DX * k - (k < 0.9f ? 14.0f : 0.0f);  /* (at 4:3 its right edge stood on the screen's) */
         MEMF(m + 0x34u) = o[13] + PL_FRAME_DY;
     }
     /* the counts in a row under the frame: money, chocolate, tails, each its
@@ -1126,6 +1145,13 @@ static void pl_apply(uint32_t page)
         pt[j] = 70.0f / (70.0f - 0.1f * s_pl.txt_own[j][2]);
     }
     x = PL_ROW_X * k * pp[0] + PL_CHOC_DX;
+    {   /* the whole row to the left when its end would be over the screen's edge: at 4:3 the number of tails was cut off (2026-12-29) */
+        float end = x;
+        for (int j = 1; j < 3; j++)
+            end += (2.0f * PL_ICON * pp[j] + 0.5f * PL_TEXT + (float)digits(vals[j]) * PL_CHAR * PL_TEXT * pt[j] + (j < 2 ? PL_GAP : 0.8f * PL_TEXT)) * scale;
+        if (end > PL_EDGE * k)
+            x -= end - PL_EDGE * k;
+    }
     pl_money(vals[0], x - PL_MONEY_GAP * scale, scale, pp[0], pt[0]);
     for (int j = 1; j < 3; j++) {
         const uint32_t p = s_pl.pic[j], t = s_pl.txt[j];

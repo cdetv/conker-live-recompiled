@@ -200,10 +200,10 @@ static int team_of(int i)
     return ptr_ok(t) ? (int)MEM32(t) : -1;
 }
 
-/* The game would put this player out of the match at the countdown's end. */
+/* This player goes out of the match at the countdown's end (Number of Lives, or the last life of a tie's showdown). */
 static int would_go_out(int i)
 {
-    return MEM8(LIVES_ON) && (int8_t)MEM8(LIVES + 0x24u * (uint32_t)i) < 2;
+    return (MEM8(LIVES_ON) || gm_showdown()) && (int8_t)MEM8(LIVES + 0x24u * (uint32_t)i) < 2;
 }
 
 /* The game's own spectator (character type 0x42): an online human out of lives (conker-notes 2026-12-13, "Lives";
@@ -469,7 +469,8 @@ static void draw_hint(int v, const Follow *f)
     if (f->mode == M_HELD) {
         n = 0;
         put_pair(line[1], &n, pad || keys ? 0xFFA8u : 0, tr(N_("Space / Click")), N_("Respawn"));
-        put_pair(line[1], &n, pad || keys ? 0xFFBDu : 0, "C", N_("Change class"));
+        if (!gm_class_locked())
+            put_pair(line[1], &n, pad || keys ? 0xFFBDu : 0, "C", N_("Change class"));
         print_line(line[1], foot);
         foot -= 22;
     }
@@ -630,7 +631,7 @@ void follow_hold_end(uint32_t held)
                     f->released = 1;    /* next frame the machine goes on: the respawn-point pane */
                     fprintf(stderr, "[FOLLOW] view %d: respawn (the respawn-point pane)\n", v);
                 }
-                if ((pressed & FI_CLASS) && !f->released) {
+                if ((pressed & FI_CLASS) && !f->released && !gm_class_locked()) {
                     f->cls = C_ASKED;
                     f->cls_ms = now;
                     f->cls_was = MEM8(CLASS_OF + (uint32_t)i);

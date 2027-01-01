@@ -54,6 +54,7 @@
 #include "warp.h"
 #include "debug_tools.h"
 #include "boss_rush.h"
+#include "challenge.h"            /* chocolates_hide (to-do 508) */
 
 #define LEVEL        0x007FA1F8u    /* the level, 0x1D = the main menu's */
 #define LEVEL_ASKED  0x007FA1F4u    /* the level a load is for */
@@ -253,7 +254,9 @@ static void chocs_apply(void)
 
     if (!va_ok(objs) || n <= 0 || n > 4096)
         return;
-    for (int i = 0; i < n; i++) {
+    if (s_diff >= DIFF_HARD)            /* shared with the story's No Chocolate (challenge.c) */
+        changed = chocolates_hide(&seen);
+    for (int i = 0; s_diff < DIFF_HARD && i < n; i++) {
         const uint32_t o = objs + (uint32_t)i * OBJ_SIZE;
         if (MEM32(o + 0x88u) != CHOC_FN)
             continue;
@@ -263,11 +266,6 @@ static void chocs_apply(void)
             changed++;
         } else if (s_diff == DIFF_MEDIUM && MEM32(o + 0x8Cu)) {
             MEM32(o + 0x8Cu) = 0;
-            changed++;
-        } else if (s_diff >= DIFF_HARD) {
-            MEM32(o + 0xE0u) = 0x7FFFFFFF;      /* ~400 days of ticks: never back */
-            MEM8(o + 0xC4u) |= 4u;
-            MEM8(o + 0x9Fu) = 0x20;
             changed++;
         }
     }

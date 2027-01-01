@@ -186,6 +186,9 @@ int  caff_write_loose(const CaffPkg *pkg, int dir_index, uint8_t **buf, size_t *
  * CAFF_E_NEED_GUEST when guest memory isn't set up or the scratch is in use. */
 
 int  caff_guest_begin(void);
+/* The same while the game runs, on the game's thread with no load under way (the start of a level's load): 40 MB of the PC's
+ * memory until caff_guest_end(). */
+int  caff_guest_begin_running(void);
 void caff_guest_end(void);
 int  caff_guest_unpack(const uint8_t *src, size_t n_src, uint8_t *dst, size_t n_dst);
 

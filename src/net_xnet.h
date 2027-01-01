@@ -66,6 +66,8 @@ int net_xnet_room_code(char *out, size_t n, const char **why);
 enum { NET_ROOM_READY, NET_ROOM_NOT_HOSTING, NET_ROOM_OFF, NET_ROOM_ASKING, NET_ROOM_CGNAT,
        NET_ROOM_NO_ADDRESS, NET_ROOM_NOT_OPENED };
 int net_xnet_room_status(void);
+/* The host's rules (KIND_RULES) go out at the next chance instead of up to 0.5 s later (to-do 523). Any thread. */
+void net_xnet_rules_now(void);
 /* The UDP port this copy hosts on (0 = none). */
 unsigned net_xnet_host_port(void);
 /* 1 once a player was heard directly from a public address: the way in works (any thread). */
@@ -106,6 +108,9 @@ int net_xnet_reply_status(unsigned *age_ms);
  * (from inside net_xnet_call, the game thread). */
 int net_xnet_send_bots(const uint8_t *data, int len);
 void net_bots_on_datagram(uint32_t from_id, const uint8_t *data, int len);
+/* To-do 428 (text_chat.c): a chat datagram to one player of our lobby or match, straight or through the relay: 1 sent, 0
+ * no way to him now, -1 he is not there (any more). The game thread or the console, outside net_xnet_call. */
+int net_xnet_send_chat(uint32_t id, const uint8_t *data, int len);
 /* To-do 362 (Max# Players lowered with players over it): the host asks one player's copy to leave
  * (1 = sent; reason 1 = the player limit went down); the joiner takes the reason once (0 = none). */
 int net_xnet_send_leave(uint32_t id, int reason);
@@ -114,6 +119,10 @@ int net_xnet_leave_asked(void);
  * game data from it after a second puts it out for the rest of the session (its id and address refused, the other
  * players told to drop it). 1 = watched. */
 int net_xnet_leave_watch(uint32_t id);
+/* To-do 430 (votes.c): a vote message to a player of our game, or to its host (1 = sent); a player voted out and dropped:
+ * his id and address refused for ms (the host). */
+int net_xnet_send_vote(uint32_t id, const uint8_t *data, int len);
+void net_xnet_put_out_for(uint32_t id, unsigned ms);
 /* To-do 380's --debug test (the console's netforge, outside net_xnet_call): one of the host's orders
  * (leave / rules / table / bots / drop) sent as a modified copy would, to "all", "nothost" or a peer number;
  * the peers sent to, -1 for an unknown word. A receiver takes such orders only from its host. */
